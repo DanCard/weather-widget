@@ -24,7 +24,10 @@ for the source's full supported horizon; there is no shorter three-day forecast 
 - On a charger, a forecast also comes due 45 minutes before the device is predicted to leave the
   charger (see [pre-unplug fetch](#pre-unplug-fetch)), and the overnight fetch that would be overwritten
   first is skipped.
-- **A source the user reaches for stays within 2 hours** at battery ≥ 70% or on a charger: neither
+- **A source the user reaches for stays within 2 hours (4 hours if metered)** at battery ≥ 70% or on a
+  charger. Metered = `WeatherSource.requiresApiKey` (Google, Tomorrow.io, Silurian, WeatherAPI,
+  OpenWeatherMap, Visual Crossing): every fetch spends a quota shared by all devices
+  (`ViewingRefreshPolicy.forecastStaleWhileViewingMs`, 2026-11-28). Neither
   platform can tell what is on screen, so a screen coming on never fetches. Tapping a widget (Android),
   opening the popup (desktop), or opening Forecast Comparison or Observations (both) checks that one source,
   and past the limit forces a fetch of it alone (`ViewingForecastRefresh`; log `VIEWING_FORECAST`). "Last
@@ -40,10 +43,11 @@ for the source's full supported horizon; there is no shorter three-day forecast 
 - A screen-on moves the next wake to the screen-on due time (Android `SCREEN_ON_FORECAST`). The desktop
   forecast loop re-plans on every screen wake, which has the same effect. Since 2026-11-05 screen-on and
   screen-off share the 10-hour interval, so this no longer moves the wake earlier; a source the user
-  reaches for still refreshes within 2 hours.
+  reaches for still refreshes within 2 hours (4 if metered).
 - Switching to a source fetches its forecast when it is at least 2 hours old at battery ≥ 70% or on a
-  charger, otherwise 4 hours (`SourceToggleRefreshPolicy`; desktop
-  `LAUNCH_REFRESH_CHECK reason=source_change`).
+  charger, otherwise 4 hours; a metered source 4 hours either way (`SourceToggleRefreshPolicy`; desktop
+  `LAUNCH_REFRESH_CHECK reason=source_change`). A location change does not use this limit; see
+  [Targeted and early refreshes](#targeted-and-early-refreshes).
 - Adding, removing or reordering sources (in Settings or via Forecast Comparison's "Set API order")
   fetches nothing on either platform, even when a
   removal moves the display to the next source; only a shown source with no cache at all fetches
@@ -267,13 +271,14 @@ User Refresh, source switches, history-specific refills, and
 location changes have their own targeted scope. These paths do not make routine forecast cadence
 equivalent to "fetch everything on every interaction."
 
-A user location change (setup screen / location picker) shows the new site's cached graph at once when it
-has one. Android never forces a location-change sync: each source fetches only when its own cadence says it
+A user location change (setup screen / location picker / previous-location toggle) shows the new site's
+cached graph at once when it has one. A move is not a look: on both platforms only the background cadence
+refetches on a move, and a later look applies the viewing limit above (user, 2026-11-28). Android never forces a location-change sync: each source fetches only when its own cadence says it
 is due at the new site (per-site markers). A site with nothing to draw has no hourly fetched there within a day,
 which every cadence (at most 24 h) makes due. On desktop the
 displayed source is refetched only when that site has nothing to draw or its forecast **at that site** is
-past the source-switch limit (`LocationChangeRefreshPolicy`, which reuses `SourceToggleRefreshPolicy.staleMs`;
-log tag `LOCATION_CHANGE_REFRESH`); otherwise the launch check refreshes observations as usual.
+past the background cadence (`LocationChangeRefreshPolicy`, `ForecastHorizonCadence.intervalMs`;
+log tag `LOCATION_CHANGE_REFRESH … staleAfterMs=<cadence>`); otherwise the launch check refreshes observations as usual.
 On desktop the daemon's `.config-changed` launch refresh is the only fetch for a picker move; the window sends
 none. It records `LOCATION_REFRESH_RESULT site=… ok=…` and pushes an `L` byte on `ui-notify.sock`
 (`DesktopLocationRefreshResult`). A window showing the interstitial or the banner waits up to 150 s for a

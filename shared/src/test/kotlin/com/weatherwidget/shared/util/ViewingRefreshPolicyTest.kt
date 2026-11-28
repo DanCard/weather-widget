@@ -42,11 +42,14 @@ class ViewingRefreshPolicyTest {
     }
 
     @Test
-    fun `viewing limit is 2 h at 70 percent or on a charger, the cadence otherwise`() {
+    fun `viewing limit is 2 h for a free source and 4 h for every metered one`() {
         val hour = 3_600_000L
-        assertEquals(2 * hour, ViewingRefreshPolicy.forecastIntervalMs(false, 70, isScreenOn = true))
-        assertEquals(2 * hour, ViewingRefreshPolicy.forecastIntervalMs(true, 40, isScreenOn = true))
-        assertEquals(24 * hour, ViewingRefreshPolicy.forecastIntervalMs(false, 69, isScreenOn = true))
-        assertEquals("nobody is looking", 10 * hour, ViewingRefreshPolicy.forecastIntervalMs(true, 100, isScreenOn = false))
+        for (source in com.weatherwidget.data.model.WeatherSource.entries) {
+            val expected = if (source.requiresApiKey) 4 * hour else 2 * hour
+            println("viewing limit source=${source.id} metered=${source.requiresApiKey} hours=${ViewingRefreshPolicy.forecastStaleWhileViewingMs(source) / hour}")
+            assertEquals(source.id, expected, ViewingRefreshPolicy.forecastStaleWhileViewingMs(source))
+        }
+        assertEquals(2 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.NWS))
+        assertEquals(4 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER))
     }
 }

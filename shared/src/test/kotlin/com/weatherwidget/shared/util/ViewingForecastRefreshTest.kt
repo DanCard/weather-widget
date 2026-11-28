@@ -37,6 +37,18 @@ class ViewingForecastRefreshTest {
     }
 
     @Test
+    fun `a metered source waits 4 h while a free one fetches at 2 h`() {
+        val google = com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER.id
+        val tomorrow = com.weatherwidget.data.model.WeatherSource.TOMORROW_IO.id
+        val host = FakeHost(
+            fetched = mutableMapOf("NWS" to now - 3 * hour, google to now - 3 * hour, tomorrow to now - 4 * hour),
+        )
+        val asked = run(host)
+        println("3 h old NWS + Google, 4 h old Tomorrow.io -> fetched=$asked")
+        assertEquals(listOf("NWS", tomorrow), asked)
+    }
+
+    @Test
     fun `a charger counts as high battery`() {
         assertEquals(listOf("NWS"), run(FakeHost(isCharging = true, batteryLevel = 30, fetched = mutableMapOf("NWS" to now - 3 * hour))))
     }

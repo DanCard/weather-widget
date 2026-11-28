@@ -2,19 +2,22 @@ package com.weatherwidget.shared.util
 
 /**
  * Whether a user-chosen location change refetches the forecast of the source on screen (desktop's
- * daemon, the one fetcher for a picker move). Android needs no rule of its own: after adopting the
- * cache it syncs unforced, and each source follows its cadence.
+ * daemon, the one fetcher for a picker move or the previous-location toggle). Android needs no rule
+ * of its own: its location-change sync is never forced, so each source follows its cadence at the
+ * new site (`FullSyncPipeline`).
  *
  * The new site's cached graph is shown at once when it has one ([LocationChangePaintPolicy]); the
  * forecast is refetched only when that site has nothing to draw, or when the displayed source's
- * forecast **at that site** is older than [SourceToggleRefreshPolicy.staleMs]. A location change
- * and a source toggle are the same request — "show me this" — so they share one limit (2 h at
- * ≥ 70 % or on a charger, otherwise 4 h).
+ * forecast **at that site** is past the normal background cadence ([ForecastHorizonCadence], 10 h
+ * on a charger or at ≥ 70 %). A move is not a look: looking is what [ViewingForecastRefresh] judges
+ * (2 h, 4 h metered), on the popup open or a screen that follows. User, 2026-11-28: "Location toggle
+ * shouldn't fetch, instead one of the other methods should fetch, such as older than 10 hours, or
+ * viewing older than 4 hours."
  *
- * It was every move: on 2026-11-21 switching back to Mountain View refetched NWS twice although its
- * Mountain View forecast was 86 min old (desktop judged a move against 15 min, and the window sent
- * its own unconditional fetch beside the daemon's). Observations are not decided here; each
- * platform's usual observation freshness still applies.
+ * It was every move until 2026-11-21 (NWS refetched at 86 min old on a switch back to Mountain
+ * View), then the source-switch limit (2 h at ≥ 70 % or on a charger, else 4 h) until 2026-11-28,
+ * which still refetched Google on most Scottsdale ↔ Mountain View toggles. Observations are not
+ * decided here; each platform's usual observation freshness still applies.
  * plans/261121-location-change-honours-fresh-cache.md
  */
 object LocationChangeRefreshPolicy {
@@ -22,7 +25,8 @@ object LocationChangeRefreshPolicy {
 
     data class Decision(
         val fetchForecast: Boolean,
-        val staleAfterMs: Long,
+        /** The cadence the move was judged by; null = none scheduled now (only a site with nothing to draw fetches). */
+        val staleAfterMs: Long?,
         val forecastAgeMs: Long?,
         val drawableCache: Boolean,
     ) {
@@ -31,21 +35,19 @@ object LocationChangeRefreshPolicy {
                 "forecastAgeMs=$forecastAgeMs staleAfterMs=$staleAfterMs"
     }
 
-    fun staleAfterMs(isHighBattery: Boolean): Long = SourceToggleRefreshPolicy.staleMs(isHighBattery)
-
     /**
-     * [lastForecastFetchMs]: the oldest per-site last fetch among the displayed sources (null when any
-     * has none at this site). [drawableCache]: the new site's cache is what the screen now shows.
+     * [lastForecastFetchMs]: the displayed source's last fetch at the new site (null when it has none
+     * there). [drawableCache]: the new site's cache is what the screen now shows. [cadenceMs]: the
+     * background cadence now (`ForecastHorizonCadence.intervalMs`).
      */
     fun decide(
         drawableCache: Boolean,
         lastForecastFetchMs: Long?,
         nowMs: Long,
-        isHighBattery: Boolean,
+        cadenceMs: Long?,
     ): Decision {
-        val staleAfter = staleAfterMs(isHighBattery)
         val age = lastForecastFetchMs?.let { nowMs - it }
-        val fetch = !drawableCache || age == null || age >= staleAfter
-        return Decision(fetch, staleAfter, age, drawableCache)
+        val fetch = !drawableCache || age == null || (cadenceMs != null && age >= cadenceMs)
+        return Decision(fetch, cadenceMs, age, drawableCache)
     }
 }

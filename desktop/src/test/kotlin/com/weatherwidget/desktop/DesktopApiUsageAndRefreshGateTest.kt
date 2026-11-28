@@ -1,5 +1,6 @@
 package com.weatherwidget.desktop
 
+import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.local.desktop.DesktopWeatherDatabase
 import com.weatherwidget.test.category.ShortDuration
@@ -77,9 +78,9 @@ class DesktopApiUsageAndRefreshGateTest {
     @Test
     fun `startup refetches the forecast only when due by the cadence`() {
         val cadence = 4 * 3_600_000L
-        val staleAfter = launchForecastStaleAfterMs(STARTUP_REASON, isHighBattery = { false }) { cadence }
+        val staleAfter = launchForecastStaleAfterMs(STARTUP_REASON, WeatherSource.NWS, isHighBattery = { false }) { cadence }
         assertEquals(cadence, staleAfter)
-        assertEquals(Long.MAX_VALUE, launchForecastStaleAfterMs(STARTUP_REASON, isHighBattery = { false }) { null })
+        assertEquals(Long.MAX_VALUE, launchForecastStaleAfterMs(STARTUP_REASON, WeatherSource.NWS, isHighBattery = { false }) { null })
 
         fun atStartup(forecastAgeMin: Long?, cachePresent: Boolean = true) = determineLaunchRefreshAction(
             cachePresent = cachePresent,
@@ -98,7 +99,7 @@ class DesktopApiUsageAndRefreshGateTest {
     @Test
     fun `wake and network restore refetch the forecast only when due by the cadence`() {
         val cadence = 4 * 3_600_000L
-        val staleAfter = launchForecastStaleAfterMs("network:restored", isHighBattery = { false }) { cadence }
+        val staleAfter = launchForecastStaleAfterMs("network:restored", WeatherSource.NWS, isHighBattery = { false }) { cadence }
         assertEquals(cadence, staleAfter)
         // 01:51 on 2026-10-08: a 100-minute-old forecast was refetched on network restore. Now only
         // the observations catch up.
@@ -111,16 +112,16 @@ class DesktopApiUsageAndRefreshGateTest {
         )
         assertEquals(LaunchRefreshAction.OBSERVATIONS, action)
         // A catch-up never leaves a forecast older than 8 h, even with the cadence off.
-        assertEquals(CATCH_UP_FORECAST_MAX_AGE_MS, launchForecastStaleAfterMs("resume:logind", isHighBattery = { false }) { null })
-        // A location the user just picked refetches past the source-toggle limit, not 15 min: an
-        // 86-minute-old Mountain View forecast was refetched on 2026-11-21.
-        assertEquals(4 * 3_600_000L, launchForecastStaleAfterMs(LOCATION_CHANGE_REASON, isHighBattery = { false }) { cadence })
-        assertEquals(2 * 3_600_000L, launchForecastStaleAfterMs(LOCATION_CHANGE_REASON, isHighBattery = { true }) { cadence })
+        assertEquals(CATCH_UP_FORECAST_MAX_AGE_MS, launchForecastStaleAfterMs("resume:logind", WeatherSource.NWS, isHighBattery = { false }) { null })
+        // A location the user just picked refetches only past the background cadence (2026-11-28), not
+        // 15 min (an 86-minute-old Mountain View forecast was refetched on 2026-11-21) nor the look limit.
+        assertEquals(cadence, launchForecastStaleAfterMs(LOCATION_CHANGE_REASON, WeatherSource.NWS, isHighBattery = { false }) { cadence })
+        assertEquals(cadence, launchForecastStaleAfterMs(LOCATION_CHANGE_REASON, WeatherSource.GOOGLE_WEATHER, isHighBattery = { true }) { cadence })
     }
 
     @Test
     fun `cycling the source off a charger refetches only past four hours`() {
-        val staleAfter = launchForecastStaleAfterMs(SOURCE_CYCLE_REASON, isHighBattery = { false }) { 1L }
+        val staleAfter = launchForecastStaleAfterMs(SOURCE_CYCLE_REASON, WeatherSource.NWS, isHighBattery = { false }) { 1L }
         assertEquals(4 * 3_600_000L, staleAfter)
         fun actionAt(ageMs: Long) = determineLaunchRefreshAction(
             cachePresent = true,
@@ -142,7 +143,7 @@ class DesktopApiUsageAndRefreshGateTest {
     @Test
     fun `cycling the source on a charger refetches past two hours`() {
         val nowMs = 1_000_000_000L
-        val staleAfter = launchForecastStaleAfterMs(SOURCE_CYCLE_REASON, isHighBattery = { true }) { 1L }
+        val staleAfter = launchForecastStaleAfterMs(SOURCE_CYCLE_REASON, WeatherSource.NWS, isHighBattery = { true }) { 1L }
         fun actionAt(ageMs: Long) = determineLaunchRefreshAction(
             cachePresent = true,
             lastObservationFetchMs = nowMs,
@@ -152,6 +153,28 @@ class DesktopApiUsageAndRefreshGateTest {
         )
         assertEquals(LaunchRefreshAction.NONE, actionAt(119 * 60_000L))
         assertEquals(LaunchRefreshAction.FULL_FORECAST, actionAt(11_114_571L))
+    }
+
+    /**
+     * User, 2026-11-28 (Google's 100/day ran out): a metered source holds 4 h on a switch even on a
+     * charger. Desktop 2026-11-25..28: 4 of 21 switch-to-Google fetches were 2–4 h old.
+     */
+    @Test
+    fun `cycling to a metered source on a charger refetches only past four hours`() {
+        val nowMs = 1_000_000_000L
+        val staleAfter = launchForecastStaleAfterMs(SOURCE_CYCLE_REASON, WeatherSource.GOOGLE_WEATHER, isHighBattery = { true }) { 1L }
+        println("switch to Google on a charger: staleAfterMs=$staleAfter")
+        assertEquals(4 * 3_600_000L, staleAfter)
+        fun actionAt(ageMs: Long) = determineLaunchRefreshAction(
+            cachePresent = true,
+            lastObservationFetchMs = nowMs,
+            lastForecastFetchMs = nowMs - ageMs,
+            nowMs = nowMs,
+            forecastStaleAfterMs = staleAfter,
+        )
+        // 3.5 h: the 2026-11-25 10:27 switch that fetched Google's 8 hour pages.
+        assertEquals(LaunchRefreshAction.NONE, actionAt(12_600_000L))
+        assertEquals(LaunchRefreshAction.FULL_FORECAST, actionAt(4 * 3_600_000L))
     }
 
     @Test
@@ -209,7 +232,7 @@ class DesktopApiUsageAndRefreshGateTest {
         val hour = 3_600_000L
         val lowBatteryCadence = 24 * hour
         for (reason in listOf("resume:logind", "network:restored")) {
-            val staleAfter = launchForecastStaleAfterMs(reason, isHighBattery = { false }) { lowBatteryCadence }
+            val staleAfter = launchForecastStaleAfterMs(reason, WeatherSource.NWS, isHighBattery = { false }) { lowBatteryCadence }
             assertEquals(8 * hour, staleAfter)
             val action = determineLaunchRefreshAction(
                 cachePresent = true,
@@ -221,8 +244,8 @@ class DesktopApiUsageAndRefreshGateTest {
             assertEquals(LaunchRefreshAction.FULL_FORECAST, action)
         }
         // A shorter cadence still wins (high battery: 4 h).
-        assertEquals(4 * hour, launchForecastStaleAfterMs("resume:logind", isHighBattery = { false }) { 4 * hour })
+        assertEquals(4 * hour, launchForecastStaleAfterMs("resume:logind", WeatherSource.NWS, isHighBattery = { false }) { 4 * hour })
         // The daemon's own launch keeps the cadence: a restart is not the user arriving.
-        assertEquals(lowBatteryCadence, launchForecastStaleAfterMs(STARTUP_REASON, isHighBattery = { false }) { lowBatteryCadence })
+        assertEquals(lowBatteryCadence, launchForecastStaleAfterMs(STARTUP_REASON, WeatherSource.NWS, isHighBattery = { false }) { lowBatteryCadence })
     }
 }

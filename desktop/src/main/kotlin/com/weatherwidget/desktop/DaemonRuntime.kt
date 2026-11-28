@@ -1079,6 +1079,7 @@ internal class DaemonRuntime(
             )
             val forecastStaleAfterMs = launchForecastStaleAfterMs(
                 reason,
+                displaySource,
                 isHighBattery = { PowerDetector.getPowerState().let { ForecastHorizonCadence.isHighBattery(it.isCharging, it.batteryLevel) } },
             ) { activeForecastCadenceMs() }
             val launchRefreshAction = if (launchRefreshSkippedWhileAway(reason, presence.isAway)) {

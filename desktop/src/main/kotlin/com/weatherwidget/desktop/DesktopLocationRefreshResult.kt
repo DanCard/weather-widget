@@ -49,10 +49,10 @@ internal fun locationChangeLaunchAction(
     cached: com.weatherwidget.data.model.ForecastSnapshot?,
     lastObservationFetchMs: Long?,
     nowMs: Long = System.currentTimeMillis(),
-    isHighBattery: Boolean = desktopIsHighBattery(),
+    cadenceMs: Long? = desktopForecastCadenceMs(),
 ): LaunchRefreshAction {
     val drawable = DesktopLocationChangeFeedback.decide(cached, hasRenderOnScreen = true, LocalDate.now(), nowMs).adoptCached
-    val decision = desktopLocationChangeRefresh(dao, config.displaySource, config.lat, config.lon, drawable, nowMs, isHighBattery)
+    val decision = desktopLocationChangeRefresh(dao, config.displaySource, config.lat, config.lon, drawable, nowMs, cadenceMs)
     if (decision.fetchForecast) return LaunchRefreshAction.FULL_FORECAST
     val observationsFresh = lastObservationFetchMs != null && nowMs - lastObservationFetchMs < FRESHNESS_THRESHOLD_MS
     return if (observationsFresh) LaunchRefreshAction.NONE else LaunchRefreshAction.OBSERVATIONS

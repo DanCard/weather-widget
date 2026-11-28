@@ -141,12 +141,13 @@ class DesktopSiteFreshnessTest {
     fun `a picker move to a site fetched 86 minutes ago keeps its cache`() = runTest {
         fetchedAt("NWS", mountainView)
         val now = System.currentTimeMillis()
-        fun moveTo(site: Pair<Double, Double>, atMs: Long, drawable: Boolean = true, highBattery: Boolean = true) =
-            desktopLocationChangeRefresh(dao, "NWS", site.first, site.second, drawable, atMs, highBattery)
+        val hour = 3_600_000L
+        fun moveTo(site: Pair<Double, Double>, atMs: Long, drawable: Boolean = true, cadenceMs: Long? = 10 * hour) =
+            desktopLocationChangeRefresh(dao, "NWS", site.first, site.second, drawable, atMs, cadenceMs)
 
         assertEquals(false, moveTo(mountainView, now + 86 * 60_000L).fetchForecast)
-        assertEquals(true, moveTo(mountainView, now + 3 * 3_600_000L).fetchForecast)
-        assertEquals(false, moveTo(mountainView, now + 3 * 3_600_000L, highBattery = false).fetchForecast)
+        assertEquals("3 h: inside the cadence (2026-11-28)", false, moveTo(mountainView, now + 3 * hour).fetchForecast)
+        assertEquals("10 h: due", true, moveTo(mountainView, now + 10 * hour).fetchForecast)
         assertEquals("nothing to draw", true, moveTo(mountainView, now + 60_000L, drawable = false).fetchForecast)
         assertEquals("never fetched at Scottsdale", true, moveTo(scottsdale, now + 60_000L).fetchForecast)
 

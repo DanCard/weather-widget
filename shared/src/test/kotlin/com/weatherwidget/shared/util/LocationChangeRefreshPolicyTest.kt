@@ -1,24 +1,25 @@
 package com.weatherwidget.shared.util
 
 import com.weatherwidget.test.category.ShortDuration
-import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 
+/** A location change is judged by the background cadence, not the look limit (user, 2026-11-28). */
 @Category(ShortDuration::class)
 class LocationChangeRefreshPolicyTest {
     private val hour = 3_600_000L
     private val now = 1_795_280_000_000L
+    private val cadence = 10 * hour
 
-    private fun decide(ageMs: Long?, highBattery: Boolean = true, drawable: Boolean = true) =
+    private fun decide(ageMs: Long?, drawable: Boolean = true, cadenceMs: Long? = cadence) =
         LocationChangeRefreshPolicy.decide(
             drawableCache = drawable,
             lastForecastFetchMs = ageMs?.let { now - it },
             nowMs = now,
-            isHighBattery = highBattery,
-        ).also { println(it.logLine("NWS")) }
+            cadenceMs = cadenceMs,
+        ).also { println(it.logLine("GOOGLE_WEATHER")) }
 
     @Test
     fun `a site fetched 86 minutes ago keeps its cache (2026-11-21 Mountain View)`() {
@@ -26,14 +27,11 @@ class LocationChangeRefreshPolicyTest {
     }
 
     @Test
-    fun `past two hours at high battery the move refetches`() {
-        assertTrue(decide(3 * hour).fetchForecast)
-    }
-
-    @Test
-    fun `at low battery the limit is four hours`() {
-        assertFalse(decide(3 * hour, highBattery = false).fetchForecast)
-        assertTrue(decide(5 * hour, highBattery = false).fetchForecast)
+    fun `a toggle back to a site fetched hours ago keeps its cache until the cadence`() {
+        // Desktop 2026-11-25..27: switches back to Mountain View refetched Google at 4-18 h.
+        assertFalse(decide(4 * hour).fetchForecast)
+        assertFalse(decide(10 * hour - 1).fetchForecast)
+        assertTrue(decide(10 * hour).fetchForecast)
     }
 
     @Test
@@ -43,8 +41,8 @@ class LocationChangeRefreshPolicyTest {
     }
 
     @Test
-    fun `the limit is the source toggle's`() {
-        assertEquals(SourceToggleRefreshPolicy.staleMs(true), LocationChangeRefreshPolicy.staleAfterMs(true))
-        assertEquals(SourceToggleRefreshPolicy.staleMs(false), LocationChangeRefreshPolicy.staleAfterMs(false))
+    fun `with no cadence scheduled only a site with nothing to draw fetches`() {
+        assertFalse(decide(30 * hour, cadenceMs = null).fetchForecast)
+        assertTrue(decide(30 * hour, drawable = false, cadenceMs = null).fetchForecast)
     }
 }

@@ -1,8 +1,11 @@
 package com.weatherwidget.shared.util
 
+import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.data.remote.ForecastHorizonCadence
+
 /**
- * Keeps a source the user just reached for within [ViewingRefreshPolicy.FORECAST_STALE_WHILE_VIEWING_MS]
- * at ≥ 70 % or on a charger. Each platform calls [run] only on a known look (Android: a widget tap;
+ * Keeps a source the user just reached for within [ViewingRefreshPolicy.forecastStaleWhileViewingMs]
+ * (2 h free, 4 h metered) at ≥ 70 % or on a charger. Each platform calls [run] only on a known look (Android: a widget tap;
  * desktop: opening the popup; both: opening Forecast Comparison or Observations): a screen coming on does not count, because neither says what is being
  * looked at. A refresh it starts shows its messages. The rule, its cooldown and its log line live here; the
  * [Host] supplies state and starts a fetch that is forced for that one source, because a normal sync
@@ -26,9 +29,10 @@ object ViewingForecastRefresh {
 
     /** Requests a fetch for each viewed source past the limit; returns the sources it asked for. */
     suspend fun run(host: Host, trigger: String, nowMs: Long): List<String> {
-        val limitMs = ViewingRefreshPolicy.forecastIntervalMs(host.isCharging, host.batteryLevel, isScreenOn = true)
-        if (limitMs != ViewingRefreshPolicy.FORECAST_STALE_WHILE_VIEWING_MS) return emptyList()
+        // Below 70 % and off a charger a look refreshes nothing: the background cadence holds.
+        if (!ForecastHorizonCadence.isHighBattery(host.isCharging, host.batteryLevel)) return emptyList()
         val stale = host.viewedSourceIds().filter { id ->
+            val limitMs = ViewingRefreshPolicy.forecastStaleWhileViewingMs(WeatherSource.fromId(id))
             val last = host.lastFetchMs(id)
             val requested = host.lastRequestMs(id)
             (last == null || nowMs - last >= limitMs) &&

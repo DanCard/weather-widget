@@ -173,14 +173,19 @@ const val STARTUP_REASON = "startup"
  *   Google requests per restart (plans/261008-desktop-startup-respects-forecast-cadence.md). A launch
  *   with no cache still fetches (`cachePresent`), and observations still catch up;
  * - cycling the displayed source ([SOURCE_CYCLE_REASON]): [SourceToggleRefreshPolicy.staleMs], 2 h
- *   at ≥ 70 % or on a charger ([isHighBattery]) and 4 h otherwise, in the daily and hourly views alike (a source with no cache still fetches: `cachePresent`);
+ *   at ≥ 70 % or on a charger ([isHighBattery]) and 4 h otherwise (4 h either way for a metered [source]), in the daily and hourly views alike (a source with no cache still fetches: `cachePresent`);
  * - otherwise the user-present [FORECAST_FRESHNESS_THRESHOLD_MS].
  */
-fun launchForecastStaleAfterMs(reason: String, isHighBattery: () -> Boolean, cadenceMs: () -> Long?): Long = when {
+fun launchForecastStaleAfterMs(
+    reason: String,
+    source: com.weatherwidget.data.model.WeatherSource,
+    isHighBattery: () -> Boolean,
+    cadenceMs: () -> Long?,
+): Long = when {
     isAutomaticCatchUp(reason) -> minOf(cadenceMs() ?: Long.MAX_VALUE, CATCH_UP_FORECAST_MAX_AGE_MS)
     reason == STARTUP_REASON -> cadenceMs() ?: Long.MAX_VALUE
-    reason == SOURCE_CYCLE_REASON -> com.weatherwidget.shared.util.SourceToggleRefreshPolicy.staleMs(isHighBattery())
-    reason == LOCATION_CHANGE_REASON -> com.weatherwidget.shared.util.LocationChangeRefreshPolicy.staleAfterMs(isHighBattery())
+    reason == SOURCE_CYCLE_REASON -> com.weatherwidget.shared.util.SourceToggleRefreshPolicy.staleMs(isHighBattery(), source)
+    reason == LOCATION_CHANGE_REASON -> cadenceMs() ?: Long.MAX_VALUE
     else -> FORECAST_FRESHNESS_THRESHOLD_MS
 }
 

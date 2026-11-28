@@ -1,6 +1,6 @@
 package com.weatherwidget.shared.util
 
-import com.weatherwidget.data.remote.ForecastHorizonCadence
+import com.weatherwidget.data.model.WeatherSource
 
 /**
  * What to refresh while the user is looking at the app (screen on: Android's graph render, desktop's
@@ -11,7 +11,8 @@ import com.weatherwidget.data.remote.ForecastHorizonCadence
  * - **The forecast** refreshes only once it is due by the normal background cadence — never sooner
  *   because the screen is on: Android cannot tell which widget is on screen. A tap or an opened popup
  *   is the one known look; [ViewingForecastRefresh] holds that source to
- *   [FORECAST_STALE_WHILE_VIEWING_MS] at ≥ 70 % or on a charger (user, 2026-11-01).
+ *   [forecastStaleWhileViewingMs] at ≥ 70 % or on a charger (user, 2026-11-01; metered sources
+ *   4 h since 2026-11-28).
  *
  * Until 2026-10-08 the forecast used the 15 minutes too ("cloud-while-viewing"), which fetched the
  * whole forecast — 3 billed Google `forecast/hours` pages — up to four times an hour per client.
@@ -21,8 +22,19 @@ import com.weatherwidget.data.remote.ForecastHorizonCadence
 object ViewingRefreshPolicy {
     const val ACTUALS_STALE_WHILE_VIEWING_MS = 15 * 60 * 1000L
 
-    /** How old the viewed source's forecast may be at ≥ 70 % or on a charger. */
+    /** How old a free source's viewed forecast may be at ≥ 70 % or on a charger. */
     const val FORECAST_STALE_WHILE_VIEWING_MS = 2 * 60 * 60 * 1000L
+
+    /**
+     * The same for a metered source ([WeatherSource.requiresApiKey]): every fetch spends a billed
+     * quota shared by all devices. User, 2026-11-28, after Google's 100/day ran out: "2 hour staleness
+     * moves to 4 hours for metered APIs".
+     */
+    const val METERED_FORECAST_STALE_WHILE_VIEWING_MS = 4 * 60 * 60 * 1000L
+
+    /** [FORECAST_STALE_WHILE_VIEWING_MS], or [METERED_FORECAST_STALE_WHILE_VIEWING_MS] for a metered [source]. */
+    fun forecastStaleWhileViewingMs(source: WeatherSource): Long =
+        if (source.requiresApiKey) METERED_FORECAST_STALE_WHILE_VIEWING_MS else FORECAST_STALE_WHILE_VIEWING_MS
 
     /** The wait after a viewing fetch request: a failure records no fetch, so it would otherwise retry on every look. */
     const val FORECAST_RETRY_COOLDOWN_MS = 15 * 60 * 1000L
@@ -30,14 +42,6 @@ object ViewingRefreshPolicy {
     data class Decision(val refreshActuals: Boolean, val refreshForecast: Boolean) {
         val any: Boolean get() = refreshActuals || refreshForecast
     }
-
-    /** How old a tapped source's forecast may be right now: the viewing limit, else the normal cadence. */
-    fun forecastIntervalMs(isCharging: Boolean, batteryLevel: Int, isScreenOn: Boolean): Long =
-        if (isScreenOn && ForecastHorizonCadence.isHighBattery(isCharging, batteryLevel)) {
-            FORECAST_STALE_WHILE_VIEWING_MS
-        } else {
-            ForecastHorizonCadence.intervalMs(isCharging, batteryLevel, isScreenOn)
-        }
 
     /**
      * @param lastActualsAtMs last current-temp/actuals fetch for the viewed source; null = never.

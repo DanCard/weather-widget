@@ -21,7 +21,7 @@ import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
-/** Opening Forecast Comparison or Observations holds that one source to the 2-hour limit (user, 2026-11-01). */
+/** Opening Forecast Comparison or Observations holds that one source to the 2-hour limit (user, 2026-11-01), 4 h if metered (2026-11-28). */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
 @Category(LongDuration::class)
@@ -44,9 +44,9 @@ class ViewingForecastScreenOpenRoboTest {
         WeatherDatabase.setIsTesting(false)
     }
 
-    private fun open(level: Int, charging: Boolean = false) = runBlocking {
+    private fun open(level: Int, charging: Boolean = false, source: WeatherSource = WeatherSource.NWS) = runBlocking {
         every { BatterySnapshotProvider.snapshot(any()) } returns BatterySnapshot(isCharging = charging, batteryLevel = level)
-        ViewingForecastRefresher.onScreenOpen(context, WeatherSource.NWS, lat, lon, "history_open") { fetches++ }
+        ViewingForecastRefresher.onScreenOpen(context, source, lat, lon, "history_open") { fetches++ }
     }
 
     private fun rows() = runBlocking {
@@ -83,5 +83,22 @@ class ViewingForecastScreenOpenRoboTest {
         open(level = 60)
 
         assertEquals(0, fetches)
+    }
+
+    /** User, 2026-11-28: metered sources hold 4 h. Google 3 h old: no fetch; 4 h old: one fetch. */
+    @Test
+    fun `a metered source waits until 4 hours`() {
+        val google = WeatherSource.GOOGLE_WEATHER
+        val now = System.currentTimeMillis()
+        WidgetStateManager(context).markLongFetch(google.id, lat, lon, now - 3 * hour)
+        open(level = 85, source = google)
+        println("Google 3 h old: fetches=$fetches rows=${rows()}")
+        assertEquals(0, fetches)
+
+        WidgetStateManager(context).markLongFetch(google.id, lat, lon, now - 4 * hour - 60_000L)
+        open(level = 85, source = google)
+        println("Google 4 h old: fetches=$fetches rows=${rows()}")
+        assertEquals(1, fetches)
+        assertEquals(true, rows().single().startsWith("source=GOOGLE_WEATHER trigger=history_open ageMin=241"))
     }
 }

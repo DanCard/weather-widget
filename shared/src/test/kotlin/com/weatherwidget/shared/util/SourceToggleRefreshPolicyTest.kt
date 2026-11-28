@@ -1,5 +1,6 @@
 package com.weatherwidget.shared.util
 
+import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -10,12 +11,19 @@ class SourceToggleRefreshPolicyTest {
     private val hour = 3_600_000L
 
     @Test
-    fun `at high battery or on a charger a toggle refreshes past two hours`() {
-        assertEquals(2 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true))
+    fun `at high battery or on a charger a toggle to a free source refreshes past two hours`() {
+        assertEquals(2 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.NWS))
     }
 
     @Test
     fun `at low battery a toggle refreshes past four hours`() {
-        assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = false))
+        assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = false, WeatherSource.NWS))
+        assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = false, WeatherSource.GOOGLE_WEATHER))
+    }
+
+    @Test
+    fun `a toggle to a metered source refreshes past four hours even at high battery`() {
+        assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.GOOGLE_WEATHER))
+        assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.SILURIAN))
     }
 }

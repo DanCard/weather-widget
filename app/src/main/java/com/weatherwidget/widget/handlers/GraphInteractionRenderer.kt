@@ -108,6 +108,7 @@ internal object GraphInteractionRenderer {
             state,
             nowMs,
             com.weatherwidget.data.remote.ForecastHorizonCadence.isHighBattery(battery.isCharging, battery.batteryLevel),
+            source,
         )
     }
 

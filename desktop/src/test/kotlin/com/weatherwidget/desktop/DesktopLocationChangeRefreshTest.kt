@@ -75,13 +75,15 @@ class DesktopLocationChangeRefreshTest {
         val repo = fetchedAt(mountainView)
         val cached = repo.loadCached()
         val now = System.currentTimeMillis()
-        fun actionAt(ageMs: Long, highBattery: Boolean = true, lastObs: Long? = now + ageMs) =
-            locationChangeLaunchAction(dao, config(mountainView), cached, lastObs, now + ageMs, highBattery)
+        val hour = 3_600_000L
+        fun actionAt(ageMs: Long, cadenceMs: Long? = 10 * hour, lastObs: Long? = now + ageMs) =
+            locationChangeLaunchAction(dao, config(mountainView), cached, lastObs, now + ageMs, cadenceMs)
 
         assertEquals("86 min: the cache stands", LaunchRefreshAction.NONE, actionAt(86 * 60_000L))
         assertEquals("observations still catch up", LaunchRefreshAction.OBSERVATIONS, actionAt(86 * 60_000L, lastObs = null))
-        assertEquals("3 h on a charger: past 2 h", LaunchRefreshAction.FULL_FORECAST, actionAt(3 * 3_600_000L))
-        assertEquals("3 h on low battery: inside 4 h", LaunchRefreshAction.NONE, actionAt(3 * 3_600_000L, highBattery = false))
+        // User, 2026-11-28: a toggle is not a look; only the background cadence refetches on a move.
+        assertEquals("4 h: inside the 10 h cadence", LaunchRefreshAction.NONE, actionAt(4 * hour))
+        assertEquals("10 h: the cadence is due", LaunchRefreshAction.FULL_FORECAST, actionAt(10 * hour))
 
         val logged = dao.getRecentLogsByTags(listOf(LocationChangeRefreshPolicy.TAG))
         logged.forEach { println(it.message) }
@@ -95,7 +97,7 @@ class DesktopLocationChangeRefreshTest {
         assertEquals(
             "never fetched at Scottsdale",
             LaunchRefreshAction.FULL_FORECAST,
-            locationChangeLaunchAction(dao, config(scottsdale), cached = null, lastObservationFetchMs = now, nowMs = now, isHighBattery = true),
+            locationChangeLaunchAction(dao, config(scottsdale), cached = null, lastObservationFetchMs = now, nowMs = now, cadenceMs = 10 * 3_600_000L),
         )
     }
 
