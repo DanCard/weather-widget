@@ -32,6 +32,11 @@ for the source's full supported horizon; there is no shorter three-day forecast 
   resize is not a tap, so it checks nothing. Any refresh a tap or click starts, a source switch or arrow
   included, shows the queued and completed messages; a tap that starts none shows nothing. A request
   blocks another for that source for 15 minutes, so a failing provider is not retried on every tap.
+- Android Forecast Comparison also fetches the first visible source whose last 3 days still lack
+  `daily_history` after a local recompute (`HistoryGapRefresh`; reason `history_missing_extremes_<SOURCE>`).
+  That source alone, at most once per source per 5 minutes: only Settings → Refresh data refetches every
+  source, and a gap the provider cannot fill would otherwise be re-asked on every load. Desktop has no
+  automatic fetch here.
 - A screen-on moves the next wake to the screen-on due time (Android `SCREEN_ON_FORECAST`). The desktop
   forecast loop re-plans on every screen wake, which has the same effect. Since 2026-11-05 screen-on and
   screen-off share the 10-hour interval, so this no longer moves the wake earlier; a source the user

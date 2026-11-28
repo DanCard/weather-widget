@@ -54,7 +54,6 @@ import com.weatherwidget.widget.ForecastEvolutionRenderer
 import com.weatherwidget.widget.ViewMode
 import com.weatherwidget.widget.WidgetActionReceiver
 import com.weatherwidget.widget.WidgetConstants
-import com.weatherwidget.widget.WidgetWorkScheduler
 import com.weatherwidget.widget.WidgetStateManager
 import com.weatherwidget.widget.handlers.DayClickHelper
 import com.weatherwidget.widget.handlers.WidgetIntentRouter
@@ -667,12 +666,13 @@ class ForecastComparisonActivity : AppCompatActivity() {
             val missingDates = forecastDates - existingDates
             if (missingDates.isNotEmpty()) {
                 Log.d(TAG, "Still missing ${source.id} daily_history after local recompute for ${missingDates.size} date(s): $missingDates")
-                // Opening history surfaces gaps in stored actuals; trigger a widget refresh so the
-                // background fetch backfills them before the user looks at another day.
-                WidgetWorkScheduler.enqueueRedundantImmediateSync(
+                // Opening history surfaces gaps in stored actuals; fetch that source in the
+                // background so they are backfilled before the user looks at another day.
+                HistoryGapRefresh.request(
                     context = this,
-                    forceRefresh = true,
-                    reason = "history_missing_extremes_${source.id}",
+                    stateManager = widgetStateManager,
+                    widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID),
+                    source = source,
                 )
                 break
             }
