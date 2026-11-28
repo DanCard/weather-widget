@@ -173,7 +173,7 @@ const val STARTUP_REASON = "startup"
  *   Google requests per restart (plans/261008-desktop-startup-respects-forecast-cadence.md). A launch
  *   with no cache still fetches (`cachePresent`), and observations still catch up;
  * - cycling the displayed source ([SOURCE_CYCLE_REASON]): [SourceToggleRefreshPolicy.staleMs], 2 h
- *   at ≥ 70 % or on a charger ([isHighBattery]) and 4 h otherwise (4 h either way for a metered [source]), in the daily and hourly views alike (a source with no cache still fetches: `cachePresent`);
+ *   at ≥ 70 % or on a charger ([isHighBattery]) and 4 h otherwise (4 h either way for a tight-quota [source], Google), in the daily and hourly views alike (a source with no cache still fetches: `cachePresent`);
  * - otherwise the user-present [FORECAST_FRESHNESS_THRESHOLD_MS].
  */
 fun launchForecastStaleAfterMs(

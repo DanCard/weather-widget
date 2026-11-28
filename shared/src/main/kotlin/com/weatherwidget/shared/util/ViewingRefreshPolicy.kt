@@ -11,8 +11,8 @@ import com.weatherwidget.data.model.WeatherSource
  * - **The forecast** refreshes only once it is due by the normal background cadence — never sooner
  *   because the screen is on: Android cannot tell which widget is on screen. A tap or an opened popup
  *   is the one known look; [ViewingForecastRefresh] holds that source to
- *   [forecastStaleWhileViewingMs] at ≥ 70 % or on a charger (user, 2026-11-01; metered sources
- *   4 h since 2026-11-28).
+ *   [forecastStaleWhileViewingMs] at ≥ 70 % or on a charger (user, 2026-11-01; Google 4 h since
+ *   2026-11-28).
  *
  * Until 2026-10-08 the forecast used the 15 minutes too ("cloud-while-viewing"), which fetched the
  * whole forecast — 3 billed Google `forecast/hours` pages — up to four times an hour per client.
@@ -22,19 +22,20 @@ import com.weatherwidget.data.model.WeatherSource
 object ViewingRefreshPolicy {
     const val ACTUALS_STALE_WHILE_VIEWING_MS = 15 * 60 * 1000L
 
-    /** How old a free source's viewed forecast may be at ≥ 70 % or on a charger. */
+    /** How old a viewed forecast may be at ≥ 70 % or on a charger. */
     const val FORECAST_STALE_WHILE_VIEWING_MS = 2 * 60 * 60 * 1000L
 
     /**
-     * The same for a metered source ([WeatherSource.requiresApiKey]): every fetch spends a billed
-     * quota shared by all devices. User, 2026-11-28, after Google's 100/day ran out: "2 hour staleness
-     * moves to 4 hours for metered APIs".
+     * The same for a source with a tight shared quota ([WeatherSource.tightSharedQuota], Google):
+     * every fetch spends a small daily quota shared by all devices. User, 2026-11-28, after Google's
+     * 100/day ran out: "2 hour staleness moves to 4 hours for metered APIs", then narrowed to Google,
+     * the only provider that has refused requests.
      */
-    const val METERED_FORECAST_STALE_WHILE_VIEWING_MS = 4 * 60 * 60 * 1000L
+    const val TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS = 4 * 60 * 60 * 1000L
 
-    /** [FORECAST_STALE_WHILE_VIEWING_MS], or [METERED_FORECAST_STALE_WHILE_VIEWING_MS] for a metered [source]. */
+    /** [FORECAST_STALE_WHILE_VIEWING_MS], or [TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS] for a tight-quota [source]. */
     fun forecastStaleWhileViewingMs(source: WeatherSource): Long =
-        if (source.requiresApiKey) METERED_FORECAST_STALE_WHILE_VIEWING_MS else FORECAST_STALE_WHILE_VIEWING_MS
+        if (source.tightSharedQuota) TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS else FORECAST_STALE_WHILE_VIEWING_MS
 
     /** The wait after a viewing fetch request: a failure records no fetch, so it would otherwise retry on every look. */
     const val FORECAST_RETRY_COOLDOWN_MS = 15 * 60 * 1000L

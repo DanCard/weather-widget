@@ -5,7 +5,7 @@ import com.weatherwidget.data.model.WeatherSource
 /**
  * How old the source a user toggles to may be before the toggle refreshes it, in the daily view and
  * in every hourly view (temperature, cloud, rain) alike: the viewing limit
- * ([ViewingRefreshPolicy.forecastStaleWhileViewingMs]: 2 hours, 4 for a metered source) at ≥ 70 % or
+ * ([ViewingRefreshPolicy.forecastStaleWhileViewingMs]: 2 hours, 4 for Google) at ≥ 70 % or
  * on a charger, otherwise 4 hours. The refresh is a full (LONG) fetch, like every other (`ForecastHorizonCadence`).
  *
  * A source with nothing to draw still fetches at once — that arm is the platforms' own

@@ -156,11 +156,11 @@ class DesktopApiUsageAndRefreshGateTest {
     }
 
     /**
-     * User, 2026-11-28 (Google's 100/day ran out): a metered source holds 4 h on a switch even on a
+     * User, 2026-11-28 (Google's 100/day ran out): Google holds 4 h on a switch even on a
      * charger. Desktop 2026-11-25..28: 4 of 21 switch-to-Google fetches were 2–4 h old.
      */
     @Test
-    fun `cycling to a metered source on a charger refetches only past four hours`() {
+    fun `cycling to Google on a charger refetches only past four hours`() {
         val nowMs = 1_000_000_000L
         val staleAfter = launchForecastStaleAfterMs(SOURCE_CYCLE_REASON, WeatherSource.GOOGLE_WEATHER, isHighBattery = { true }) { 1L }
         println("switch to Google on a charger: staleAfterMs=$staleAfter")

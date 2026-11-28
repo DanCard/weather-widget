@@ -66,7 +66,7 @@ object SourceStalenessProbe {
 
     /**
      * True when switching to this source should trigger a forced network fetch: its data is either
-     * absent/incomplete, or older than [SourceToggleRefreshPolicy.staleMs] (2 h at ≥ 70 % or on a charger, else 4 h; a metered source 4 h).
+     * absent/incomplete, or older than [SourceToggleRefreshPolicy.staleMs] (2 h at ≥ 70 % or on a charger, else 4 h; Google 4 h).
      *
      * The age check doubles as the per-source cooldown — once a toggle-triggered fetch lands,
      * fetchedAt is young, so toggling away and back is a no-op.

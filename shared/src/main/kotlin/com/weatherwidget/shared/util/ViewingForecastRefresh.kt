@@ -5,7 +5,7 @@ import com.weatherwidget.data.remote.ForecastHorizonCadence
 
 /**
  * Keeps a source the user just reached for within [ViewingRefreshPolicy.forecastStaleWhileViewingMs]
- * (2 h free, 4 h metered) at ≥ 70 % or on a charger. Each platform calls [run] only on a known look (Android: a widget tap;
+ * (2 h; Google 4 h) at ≥ 70 % or on a charger. Each platform calls [run] only on a known look (Android: a widget tap;
  * desktop: opening the popup; both: opening Forecast Comparison or Observations): a screen coming on does not count, because neither says what is being
  * looked at. A refresh it starts shows its messages. The rule, its cooldown and its log line live here; the
  * [Host] supplies state and starts a fetch that is forced for that one source, because a normal sync

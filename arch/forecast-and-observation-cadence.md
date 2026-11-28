@@ -24,9 +24,9 @@ for the source's full supported horizon; there is no shorter three-day forecast 
 - On a charger, a forecast also comes due 45 minutes before the device is predicted to leave the
   charger (see [pre-unplug fetch](#pre-unplug-fetch)), and the overnight fetch that would be overwritten
   first is skipped.
-- **A source the user reaches for stays within 2 hours (4 hours if metered)** at battery ≥ 70% or on a
-  charger. Metered = `WeatherSource.requiresApiKey` (Google, Tomorrow.io, Silurian, WeatherAPI,
-  OpenWeatherMap, Visual Crossing): every fetch spends a quota shared by all devices
+- **A source the user reaches for stays within 2 hours (Google 4 hours)** at battery ≥ 70% or on a
+  charger. Google is the one source with `WeatherSource.tightSharedQuota`: a small daily quota shared by
+  every device, and the only provider that has refused requests
   (`ViewingRefreshPolicy.forecastStaleWhileViewingMs`, 2026-11-28). Neither
   platform can tell what is on screen, so a screen coming on never fetches. Tapping a widget (Android),
   opening the popup (desktop), or opening Forecast Comparison or Observations (both) checks that one source,
@@ -43,9 +43,9 @@ for the source's full supported horizon; there is no shorter three-day forecast 
 - A screen-on moves the next wake to the screen-on due time (Android `SCREEN_ON_FORECAST`). The desktop
   forecast loop re-plans on every screen wake, which has the same effect. Since 2026-11-05 screen-on and
   screen-off share the 10-hour interval, so this no longer moves the wake earlier; a source the user
-  reaches for still refreshes within 2 hours (4 if metered).
+  reaches for still refreshes within 2 hours (Google 4).
 - Switching to a source fetches its forecast when it is at least 2 hours old at battery ≥ 70% or on a
-  charger, otherwise 4 hours; a metered source 4 hours either way (`SourceToggleRefreshPolicy`; desktop
+  charger, otherwise 4 hours; Google 4 hours either way (`SourceToggleRefreshPolicy`; desktop
   `LAUNCH_REFRESH_CHECK reason=source_change`). A location change does not use this limit; see
   [Targeted and early refreshes](#targeted-and-early-refreshes).
 - Adding, removing or reordering sources (in Settings or via Forecast Comparison's "Set API order")

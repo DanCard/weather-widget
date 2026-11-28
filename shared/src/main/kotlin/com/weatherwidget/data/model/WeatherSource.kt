@@ -61,6 +61,15 @@ enum class WeatherSource(
      * moment sources other than Silurian gained build-time fallbacks.
      */
     val requiresApiKey: Boolean = false,
+    /**
+     * True when the provider enforces a small daily quota shared by every device on the key, so a
+     * fetch the user did not need costs the others theirs. Only Google: it is the one provider that
+     * has refused requests (25 of 3,044 since 2026-10-08, `ForecastHoursQueriesPerDay`); every other
+     * keyed source has refused none (user, 2026-11-28: "only google is metered heavily"). A flag,
+     * not a number: the limit lives in each provider's console. Read by
+     * `ViewingRefreshPolicy.forecastStaleWhileViewingMs`.
+     */
+    val tightSharedQuota: Boolean = false,
 ) {
     NWS(
         id = "NWS",
@@ -184,6 +193,7 @@ enum class WeatherSource(
         supportsCloudActuals = false,
         signupUrl = "https://developers.google.com/maps/documentation/weather/get-api-key",
         requiresApiKey = true,
+        tightSharedQuota = true,
     ),
     ;
 

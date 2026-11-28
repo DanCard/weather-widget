@@ -10,7 +10,7 @@ package com.weatherwidget.shared.util
  * forecast is refetched only when that site has nothing to draw, or when the displayed source's
  * forecast **at that site** is past the normal background cadence ([ForecastHorizonCadence], 10 h
  * on a charger or at ≥ 70 %). A move is not a look: looking is what [ViewingForecastRefresh] judges
- * (2 h, 4 h metered), on the popup open or a screen that follows. User, 2026-11-28: "Location toggle
+ * (2 h, Google 4 h), on the popup open or a screen that follows. User, 2026-11-28: "Location toggle
  * shouldn't fetch, instead one of the other methods should fetch, such as older than 10 hours, or
  * viewing older than 4 hours."
  *

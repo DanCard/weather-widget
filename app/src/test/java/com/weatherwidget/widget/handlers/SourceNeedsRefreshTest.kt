@@ -122,12 +122,14 @@ class SourceNeedsRefreshTest {
         assertFalse(SourceStalenessProbe.sourceNeedsRefresh(complete(now + 60_000L), now, isHighBattery = false, WeatherSource.NWS))
     }
 
-    /** User, 2026-11-28: metered sources hold 4 h on a toggle even at high battery; a free one 2 h. */
+    /** User, 2026-11-28: Google holds 4 h on a toggle even at high battery; every other source 2 h. */
     @Test
-    fun meteredSource_waitsFourHoursAtHighBattery() {
+    fun google_waitsFourHoursAtHighBattery() {
         val threeHoursAgo = complete(now - 3 * 3_600_000L)
         assertTrue(SourceStalenessProbe.sourceNeedsRefresh(threeHoursAgo, now, isHighBattery = true, WeatherSource.NWS))
         assertFalse(SourceStalenessProbe.sourceNeedsRefresh(threeHoursAgo, now, isHighBattery = true, WeatherSource.GOOGLE_WEATHER))
+        // Keyed but never quota-refused: the 2 h limit.
+        assertTrue(SourceStalenessProbe.sourceNeedsRefresh(threeHoursAgo, now, isHighBattery = true, WeatherSource.TOMORROW_IO))
         assertTrue(
             SourceStalenessProbe.sourceNeedsRefresh(complete(now - 4 * 3_600_000L), now, isHighBattery = true, WeatherSource.GOOGLE_WEATHER),
         )
