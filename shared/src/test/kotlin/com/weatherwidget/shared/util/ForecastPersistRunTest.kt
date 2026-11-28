@@ -46,6 +46,11 @@ class ForecastPersistRunTest {
 
         override suspend fun storedHourly(startMs: Long, endMs: Long) = live.values.filter { it.dateTime in startMs..endMs }
         override suspend fun writeHourly(rows: List<HourlyForecast>) = rows.forEach { live[it.dateTime] = it }
+        override suspend fun confirmHourly(nowMs: Long): Int {
+            val ahead = live.values.filter { it.dateTime > nowMs }
+            ahead.forEach { live[it.dateTime] = it.copy(confirmedAt = nowMs) }
+            return ahead.size
+        }
         override fun elapsedStore(label: Long, nowMs: Long) = object : ElapsedForecastBackfill.Store {
             override suspend fun insert(rows: List<HourlyForecast>) {
                 rows.forEach {
@@ -62,7 +67,8 @@ class ForecastPersistRunTest {
                 daily += DailyForecastWrite.Stored(row.date, row.values, today.toEpochDay() * 86_400_000L, nowMs, nowMs, "${row.date}@$nowMs")
             }
         }
-        override suspend fun log(tag: String, message: String, level: String) = Unit
+        val logs = mutableListOf<String>()
+        override suspend fun log(tag: String, message: String, level: String) { logs += "$tag $message" }
     }
 
     private fun hr(at: Long, pop: Int? = 10) = HourlyForecast(at, 60f, "Clear", precipProbability = pop, cloudCover = 40)
@@ -89,6 +95,41 @@ class ForecastPersistRunTest {
 
         assertEquals((-6..-3).map { hour0 + it * h }, host.backfilled.map { it.second.dateTime })
         assertEquals((0..3).map { hour0 + it * h }, host.live.keys.toList())
+    }
+
+    @Test
+    fun `a skipped hourly download confirms the stored hours that have not started, and keeps the daily summaries`() {
+        val host = FakeHost()
+        persist(host, ForecastPersistRun.Fetch(hourly = hours(-2, 30), daily = listOf(day(0), day(1)), keep = null))
+        val before = host.live.toMap()
+        val summariesBefore = host.daily.associate { it.date to it.values.summary }
+
+        val later = now + 2 * h
+        val result = runBlocking {
+            ForecastPersistRun(host).persist(
+                ForecastPersistRun.Fetch(hourly = emptyList(), daily = listOf(day(0), day(1)), keep = null, confirmHourly = true),
+                later,
+                zone,
+            )
+        }
+
+        val ahead = before.keys.filter { it > later }
+        assertEquals(ahead.size, result.confirmedHours)
+        assertTrue(result.wroteAny)
+        assertEquals("only hours that have not started", ahead.toSet(), host.live.values.filter { it.confirmedAt == later }.map { it.dateTime }.toSet())
+        assertTrue("nothing else in a row changes", host.live.all { (t, row) -> row.copy(confirmedAt = before.getValue(t).confirmedAt) == before.getValue(t) })
+        val newest = DailyForecastWrite.newestExactByDate(host.daily).mapValues { it.value.values.summary }
+        assertEquals("the daily rows keep their hourly summaries", summariesBefore.filterKeys { it in newest.keys }, newest.filterKeys { it in summariesBefore.keys })
+        assertTrue(host.logs.toString(), host.logs.any { it.startsWith("${ForecastPersistRun.CONFIRM_TAG} source=OPEN_METEO") && it.endsWith("rows=${ahead.size}") })
+        println("ForecastPersistRunTest: ${host.logs.filter { it.startsWith(ForecastPersistRun.CONFIRM_TAG) }}")
+    }
+
+    @Test
+    fun `a fetch that downloaded its hours confirms nothing`() {
+        val host = FakeHost()
+        persist(host, ForecastPersistRun.Fetch(hourly = hours(0, 5), daily = null, keep = null))
+        assertTrue(host.live.values.all { it.confirmedAt == null })
+        assertTrue(host.logs.none { it.startsWith(ForecastPersistRun.CONFIRM_TAG) })
     }
 
     @Test

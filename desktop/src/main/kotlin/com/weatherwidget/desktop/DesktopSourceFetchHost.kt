@@ -24,6 +24,13 @@ internal class DesktopSourceFetchHost(
             ?.filter { it.locationLat == latitude && it.locationLon == longitude }
             .orEmpty()
 
+    override suspend fun storedGoogleDays(latitude: Double, longitude: Double, from: java.time.LocalDate, to: java.time.LocalDate) =
+        weatherDao?.let { dao ->
+            com.weatherwidget.shared.util.DailyForecastWrite.newestExactByDate(
+                dao.storedForecastsAtSite(latitude, longitude, WeatherSource.GOOGLE_WEATHER.id, from, to),
+            ).mapValues { it.value.values }
+        }.orEmpty()
+
     override suspend fun googleNeedsHistory(latitude: Double, longitude: Double, nowMs: Long) = needsHistory()
 
     override fun saveNowcast(latitude: Double, longitude: Double, series: NowcastSeries) {

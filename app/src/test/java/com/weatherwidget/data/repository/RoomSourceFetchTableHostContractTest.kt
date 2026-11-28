@@ -35,6 +35,7 @@ class RoomSourceFetchTableHostContractTest : SourceFetchTableHostContract() {
             override fun host() = RoomSourceFetchHost(
                 calls = SourceFetchTable.Calls(nws = { _, _, _ -> RawFetch() }, openMeteo = { _, _, _, _ -> RawFetch() }),
                 hourlyStore = store,
+                forecastDao = db.forecastDao(),
                 appLogDao = db.appLogDao(),
                 needsHistory = { _, _ -> false },
                 nowcast = { _, _, _ -> },
@@ -44,6 +45,11 @@ class RoomSourceFetchTableHostContractTest : SourceFetchTableHostContract() {
                 RoomForecastPersistHost(
                     db.forecastDao(), db.hourlyForecastDao(), db.hourlyForecastHistoryDao(), db.appLogDao(), sourceId, lat, lon,
                 ).writeHourly(rows)
+
+            override suspend fun writeDaily(sourceId: String, lat: Double, lon: Double, rows: List<com.weatherwidget.shared.util.DailyForecastWrite.Row>, nowMs: Long) =
+                RoomForecastPersistHost(
+                    db.forecastDao(), db.hourlyForecastDao(), db.hourlyForecastHistoryDao(), db.appLogDao(), sourceId, lat, lon,
+                ).writeDaily(rows, emptyList(), nowMs)
         }
     }
 

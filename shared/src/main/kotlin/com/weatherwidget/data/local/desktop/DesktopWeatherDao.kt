@@ -679,6 +679,19 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
      * a station's type is a property of the station, not of the fetch. Same rule as Android's
      * `ObservationDao.retagStationType`, both called by `ObservationWriteRun`; see plans/261003-raws-station-type.md.
      */
+    /** [com.weatherwidget.data.local.HourlyForecastSql.CONFIRM_UNCHANGED] on the exact site key; Room `HourlyForecastDao.confirmUnchanged`. */
+    fun confirmUnchangedHourly(locationLat: Double, locationLon: Double, source: String, nowMs: Long): Int = withWriteLock {
+        db.getConnection().use { conn ->
+            conn.prepareStatement(com.weatherwidget.data.local.HourlyForecastSql.CONFIRM_UNCHANGED).use { stmt ->
+                stmt.setLong(1, nowMs)
+                stmt.setString(2, source)
+                stmt.setDouble(3, locationLat)
+                stmt.setDouble(4, locationLon)
+                stmt.executeUpdate()
+            }
+        }
+    }
+
     fun retagStationType(api: String, stationIds: Collection<String>, stationType: StationType): Int {
         if (stationIds.isEmpty()) return 0
         val placeholders = stationIds.joinToString(",") { "?" }
@@ -1882,6 +1895,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         cloudCoverHigh = rs.getNullableInt("cloudCoverHigh"),
                         visibilityMi = rs.getNullableFloat("visibilityMi"),
                         issuedAt = rs.getNullableLong("issuedAt"),
+                        confirmedAt = rs.getNullableLong("confirmedAt"),
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         source = source,
                         fetchedAt = rs.getLong("fetchedAt"),
@@ -1924,6 +1938,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         cloudCoverHigh = rs.getNullableInt("cloudCoverHigh"),
                         visibilityMi = rs.getNullableFloat("visibilityMi"),
                         issuedAt = rs.getNullableLong("issuedAt"),
+                        confirmedAt = rs.getNullableLong("confirmedAt"),
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         source = source,
                         fetchedAt = rs.getLong("fetchedAt"),
@@ -1966,6 +1981,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         cloudCoverHigh = rs.getNullableInt("cloudCoverHigh"),
                         visibilityMi = rs.getNullableFloat("visibilityMi"),
                         issuedAt = rs.getNullableLong("issuedAt"),
+                        confirmedAt = rs.getNullableLong("confirmedAt"),
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         source = rs.getString("source"),
                         fetchedAt = rs.getLong("fetchedAt"),
@@ -1992,7 +2008,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             // or invent a forecast for hours we never actually forecast). So only admit Generic rows
             // for future timestamps; the real source supplies all past/near hours.
             val sql = """
-                SELECT dateTime, temperature, condition, precipProbability, cloudCover, cloudCoverLow, cloudCoverMid, cloudCoverHigh, precipAmountMm, fetchedAt, source, locationLat, locationLon, visibilityMi, issuedAt
+                SELECT dateTime, temperature, condition, precipProbability, cloudCover, cloudCoverLow, cloudCoverMid, cloudCoverHigh, precipAmountMm, fetchedAt, source, locationLat, locationLon, visibilityMi, issuedAt, confirmedAt
                 FROM hourly_forecasts
                 WHERE ${LocationMatch.JDBC_WHERE} AND (source = ? OR (source = 'Generic' AND dateTime > ?)) AND dateTime >= ? AND dateTime <= ?
                 ORDER BY dateTime ASC, (source = ?) DESC, timestampToGroupPredictions DESC
@@ -2023,6 +2039,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         cloudCoverHigh = rs.getNullableInt("cloudCoverHigh"),
                         visibilityMi = rs.getNullableFloat("visibilityMi"),
                         issuedAt = rs.getNullableLong("issuedAt"),
+                        confirmedAt = rs.getNullableLong("confirmedAt"),
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         source = rs.getString("source"),
                         fetchedAt = rs.getLong("fetchedAt"),
@@ -2046,7 +2063,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         val result = mutableListOf<HourlyForecast>()
         db.getConnection().use { conn ->
             val sql = """
-                SELECT dateTime, temperature, condition, precipProbability, cloudCover, cloudCoverLow, cloudCoverMid, cloudCoverHigh, precipAmountMm, fetchedAt, source, locationLat, locationLon, visibilityMi, issuedAt
+                SELECT dateTime, temperature, condition, precipProbability, cloudCover, cloudCoverLow, cloudCoverMid, cloudCoverHigh, precipAmountMm, fetchedAt, source, locationLat, locationLon, visibilityMi, issuedAt, confirmedAt
                 FROM hourly_forecasts
                 WHERE ${LocationMatch.JDBC_WHERE} AND (? IS NULL OR source = ?) AND dateTime >= ? AND dateTime < ?
                 ORDER BY dateTime ASC, timestampToGroupPredictions DESC
@@ -2071,6 +2088,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         cloudCoverHigh = rs.getNullableInt("cloudCoverHigh"),
                         visibilityMi = rs.getNullableFloat("visibilityMi"),
                         issuedAt = rs.getNullableLong("issuedAt"),
+                        confirmedAt = rs.getNullableLong("confirmedAt"),
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         source = rs.getString("source"),
                         fetchedAt = rs.getLong("fetchedAt"),

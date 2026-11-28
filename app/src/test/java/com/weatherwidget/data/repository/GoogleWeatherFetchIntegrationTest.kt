@@ -195,12 +195,44 @@ class GoogleWeatherFetchIntegrationTest {
 
         val historyCalls = requests.count { it.url.encodedPath.endsWith("history/hours:lookup") }
         assertEquals("history only for the first fetch at a site", 1, historyCalls)
-        // First fetch: current + days + 3 hour pages + history = 6. Second: page 1 matches the stored
-        // hours, so pages 2–3 are skipped (GoogleHourPaging) = current + days + 1 hour page = 3.
+        // First fetch: current + days + 3 hour pages + history = 6. Second: the same daily reply, so no
+        // hour page at all (GoogleHourPaging) = current + days = 2.
+        // plans/261128-google-hour-pages-skip-when-daily-unchanged.md
         val hourPages = requests.count { it.url.encodedPath.endsWith("forecast/hours:lookup") }
-        assertEquals("3 pages, then 1 for an unchanged first page", 4, hourPages)
-        assertEquals(9, requests.count { it.url.host == "weather.googleapis.com" })
+        assertEquals("3 pages, then none for an unchanged daily forecast", 3, hourPages)
+        assertEquals(8, requests.count { it.url.host == "weather.googleapis.com" })
     }
+
+    /** The skip confirms the stored hours on the real Room table; it rewrites nothing (user: no fake data). */
+    @Test
+    fun `an unchanged second fetch confirms the stored hours and keeps their download time`() = runTest {
+        val repo = repository()
+        repo.getWeatherData(lat, lon, forceRefresh = true)
+        val firstRows = googleRows()
+        repo.getWeatherData(lat, lon, forceRefresh = true)
+        val rows = googleRows()
+
+        println("confirm: rows=${rows.size} confirmed=${rows.count { it.confirmedAt != null }} logs=${logMessages(com.weatherwidget.shared.util.ForecastPersistRun.CONFIRM_TAG)}")
+        assertEquals("no new run: the hours were not downloaded again", firstRows.size, rows.size)
+        assertEquals(firstRows.map { it.fetchedAt }, rows.map { it.fetchedAt })
+        assertEquals(firstRows.map { it.temperature }, rows.map { it.temperature })
+        val now = System.currentTimeMillis()
+        val ahead = rows.filter { it.dateTime > now + 60_000L }
+        assertTrue(ahead.isNotEmpty())
+        assertTrue("every hour ahead is confirmed", ahead.all { it.confirmedAt != null && it.confirmedAt!! >= it.fetchedAt })
+        assertEquals(1, logMessages(com.weatherwidget.shared.util.ForecastPersistRun.CONFIRM_TAG).size)
+        assertTrue(
+            logMessages(GoogleWeatherApi.HOURS_PAGES_TAG).toString(),
+            logMessages(GoogleWeatherApi.HOURS_PAGES_TAG).last().startsWith("pages=0 reason=unchanged"),
+        )
+    }
+
+    private suspend fun googleRows() =
+        db.hourlyForecastHistoryDao().getAllInDateTimeRange(0L, Long.MAX_VALUE).filter { it.source == source }.sortedWith(compareBy({ it.dateTime }, { it.fetchedAt }))
+
+    private fun logMessages(tag: String): List<String> = db.openHelper.readableDatabase
+        .query("SELECT message FROM app_logs WHERE tag = ? ORDER BY id", arrayOf<Any>(tag))
+        .use { c -> buildList { while (c.moveToNext()) add(c.getString(0)) } }
 
     // --- No refill (plans/261027-remove-google-history-refill.md): stale elapsed hours stay as forecast ---
 
@@ -308,7 +340,7 @@ class GoogleWeatherFetchIntegrationTest {
      * dropping to the provider-only value or null.
      */
     @Test
-    fun `a one-page fetch keeps days 2-3 day and night precip from the stored hours`() = runTest {
+    fun `a fetch that skips the hour pages keeps day and night precip from the stored hours`() = runTest {
         val repo = repository()
         repo.getWeatherData(lat, lon, forceRefresh = true)
         val afterFull = storedPeriods()
@@ -322,16 +354,16 @@ class GoogleWeatherFetchIntegrationTest {
             db.appLogDao().getLogsByTag(tag, 20).map { "${it.timestamp} $tag ${it.message}" }
         }.sorted()
         assertEquals(
-            "second fetch must be the one-page path; first=[${describe(requests.take(firstFetchRequests))}] " +
+            "second fetch must skip every hour page (unchanged daily); first=[${describe(requests.take(firstFetchRequests))}] " +
                 "second=[${describe(requests.drop(firstFetchRequests))}] logs=$planLogs",
-            4,
+            3,
             requests.count { it.url.encodedPath.endsWith("forecast/hours:lookup") },
         )
-        val afterOnePage = storedPeriods()
+        val afterSkip = storedPeriods()
 
         val hourlyCovered = afterFull.filterValues { (d, n) -> d != null || n != null }.keys
         assertTrue("fixture should give several days hourly-derived periods", hourlyCovered.size >= 3)
-        hourlyCovered.forEach { date -> assertEquals("date=$date", afterFull[date], afterOnePage[date]) }
+        hourlyCovered.forEach { date -> assertEquals("date=$date", afterFull[date], afterSkip[date]) }
     }
 
     /**

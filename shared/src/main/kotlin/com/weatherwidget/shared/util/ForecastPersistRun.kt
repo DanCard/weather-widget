@@ -36,6 +36,12 @@ class ForecastPersistRun<K>(
         /** Writes [rows] live, as given (fetchedAt included). */
         suspend fun writeHourly(rows: List<HourlyForecast>)
 
+        /**
+         * Sets `confirmedAt` = [nowMs] on the drawn row of every stored hour that has not started
+         * (`HourlyForecastSql.CONFIRM_UNCHANGED`); returns the rows confirmed.
+         */
+        suspend fun confirmHourly(nowMs: Long): Int
+
         /** The elapsed-hour backfill's store, filing new rows under [label]. */
         fun elapsedStore(label: Long, nowMs: Long): ElapsedForecastBackfill.Store
 
@@ -52,6 +58,8 @@ class ForecastPersistRun<K>(
      * [hourly]: the download's hours, elapsed ones included; [elapsedHourly]: elapsed hours a provider
      * sends apart (NWS's grid). [daily]: null when the daily product was not asked for — a source that
      * cannot split still sends it, and it is dropped. [keep]: the fetch's live and snapshot horizon.
+     * [confirmHourly]: the provider skipped its hourly download because the daily forecast did not move
+     * (`RawFetch.hourlyConfirmedUnchanged`); the stored hours that have not started are confirmed.
      */
     data class Fetch(
         val hourly: List<HourlyForecast>,
@@ -59,6 +67,7 @@ class ForecastPersistRun<K>(
         val daily: List<DailyForecast>?,
         val keep: HourlyOnDemand.KeepUntil?,
         val userRefresh: Boolean = false,
+        val confirmHourly: Boolean = false,
     )
 
     data class Result(
@@ -66,10 +75,11 @@ class ForecastPersistRun<K>(
         val elapsed: ElapsedForecastBackfill.Summary?,
         val dailyWritten: Int,
         val dailyRestamped: Int,
+        val confirmedHours: Int = 0,
     ) {
         val wroteAny: Boolean
             get() = liveHours > 0 || (elapsed?.let { it.stored > 0 } ?: false) ||
-                dailyWritten > 0 || dailyRestamped > 0
+                dailyWritten > 0 || dailyRestamped > 0 || confirmedHours > 0
     }
 
     suspend fun persist(fetch: Fetch, nowMs: Long, zone: ZoneId = ZoneId.systemDefault()): Result {
@@ -79,6 +89,10 @@ class ForecastPersistRun<K>(
         }
         hourlyPlan?.trimLine?.let { host.log(HourlyOnDemand.TRIM_TAG, it, "VERBOSE") }
         if (!hourlyPlan?.live.isNullOrEmpty()) host.writeHourly(hourlyPlan!!.live)
+        val confirmed = if (fetch.confirmHourly) host.confirmHourly(nowMs) else 0
+        if (fetch.confirmHourly) {
+            host.log(CONFIRM_TAG, "source=$source site=${LocationMatch.quantize(host.latitude)},${LocationMatch.quantize(host.longitude)} rows=$confirmed", "INFO")
+        }
 
         val history = fetch.hourly + fetch.elapsedHourly
         val elapsed = if (history.isEmpty()) null else backfillElapsed(history, nowMs, nowMs)
@@ -89,6 +103,7 @@ class ForecastPersistRun<K>(
             elapsed = elapsed,
             dailyWritten = daily?.write?.size ?: 0,
             dailyRestamped = daily?.restamp?.size ?: 0,
+            confirmedHours = confirmed,
         )
         // After every write, so a read cached mid-persist is stale too ([StoredDataVersion]).
         if (result.wroteAny) version.bump("forecast_persist source=$source")
@@ -182,5 +197,10 @@ class ForecastPersistRun<K>(
         plan.lines.forEach { host.log(it.tag, it.message, it.level) }
         if (plan.write.isNotEmpty() || plan.restamp.isNotEmpty()) host.writeDaily(plan.write, plan.restamp, nowMs)
         return plan
+    }
+
+    companion object {
+        /** One line per confirming fetch: the stored hours it confirmed unchanged. */
+        const val CONFIRM_TAG = "HOURLY_CONFIRMED"
     }
 }

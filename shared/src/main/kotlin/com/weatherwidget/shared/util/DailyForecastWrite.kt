@@ -89,6 +89,18 @@ object DailyForecastWrite {
         return if (dates.isEmpty()) null else dates.min()..dates.max()
     }
 
+    /**
+     * The newest stored row per day on the exact key (prediction date, then last confirmation, then
+     * fetch): what [plan] dedups against, and what a fetch compares its daily reply with
+     * (`GoogleHourPaging.dailyChanged`).
+     */
+    fun <K> newestExactByDate(stored: List<Stored<K>>): Map<LocalDate, Stored<K>> {
+        val newestFirst = compareByDescending<Stored<K>> { it.dateOfPrediction }
+            .thenByDescending { it.lastConfirmedAt }
+            .thenByDescending { it.fetchedAt }
+        return stored.filter { it.exactKey }.sortedWith(newestFirst).distinctBy { it.date }.associateBy { it.date }
+    }
+
     fun <K> plan(
         incoming: List<Incoming>,
         stored: List<Stored<K>>,
@@ -111,11 +123,8 @@ object DailyForecastWrite {
         }
         if (candidates.isEmpty()) return Plan(emptyList(), emptyList(), lines)
 
-        val newestFirst = compareByDescending<Stored<K>> { it.dateOfPrediction }
-            .thenByDescending { it.lastConfirmedAt }
-            .thenByDescending { it.fetchedAt }
         // Dedup, re-stamp and carried summaries stay on this key; neighbours are only extreme priors.
-        val priorByDate = stored.filter { it.exactKey }.sortedWith(newestFirst).distinctBy { it.date }.associateBy { it.date }
+        val priorByDate = newestExactByDate(stored)
         // Newest stored row per day that has a low: the newest row may have none (a source that no
         // longer reports the night ending this morning), so it cannot be the one to keep from.
         val newestLowByDate = stored.filter { it.values.lowTemp != null }

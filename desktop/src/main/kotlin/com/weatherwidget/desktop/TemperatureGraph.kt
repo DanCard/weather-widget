@@ -425,7 +425,7 @@ fun TemperatureGraph(
             // Stale hours (forecast fetched >3 h before the hour) draw dimmed, as on the widget.
             forEachStaleSpan(
                 xs = coords.map { it.x },
-                stale = points.map { com.weatherwidget.shared.graph.StaleForecastSpans.isStale(it.dateTime, it.madeAt, now) },
+                stale = points.map { com.weatherwidget.shared.graph.StaleForecastSpans.isStale(it.dateTime, it.currentAt, now) },
             ) { staleAlpha ->
             for (i in 0 until coords.size - 1) {
                 val segmentColor = Color(com.weatherwidget.shared.util.WeatherColors.FORECAST_NEUTRAL)

@@ -50,16 +50,45 @@ data class HourlyForecast(
      * no issuance time. plans/261114-nws-issuance-time-prior.md
      */
     val issuedAt: Long? = null,
+    /**
+     * Stored: the last time a fetch checked this row and judged it unchanged without downloading it
+     * (Google skips its hour pages when the daily forecast did not move). [fetchedAt] keeps meaning
+     * "downloaded at". Only the stale-hour fade reads it ([currentAt]).
+     * plans/261128-google-hour-pages-skip-when-daily-unchanged.md
+     */
+    val confirmedAt: Long? = null,
+    /** Transport-only: [confirmedAt] of the row the stitched rain fields came from, beside [precipFetchedAt]. */
+    val precipConfirmedAt: Long? = null,
 ) {
     /**
      * When this forecast was made: the issuance when known (never after the fetch, against clock
      * skew), else the fetch. [SettledForecastPick] judges "before the hour" by this, so two devices
      * holding the same NWS issuance pick alike however late either fetched it.
      */
-    val madeAt: Long get() = issuedAt?.coerceAtMost(fetchedAt) ?: fetchedAt
+    val madeAt: Long get() = madeAt(fetchedAt, issuedAt)
 
     /** When the forecast the rain fields stand on was made. */
     val rainFetchedAt: Long get() = precipFetchedAt ?: madeAt
+
+    /**
+     * When this forecast was last known current: [madeAt]'s rule with the latest check (download or
+     * [confirmedAt]) in place of the download. The stale-hour fade reads this; the settled pick and
+     * forecast history keep [madeAt].
+     */
+    val currentAt: Long get() = currentAt(fetchedAt, issuedAt, confirmedAt)
+
+    /** [currentAt] of the row the rain fields stand on. */
+    val rainCurrentAt: Long get() =
+        precipFetchedAt?.let { maxOf(it, precipConfirmedAt ?: 0L) } ?: currentAt
+
+    companion object {
+        fun madeAt(fetchedAt: Long, issuedAt: Long?): Long = issuedAt?.coerceAtMost(fetchedAt) ?: fetchedAt
+
+        fun currentAt(fetchedAt: Long, issuedAt: Long?, confirmedAt: Long?): Long {
+            val checkedAt = maxOf(fetchedAt, confirmedAt ?: 0L)
+            return issuedAt?.coerceAtMost(checkedAt) ?: checkedAt
+        }
+    }
 }
 
 data class DailyForecast(
@@ -283,6 +312,12 @@ data class RawFetch(
      * is bannered as incomplete for a minute.
      */
     val partialRateLimitDetail: String? = null,
+    /**
+     * Google: the hour pages were skipped because the daily forecast did not move
+     * ([com.weatherwidget.data.remote.GoogleHourPaging]); [hourly] is empty and the stored hours
+     * that have not started are to be confirmed ([HourlyForecast.confirmedAt]).
+     */
+    val hourlyConfirmedUnchanged: Boolean = false,
     /** Desktop: the site's cached climate normals by calendar day, for the months view's band. */
     val climateNormals: Map<java.time.MonthDay, Pair<Float, Float>> = emptyMap(),
     /** Desktop: how far back each source's daily history reaches at this site (months view hint). */

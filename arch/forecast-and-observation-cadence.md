@@ -18,6 +18,17 @@ for the source's full supported horizon; there is no shorter three-day forecast 
 
 - A fetch stores every returned daily row and appends up to eight days of hourly. Daily cloud/precipitation summaries are computed from the whole download before
   hourly trimming.
+- **Google skips its hour pages when its daily forecast did not move.** A full Google fetch is 10
+  calls: current conditions, `forecast/days` (10 days in one call) and 8 `forecast/hours` pages (24 h
+  each). `forecast/days` is requested first; the hour pages follow only when a day from today through
+  the hourly horizon changed against the newest stored daily row (high or low ≥ 1 °F, day or night
+  rain chance ≥ 10 points, a different condition, or a missing day), or the stored hours fall more
+  than 24 h short of the horizon (`tail_short`) or were downloaded more than 24 h ago (`tail_old`).
+  Otherwise the fetch is 2 calls, its daily lows are filed from the stored hours, and the stored hours
+  that have not started are confirmed (`hourly_forecasts.confirmedAt`, below) rather than rewritten
+  (`GoogleHourPaging`, gated on `tightSharedQuota`; logs `GOOGLE_HOURS_PAGES pages=0 reason=unchanged …`
+  and `HOURLY_CONFIRMED rows=N`). A change in timing within a day that leaves the daily numbers alone
+  waits for the 24 h ceiling. [Plan](../plans/261128-google-hour-pages-skip-when-daily-unchanged.md).
 - Freshness uses one per-source, per-site LONG marker, not a forecast row's `fetchedAt`.
 - Manual Refresh, source switches, location changes, and screen-on catch-up also use LONG when their
   own policy requests a forecast.
@@ -491,7 +502,7 @@ stands in, and later hindcasts do not move it. With only a stale prior and nothi
 prior stays. The age is a temporary Settings → Experimental slider on both platforms (0 h = always the
 newest fetch). Rain chance and rain amount are stricter: a started hour keeps any pre-hour forecast,
 however old, and takes a hindcast only when none exists. The stitched row records that fetch in
-`precipFetchedAt`, and the rain graphs dim by it. Archived `forecastPrecipAmountMm` is the 00–24 sum
+`precipFetchedAt` (and that row's `confirmedAt` as `precipConfirmedAt`), and the rain graphs dim by it. Archived `forecastPrecipAmountMm` is the 00–24 sum
 of the stitched hours ([plan](../plans/261113-rain-no-hindcast-any-prior.md)). A device that slept
 keeps its old rain prior, so devices can disagree there.
 "Before the hour" means *made* before it: the provider's issuance time when it sends one (NWS
@@ -512,8 +523,12 @@ its payload still carries (NWS gridpoint since the issuance, Open-Meteo `past_da
 its next fetch ([plan](../plans/261104-file-every-elapsed-hour.md)). Hours older than a source's
 look-back keep the last forecast the device fetched, and devices can still disagree there. The hourly
 temperature, rain-chance, and cloud graphs on both platforms draw an hour's forecast line at
-reduced opacity when the drawn forecast was fetched more than 3 h before the hour (`:shared`
-`StaleForecastSpans`). The cloud graph's day-ago prediction is never dimmed.
+reduced opacity when the drawn forecast was made more than 3 h before the hour (`:shared`
+`StaleForecastSpans`, reading `currentAt`). "Made" is the download (NWS: its issuance), or a later
+fetch that checked the row and found it unchanged without downloading it: `hourly_forecasts.confirmedAt`,
+set only by Google's skipped hour pages (above). `fetchedAt` keeps the download time, so the settled
+pick and forecast history are unchanged by a confirmation. The cloud graph's day-ago prediction is
+never dimmed.
 See [plans/261104-dim-stale-pre-hour-forecasts.md](../plans/261104-dim-stale-pre-hour-forecasts.md).
 
 ## Related code

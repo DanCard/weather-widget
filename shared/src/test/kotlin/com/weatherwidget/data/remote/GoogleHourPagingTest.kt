@@ -1,107 +1,127 @@
 package com.weatherwidget.data.remote
 
+import com.weatherwidget.data.model.DailyForecast
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.shared.util.DailyForecastWrite
+import com.weatherwidget.shared.util.DailyHourlySummaries
 import com.weatherwidget.test.category.ShortDuration
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
- * Page 1 (next 24 h) of Google's `forecast/hours` decides whether pages 2–3 are worth two more
- * billed calls (user's design, 2026-10-07).
+ * Google's daily reply decides whether any hour page is worth requesting: when no day from today
+ * through the hourly horizon moved and the stored hours are recent and long enough, none is
+ * (plans/261128-google-hour-pages-skip-when-daily-unchanged.md).
  */
 @Category(ShortDuration::class)
 class GoogleHourPagingTest {
-
+    private val zone = ZoneId.of("America/Los_Angeles")
     private val hour = 3_600_000L
-    private val now = 1_791_400_000_000L / hour * hour
-    private val horizonEnd = now + 72 * hour
+    private val today = LocalDate.of(2026, 11, 28)
+    private val now = today.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+    private val horizonEnd = now + 192 * hour
 
-    private fun hours(from: Int, until: Int, fetchedAt: Long = now - 4 * hour, temp: (Int) -> Float = { 60f + it % 10 }) =
-        (from until until).map {
-            HourlyForecast(
-                dateTime = now + it * hour,
-                temperature = temp(it),
-                condition = "Clear",
-                precipProbability = 10,
-                fetchedAt = fetchedAt,
-            )
-        }
+    private fun hours(until: Int = 192, fetchedAt: Long = now - 8 * hour) =
+        (0..until).map { HourlyForecast(now + it * hour, 60f, "Clear", precipProbability = 10, fetchedAt = fetchedAt) }
 
-    private val stored = hours(0, 72)
-    private val page1 = hours(0, 24, fetchedAt = now)
+    private fun day(offset: Int, high: Float = 70f, low: Float? = 50f, dayPop: Int? = 10, nightPop: Int? = 20, condition: String = "Clear") =
+        DailyForecast(
+            date = today.plusDays(offset.toLong()).toString(),
+            highTemp = high,
+            lowTemp = low,
+            condition = condition,
+            daytimePrecipProbability = dayPop,
+            nighttimePrecipProbability = nightPop,
+        )
+
+    private fun values(d: DailyForecast) = DailyForecastWrite.Values(
+        d.highTemp, d.lowTemp, d.condition, null, null, null, d.daytimePrecipProbability, d.nighttimePrecipProbability,
+        null, null, DailyHourlySummaries.Summary(),
+    )
+
+    private val storedDaysList = (0..9).map { day(it) }
+    private val storedDays = storedDaysList.associate { LocalDate.parse(it.date) to values(it) }
+
+    private fun decide(days: List<DailyForecast>, stored: List<HourlyForecast> = hours(), storedDays: Map<LocalDate, DailyForecastWrite.Values> = this.storedDays) =
+        GoogleHourPaging.decide(days, storedDays, stored, now, horizonEnd, zone)
+            .also { println("GoogleHourPagingTest: fetch=${it.fetchHours} ${it.reason}") }
+
+    private fun with(offset: Int, changed: DailyForecast) = storedDaysList.map { if (it.date == changed.date) changed else it }
+        .also { require(it.any { d -> d.date == today.plusDays(offset.toLong()).toString() }) }
 
     @Test
-    fun `unchanged first page stops`() {
-        val d = GoogleHourPaging.decide(page1, stored, now, horizonEnd)
-        assertFalse(d.reason, d.fetchRest)
-        assertTrue(d.reason, d.reason.startsWith("unchanged"))
+    fun `unchanged days with recent full hours skip every page`() {
+        val d = decide(storedDaysList)
+        assertFalse(d.reason, d.fetchHours)
+        assertTrue(d.reason, d.reason.startsWith("unchanged days=9"))
     }
 
     @Test
-    fun `small drift under the tolerances still stops`() {
-        val drifted = page1.map { it.copy(temperature = it.temperature + 0.6f, precipProbability = 15) }
-        assertFalse(GoogleHourPaging.decide(drifted, stored, now, horizonEnd).fetchRest)
+    fun `a later day's high moved 1 degree fetches`() {
+        val d = decide(with(5, day(5, high = 71f)))
+        assertTrue(d.reason, d.fetchHours)
+        assertEquals("daily_changed days=5", d.reason.substringBefore(" tailAgeMin"))
     }
 
     @Test
-    fun `a one and a half degree shift continues`() {
-        val shifted = page1.mapIndexed { i, h -> if (i == 10) h.copy(temperature = h.temperature + 1.5f) else h }
-        val d = GoogleHourPaging.decide(shifted, stored, now, horizonEnd)
-        assertTrue(d.reason, d.fetchRest)
-        assertTrue(d.reason, d.reason.startsWith("changed"))
+    fun `under 1 degree and under 10 points stand`() {
+        assertFalse(decide(with(3, day(3, high = 70.9f, low = 49.2f, dayPop = 19, nightPop = 11))).fetchHours)
     }
 
     @Test
-    fun `a rain-chance jump continues`() {
-        val wetter = page1.mapIndexed { i, h -> if (i == 5) h.copy(precipProbability = 40) else h }
-        assertTrue(GoogleHourPaging.decide(wetter, stored, now, horizonEnd).fetchRest)
+    fun `rain chance up 10 points fetches`() {
+        assertTrue(decide(with(2, day(2, nightPop = 30))).fetchHours)
     }
 
     @Test
-    fun `more than two condition changes continue, two do not`() {
-        fun recond(n: Int) = page1.mapIndexed { i, h -> if (i < n) h.copy(condition = "Cloudy") else h }
-        assertFalse(GoogleHourPaging.decide(recond(2), stored, now, horizonEnd).fetchRest)
-        assertTrue(GoogleHourPaging.decide(recond(3), stored, now, horizonEnd).fetchRest)
+    fun `a different condition alone fetches (user, 2026-11-28)`() {
+        assertTrue(decide(with(4, day(4, condition = "Rain"))).fetchHours)
     }
 
     @Test
-    fun `no cache continues`() {
-        assertTrue(GoogleHourPaging.decide(page1, emptyList(), now, horizonEnd).reason.startsWith("no_cache"))
+    fun `a change to today alone fetches - page 1 no longer checks the next 24 h`() {
+        val d = decide(with(0, day(0, high = 74f)))
+        assertTrue(d.reason, d.fetchHours)
+        assertEquals("daily_changed days=0", d.reason.substringBefore(" tailAgeMin"))
     }
 
     @Test
-    fun `a tail short of the horizon continues`() {
-        val d = GoogleHourPaging.decide(page1, hours(0, 48), now, horizonEnd)
-        assertTrue(d.reason, d.fetchRest && d.reason.startsWith("tail_short"))
-    }
-
-    /** The 2026-10-08 case: a fetch 4 h after the last finds the tail 4 h short of the new horizon. */
-    @Test
-    fun `a tail short by the time since the last fetch stops when unchanged`() {
-        val d = GoogleHourPaging.decide(page1, hours(0, 68), now, horizonEnd)
-        assertFalse(d.reason, d.fetchRest)
-        assertTrue(d.reason, d.reason.startsWith("unchanged"))
+    fun `a day missing from storage fetches`() {
+        assertTrue(decide(storedDaysList, storedDays = storedDays - today.plusDays(6)).fetchHours)
     }
 
     @Test
-    fun `a tail older than twelve hours continues`() {
-        val d = GoogleHourPaging.decide(page1, hours(0, 72, fetchedAt = now - 13 * hour), now, horizonEnd)
-        assertTrue(d.reason, d.fetchRest && d.reason.startsWith("tail_old"))
-    }
-
-    /** The Android save skips unchanged rows, so one old fetchedAt in the tail must not count as stale. */
-    @Test
-    fun `tail age is the newest write in the tail`() {
-        val mixed = stored.mapIndexed { i, h -> if (i == 60) h.copy(fetchedAt = now - 30 * hour) else h }
-        assertFalse(GoogleHourPaging.decide(page1, mixed, now, horizonEnd).fetchRest)
+    fun `a value the reply does not send cannot have moved`() {
+        // Today's low: Google's first day has none from a fetch (its night began yesterday).
+        assertFalse(decide(with(0, day(0, low = null))).fetchHours)
     }
 
     @Test
-    fun `little overlap with what is stored continues`() {
-        val sparse = stored.filterIndexed { i, _ -> i >= 20 }
-        val d = GoogleHourPaging.decide(page1, sparse, now, horizonEnd)
-        assertTrue(d.reason, d.fetchRest && d.reason.startsWith("overlap_low"))
+    fun `days past the hourly horizon are not compared`() {
+        assertFalse(decide(with(9, day(9, high = 90f))).fetchHours)
+    }
+
+    @Test
+    fun `stored hours 20 h old stand, 25 h old fetch`() {
+        assertFalse(decide(storedDaysList, stored = hours(fetchedAt = now - 20 * hour)).fetchHours)
+        val old = decide(storedDaysList, stored = hours(fetchedAt = now - 25 * hour))
+        assertTrue(old.reason, old.fetchHours)
+        assertTrue(old.reason, old.reason.startsWith("tail_old"))
+    }
+
+    @Test
+    fun `stored hours short of the horizon fetch, and none at all fetch`() {
+        assertTrue(decide(storedDaysList, stored = hours(until = 150)).reason.startsWith("tail_short"))
+        assertTrue(decide(storedDaysList, stored = emptyList()).reason.startsWith("no_cache"))
+    }
+
+    @Test
+    fun `no daily reply fetches`() {
+        assertEquals("no_days", decide(emptyList()).reason)
     }
 }

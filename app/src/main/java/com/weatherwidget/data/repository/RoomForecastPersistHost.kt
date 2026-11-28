@@ -44,6 +44,9 @@ internal class RoomForecastPersistHost(
     override suspend fun writeHourly(rows: List<HourlyForecast>) =
         hourlyForecastDao.insertAll(rows.map { it.copy(locationLat = keyLat, locationLon = keyLon, source = sourceId).toEntity(keyLat, keyLon) })
 
+    override suspend fun confirmHourly(nowMs: Long): Int =
+        hourlyForecastDao.confirmUnchanged(nowMs, sourceId, keyLat, keyLon)
+
     override fun elapsedStore(label: Long, nowMs: Long) =
         RoomElapsedHistoryStore(historyDao, latitude, longitude, sourceId, label, nowMs)
 

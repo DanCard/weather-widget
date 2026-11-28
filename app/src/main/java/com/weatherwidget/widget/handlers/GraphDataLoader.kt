@@ -116,8 +116,13 @@ object GraphDataLoader {
         // noise, while the hour it carries is the data.
         val siteLat = primary.first().locationLat
         val siteLon = primary.first().locationLon
-        // copy() drops the non-column precipFetchedAt, so carry it across.
-        return (primary + borrowed.map { row -> row.copy(locationLat = siteLat, locationLon = siteLon).also { it.precipFetchedAt = row.precipFetchedAt } })
+        // copy() drops the non-column precipFetchedAt / precipConfirmedAt, so carry them across.
+        return (primary + borrowed.map { row ->
+            row.copy(locationLat = siteLat, locationLon = siteLon).also {
+                it.precipFetchedAt = row.precipFetchedAt
+                it.precipConfirmedAt = row.precipConfirmedAt
+            }
+        })
             .sortedBy { it.dateTime }
     }
 

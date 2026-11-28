@@ -187,7 +187,7 @@ fun PrecipitationGraph(
         forEachStaleSpan(
             xs = coords.map { it.x },
             // The rain's own fetch: it may predate the row's (plans/261113-rain-no-hindcast-any-prior.md).
-            stale = points.map { com.weatherwidget.shared.graph.StaleForecastSpans.isStale(it.dateTime, it.rainFetchedAt, now) },
+            stale = points.map { com.weatherwidget.shared.graph.StaleForecastSpans.isStale(it.dateTime, it.rainCurrentAt, now) },
         ) { alpha ->
             drawPath(
                 path = curvePath,

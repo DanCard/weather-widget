@@ -37,8 +37,8 @@ private const val TAG = "GoogleWeatherApi"
  *
  * Limits probed 2026-10-06: `forecast/days` serves at most 10 days, `forecast/hours` returns 24 hours
  * per page (follow `nextPageToken`), `history/hours` reaches back at most 24 h. Every request is
- * billed, so one full fetch is current + days + 1–3 hour pages ([GoogleHourPaging]) + history; hours
- * past 72 are fetched only for a tapped day ([HourlyOnDemand]).
+ * billed, so one full fetch is current + days + up to 8 hour pages + history, and a fetch whose daily
+ * forecast did not move is current + days alone ([GoogleHourPaging]).
  *
  * The key goes in the `X-Goog-Api-Key` header, never the URL, so it cannot ride along in an
  * exception message into `app_logs` or a bug report.
@@ -162,12 +162,13 @@ class GoogleWeatherApi(
      * [includeHistory]: the caller's [needsHistory] answer. History is best-effort either way — its
      * failure (a 429 above all) drops only the elapsed hours, never the forecast.
      *
-     * [storedHours]: this source's stored hourly rows at the site. When given, page 1 is compared
-     * with them and pages 2–3 are fetched only on change ([GoogleHourPaging]); null fetches all.
+     * [storedHours] and [storedDays]: this source's stored hourly rows and newest daily row per day at
+     * the site. When both are given, `forecast/days` is fetched first and the hour pages only when a
+     * day moved or the stored hours are short or old ([GoogleHourPaging]); a skip requests no hour
+     * page and sets [RawFetch.hourlyConfirmedUnchanged]. Null [storedHours] fetches every page.
      *
-     * [hoursAhead]: the `forecast/hours` horizon — [FORECAST_HOURS] routinely, less for a NEAR fetch
-     * ([HourlyWindowPolicy]), more for a FULL one or a tapped day past it ([HourlyOnDemand]); a
-     * horizon past [FORECAST_HOURS] takes every page, without the page-1 check.
+     * [hoursAhead]: the `forecast/hours` horizon — [FORECAST_HOURS] routinely, more for a LONG fetch
+     * or a tapped day past it ([HourlyOnDemand]).
      *
      * [parts] ([ForecastParts]): [ForecastParts.DAILY] skips `forecast/hours` and `history/hours`
      * (hourly not due, [HourlyCadence]) — the result has no hourly rows, so the
@@ -181,6 +182,7 @@ class GoogleWeatherApi(
         storedHours: List<HourlyForecast>? = null,
         parts: ForecastParts = ForecastParts.BOTH,
         hoursAhead: Int = FORECAST_HOURS,
+        storedDays: Map<LocalDate, com.weatherwidget.shared.util.DailyForecastWrite.Values>? = null,
     ): RawFetch = coroutineScope {
         val includeHours = parts.hourly
         val includeDays = parts.daily
@@ -220,14 +222,38 @@ class GoogleWeatherApi(
                 }
             }
         }
+        // With stored hours and days to compare against, the hour pages wait for the daily reply
+        // (GoogleHourPaging); otherwise they go out beside it, as before.
+        val compare = includeHours && includeDays && hoursBlock == null && daysBlock == null &&
+            storedHours != null && storedDays != null
+        val paging: GoogleHourPaging.Decision? = if (!compare) {
+            null
+        } else {
+            val daysReply = daysDeferred.await()
+            if (daysReply == null) {
+                null
+            } else {
+                GoogleHourPaging.decide(
+                    days = lowsFiledUnderTheirMorning(parseDays(daysReply), storedHours!!),
+                    storedDays = storedDays!!,
+                    stored = storedHours,
+                    nowMs = startMs,
+                    horizonEndMs = startMs + hoursAhead * 3_600_000L,
+                ).also { Log.i(TAG, "GOOGLE_HOURS_DECISION fetch=${it.fetchHours} ${it.reason}") }
+            }
+        }
+        val skipHours = paging?.fetchHours == false
         val hoursDeferred = async {
             when {
                 !includeHours -> null
                 hoursBlock != null -> null
-                else -> fetchProduct(ForecastProduct.HOURLY) { fetchForecastHours(apiKey, lat, lon, storedHours.takeIf { hoursAhead <= FORECAST_HOURS }, hoursAhead) }
+                skipHours -> null
+                else -> fetchProduct(ForecastProduct.HOURLY) {
+                    fetchForecastHours(apiKey, lat, lon, paging?.reason ?: if (storedHours == null) "no_stored_hours_given" else "no_compare", hoursAhead)
+                }
             }
         }
-        val requestHistory = includeHours && includeHistory && nowMs() >= historyBlockedUntilMs
+        val requestHistory = includeHours && !skipHours && includeHistory && nowMs() >= historyBlockedUntilMs
         val historyDeferred = if (requestHistory) async { fetchHistoryOrNull(apiKey, lat, lon) } else null
 
         val current = currentDeferred.await()
@@ -236,7 +262,19 @@ class GoogleWeatherApi(
         val forecastHours = hourPages?.hours
         val history = historyDeferred?.await()
         if (!requestHistory) {
-            Log.d(TAG, "history skipped included=$includeHistory blockedUntil=$historyBlockedUntilMs")
+            Log.d(TAG, "history skipped included=$includeHistory skipHours=$skipHours blockedUntil=$historyBlockedUntilMs")
+        }
+        if (skipHours) {
+            lastHoursPaging = "pages=0 reason=${paging!!.reason}" + (if (hoursAhead != FORECAST_HOURS) " hours=$hoursAhead" else "")
+            Log.i(TAG, "forecast/hours $lastHoursPaging")
+            // Lows from the stored hours: the same hours a full fetch's lows were filed from, which stand.
+            return@coroutineScope parse(current, days, emptyList(), emptyList(), lowHours = storedHours.orEmpty())
+                .copy(
+                    quotaRefused = ForecastProduct.entries
+                        .mapNotNull { product -> activeBlock(product, nowMs())?.let { product to QuotaRefusal(it.untilMs, it.detail) } }
+                        .toMap(),
+                    hourlyConfirmedUnchanged = true,
+                )
         }
 
         val refused = ForecastProduct.entries
@@ -299,19 +337,18 @@ class GoogleWeatherApi(
         return parseCurrent(fetchJson(apiKey, "/currentConditions:lookup", lat, lon))
     }
 
+    /** Every page through [hoursAhead]; [pagingReason] is why the pages were fetched ([GoogleHourPaging]). */
     private suspend fun fetchForecastHours(
         apiKey: String,
         lat: Double,
         lon: Double,
-        storedHours: List<HourlyForecast>?,
+        pagingReason: String,
         hoursAhead: Int,
     ): HourPages {
         val hours = mutableListOf<JsonObject>()
         var rateLimitDetail: String? = null
         // Guards a misbehaving token chain: one page per 24 h asked for (72 h = 3).
         val maxPages = (hoursAhead + PAGE_SIZE - 1) / PAGE_SIZE
-        val startMs = nowMs()
-        var pagingReason = if (storedHours == null) "no_stored_hours_given" else "single_page"
         var pageToken: String? = null
         var pages = 0
         var partial: String? = null
@@ -339,16 +376,6 @@ class GoogleWeatherApi(
             pages++
             page["forecastHours"]?.jsonArray?.mapTo(hours) { it.jsonObject }
             pageToken = page["nextPageToken"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
-            if (pages == 1 && pageToken != null && storedHours != null) {
-                val decision = GoogleHourPaging.decide(
-                    page1 = hours.mapNotNull(::parseHour),
-                    stored = storedHours,
-                    nowMs = startMs,
-                    horizonEndMs = startMs + hoursAhead * 3_600_000L,
-                )
-                pagingReason = decision.reason
-                if (!decision.fetchRest) break
-            }
         } while (pageToken != null && pages < maxPages)
         lastHoursPaging = "pages=$pages reason=$pagingReason" +
             (if (hoursAhead != FORECAST_HOURS) " hours=$hoursAhead" else "") +
@@ -360,11 +387,16 @@ class GoogleWeatherApi(
     /** The hour pages received; [rateLimitDetail] is the 429 body when a per-minute limit cut them short. */
     private class HourPages(val hours: List<JsonObject>, val rateLimitDetail: String?)
 
+    /**
+     * [lowHours]: the hours each day's morning low is read from when [forecastHours] is empty (a skip:
+     * the stored hours, which stand); a download files lows from its own forecast hours.
+     */
     internal fun parse(
         current: JsonObject?,
         days: JsonObject?,
         forecastHours: List<JsonObject>,
         historyHours: List<kotlinx.serialization.json.JsonElement>,
+        lowHours: List<HourlyForecast> = emptyList(),
     ): RawFetch {
         val forecast = forecastHours.mapNotNull(::parseHour)
         val firstForecastMs = forecast.minOfOrNull { it.dateTime } ?: Long.MAX_VALUE
@@ -376,9 +408,9 @@ class GoogleWeatherApi(
         val hourly = (elapsed + forecast).distinctBy { it.dateTime }.sortedBy { it.dateTime }
 
         val daily = lowsFiledUnderTheirMorning(
-            days?.get("forecastDays")?.jsonArray.orEmpty().mapNotNull { parseDay(it.jsonObject) },
+            parseDays(days),
             // Forecast hours only: elapsed history hours are what happened, not this fetch's forecast.
-            forecast,
+            forecast.ifEmpty { lowHours },
         )
 
         Log.d(
@@ -388,6 +420,9 @@ class GoogleWeatherApi(
         )
         return (current?.let(::parseCurrent) ?: RawFetch()).copy(daily = daily, hourly = hourly)
     }
+
+    private fun parseDays(days: JsonObject?): List<DailyForecast> =
+        days?.get("forecastDays")?.jsonArray.orEmpty().mapNotNull { parseDay(it.jsonObject) }
 
     private fun parseCurrent(current: JsonObject): RawFetch =
         RawFetch(

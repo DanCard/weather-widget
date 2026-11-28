@@ -1312,4 +1312,24 @@ class WeatherDatabaseMigrationTest {
         }
         db.close()
     }
+
+    /** plans/261128-google-hour-pages-skip-when-daily-unchanged.md: hourly rows kept, confirmedAt null until a skip confirms. */
+    @Test
+    fun migrate91To92AddsHourlyConfirmedAt() {
+        helper.createDatabase(testDb, 91).use { db ->
+            db.execSQL(
+                "INSERT INTO hourly_forecasts (dateTime, locationLat, locationLon, temperature, condition, source, " +
+                    "precipProbability, fetchedAt, timestampToGroupPredictions) " +
+                    "VALUES (1792954800000, 37.417, -122.089, 50.0, 'Cloudy', 'GOOGLE_WEATHER', 40, 1, 1)",
+            )
+        }
+        val db = helper.runMigrationsAndValidate(testDb, 92, true, WeatherDatabase.MIGRATION_91_92)
+        db.query("SELECT precipProbability, confirmedAt FROM hourly_forecasts").use { c ->
+            c.moveToFirst()
+            println("migrate91To92: chance=${c.getInt(0)} confirmedAtIsNull=${c.isNull(1)}")
+            assertEquals(40, c.getInt(0))
+            assertTrue(c.isNull(1))
+        }
+        db.close()
+    }
 }

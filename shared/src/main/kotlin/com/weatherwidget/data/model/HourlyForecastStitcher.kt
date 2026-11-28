@@ -114,7 +114,8 @@ object HourlyForecastStitcher {
             ) { it.madeAt }
             val rainChanceRow = rainPool.firstOrNull { it.precipProbability != null }
             val rainAmountRow = rainPool.firstOrNull { it.precipAmountMm != null }
-            val rainFetchedAt = (rainChanceRow ?: rainAmountRow)?.madeAt
+            val rainRow = rainChanceRow ?: rainAmountRow
+            val rainFetchedAt = rainRow?.madeAt
             base.copy(
                 cloudCover = base.cloudCover ?: backfillPool.firstNotNullOfOrNull { it.cloudCover },
                 cloudCoverLow = base.cloudCoverLow ?: backfillPool.firstNotNullOfOrNull { it.cloudCoverLow },
@@ -123,6 +124,7 @@ object HourlyForecastStitcher {
                 precipProbability = rainChanceRow?.precipProbability,
                 precipAmountMm = rainAmountRow?.precipAmountMm,
                 precipFetchedAt = rainFetchedAt?.takeIf { it != base.madeAt },
+                precipConfirmedAt = rainRow?.confirmedAt?.takeIf { rainFetchedAt != base.madeAt },
             )
         }
     }

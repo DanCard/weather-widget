@@ -299,6 +299,7 @@ internal class ForecastFetchCoordinator(
                 google = googleWeatherApi,
             ),
             hourlyStore = hourlyStore,
+            forecastDao = snapshotStore.forecastDao,
             appLogDao = appLogDao,
             needsHistory = { lat, lon -> googleNeedsHistory(lat, lon) },
             nowcast = { lat, lon, series -> com.weatherwidget.widget.AndroidNowcast.store(context).saveSeries(lat, lon, series) },
@@ -421,6 +422,7 @@ internal class ForecastFetchCoordinator(
                 daily = result.daily.takeIf { parts.daily },
                 keep = hourlyKeepUntilMs(source, fetchContext, horizon),
                 userRefresh = isUserRefreshOf(source, fetchContext),
+                confirmHourly = result.hourlyConfirmedUnchanged,
             ),
             clock(),
         )

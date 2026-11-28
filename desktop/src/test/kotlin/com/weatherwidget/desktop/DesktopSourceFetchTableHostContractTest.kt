@@ -30,6 +30,9 @@ class DesktopSourceFetchTableHostContractTest : SourceFetchTableHostContract() {
 
             override suspend fun writeHourly(sourceId: String, lat: Double, lon: Double, rows: List<HourlyForecast>) =
                 DesktopForecastPersistHost(dao, sourceId, lat, lon).writeHourly(rows)
+
+            override suspend fun writeDaily(sourceId: String, lat: Double, lon: Double, rows: List<com.weatherwidget.shared.util.DailyForecastWrite.Row>, nowMs: Long) =
+                DesktopForecastPersistHost(dao, sourceId, lat, lon).writeDaily(rows, emptyList(), nowMs)
         }
     }
 

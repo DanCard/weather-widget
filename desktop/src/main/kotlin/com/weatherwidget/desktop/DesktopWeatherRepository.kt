@@ -844,6 +844,7 @@ class DesktopWeatherRepository(
                 daily = result.daily.takeIf { daily },
                 keep = keep.untilMs(now),
                 userRefresh = userRefresh,
+                confirmHourly = result.hourlyConfirmedUnchanged,
             ),
             now,
         )

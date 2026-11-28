@@ -118,7 +118,7 @@ class GoogleCombinedRainStorageIntegrationTest : RobolectricTest() {
     @Test
     fun `a Google fetch stores each window's combined chance and the daily view shows it from 85 percent`() = runTest {
         val daily = days.map { DailyForecast(it.toString(), 60f, 50f, "Rain", precipProbability = 85) }
-        coEvery { googleApi.getForecast(any(), any(), any(), any(), any(), any()) } returns RawFetch(daily = daily, hourly = download())
+        coEvery { googleApi.getForecast(any(), any(), any(), any(), any(), any(), any()) } returns RawFetch(daily = daily, hourly = download())
         coordinator.fetchFromAllApis(lat, lon, setOf(google))
 
         // The fetch's own log lines: a skipped source (SOURCE_RETRY ... not_transient) shows here, not in the assertion.

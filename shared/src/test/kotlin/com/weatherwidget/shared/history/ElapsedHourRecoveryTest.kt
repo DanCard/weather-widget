@@ -38,6 +38,7 @@ class ElapsedHourRecoveryTest {
         override suspend fun storedHourly(startMs: Long, endMs: Long) =
             rows.filter { it.dateTime in startMs..endMs }.groupBy { it.dateTime }.values.map { hour -> hour.maxBy { it.fetchedAt } }
         override suspend fun writeHourly(rows: List<HourlyForecast>) { this.rows += rows.map { it.copy(locationLat = lat, locationLon = lon) } }
+        override suspend fun confirmHourly(nowMs: Long) = 0
         override fun elapsedStore(label: Long, nowMs: Long) = object : ElapsedForecastBackfill.Store {
             override suspend fun insert(rows: List<HourlyForecast>) { this@Store.rows += rows.map { it.copy(source = source, locationLat = lat, locationLon = lon) } }
         }

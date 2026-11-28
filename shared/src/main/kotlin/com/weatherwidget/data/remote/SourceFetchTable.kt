@@ -9,6 +9,9 @@ import com.weatherwidget.shared.nowcast.NowcastSeries
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
+import com.weatherwidget.shared.util.DailyForecastWrite
+import com.weatherwidget.shared.util.PredictionDate
+import java.time.LocalDate
 
 /**
  * What one source's forecast fetch asks its provider for, on both platforms (user 2026-10-25;
@@ -58,19 +61,20 @@ class SourceFetchTable(private val host: Host) {
                 tomorrowIoForecast = tomorrowIo?.let { api -> { lat, lon, parts -> api.getForecast(lat, lon, parts) } },
                 tomorrowIoHistory = tomorrowIo?.let { api -> { lat, lon, hours -> api.getFiveMinuteHistory(lat, lon, hours) } },
                 google = google?.let { api ->
-                    { lat, lon, r -> api.getForecast(lat, lon, r.includeHistory, r.storedHours, r.parts, r.hoursAhead) }
+                    { lat, lon, r -> api.getForecast(lat, lon, r.includeHistory, r.storedHours, r.parts, r.hoursAhead, r.storedDays) }
                 },
                 googlePagesLine = { onDemandDay -> google?.hoursPagesLine(onDemandDay).orEmpty() },
             )
         }
     }
 
-    /** One Google forecast request's arguments. */
+    /** One Google forecast request's arguments. [storedDays]: the stored daily rows the reply is compared with. */
     data class GoogleRequest(
         val includeHistory: Boolean,
         val storedHours: List<HourlyForecast>,
         val parts: ForecastParts,
         val hoursAhead: Int,
+        val storedDays: Map<LocalDate, DailyForecastWrite.Values> = emptyMap(),
     )
 
     interface Host {
@@ -78,6 +82,13 @@ class SourceFetchTable(private val host: Host) {
 
         /** Google's live hours on the site's exact quantized key, `dateTime` in [startMs, endMs] (decision F2). */
         suspend fun storedGoogleHours(latitude: Double, longitude: Double, startMs: Long, endMs: Long): List<HourlyForecast>
+
+        /**
+         * Google's newest stored daily row per day, [from]..[to], on the site's exact quantized key
+         * (`DailyForecastWrite.newestExactByDate`): what the daily reply is compared with before the
+         * hour pages are fetched ([GoogleHourPaging]).
+         */
+        suspend fun storedGoogleDays(latitude: Double, longitude: Double, from: LocalDate, to: LocalDate): Map<LocalDate, DailyForecastWrite.Values>
 
         /** `GoogleHistoryRun.needsHistory` at this site. */
         suspend fun googleNeedsHistory(latitude: Double, longitude: Double, nowMs: Long): Boolean
@@ -161,17 +172,25 @@ class SourceFetchTable(private val host: Host) {
         nowMs: Long,
     ): RawFetch {
         val onDemand = request.onDemand?.takeIf { it.sourceId == WeatherSource.GOOGLE_WEATHER.id }
+        val hoursAhead = HourlyOnDemand.askHours(WeatherSource.GOOGLE_WEATHER.id, onDemand, request.horizon)
+        val today = PredictionDate.of(nowMs)
         val google = GoogleRequest(
             // An on-demand day needs no elapsed hours; history/hours has a 20/day quota.
             includeHistory = onDemand == null && host.googleNeedsHistory(latitude, longitude, nowMs),
+            // The whole requested horizon, so the skip rule (GoogleHourPaging) sees how far it reaches.
             storedHours = host.storedGoogleHours(
                 LocationMatch.quantize(latitude),
                 LocationMatch.quantize(longitude),
                 nowMs - HOUR_MS,
-                nowMs + (GoogleWeatherApi.FORECAST_HOURS + 2) * HOUR_MS,
+                nowMs + (hoursAhead + 2) * HOUR_MS,
             ),
             parts = parts,
-            hoursAhead = HourlyOnDemand.askHours(WeatherSource.GOOGLE_WEATHER.id, onDemand, request.horizon),
+            hoursAhead = hoursAhead,
+            storedDays = if (parts.daily && parts.hourly) {
+                host.storedGoogleDays(latitude, longitude, today, today.plusDays(GoogleWeatherApi.FORECAST_DAYS - 1L))
+            } else {
+                emptyMap()
+            },
         )
         return calls.google!!(latitude, longitude, google)
             .also { host.log(GoogleWeatherApi.HOURS_PAGES_TAG, calls.googlePagesLine(onDemand != null), "INFO") }

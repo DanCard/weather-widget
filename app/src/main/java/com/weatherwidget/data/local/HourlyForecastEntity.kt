@@ -35,9 +35,15 @@ data class HourlyForecastEntity(
     val visibilityMi: Float? = null,
     // Provider issuance (NWS updateTime); the settled pick compares madeAt. v90.
     val issuedAt: Long? = null,
+    // Last time a fetch checked this row and judged it unchanged (Google's skipped hour pages). v92.
+    // Only the stale-hour fade reads it (currentAt). plans/261128-google-hour-pages-skip-when-daily-unchanged.md
+    val confirmedAt: Long? = null,
 ) {
     /** Same as `HourlyForecast.madeAt`: issuance when known, never after the fetch. */
-    val madeAt: Long get() = issuedAt?.coerceAtMost(fetchedAt) ?: fetchedAt
+    val madeAt: Long get() = com.weatherwidget.data.model.HourlyForecast.madeAt(fetchedAt, issuedAt)
+
+    /** Same as `HourlyForecast.currentAt`: [madeAt] or a later check that found the row unchanged. */
+    val currentAt: Long get() = com.weatherwidget.data.model.HourlyForecast.currentAt(fetchedAt, issuedAt, confirmedAt)
 
     /**
      * Not a column: the fetch the stitched rain fields came from, when it differs from [fetchedAt]
@@ -46,8 +52,15 @@ data class HourlyForecastEntity(
     @Ignore
     var precipFetchedAt: Long? = null
 
+    /** Not a column: the rain row's [confirmedAt] (`HourlyForecast.precipConfirmedAt`); `copy()` drops it. */
+    @Ignore
+    var precipConfirmedAt: Long? = null
+
     /** When the forecast the rain fields stand on was made. */
     val rainFetchedAt: Long get() = precipFetchedAt ?: madeAt
+
+    /** Same as `HourlyForecast.rainCurrentAt`. */
+    val rainCurrentAt: Long get() = precipFetchedAt?.let { maxOf(it, precipConfirmedAt ?: 0L) } ?: currentAt
 }
 
 fun HourlyForecastEntity.toHourlyForecast() = com.weatherwidget.data.model.HourlyForecast(
@@ -67,6 +80,8 @@ fun HourlyForecastEntity.toHourlyForecast() = com.weatherwidget.data.model.Hourl
     visibilityMi = visibilityMi,
     precipFetchedAt = precipFetchedAt,
     issuedAt = issuedAt,
+    confirmedAt = confirmedAt,
+    precipConfirmedAt = precipConfirmedAt,
 )
 
 /**
@@ -99,4 +114,8 @@ fun com.weatherwidget.data.model.HourlyForecast.toEntity(
         fetchedAt = fetchedAt,
         visibilityMi = visibilityMi,
         issuedAt = issuedAt,
-    ).also { it.precipFetchedAt = precipFetchedAt }
+        confirmedAt = confirmedAt,
+    ).also {
+        it.precipFetchedAt = precipFetchedAt
+        it.precipConfirmedAt = precipConfirmedAt
+    }

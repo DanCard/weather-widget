@@ -938,7 +938,7 @@ object CloudCoverViewHandler {
                     isDateLabel = p.isDateLabel,
                     // The day-ago prediction is stale by design; only the live pick is judged.
                     isStaleForecast = !point.isFrozen && com.weatherwidget.shared.graph.StaleForecastSpans.isStale(
-                        point.timeMs, entity.madeAt, now.atZone(zoneId).toInstant().toEpochMilli(),
+                        point.timeMs, entity.currentAt, now.atZone(zoneId).toInstant().toEpochMilli(),
                     ),
                 ),
             )

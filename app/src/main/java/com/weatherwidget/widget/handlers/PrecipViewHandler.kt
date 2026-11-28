@@ -781,7 +781,7 @@ object PrecipViewHandler {
                         ),
                         isStaleForecast = com.weatherwidget.shared.graph.StaleForecastSpans.isStale(
                             // The rain's own fetch: it may predate the row's (plans/261113-rain-no-hindcast-any-prior.md).
-                            hourMs, forecast.rainFetchedAt, now.atZone(zoneId).toInstant().toEpochMilli(),
+                            hourMs, forecast.rainCurrentAt, now.atZone(zoneId).toInstant().toEpochMilli(),
                         ),
                     ),
                 )

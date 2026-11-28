@@ -22,5 +22,21 @@ object HourlyForecastSql {
             "WHERE o.dateTime = hourly_forecasts.dateTime AND o.source = hourly_forecasts.source " +
             "AND o.locationLat = hourly_forecasts.locationLat AND o.locationLon = hourly_forecasts.locationLon " +
             "AND o.precipAmountMm IS NOT NULL ORDER BY o.fetchedAt DESC LIMIT 1)) AS precipAmountMm, " +
-            "fetchedAt, cloudCoverLow, cloudCoverMid, cloudCoverHigh, visibilityMi, issuedAt"
+            "fetchedAt, cloudCoverLow, cloudCoverMid, cloudCoverHigh, visibilityMi, issuedAt, confirmedAt"
+
+    /**
+     * Confirms, without downloading, the forecast drawn for every hour of one source at one exact site
+     * that has not started: `confirmedAt = :nowMs` on each hour's newest row by made time (the issuance
+     * when stored, else the fetch, as `HourlyForecast.madeAt`). Older runs and started hours are not
+     * touched, nor any other column. Both platforms run this statement (Room `HourlyForecastDao`,
+     * desktop `DesktopWeatherDao`); its named parameters bind by first appearance: nowMs, source, lat, lon.
+     * plans/261128-google-hour-pages-skip-when-daily-unchanged.md
+     */
+    const val CONFIRM_UNCHANGED =
+        "UPDATE hourly_forecasts SET confirmedAt = :nowMs " +
+            "WHERE dateTime > :nowMs AND source = :source AND locationLat = :lat AND locationLon = :lon " +
+            "AND COALESCE(MIN(issuedAt, fetchedAt), fetchedAt) = (" +
+            "SELECT MAX(COALESCE(MIN(o.issuedAt, o.fetchedAt), o.fetchedAt)) FROM hourly_forecasts o " +
+            "WHERE o.dateTime = hourly_forecasts.dateTime AND o.source = hourly_forecasts.source " +
+            "AND o.locationLat = hourly_forecasts.locationLat AND o.locationLon = hourly_forecasts.locationLon)"
 }

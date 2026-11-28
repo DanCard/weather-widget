@@ -51,6 +51,30 @@ abstract class ForecastPersistHostContract {
         )
     }
 
+    /** plans/261128-google-hour-pages-skip-when-daily-unchanged.md: a skip confirms, never rewrites. */
+    @Test
+    fun `confirming marks each hour's drawn row that has not started, and nothing else`() = runBlocking {
+        val hostOn = open()
+        val host = hostOn(SOURCE, LAT, LON)
+        // An older run for hours 1..4 and a newer one for hours 3..4: the drawn row is the newest per hour.
+        host.writeHourly((1..4).map { hr(T0 + it * HOUR, temp = 60f, fetchedAt = T0) })
+        host.writeHourly((3..4).map { hr(T0 + it * HOUR, temp = 64f, fetchedAt = T0 + HOUR / 2) })
+        hostOn(SOURCE, FRAGMENT_LAT, LON).writeHourly(listOf(hr(T0 + 3 * HOUR, fetchedAt = T0)))
+        hostOn("OPEN_METEO", LAT, LON).writeHourly(listOf(hr(T0 + 3 * HOUR, fetchedAt = T0)))
+        val now = T0 + HOUR + HOUR / 2 // hour 1 has started
+
+        val confirmed = host.confirmHourly(now)
+
+        val rows = host.storedHourly(T0, T0 + 10 * HOUR).sortedBy { it.dateTime }
+        println("confirm: rows=$confirmed ${rows.map { "${(it.dateTime - T0) / HOUR}h t=${it.temperature} f=${it.fetchedAt - T0} c=${it.confirmedAt?.minus(T0)}" }}")
+        assertEquals("hours 2, 3 and 4", 3, confirmed)
+        assertEquals(listOf(null, now, now, now), rows.map { it.confirmedAt })
+        assertEquals("the downloads keep their own time", listOf(T0, T0, T0 + HOUR / 2, T0 + HOUR / 2), rows.map { it.fetchedAt })
+        assertEquals(listOf(60f, 60f, 64f, 64f), rows.map { it.temperature })
+        assertEquals("another site's key is untouched", listOf<Long?>(null), hostOn(SOURCE, FRAGMENT_LAT, LON).storedHourly(T0, T0 + 10 * HOUR).map { it.confirmedAt })
+        assertEquals("another source is untouched", listOf<Long?>(null), hostOn("OPEN_METEO", LAT, LON).storedHourly(T0, T0 + 10 * HOUR).map { it.confirmedAt })
+    }
+
     @Test
     fun `daily reads are this source on this site, jitter keys flagged, both dates included`() = runBlocking {
         val hostOn = open()

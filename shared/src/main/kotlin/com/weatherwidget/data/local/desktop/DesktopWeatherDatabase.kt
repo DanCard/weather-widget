@@ -192,6 +192,7 @@ class DesktopWeatherDatabase(
                     addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_DAY_PRECIP_PEAK_COLUMN, "INTEGER")
                     addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_ISSUED_AT_COLUMN, "INTEGER")
                     addForecastPrecipCombinedColumns(stmt)
+                    addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_CONFIRMED_AT_COLUMN, "INTEGER")
                     stmt.execute("PRAGMA user_version = $SCHEMA_VERSION")
                 } else {
                     migrate(conn, currentVersion, SCHEMA_VERSION)
@@ -684,6 +685,12 @@ class DesktopWeatherDatabase(
             if (from < 43) {
                 addForecastPrecipCombinedColumns(stmt)
             }
+            // v44: hourly_forecasts.confirmedAt, the last time a fetch checked the row and judged it
+            // unchanged (Google's skipped hour pages). Room MIGRATION_91_92.
+            // plans/261128-google-hour-pages-skip-when-daily-unchanged.md
+            if (from < 44) {
+                addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_CONFIRMED_AT_COLUMN, "INTEGER")
+            }
             stmt.execute("PRAGMA user_version = $to")
         }
     }
@@ -849,7 +856,7 @@ class DesktopWeatherDatabase(
          * the v24 bump, even though that test is about the v22 cloud columns and not about the
          * version number at all.
          */
-        const val SCHEMA_VERSION = 43
+        const val SCHEMA_VERSION = 44
         private const val HOURLY_TABLE_MERGE_VERSION = 36
 
         /** Room's `HourlyActualEntity` declares the same columns (MIGRATION_84_85). */
@@ -940,6 +947,7 @@ class DesktopWeatherDatabase(
         /** Provider visibility per hour (statute miles). Desktop v39, Room MIGRATION_86_87. */
         const val HOURLY_VISIBILITY_COLUMN = "visibilityMi"
         const val HOURLY_ISSUED_AT_COLUMN = "issuedAt"
+        const val HOURLY_CONFIRMED_AT_COLUMN = "confirmedAt"
 
         val FORECAST_FOG_COLUMNS = listOf("fogLevel" to "INTEGER", "fogTopTemp" to "REAL", "fogVisibilityMi" to "REAL")
         val DAILY_HISTORY_FOG_COLUMNS = listOf(

@@ -42,6 +42,19 @@ class SourceFetchTableTest {
             return stored
         }
 
+        val dayReads = mutableListOf<List<Any>>()
+        val storedDays = mapOf(
+            java.time.LocalDate.of(2026, 11, 28) to com.weatherwidget.shared.util.DailyForecastWrite.Values(
+                70f, 50f, "Clear", null, 0, null, 0, 0, null, null,
+                com.weatherwidget.shared.util.DailyHourlySummaries.Summary(),
+            ),
+        )
+
+        override suspend fun storedGoogleDays(latitude: Double, longitude: Double, from: java.time.LocalDate, to: java.time.LocalDate): Map<java.time.LocalDate, com.weatherwidget.shared.util.DailyForecastWrite.Values> {
+            dayReads += listOf(latitude, longitude, from, to)
+            return storedDays
+        }
+
         override suspend fun googleNeedsHistory(latitude: Double, longitude: Double, nowMs: Long) = needsHistory
 
         override fun saveNowcast(latitude: Double, longitude: Double, series: NowcastSeries) { nowcasts += series }
@@ -155,6 +168,10 @@ class SourceFetchTableTest {
         assertEquals(listOf(true, false), requests.map { it.includeHistory })
         assertEquals(listOf(host.stored, host.stored), requests.map { it.storedHours })
         assertEquals(240, requests.last().hoursAhead)
+        assertEquals("the stored hours reach the whole requested horizon", NOW + 242 * HOUR, host.storedReads.last()[3])
+        assertEquals("the daily reply is compared with the stored days", listOf(host.storedDays, host.storedDays), requests.map { it.storedDays })
+        val (from, to) = host.dayReads.first().drop(2).map { it as java.time.LocalDate }
+        assertEquals("today through the 10 daily days", com.weatherwidget.shared.util.PredictionDate.of(NOW) to 9L, from to to.toEpochDay() - from.toEpochDay())
         assertEquals(listOf("onDemand=false", "onDemand=true"), host.logs.filter { it.first == GoogleWeatherApi.HOURS_PAGES_TAG }.map { it.second })
     }
 

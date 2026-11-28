@@ -98,36 +98,74 @@ class GoogleWeatherApiTest {
     @org.junit.After
     fun clearQuotaBlocks() = SourceQuotaBlocks.reset()
 
-    /** The 72 forecast hours of one full fetch, as they would sit in the DB an hour later. */
-    private suspend fun storedAfterFullFetch(): List<com.weatherwidget.data.model.HourlyForecast> {
+    /** One full fetch as it would sit in the DB an hour later: its 72 forecast hours and its daily rows. */
+    private class Stored(
+        val hours: List<com.weatherwidget.data.model.HourlyForecast>,
+        val days: Map<java.time.LocalDate, com.weatherwidget.shared.util.DailyForecastWrite.Values>,
+        val lows: Map<String, Float?>,
+    )
+
+    private suspend fun storedAfterFullFetch(): Stored {
         val first = api().getForecast(37.422, -122.084, includeHistory = false)
-        return first.hourly.map { it.copy(fetchedAt = clockMs - 3_600_000L) }
+        return Stored(
+            hours = first.hourly.map { it.copy(fetchedAt = clockMs - 3_600_000L) },
+            days = first.daily.associate { d ->
+                java.time.LocalDate.parse(d.date) to com.weatherwidget.shared.util.DailyForecastWrite.Values(
+                    d.highTemp, d.lowTemp, d.condition, d.iconToken, d.precipProbability, d.precipAmountMm,
+                    d.daytimePrecipProbability, d.nighttimePrecipProbability, null, null,
+                    com.weatherwidget.shared.util.DailyHourlySummaries.Summary(),
+                )
+            },
+            lows = first.daily.associate { it.date to it.lowTemp },
+        )
+    }
+
+    private fun Stored.withHigh(offsetDays: Int, delta: Float): Stored {
+        val date = days.keys.sorted()[offsetDays]
+        return Stored(hours, days + (date to days.getValue(date).let { it.copy(highTemp = it.highTemp!! - delta) }), lows)
     }
 
     @Test
-    fun `unchanged first page costs one hour call, not three`() = runBlocking {
+    fun `unchanged daily forecast requests no hour page and keeps the lows it would have filed`() = runBlocking {
         val stored = storedAfterFullFetch()
         requests.clear()
         val google = api()
 
-        val result = google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored)
+        val result = google.getForecast(37.422, -122.084, includeHistory = true, storedHours = stored.hours, storedDays = stored.days)
 
-        assertEquals(1, hourPageCalls())
-        assertEquals(24, result.hourly.size)
-        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=1 reason=unchanged"))
+        assertEquals(0, hourPageCalls())
+        assertEquals("history only rides an hour download", 0, historyCalls())
+        assertTrue(result.hourlyConfirmedUnchanged)
+        assertTrue(result.hourly.isEmpty())
+        assertEquals(10, result.daily.size)
+        assertEquals("lows filed from the stored hours, as the full fetch filed them", stored.lows, result.daily.associate { it.date to it.lowTemp })
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=0 reason=unchanged"))
+        println("GoogleWeatherApiTest: ${google.lastHoursPaging}")
     }
 
     @Test
-    fun `a changed first page fetches the remaining pages`() = runBlocking {
-        val stored = storedAfterFullFetch().map { it.copy(temperature = it.temperature + 2f) }
+    fun `a day that moved fetches every page`() = runBlocking {
+        val stored = storedAfterFullFetch().withHigh(offsetDays = 2, delta = 2f)
         requests.clear()
         val google = api()
 
-        val result = google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored)
+        val result = google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored.hours, storedDays = stored.days)
 
         assertEquals(3, hourPageCalls())
         assertEquals(72, result.hourly.size)
-        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=3 reason=changed"))
+        assertFalse(result.hourlyConfirmedUnchanged)
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=3 reason=daily_changed days=2"))
+    }
+
+    @Test
+    fun `the hour pages wait for the daily reply when it decides`() = runBlocking {
+        val stored = storedAfterFullFetch().withHigh(offsetDays = 1, delta = 2f)
+        requests.clear()
+
+        api().getForecast(37.422, -122.084, includeHistory = false, storedHours = stored.hours, storedDays = stored.days)
+
+        val order = requests.map { it.url.encodedPath.substringAfterLast('/') }
+        assertTrue(order.toString(), order.indexOf("forecast/days:lookup".substringAfterLast('/')) < order.indexOf("hours:lookup"))
     }
 
     @Test
@@ -139,58 +177,59 @@ class GoogleWeatherApiTest {
     }
 
     @Test
-    fun `a NEAR fetch asks 48 h and stops at two pages even when page 1 changed`() = runBlocking {
-        val stored = storedAfterFullFetch().map { it.copy(temperature = it.temperature + 2f) }
+    fun `a NEAR fetch asks 48 h and takes two pages when a day moved`() = runBlocking {
+        val stored = storedAfterFullFetch().withHigh(offsetDays = 0, delta = 2f)
         requests.clear()
         val google = api()
 
-        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored, hoursAhead = 48)
+        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored.hours, hoursAhead = 48, storedDays = stored.days)
 
         val pages = requests.filter { it.url.encodedPath.endsWith("forecast/hours:lookup") }
         assertTrue(pages.all { it.url.parameters["hours"] == "48" })
         assertEquals(2, pages.size)
-        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=2 reason=changed"))
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=2 reason=daily_changed"))
     }
 
     @Test
-    fun `an unchanged first page stops a NEAR fetch at one page`() = runBlocking {
+    fun `an unchanged NEAR fetch takes no page`() = runBlocking {
         val stored = storedAfterFullFetch()
         requests.clear()
         val google = api()
 
-        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored, hoursAhead = 48)
+        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored.hours, hoursAhead = 48, storedDays = stored.days)
 
-        assertEquals(1, hourPageCalls())
-        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=1 reason=unchanged"))
+        assertEquals(0, hourPageCalls())
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=0 reason=unchanged"))
     }
 
     @Test
-    fun `a FULL fetch asks for eight days and skips the page-1 check`() = runBlocking {
+    fun `a LONG fetch past the stored hours takes every page`() = runBlocking {
         val stored = storedAfterFullFetch()
         requests.clear()
         val google = api()
 
-        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored, hoursAhead = 192)
+        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored.hours, hoursAhead = 192, storedDays = stored.days)
 
         val pages = requests.filter { it.url.encodedPath.endsWith("forecast/hours:lookup") }
         assertTrue(pages.all { it.url.parameters["hours"] == "192" })
         assertEquals("the recording's token chain ends at page 3", 3, pages.size)
-        assertEquals("pages=3 reason=no_stored_hours_given hours=192", google.lastHoursPaging)
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=3 reason=tail_short"))
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.endsWith("hours=192"))
     }
 
     @Test
-    fun `a deeper on-demand horizon asks for it and skips the page-1 check`() = runBlocking {
+    fun `a deeper on-demand horizon past the stored hours takes every page`() = runBlocking {
         val stored = storedAfterFullFetch()
         requests.clear()
         val google = api()
 
-        // Unchanged page 1 would stop a routine fetch at one page; a tapped day needs the rest.
-        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored, hoursAhead = 96)
+        // An unchanged daily reply would skip a routine fetch; a tapped day past the stored hours needs them.
+        google.getForecast(37.422, -122.084, includeHistory = false, storedHours = stored.hours, hoursAhead = 120, storedDays = stored.days)
 
         val pages = requests.filter { it.url.encodedPath.endsWith("forecast/hours:lookup") }
-        assertTrue(pages.all { it.url.parameters["hours"] == "96" })
+        assertTrue(pages.all { it.url.parameters["hours"] == "120" })
         assertEquals("the recording's token chain ends at page 3", 3, pages.size)
-        assertEquals("pages=3 reason=no_stored_hours_given hours=96", google.lastHoursPaging)
+        assertTrue(google.lastHoursPaging!!, google.lastHoursPaging!!.startsWith("pages=3 reason=tail_short"))
     }
 
     @Test

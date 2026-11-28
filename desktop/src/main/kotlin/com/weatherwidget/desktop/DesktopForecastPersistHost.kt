@@ -27,6 +27,9 @@ internal class DesktopForecastPersistHost(
     override suspend fun writeHourly(rows: List<HourlyForecast>) =
         weatherDao.upsertHourlyForecasts(latitude, longitude, sourceId, rows)
 
+    override suspend fun confirmHourly(nowMs: Long): Int =
+        weatherDao.confirmUnchangedHourly(keyLat, keyLon, sourceId, nowMs)
+
     override fun elapsedStore(label: Long, nowMs: Long) =
         DesktopElapsedHistoryStore(weatherDao, latitude, longitude, sourceId, label)
 

@@ -18,7 +18,8 @@ object StaleForecastSpans {
 
     /**
      * True when the hour has started and its forecast came from a real fetch ([fetchedAtMs] > 0;
-     * synthesized rows carry 0) more than [STALE_AGE_MS] before it. A fetch after the hour began
+     * synthesized rows carry 0) more than [STALE_AGE_MS] before it. Callers pass the row's
+     * `currentAt` (or `rainCurrentAt`): when it was made, or last confirmed unchanged. A fetch after the hour began
      * (no pre-hour fetch existed) is not stale by this measure.
      */
     fun isStale(hourMs: Long, fetchedAtMs: Long, nowMs: Long): Boolean =
@@ -26,8 +27,9 @@ object StaleForecastSpans {
 
     /** The hour starts among [forecasts] (stitched, one per hour) whose forecast is stale at [nowMs]. */
     fun staleHourStarts(forecasts: List<com.weatherwidget.data.model.HourlyForecast>, nowMs: Long): Set<Long> =
-        // madeAt: the NWS issuance when known, so a late fetch of an old issuance still reads as old.
-        forecasts.filter { isStale(it.dateTime, it.madeAt, nowMs) }.mapTo(HashSet()) { it.dateTime }
+        // currentAt: madeAt (the NWS issuance when known, so a late fetch of an old issuance still reads
+        // as old), or a later check that found the row unchanged (confirmedAt, Google's skipped pages).
+        forecasts.filter { isStale(it.dateTime, it.currentAt, nowMs) }.mapTo(HashSet()) { it.dateTime }
 
     data class Span(val start: Float, val end: Float, val stale: Boolean)
 

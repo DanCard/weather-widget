@@ -3,6 +3,9 @@ package com.weatherwidget.shared.contract
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.SourceFetchTable
+import com.weatherwidget.shared.util.DailyForecastWrite
+import com.weatherwidget.shared.util.DailyHourlySummaries
+import java.time.LocalDate
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Test
@@ -20,6 +23,9 @@ abstract class SourceFetchTableHostContract {
 
         /** Stores [rows] live for [sourceId] at [lat]/[lon], as a fetch would. */
         suspend fun writeHourly(sourceId: String, lat: Double, lon: Double, rows: List<HourlyForecast>)
+
+        /** Stores daily [rows] for [sourceId] at [lat]/[lon] as a fetch at [nowMs] would. */
+        suspend fun writeDaily(sourceId: String, lat: Double, lon: Double, rows: List<DailyForecastWrite.Row>, nowMs: Long)
     }
 
     protected abstract fun open(): Db
@@ -50,6 +56,31 @@ abstract class SourceFetchTableHostContract {
             "the fragment's hour is not this site's",
             emptyList<Long>(),
             db.host().storedGoogleHours(LAT, LON, T0 + 5 * HOUR, T0 + 6 * HOUR).map { it.dateTime },
+        )
+    }
+
+    /** What the daily reply is compared with (plans/261128-google-hour-pages-skip-when-daily-unchanged.md). */
+    @Test
+    fun `Google's stored days are the newest row per day, Google's, on this site's exact key`() = runBlocking {
+        val db = open()
+        val google = WeatherSource.GOOGLE_WEATHER.id
+        val day0 = LocalDate.of(2026, 11, 28)
+        fun row(offset: Long, high: Float) = DailyForecastWrite.Row(
+            day0.plusDays(offset),
+            DailyForecastWrite.Values(high, 50f, "Clear", null, 10, null, 10, 20, null, null, DailyHourlySummaries.Summary()),
+        )
+        db.writeDaily(google, LAT, LON, listOf(row(0, 70f), row(1, 71f), row(2, 72f)), T0)
+        db.writeDaily(google, LAT, LON, listOf(row(1, 75f)), T0 + HOUR)
+        db.writeDaily(google, FRAGMENT_LAT, LON, listOf(row(2, 99f)), T0 + 2 * HOUR)
+        db.writeDaily(WeatherSource.OPEN_METEO.id, LAT, LON, listOf(row(0, 98f)), T0 + 2 * HOUR)
+
+        val days = db.host().storedGoogleDays(LAT, LON, day0, day0.plusDays(1))
+        println("stored days: ${days.mapValues { it.value.highTemp }}")
+        assertEquals(mapOf(day0 to 70f, day0.plusDays(1) to 75f), days.mapValues { it.value.highTemp })
+        assertEquals(
+            "a jitter fragment's day is another key's",
+            72f,
+            db.host().storedGoogleDays(LAT, LON, day0.plusDays(2), day0.plusDays(2))[day0.plusDays(2)]?.highTemp,
         )
     }
 }

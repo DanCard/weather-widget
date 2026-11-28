@@ -78,4 +78,8 @@ interface HourlyForecastDao {
 
     @Insert(onConflict = OnConflictStrategy.REPLACE)
     suspend fun insertAll(forecasts: List<HourlyForecastEntity>)
+
+    /** [HourlyForecastSql.CONFIRM_UNCHANGED]: the rows confirmed. */
+    @Query(HourlyForecastSql.CONFIRM_UNCHANGED)
+    suspend fun confirmUnchanged(nowMs: Long, source: String, lat: Double, lon: Double): Int
 }
