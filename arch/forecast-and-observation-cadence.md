@@ -415,8 +415,9 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
     (`FetchMetadata` prefs on Android, in-memory `lastUserRefreshMsByKey` on Desktop).
   - Immediate forced forecast sync and history gap fill are enqueued.
   - A three-second notice names the source and says the refresh is queued; another says how it ended
-    ("NWS refreshed"). A failure names the fetched source, why, and when it is retried
-    ("Meteo: Timed Out · retrying 9:20 PM"; "Couldn't refresh NWS" only when the reason is unknown).
+    ("NWS refreshed"). A failure names the fetched source, why, and how long until it is retried
+    ("Meteo: Timed Out · retrying in 1 min" — a wait, `RetryWait`, not a clock time; "Couldn't refresh
+    NWS" only when the reason is unknown). The persistent failure banner keeps the clock time below.
     Desktop's source-switch notice takes the fetched source from the daemon's `SWITCH_REFRESH_RESULT`
     row, not the source displayed when the fetch ends. The queued notice shows before the cache repaint, which
     can take seconds. Only Settings' Refresh data covers every source, so its messages name none

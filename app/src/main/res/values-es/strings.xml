@@ -311,6 +311,7 @@
     <string name="obs_refreshed_source">%1$s actualizado</string>
     <string name="forecast_comparison_refresh_failed">No se pudo actualizar %1$s</string>
     <string name="refresh_retrying_at">reintento a las %1$s</string>
+    <string name="refresh_retrying_in">reintento en %1$s</string>
     <string name="obs_reported_prefix">"Reportado "</string>
     <string name="obs_fetched_separator">" • Obtenido "</string>
     <string name="station_origin_web">Web</string>

@@ -319,6 +319,7 @@
     <string name="obs_refreshed_source">已刷新 %1$s</string>
     <string name="forecast_comparison_refresh_failed">无法刷新 %1$s</string>
     <string name="refresh_retrying_at">%1$s 重试</string>
+    <string name="refresh_retrying_in">%1$s后重试</string>
     <string name="obs_reported_prefix">"报告于 "</string>
     <string name="obs_fetched_separator">" • 获取于 "</string>
     <string name="station_origin_web">网页</string>

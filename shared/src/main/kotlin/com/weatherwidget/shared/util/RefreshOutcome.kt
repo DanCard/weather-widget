@@ -14,7 +14,7 @@ import com.weatherwidget.shared.graph.FailureBannerLayout
 sealed interface RefreshOutcome {
     /**
      * The source did not answer: [errorCode] says why ([com.weatherwidget.data.remote.FetchErrorCode]),
-     * [retryAtMs] when [SourceRetry] tries again — "Meteo: Timed Out · retrying 9:20 PM". Either may be
+     * [retryAtMs] when [SourceRetry] tries again — "Meteo: Timed Out · retrying in 1 min". Either may be
      * unknown (plans/261112-refresh-failure-reason-and-retry.md).
      */
     data class Failed(val errorCode: String? = null, val retryAtMs: Long? = null) : RefreshOutcome
@@ -69,12 +69,17 @@ sealed interface RefreshOutcome {
             else -> ""
         }
 
-        /** Desktop text (English); Android's strings are the same sentences, translated. */
+        /**
+         * Desktop text (English); Android's strings are the same sentences, translated. A retry is a
+         * wait from [nowMs] ("retrying in 1 min"), not a clock time: the notice lasts seconds and the
+         * retries are seconds to an hour away (user 2026-11-28).
+         */
         fun text(
             outcome: RefreshOutcome,
             sourceName: String,
             formatTime: (Long) -> String,
             errorCodeText: (String) -> String = FailureBannerLayout::humanReadableErrorCode,
+            nowMs: Long = System.currentTimeMillis(),
         ): String {
             if (outcome is Failed) {
                 return failedText(
@@ -82,7 +87,7 @@ sealed interface RefreshOutcome {
                     sourceName,
                     couldNotRefresh = { "Couldn't refresh $it" },
                     errorCodeText = errorCodeText,
-                    retrying = { "${RETRYING_EN} ${formatTime(it)}" },
+                    retrying = { "$RETRYING_IN_EN ${RetryWait.of(it, nowMs).englishText()}" },
                 )
             }
             val refreshed = "$sourceName refreshed"
@@ -95,7 +100,7 @@ sealed interface RefreshOutcome {
 
         /**
          * One wording for a failure, both platforms (Android passes its localized pieces):
-         * "Meteo: Timed Out · retrying 9:20 PM", "Meteo: Timed Out", or "Couldn't refresh Meteo" when
+         * "Meteo: Timed Out · retrying in 1 min", "Meteo: Timed Out", or "Couldn't refresh Meteo" when
          * the reason is unknown.
          */
         fun failedText(
@@ -109,7 +114,39 @@ sealed interface RefreshOutcome {
             return outcome.retryAtMs?.let { "$head · ${retrying(it)}" } ?: head
         }
 
-        /** English "retrying 9:20 PM" prefix (Android: `refresh_retrying_at`). */
+        /** English "retrying 9:20 PM" prefix for the failure banner (Android: `refresh_retrying_at`). */
         const val RETRYING_EN = "retrying"
+
+        /** English "retrying in 1 min" prefix for the refresh notice (Android: `refresh_retrying_in`). */
+        const val RETRYING_IN_EN = "retrying in"
+    }
+}
+
+/**
+ * The wait until a retry, rounded for a message: 5 s steps under a minute (rounded up, so "20 s"
+ * still reads 20 s a moment after arming), whole minutes under an hour, else whole hours. Matches the
+ * [SourceRetry.DELAYS_MS] ladder: 20 s, 1, 2, 5, 10, 30 min, 1 hr. Android formats it with ICU
+ * `MeasureFormat`; desktop with [englishText] (the same words as ICU's English SHORT width).
+ */
+data class RetryWait(val amount: Long, val unit: WaitUnit) {
+    enum class WaitUnit { SECOND, MINUTE, HOUR }
+
+    fun englishText(): String = "$amount " + when (unit) {
+        WaitUnit.SECOND -> "sec"
+        WaitUnit.MINUTE -> "min"
+        WaitUnit.HOUR -> "hr"
+    }
+
+    companion object {
+        fun of(retryAtMs: Long, nowMs: Long): RetryWait {
+            val ms = (retryAtMs - nowMs).coerceAtLeast(0L)
+            if (ms < 55_000L) {
+                val seconds = ((ms + 4_999L) / 5_000L * 5L).coerceAtLeast(5L)
+                return RetryWait(seconds, WaitUnit.SECOND)
+            }
+            val minutes = ((ms + 30_000L) / 60_000L).coerceAtLeast(1L)
+            if (minutes < 60L) return RetryWait(minutes, WaitUnit.MINUTE)
+            return RetryWait((minutes + 30L) / 60L, WaitUnit.HOUR)
+        }
     }
 }

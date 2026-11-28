@@ -77,8 +77,8 @@ class RefreshOutcomeTest {
         assertEquals("Google refreshed", RefreshOutcome.text(Refreshed, "Google", time))
         assertEquals("Couldn't refresh Google", RefreshOutcome.text(Failed(), "Google", time))
         assertEquals("Google: Timed Out", RefreshOutcome.text(Failed("TIMEOUT"), "Google", time))
-        assertEquals("Google: Timed Out · retrying 12 AM", RefreshOutcome.text(Failed("TIMEOUT", 5L), "Google", time))
-        assertEquals("Couldn't refresh Google · retrying 12 AM", RefreshOutcome.text(Failed(null, 5L), "Google", time))
+        assertEquals("Google: Timed Out · retrying in 1 min", RefreshOutcome.text(Failed("TIMEOUT", 61_000L), "Google", time, nowMs = 1_000L))
+        assertEquals("Couldn't refresh Google · retrying in 20 sec", RefreshOutcome.text(Failed(null, 21_000L), "Google", time, nowMs = 1_000L))
         assertEquals("NWS: 503 Server Error", RefreshOutcome.text(Failed("HTTP_503"), "NWS", time))
         assertEquals(
             "Google refreshed · Hourly forecast quota used · resets 12 AM",
@@ -93,6 +93,29 @@ class RefreshOutcomeTest {
             RefreshOutcome.text(Refused(QuotaScope.SOURCE, 0L), "Google", time),
         )
         assertEquals("Google refreshed · Hourly forecast incomplete", RefreshOutcome.text(HourlyIncomplete, "Google", time))
+    }
+
+    @Test
+    fun `retry wait - every SourceRetry delay reads as itself, a moment after arming`() {
+        val expected = listOf("20 sec", "1 min", "2 min", "5 min", "10 min", "30 min", "1 hr")
+        val now = 1_000_000L
+        SourceRetry.DELAYS_MS.zip(expected).forEach { (delay, text) ->
+            // The notice is composed a little after the retry was armed.
+            val shown = RetryWait.of(retryAtMs = now + delay, nowMs = now + 1_500L).englishText()
+            println("retry wait: delay=${delay}ms -> $shown")
+            assertEquals(text, shown)
+        }
+    }
+
+    @Test
+    fun `retry wait - edges round sensibly`() {
+        assertEquals("5 sec", RetryWait.of(0L, 0L).englishText())
+        assertEquals("5 sec", RetryWait.of(-10_000L, 0L).englishText())
+        assertEquals("55 sec", RetryWait.of(54_000L, 0L).englishText())
+        assertEquals("1 min", RetryWait.of(55_000L, 0L).englishText())
+        assertEquals("59 min", RetryWait.of(59 * 60_000L, 0L).englishText())
+        assertEquals("1 hr", RetryWait.of(60 * 60_000L - 10_000L, 0L).englishText())
+        assertEquals("2 hr", RetryWait.of(100 * 60_000L, 0L).englishText())
     }
 
     @Test

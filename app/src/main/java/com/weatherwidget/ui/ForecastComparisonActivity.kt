@@ -36,6 +36,7 @@ import com.weatherwidget.data.local.ForecastDao
 import com.weatherwidget.data.local.ForecastEntity
 import com.weatherwidget.data.remote.QuotaScope
 import com.weatherwidget.shared.util.RefreshOutcome
+import com.weatherwidget.shared.util.RetryWait
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.ForecastComparisonViewLogic
 import com.weatherwidget.shared.graph.ForecastComparisonViewLogic.ButtonMode
@@ -111,6 +112,18 @@ class ForecastComparisonActivity : AppCompatActivity() {
             )
         }
 
+        /** [RetryWait] in the user's locale: ICU SHORT width ("20 sec", "1 min", "1 hr" in English). */
+        fun retryWaitText(context: android.content.Context, wait: RetryWait): String {
+            val unit = when (wait.unit) {
+                RetryWait.WaitUnit.SECOND -> android.icu.util.MeasureUnit.SECOND
+                RetryWait.WaitUnit.MINUTE -> android.icu.util.MeasureUnit.MINUTE
+                RetryWait.WaitUnit.HOUR -> android.icu.util.MeasureUnit.HOUR
+            }
+            val locale = context.resources.configuration.locales[0]
+            return android.icu.text.MeasureFormat.getInstance(locale, android.icu.text.MeasureFormat.FormatWidth.SHORT)
+                .format(android.icu.util.Measure(wait.amount, unit))
+        }
+
         const val EXTRA_TARGET_DATE = "target_date"
         const val EXTRA_LAT = "latitude"
         const val EXTRA_LON = "longitude"
@@ -121,18 +134,21 @@ class ForecastComparisonActivity : AppCompatActivity() {
          * The localized [RefreshOutcome.text]: "Google refreshed · Hourly forecast quota used · resets
          * 12 AM", from existing strings only (plans/261016-history-refresh-outcome-shared-desktop-parity.md).
          */
-        fun refreshOutcomeText(context: android.content.Context, outcome: RefreshOutcome, sourceName: String): String {
+        fun refreshOutcomeText(
+            context: android.content.Context,
+            outcome: RefreshOutcome,
+            sourceName: String,
+            nowMs: Long = System.currentTimeMillis(),
+        ): String {
             if (outcome is RefreshOutcome.Failed) {
                 return RefreshOutcome.failedText(
                     outcome,
                     sourceName,
                     couldNotRefresh = { context.getString(R.string.forecast_comparison_refresh_failed, it) },
                     errorCodeText = { com.weatherwidget.widget.GraphFailureWatermarkRenderer.localizedErrorCodeText(context, it) },
+                    // "retrying in 1 min", not a clock time (user 2026-11-28).
                     retrying = {
-                        context.getString(
-                            R.string.refresh_retrying_at,
-                            android.text.format.DateFormat.getTimeFormat(context).format(java.util.Date(it)),
-                        )
+                        context.getString(R.string.refresh_retrying_in, retryWaitText(context, RetryWait.of(it, nowMs)))
                     },
                 )
             }

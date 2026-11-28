@@ -88,6 +88,7 @@ class HardcodedUserFacingStringTest {
                     "BlendTableFormatter legend",
                 "No blended points in range." to "BlendTableFormatter.renderText empty state",
                 " from forecast" to "ForecastDeltaLabel default suffix (desktop); Android passes a localized suffix",
+                "retrying in" to "RefreshOutcome.RETRYING_IN_EN (desktop); Android resolves R.string.refresh_retrying_in (ForecastComparisonRefreshTextTest)",
                 "just now" to "AgeFormatter.formatDuration default (desktop); Android passes R.string.freshness_just_now",
                 "This model run has no images for this layer." to
                     "RainLoopLoadError.Line English template (desktop); Android resolves R.string.sim_loop_error_no_layer_frames (RainLoopErrorLineParityTest)",

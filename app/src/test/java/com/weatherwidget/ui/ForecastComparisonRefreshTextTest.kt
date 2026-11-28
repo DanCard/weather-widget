@@ -17,11 +17,14 @@ import org.junit.experimental.categories.Category
 class ForecastComparisonRefreshTextTest : RobolectricTest() {
     private val context = ApplicationProvider.getApplicationContext<android.content.Context>()
 
+    private val now = 1_792_220_400_000L - 61_000L
+
     private val outcomes = listOf(
         RefreshOutcome.Failed(),
         RefreshOutcome.Failed("TIMEOUT"),
         RefreshOutcome.Failed("TIMEOUT", 1_792_220_400_000L),
-        RefreshOutcome.Failed("HTTP_503", 1_792_220_400_000L),
+        RefreshOutcome.Failed("HTTP_503", now + 20_000L),
+        RefreshOutcome.Failed("HTTP_503", now + 60 * 60_000L),
         RefreshOutcome.Refreshed,
         RefreshOutcome.Refused(QuotaScope.HOURLY_FORECAST, 1_792_220_400_000L),
         RefreshOutcome.Refused(QuotaScope.DAILY_FORECAST, 1_792_220_400_000L),
@@ -35,17 +38,17 @@ class ForecastComparisonRefreshTextTest : RobolectricTest() {
         for (outcome in outcomes) {
             assertEquals(
                 outcome.toString(),
-                RefreshOutcome.text(outcome, "Google", androidTime),
-                ForecastComparisonActivity.refreshOutcomeText(context, outcome, "Google"),
+                RefreshOutcome.text(outcome, "Google", androidTime, nowMs = now),
+                ForecastComparisonActivity.refreshOutcomeText(context, outcome, "Google", nowMs = now),
             )
         }
     }
 
     @Test
-    fun `timeout names the reason and the retry time`() {
-        val text = ForecastComparisonActivity.refreshOutcomeText(context, RefreshOutcome.Failed("TIMEOUT", 1_792_220_400_000L), "Meteo")
+    fun `timeout names the reason and the wait until the retry`() {
+        val text = ForecastComparisonActivity.refreshOutcomeText(context, RefreshOutcome.Failed("TIMEOUT", 1_792_220_400_000L), "Meteo", nowMs = now)
         println("timeout text: $text")
-        assertEquals(true, text.startsWith("Meteo: Timed Out · retrying "))
+        assertEquals("Meteo: Timed Out · retrying in 1 min", text)
     }
 
     @Test
