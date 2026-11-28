@@ -372,14 +372,16 @@ internal fun runDesktopUiApplication() = application {
             val source = WeatherSource.fromDisplaySource(config?.displaySource ?: "")
             when (signal) {
                 SwitchRefreshSignal.QUEUED ->
-                    refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), RefreshNoticeSurface.POPUP, origin)
+                    refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), RefreshNoticeSurface.POPUP, origin, source.id)
                 // The fetched source, not the displayed one: a switch onward while it fetched made the
                 // popup say "Couldn't refresh NWS" over an Open-Meteo timeout (2026-11-12).
-                SwitchRefreshSignal.REFRESHED ->
-                    refreshNotice.showOutcome(RefreshOutcome.Refreshed, switchResultSource(source).shortDisplayName, RefreshNoticeSurface.POPUP, origin)
+                SwitchRefreshSignal.REFRESHED -> {
+                    val fetched = switchResultSource(source)
+                    refreshNotice.showOutcome(RefreshOutcome.Refreshed, fetched.shortDisplayName, RefreshNoticeSurface.POPUP, origin, fetched.id)
+                }
                 SwitchRefreshSignal.FAILED -> {
                     val fetched = switchResultSource(source)
-                    refreshNotice.showOutcome(failedOutcome(weatherDao, fetched.id), fetched.shortDisplayName, RefreshNoticeSurface.POPUP, origin)
+                    refreshNotice.showOutcome(failedOutcome(weatherDao, fetched.id), fetched.shortDisplayName, RefreshNoticeSurface.POPUP, origin, fetched.id)
                 }
             }
         }
@@ -931,7 +933,7 @@ internal fun runDesktopUiApplication() = application {
             if (origin == "settings") {
                 refreshNotice.showAllSourcesOutcome(outcome, surface, origin)
             } else {
-                refreshNotice.showOutcome(outcome, WeatherSource.fromId(sourceId).shortDisplayName, surface, origin)
+                refreshNotice.showOutcome(outcome, WeatherSource.fromId(sourceId).shortDisplayName, surface, origin, sourceId)
             }
         }
 
@@ -945,7 +947,7 @@ internal fun runDesktopUiApplication() = application {
                 val host = DesktopViewingForecastHost(weatherDao, cfg.displaySource, cfg.lat, cfg.lon, PowerDetector.getPowerState(), viewingForecastRequests) {
                     val source = WeatherSource.fromDisplaySource(cfg.displaySource)
                     val startedAtMs = System.currentTimeMillis()
-                    refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), surface, origin)
+                    refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), surface, origin, source.id)
                     try {
                         val viewed = refreshRunner.start("viewing_refresh") {
                             fetchClient.send(FetchRequest(FetchRequest.Kind.FORECAST, cfg.displaySource, cfg.lat, cfg.lon, origin, "viewing_forecast_stale"))
@@ -1039,6 +1041,8 @@ internal fun runDesktopUiApplication() = application {
                 RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, currentSource.shortDisplayName.takeIf { displayedFetched }),
                 surface,
                 origin,
+                // Names the displayed source only when it fetches it; otherwise it speaks for none.
+                currentSource.id.takeIf { displayedFetched },
             )
             val startedAtMs = System.currentTimeMillis()
             val refreshedSourceId = WeatherSource.fromDisplaySource(currentConfig?.displaySource ?: "").id
@@ -1246,7 +1250,7 @@ internal fun runDesktopUiApplication() = application {
             }
 
             refreshInFlight = true
-            refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), refreshNoticeSurface(origin), origin)
+            refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), refreshNoticeSurface(origin), origin, source.id)
             val startedAtMs = System.currentTimeMillis()
             // The shared runner, as in requestFullRefresh: closing the window cannot cancel it.
             val refresh = refreshRunner.start("user_refresh:$origin:${source.id}") {
@@ -1453,7 +1457,7 @@ internal fun runDesktopUiApplication() = application {
                 },
                 onHourlyAudit = { tag, message -> weatherDao.log(tag, message, "INFO") },
                 transientMessage = locationBanner?.text
-                    ?: refreshNotice.textFor(RefreshNoticeSurface.POPUP)
+                    ?: refreshNotice.textFor(RefreshNoticeSurface.POPUP, config?.displaySource?.let { WeatherSource.fromDisplaySource(it).id })
                     ?: historyFetchToast,
                 currentTempFetchError = currentTempFetchError,
                 currentTempFetchPill = currentTempFetchPill,

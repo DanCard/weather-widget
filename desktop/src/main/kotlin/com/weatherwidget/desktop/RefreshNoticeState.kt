@@ -18,11 +18,15 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.weatherwidget.shared.util.RefreshNotice
 import com.weatherwidget.shared.util.RefreshOutcome
+import com.weatherwidget.shared.util.SourceBanner
+import com.weatherwidget.shared.util.Log
 import kotlinx.coroutines.delay
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 import java.time.format.FormatStyle
+
+private const val TAG = "RefreshNoticeState"
 
 /** Where a refresh notice shows: the window whose button (or the popup whose source cycle) asked. */
 enum class RefreshNoticeSurface { POPUP, SETTINGS, COMPARISON, CURRENT_OBSERVATIONS }
@@ -39,7 +43,8 @@ class RefreshNoticeState(
     private val clock: () -> Long = System::currentTimeMillis,
     private val formatTime: (Long) -> String = ::formatClockTime,
 ) {
-    data class Shown(val text: String, val surface: RefreshNoticeSurface, val serial: Int)
+    /** [ownerSourceId]: the source it speaks for, hidden while another is displayed; null = all sources. */
+    data class Shown(val text: String, val surface: RefreshNoticeSurface, val serial: Int, val ownerSourceId: String? = null)
 
     var current by mutableStateOf<Shown?>(null)
         private set
@@ -47,9 +52,9 @@ class RefreshNoticeState(
     private val gate = RefreshNotice.Gate(clock)
     private var serial = 0
 
-    fun show(notice: RefreshNotice, surface: RefreshNoticeSurface, origin: String) {
+    fun show(notice: RefreshNotice, surface: RefreshNoticeSurface, origin: String, ownerSourceId: String? = null) {
         val shown = gate.admit()
-        if (shown) current = Shown(RefreshNotice.text(notice, formatTime), surface, ++serial)
+        if (shown) current = Shown(RefreshNotice.text(notice, formatTime), surface, ++serial, ownerSourceId)
         log(RefreshNotice.line(origin, notice, if (shown) "shown" else "suppressed"))
     }
 
@@ -59,16 +64,16 @@ class RefreshNoticeState(
      * than being suppressed, and restarts the three seconds
      * (plans/261016-history-refresh-outcome-shared-desktop-parity.md).
      */
-    fun showOutcome(outcome: RefreshOutcome, sourceName: String, surface: RefreshNoticeSurface, origin: String) =
-        showEnding(outcome, RefreshOutcome.text(outcome, sourceName, formatTime, nowMs = clock()), surface, origin)
+    fun showOutcome(outcome: RefreshOutcome, sourceName: String, surface: RefreshNoticeSurface, origin: String, ownerSourceId: String? = null) =
+        showEnding(outcome, RefreshOutcome.text(outcome, sourceName, formatTime, nowMs = clock()), surface, origin, ownerSourceId)
 
     /** Settings' Refresh data covers every source, so its ending names none (Android: `refresh_all_*`). */
     fun showAllSourcesOutcome(outcome: RefreshOutcome, surface: RefreshNoticeSurface, origin: String) =
         showEnding(outcome, if (outcome is RefreshOutcome.Failed) "Refresh failed" else "Refresh complete", surface, origin)
 
-    private fun showEnding(outcome: RefreshOutcome, text: String, surface: RefreshNoticeSurface, origin: String) {
+    private fun showEnding(outcome: RefreshOutcome, text: String, surface: RefreshNoticeSurface, origin: String, ownerSourceId: String? = null) {
         gate.restart()
-        current = Shown(text, surface, ++serial)
+        current = Shown(text, surface, ++serial, ownerSourceId)
         log(RefreshNotice.outcomeLine(origin, outcome))
     }
 
@@ -78,8 +83,20 @@ class RefreshNoticeState(
         if (current?.serial == shown.serial) current = null
     }
 
-    /** The text for [surface] now, or null. */
-    fun textFor(surface: RefreshNoticeSurface): String? = current?.takeIf { it.surface == surface }?.text
+    /**
+     * The text for [surface] now, or null. With [displayedSourceId] (the popup, whose source the user
+     * switches), a notice for another source is held back (`SourceBanner`): "Silur refreshed" must not
+     * sit over NWS after a switch. Held, not cleared — switching back within its 3 s shows it again.
+     */
+    fun textFor(surface: RefreshNoticeSurface, displayedSourceId: String? = null): String? {
+        val shown = current?.takeIf { it.surface == surface } ?: return null
+        val owner = shown.ownerSourceId
+        if (displayedSourceId != null && owner != null && !SourceBanner.showsUnder(owner, displayedSourceId)) {
+            Log.v(TAG, "${SourceBanner.HIDDEN_TAG} ${SourceBanner.hiddenLine(owner, displayedSourceId, shown.text)}")
+            return null
+        }
+        return shown.text
+    }
 }
 
 /** Provided by the application root, so every window reads the one state without threading it through. */
@@ -97,8 +114,8 @@ fun RefreshNoticeExpiry(state: RefreshNoticeState) {
 
 /** The pill a window shows over its content (align it bottom-centre in the window's root Box). */
 @Composable
-fun RefreshNoticePill(surface: RefreshNoticeSurface, modifier: Modifier = Modifier) {
-    val text = LocalRefreshNotice.current?.textFor(surface) ?: return
+fun RefreshNoticePill(surface: RefreshNoticeSurface, modifier: Modifier = Modifier, displayedSourceId: String? = null) {
+    val text = LocalRefreshNotice.current?.textFor(surface, displayedSourceId) ?: return
     Box(
         modifier
             .padding(16.dp)

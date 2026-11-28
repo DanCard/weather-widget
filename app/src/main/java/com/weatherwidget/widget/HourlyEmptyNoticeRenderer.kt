@@ -49,7 +49,8 @@ internal object HourlyEmptyNoticeRenderer {
         ) ?: return null
         val dayLabel = NoHourlyChecker.formatDayLabel(day)
         val pending = NoHourlyDayClickCoordinator.buildPendingMessage(context, dayLabel)
-        val banner = stateManager.getActiveTransientMessage(appWidgetId)
+        // The banner as drawn: another source's, hidden after a switch, does not hold this notice back.
+        val banner = stateManager.getShownTransientMessage(appWidgetId)
         if (banner == pending) return null
         val database = WeatherDatabase.getDatabase(context)
         // NaN (no rows to take it from) → 0.0, which the lookup reads as "the latest weather's site".

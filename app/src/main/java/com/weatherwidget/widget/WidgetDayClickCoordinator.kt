@@ -86,6 +86,8 @@ internal object WidgetDayClickCoordinator {
         lat: Double,
         lon: Double,
         announce: Boolean = true,
+        /** The source fetched; null = the displayed one. A result for a source no longer shown is dropped. */
+        sourceId: String? = null,
     ) {
         val nowMs = System.currentTimeMillis()
         val database = WeatherDatabase.getDatabase(context)
@@ -93,6 +95,17 @@ internal object WidgetDayClickCoordinator {
         val dayLabel = NoHourlyDayClickCoordinator.formatDayLabel(date)
         val active = stateManager.getActiveTransientMessage(appWidgetId)
         val pending = NoHourlyDayClickCoordinator.buildPendingMessage(context, dayLabel)
+        val displayed = stateManager.getCurrentDisplaySource(appWidgetId).id
+        // The user switched source while it fetched: its news is the old source's, and the coverage and
+        // end label below would be read for the new one. Its "Fetching…" goes too (SourceBanner).
+        if (sourceId != null && sourceId != displayed) {
+            if (active == pending) stateManager.clearTransientMessage(appWidgetId)
+            database.appLogDao().log(
+                "CLICK_DAILY_NO_HOURLY",
+                "phase=result date=$date superseded source_switched fetched=$sourceId displayed=$displayed",
+            )
+            return
+        }
         // A banner for a later day (the user panned on) is not this result's to replace or clear.
         if (active != null && active != pending) {
             database.appLogDao().log("CLICK_DAILY_NO_HOURLY", "phase=result date=$date superseded")
@@ -137,6 +150,7 @@ internal object WidgetDayClickCoordinator {
         FetchBanner.show(
             context, message, intArrayOf(appWidgetId), "clear_no_hourly_msg", nowMs,
             showMs = WidgetTransientMessagePolicy.NO_HOURLY_MESSAGE_DURATION_MS,
+            sourceId = displayed,
         )
         database.appLogDao().log(
             "CLICK_DAILY_NO_HOURLY",
@@ -172,7 +186,10 @@ internal object WidgetDayClickCoordinator {
         val dateStr = date.toString()
         val dayLabel = NoHourlyDayClickCoordinator.formatDayLabel(dateStr)
         val pendingMessage = NoHourlyDayClickCoordinator.buildPendingMessage(context, dayLabel)
-        if (stateManager.getActiveTransientMessage(appWidgetId) == pendingMessage) return // already fetching it
+        // Already fetching it — for this source: the old source's hidden "Fetching…" must not hold up the new one's.
+        if (stateManager.getActiveTransientMessage(appWidgetId) == pendingMessage &&
+            stateManager.getTransientMessageOwner(appWidgetId).let { it == null || it == sourceId }
+        ) return
         when (action) {
             is HourlyOnDemand.PanAction.Fetch -> {
                 HourlyOnDemandWorker.enqueue(
@@ -190,6 +207,7 @@ internal object WidgetDayClickCoordinator {
                 FetchBanner.show(
                     context, pendingMessage, intArrayOf(appWidgetId), "hourly_pan_pending", nowMs,
                     showMs = NoHourlyDayClickCoordinator.PENDING_MESSAGE_MAX_AGE_MS,
+                    sourceId = sourceId,
                 )
             }
             is HourlyOnDemand.PanAction.NoDataMessage -> {
@@ -203,6 +221,7 @@ internal object WidgetDayClickCoordinator {
                 FetchBanner.show(
                     context, message, intArrayOf(appWidgetId), "hourly_pan_no_data", nowMs,
                     showMs = WidgetTransientMessagePolicy.NO_HOURLY_MESSAGE_DURATION_MS,
+                    sourceId = sourceId,
                 )
             }
             HourlyOnDemand.PanAction.Nothing -> Unit
@@ -408,6 +427,7 @@ internal object WidgetDayClickCoordinator {
                     appWidgetId,
                     pendingMessage,
                     System.currentTimeMillis() + NoHourlyDayClickCoordinator.PENDING_MESSAGE_MAX_AGE_MS,
+                    stateManager.getCurrentDisplaySource(appWidgetId).id,
                 )
                 DayTap.noHourlyLine(outcome, date, targetMode.name, hasHourly, pendingMessage)
                     ?.let { database.appLogDao().log(DayTap.NO_HOURLY_TAG, it) }
@@ -434,6 +454,7 @@ internal object WidgetDayClickCoordinator {
                 FetchBanner.show(
                     context, message, intArrayOf(appWidgetId), "clear_no_hourly_msg", System.currentTimeMillis(),
                     showMs = WidgetTransientMessagePolicy.NO_HOURLY_MESSAGE_DURATION_MS,
+                    sourceId = stateManager.getCurrentDisplaySource(appWidgetId).id,
                 )
                 DayTap.noHourlyLine(outcome, date, targetMode.name, hasHourly, message)
                     ?.let { database.appLogDao().log(DayTap.NO_HOURLY_TAG, it) }

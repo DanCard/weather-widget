@@ -40,12 +40,16 @@ object RefreshToast {
         gate = RefreshNotice.Gate { clock() }
     }
 
-    suspend fun show(context: Context, origin: String, notice: RefreshNotice, widgetIds: IntArray? = null) {
+    /**
+     * [ownerSourceId]: on the widget banner, the source this notice speaks for — hidden while another is
+     * displayed (`SourceBanner`); null for an all-sources one.
+     */
+    suspend fun show(context: Context, origin: String, notice: RefreshNotice, widgetIds: IntArray? = null, ownerSourceId: String? = null) {
         val appContext = context.applicationContext
         val shown = gate.admit()
         val outcome = when {
             !shown -> "suppressed"
-            widgetIds != null -> showOnWidgets(appContext, text(appContext, notice), widgetIds)
+            widgetIds != null -> showOnWidgets(appContext, text(appContext, notice), widgetIds, ownerSourceId = ownerSourceId)
             else -> {
                 val text = text(appContext, notice)
                 Handler(Looper.getMainLooper()).post {
@@ -62,11 +66,18 @@ object RefreshToast {
      * request as the "queued" notice, so it replaces that one rather than being suppressed, and restarts
      * the window — as desktop's `RefreshNoticeState.showOutcome`.
      */
-    suspend fun showOutcome(context: Context, origin: String, outcome: RefreshOutcome, text: String, widgetIds: IntArray? = null) {
+    suspend fun showOutcome(
+        context: Context,
+        origin: String,
+        outcome: RefreshOutcome,
+        text: String,
+        widgetIds: IntArray? = null,
+        ownerSourceId: String? = null,
+    ) {
         val appContext = context.applicationContext
         gate.restart()
         val shown = if (widgetIds != null) {
-            showOnWidgets(appContext, text, widgetIds, replaceable = { isQueuedText(appContext, it) })
+            showOnWidgets(appContext, text, widgetIds, replaceable = { isQueuedText(appContext, it) }, ownerSourceId = ownerSourceId)
         } else {
             Handler(Looper.getMainLooper()).post { Toast.makeText(appContext, text, Toast.LENGTH_SHORT).show() }
             "shown"
@@ -89,13 +100,25 @@ object RefreshToast {
             .log(RefreshNotice.TAG, RefreshNotice.line(origin, notice, "silent"), "INFO")
     }
 
-    /** "shown banner=N", or "suppressed busy" when every widget already shows another message. */
-    private fun showOnWidgets(context: Context, text: String, widgetIds: IntArray, replaceable: (String) -> Boolean = { false }): String {
+    /**
+     * "shown banner=N", or "suppressed busy" when every widget already shows another message. Busy is
+     * judged on what is drawn: another source's message, hidden after a switch, does not block this one.
+     */
+    private fun showOnWidgets(
+        context: Context,
+        text: String,
+        widgetIds: IntArray,
+        replaceable: (String) -> Boolean = { false },
+        ownerSourceId: String? = null,
+    ): String {
         val stateManager = WidgetStateManager(context)
-        val free = widgetIds.filter { id -> stateManager.getActiveTransientMessage(id).let { it == null || it == text || replaceable(it) } }
+        val free = widgetIds.filter { id -> stateManager.getShownTransientMessage(id).let { it == null || it == text || replaceable(it) } }
         if (free.isEmpty()) return "suppressed busy"
         val ids = free.toIntArray()
-        FetchBanner.show(context, text, ids, reason = WidgetTimedRepaintGate.REASON_NOTICE_EXPIRY, showMs = RefreshNotice.DURATION_MS)
+        FetchBanner.show(
+            context, text, ids, reason = WidgetTimedRepaintGate.REASON_NOTICE_EXPIRY, showMs = RefreshNotice.DURATION_MS,
+            sourceId = ownerSourceId,
+        )
         // Hidden explicitly: the delayed repaint does not hide an expired banner (visibility is sticky).
         Handler(Looper.getMainLooper()).postDelayed({ FetchBanner.expire(context, text, ids) }, RefreshNotice.DURATION_MS)
         return "shown banner=${ids.size}"

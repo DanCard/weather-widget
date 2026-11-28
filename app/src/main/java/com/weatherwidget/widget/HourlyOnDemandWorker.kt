@@ -84,7 +84,7 @@ class HourlyOnDemandWorker
             )
 
             val paintStart = SystemClock.elapsedRealtime()
-            WidgetDayClickCoordinator.completeOnDemand(context, widgetId, date, lat, lon, announce)
+            WidgetDayClickCoordinator.completeOnDemand(context, widgetId, date, lat, lon, announce, sourceId = source.id)
             WidgetIntentActionHandler.renderWidgetFromCache(context, widgetId, weatherRepository)
             val paintMs = SystemClock.elapsedRealtime() - paintStart
 

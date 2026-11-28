@@ -278,6 +278,17 @@ on the daily view under "No hourly forecast for {day} — data ends …" (`DayTa
 fetchable day opens empty under "Fetching…". An hourly view of future hours the source has no data for,
 reached by panning, draws the same text on the graph once any banner with it clears
 (`NoHourlyChecker.emptyViewDay`; `HOURLY_EMPTY_NOTICE`; `plans/261115-hourly-empty-window-message.md`).
+<a id="source-banners"></a>**Source banners follow the displayed source** (both platforms; :shared `SourceBanner`;
+`plans/261128-source-banners-follow-displayed-source.md`). A banner that speaks for one source — these
+no-hourly banners and that source's refresh notices ("Silur refreshed") — records its owner and is drawn
+only while that source is displayed; a source-neutral one ("Getting weather for {place}…", Settings'
+all-sources refresh) shows under any source. Judged at draw time (Android
+`WidgetStateManager.getShownTransientMessage`, desktop `RefreshNoticeState.textFor`), so every way the
+source changes hides it at once; switching back within its lifetime shows it again. A hidden banner does
+not make the slot "busy" for the new source's notice. An on-demand hourly fetch that completes after a
+switch shows nothing and drops its "Fetching…" (Android `CLICK_DAILY_NO_HOURLY … superseded
+source_switched`; desktop's no-hourly state is keyed on the displayed source). Hidden banners log
+`SOURCE_BANNER_HIDDEN` at VERBOSE.
 User Refresh, source switches, history-specific refills, and
 location changes have their own targeted scope. These paths do not make routine forecast cadence
 equivalent to "fetch everything on every interaction."
@@ -401,7 +412,8 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
 - **Throttled (< 10 minutes since the source's last user refresh or fetch)**:
   - Network syncs and gap fills for that source are suppressed.
   - A user-visible notice is shown (Android home widget message banner, in-app `Toast.LENGTH_SHORT`
-    on Settings/History/Observations, or Compose `RefreshNoticePill` on Desktop):
+    on Settings/History/Observations, or Compose `RefreshNoticePill` on Desktop; a notice naming a
+    source shows only under it, see [source banners](#source-banners)):
     `"Not doing because last refresh was X minute(s) ago, and wait another Y minute(s) before asking for a refresh"`.
   - Logged with `USER_REFRESH_THROTTLED source=… elapsedMin=… waitMin=…` and `REFRESH_TOAST … none=RATE_LIMITED source=…`.
 - **Settings → Refresh data applies the rule per source** (`SettingsRefreshAllSources.partition`): at the

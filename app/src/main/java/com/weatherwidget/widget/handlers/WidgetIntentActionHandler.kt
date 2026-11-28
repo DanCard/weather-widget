@@ -387,7 +387,7 @@ internal object WidgetIntentActionHandler {
             // none stays silent, since the user is looking at another source, not asking for data.
             RefreshNotice.merge(resolved.refreshNotice, forced)?.let { notice ->
                 if (notice is RefreshNotice.Queued) {
-                    RefreshToast.show(context, kind.noticeOrigin, notice.copy(sourceName = source.shortDisplayName), intArrayOf(appWidgetId))
+                    RefreshToast.show(context, kind.noticeOrigin, notice.copy(sourceName = source.shortDisplayName), intArrayOf(appWidgetId), ownerSourceId = source.id)
                 } else {
                     RefreshToast.logSilent(context, kind.noticeOrigin, notice)
                 }
@@ -582,7 +582,7 @@ internal object WidgetIntentActionHandler {
     ) {
         val notice = refreshContext.refreshNotice as? RefreshNotice.Queued ?: return
         val source = WidgetStateManager(context).getCurrentDisplaySource(appWidgetId)
-        RefreshToast.show(context, origin, notice.copy(sourceName = source.shortDisplayName), intArrayOf(appWidgetId))
+        RefreshToast.show(context, origin, notice.copy(sourceName = source.shortDisplayName), intArrayOf(appWidgetId), ownerSourceId = source.id)
     }
 
     /**

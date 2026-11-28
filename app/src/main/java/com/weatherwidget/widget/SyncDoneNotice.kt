@@ -60,6 +60,8 @@ internal object SyncDoneNotice {
                 input.targetSourceId?.let { target ->
                     widgetIds(context).filter { stateManager.getCurrentDisplaySource(it).id == target }.toIntArray()
                 } ?: widgetIds(context),
+                // A targeted refresh speaks for its source; an untargeted sync for none (SourceBanner).
+                ownerSourceId = input.targetSourceId,
             )
         } catch (e: CancellationException) {
             throw e

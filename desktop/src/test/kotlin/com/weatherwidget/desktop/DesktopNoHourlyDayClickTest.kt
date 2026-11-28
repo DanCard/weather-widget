@@ -243,6 +243,61 @@ class DesktopNoHourlyDayClickTest {
         composeTestRule.onNodeWithTag("hourly_empty_notice").assertIsDisplayed()
     }
 
+    /**
+     * 2026-11-28: WeatherAPI's "No hourly forecast for Tue…" stayed up over NWS after a switch. The
+     * banner speaks for one source, so switching drops it at once — not when its 8 s timer runs out.
+     * The clock is frozen after the banner shows, so only the switch can clear it.
+     */
+    @Test
+    fun switchingSourceDropsTheOldSourcesNoHourlyBanner() {
+        val nws = WeatherSource.NWS
+        val both = listOf(nws.id, google.id)
+        val hoursToNoon = java.time.Duration.between(java.time.LocalDateTime.now(), targetDate.atTime(12, 0)).toHours().toInt()
+        val googleCoveringTarget = googleToday + (0..23).flatMap { hourly(google, targetDate to it) }
+        fun snapshotOf(source: WeatherSource, rows: List<HourlyForecast>) = ForecastSnapshot(
+            sourceId = source.id,
+            raw = RawFetch(daily = dailyEntries, hourly = rows),
+            resolved = ResolvedView(currentTemp = 72f, currentCondition = "Sunny"),
+        )
+        fun configFor(source: WeatherSource) = config(source).copy(
+            settings = DesktopSettings(visibleSources = both, weatherSource = source.id),
+            viewMode = ViewMode.PRECIPITATION,
+            hourlyOffset = hoursToNoon,
+        )
+        var snapshot by mutableStateOf(snapshotOf(nws, nwsWholeHorizonEndingDay4))
+        shownConfig = configFor(nws)
+        composeTestRule.setContent {
+            Box(Modifier.size(600.dp, 110.dp)) {
+                WidgetPopup(
+                    config = shownConfig!!,
+                    forecast = snapshot,
+                    dataStatus = DataStatus.Live(System.currentTimeMillis()),
+                    onUpdateLocation = {},
+                    onUpdateConfig = { shownConfig = it },
+                    onOpenSettings = {},
+                    onOpenCurrentObservations = {},
+                    onNeedHourlyRefresh = { date, onComplete ->
+                        fetchedDate = date
+                        completeFetch = onComplete
+                    },
+                )
+            }
+        }
+        settle()
+        composeTestRule.onNodeWithTag("no_hourly_message").assertIsDisplayed()
+        println("switchingSourceDropsTheOldSourcesNoHourlyBanner: NWS banner up, switching to ${google.id}")
+
+        composeTestRule.mainClock.autoAdvance = false
+        composeTestRule.runOnIdle {
+            shownConfig = configFor(google)
+            snapshot = snapshotOf(google, googleCoveringTarget)
+        }
+        composeTestRule.mainClock.advanceTimeBy(1_000)
+
+        composeTestRule.onNodeWithTag("no_hourly_message").assertDoesNotExist()
+        composeTestRule.onNodeWithText("No hourly forecast for", substring = true).assertDoesNotExist()
+    }
+
     /** Stored to 72 h only, NWS's day 5 is on demand like Google's. */
     @Test
     fun nwsDayPastTheRoutine72hIsFetchedOnTap() {

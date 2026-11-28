@@ -10,6 +10,7 @@ import androidx.work.WorkManager
 import com.weatherwidget.data.local.ForecastEntity
 import com.weatherwidget.data.local.HourlyForecastEntity
 import com.weatherwidget.data.local.WeatherDatabase
+import com.weatherwidget.R
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.test.category.LongDuration
 import com.weatherwidget.testutil.TestDatabase
@@ -459,6 +460,99 @@ class WeatherWidgetProviderNoHourlyRoboTest {
             putExtra(ForecastComparisonActivity.EXTRA_LON, lon)
             putExtra(ForecastComparisonActivity.EXTRA_SOURCE, source.displayName)
         }
+
+    // --- A source's banner shows only under that source (plans/261128-source-banners-follow-displayed-source.md).
+    // Emulator 2026-11-28: "Silur refreshed" stayed over NWS after a switch; desktop: WeatherAPI's
+    // "No hourly forecast for Tue" stayed over NWS.
+
+    private fun bannerVisibility(): Int {
+        val views = mockk<android.widget.RemoteViews>(relaxed = true)
+        val visibility = slot<Int>()
+        every { views.setViewVisibility(R.id.widget_message_banner, capture(visibility)) } returns Unit
+        com.weatherwidget.widget.handlers.DailyViewHandler.bindTransientMessage(views, stateManager, widgetId, callerTag = "TEST")
+        return visibility.captured
+    }
+
+    @Test
+    fun `switching source hides the old source's no-hourly banner, and switching back shows it`() = runTest {
+        receiver.scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val targetDay = LocalDate.now().plusDays(7)
+        seedMissingHourlyScenario(targetDay) // NWS: "No hourly forecast for …"
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.GOOGLE_WEATHER))
+        assertEquals("precondition", WeatherSource.NWS, stateManager.getCurrentDisplaySource(widgetId))
+        receiver.onReceive(context, dayClickIntent(targetDay))
+        advanceUntilIdle()
+        val message = stateManager.getActiveTransientMessage(widgetId)
+        assertTrue("$message", message!!.startsWith("No hourly forecast for"))
+        assertEquals(WeatherSource.NWS.id, stateManager.getTransientMessageOwner(widgetId))
+        assertEquals(android.view.View.VISIBLE, bannerVisibility())
+
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.GOOGLE_WEATHER)
+        println("after switch to Google: shown=${stateManager.getShownTransientMessage(widgetId)} raw=$message")
+
+        assertNull("NWS's banner must not sit over Google", stateManager.getShownTransientMessage(widgetId))
+        assertEquals(android.view.View.GONE, bannerVisibility())
+
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.NWS)
+        assertEquals("still NWS's news within its lifetime", message, stateManager.getShownTransientMessage(widgetId))
+    }
+
+    @Test
+    fun `a fetch finishing after a switch drops its result and its Fetching banner`() = runTest {
+        receiver.scope = CoroutineScope(SupervisorJob() + StandardTestDispatcher(testScheduler))
+        val targetDay = LocalDate.now().plusDays(5)
+        seedGoogleRoutine(targetDay)
+        receiver.onReceive(context, dayClickIntent(targetDay))
+        advanceUntilIdle()
+        assertTrue(stateManager.getActiveTransientMessage(widgetId)!!.contains("Fetching hourly forecast for"))
+
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.NWS)
+        // Google's fetch brought nothing: on the old code this raised "No hourly forecast…" over NWS.
+        WidgetDayClickCoordinator.completeOnDemand(
+            context, widgetId, targetDay.toString(), lat, lon, sourceId = WeatherSource.GOOGLE_WEATHER.id,
+        )
+
+        assertNull(stateManager.getActiveTransientMessage(widgetId))
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.GOOGLE_WEATHER)
+        assertNull("switching back shows no stale Fetching…", stateManager.getShownTransientMessage(widgetId))
+    }
+
+    @Test
+    fun `a source-neutral banner survives a switch`() {
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.GOOGLE_WEATHER))
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.NWS)
+        val text = LocationChangeBanner.message(context, "Mountain View")
+        FetchBanner.show(context, text, intArrayOf(widgetId), reason = "test")
+
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.GOOGLE_WEATHER)
+
+        assertEquals(text, stateManager.getShownTransientMessage(widgetId))
+        assertEquals(android.view.View.VISIBLE, bannerVisibility())
+    }
+
+    @Test
+    fun `the old source's refresh notice neither shows over the new one nor blocks its notice`() = runTest {
+        RefreshToast.resetForTesting()
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.SILURIAN, WeatherSource.NWS))
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.SILURIAN)
+        val ids = intArrayOf(widgetId)
+        RefreshToast.showOutcome(
+            context, "stale_on_daily_nav", com.weatherwidget.shared.util.RefreshOutcome.Refreshed, "Silur refreshed", ids,
+            ownerSourceId = WeatherSource.SILURIAN.id,
+        )
+        assertEquals("Silur refreshed", stateManager.getShownTransientMessage(widgetId))
+
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.NWS)
+        assertNull("Silur's notice must not sit over NWS", stateManager.getShownTransientMessage(widgetId))
+        assertEquals(android.view.View.GONE, bannerVisibility())
+
+        // Emulator 2026-11-28: NWS's own ending was "suppressed busy" behind Silur's notice.
+        RefreshToast.showOutcome(
+            context, "stale_on_toggle_api", com.weatherwidget.shared.util.RefreshOutcome.Refreshed, "NWS refreshed", ids,
+            ownerSourceId = WeatherSource.NWS.id,
+        )
+        assertEquals("NWS refreshed", stateManager.getShownTransientMessage(widgetId))
+    }
 
     @org.junit.After
     fun noSwallowedInteractionFailure() = com.weatherwidget.test.BoundTestWidget.assertNoInteractionFailures()

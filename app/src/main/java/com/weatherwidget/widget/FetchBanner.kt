@@ -32,12 +32,14 @@ object FetchBanner {
         nowMs: Long = System.currentTimeMillis(),
         /** How long it may show; the default is the safety cap for a sync that owes a clear. */
         showMs: Long = MAX_SHOW_MS,
+        /** The source it speaks for, hidden while another is displayed; null = source-neutral (SourceBanner). */
+        sourceId: String? = null,
     ) {
         val stateManager = WidgetStateManager(context)
         val appWidgetManager = AppWidgetManager.getInstance(context)
         ids.forEach { id ->
-            stateManager.setTransientMessage(id, text, nowMs + showMs)
-            push(context, appWidgetManager, id, text)
+            stateManager.setTransientMessage(id, text, nowMs + showMs, sourceId)
+            push(context, appWidgetManager, id, stateManager.getShownTransientMessage(id, nowMs))
         }
         // One repaint, not one per id: a UI repaint carries no widget id and paints every widget, so
         // four of them made 13 paint attempts for one banner (2026-10-31).
@@ -49,7 +51,7 @@ object FetchBanner {
                 initialDelayMs = showMs + WidgetTransientMessagePolicy.CLEAR_BUFFER_MS,
             )
         }
-        Log.d(TAG, "show text=$text widgets=${ids.size}")
+        Log.d(TAG, "show text=$text widgets=${ids.size} source=${sourceId ?: "-"}")
     }
 
     /**

@@ -93,8 +93,12 @@ internal object WidgetRefreshCoordinator {
         } else {
             null
         }
+        // A notice naming the tapped widget's source speaks for that source only (SourceBanner).
+        val syncNoticeOwner = (syncNotice as? RefreshNotice.Queued)?.sourceName?.let {
+            requestedWidgetId?.let { id -> WidgetStateManager(context).getCurrentDisplaySource(id).id }
+        }
         if (noticeIds != null && syncNotice != null) {
-            RefreshToast.show(context, "widget_tap_to_refresh", syncNotice, noticeIds)
+            RefreshToast.show(context, "widget_tap_to_refresh", syncNotice, noticeIds, ownerSourceId = syncNoticeOwner)
         }
         val cacheNotice = repaintFromCache(context, repository, requestedWidgetId)
         Log.d(

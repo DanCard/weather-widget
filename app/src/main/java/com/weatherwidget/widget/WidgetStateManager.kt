@@ -3,12 +3,14 @@ package com.weatherwidget.widget
 import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.SharedPreferences
+import android.util.Log
 import com.weatherwidget.BuildConfig
 import com.weatherwidget.data.model.RecentLocation
 import com.weatherwidget.data.model.ForecastProduct
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.util.CurrentLocationSetting
 import com.weatherwidget.shared.util.RecentLocationsHelper
+import com.weatherwidget.shared.util.SourceBanner
 import com.weatherwidget.util.NavigationUtils
 import com.weatherwidget.util.SharedPreferencesUtil
 import java.time.LocalDateTime
@@ -310,14 +312,35 @@ class WidgetStateManager internal constructor(
 
     fun getNavJump(widgetId: Int): Int = getZoomWindow(widgetId).navJump
 
-    fun setTransientMessage(widgetId: Int, message: String, expiresAtMs: Long) {
-        presentationStore.setTransientMessage(widgetId, message, expiresAtMs)
+    /** [ownerSourceId]: the source the message speaks for; null for a source-neutral one ([SourceBanner]). */
+    fun setTransientMessage(widgetId: Int, message: String, expiresAtMs: Long, ownerSourceId: String? = null) {
+        presentationStore.setTransientMessage(widgetId, message, expiresAtMs, ownerSourceId)
     }
 
+    /** The slot's live message, whichever source it speaks for: for its writers' own bookkeeping. */
     fun getActiveTransientMessage(
         widgetId: Int,
         nowMs: Long = System.currentTimeMillis(),
     ): String? = presentationStore.activeTransientMessage(widgetId, nowMs)
+
+    fun getTransientMessageOwner(widgetId: Int): String? = presentationStore.transientMessageOwner(widgetId)
+
+    /**
+     * The message to draw: the live one unless it speaks for a source other than the displayed one
+     * (a switch hides the old source's banner; [SourceBanner]). Held, not cleared: switching back
+     * within its lifetime shows it again.
+     */
+    fun getShownTransientMessage(
+        widgetId: Int,
+        nowMs: Long = System.currentTimeMillis(),
+    ): String? {
+        val message = getActiveTransientMessage(widgetId, nowMs) ?: return null
+        val owner = getTransientMessageOwner(widgetId)
+        val displayed = getCurrentDisplaySource(widgetId).id
+        if (SourceBanner.showsUnder(owner, displayed)) return message
+        Log.v(TAG, "${SourceBanner.HIDDEN_TAG} widget=$widgetId ${SourceBanner.hiddenLine(owner!!, displayed, message)}")
+        return null
+    }
 
     fun clearTransientMessage(widgetId: Int) {
         presentationStore.clearTransientMessage(widgetId)
@@ -641,6 +664,7 @@ class WidgetStateManager internal constructor(
     )
 
     companion object {
+        private const val TAG = "WidgetStateManager"
         private const val PREFS_NAME = "widget_state_prefs"
         const val DEFAULT_TEST_PREFS_NAME = "widget_state_prefs_android_test"
 

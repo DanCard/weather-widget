@@ -200,8 +200,12 @@ internal fun WidgetPopup(
                     // empty hourly graph while its on-demand fetch runs (held until it completes),
                     // then the result if the data is still missing (auto-dismissed). Declared above
                     // both branches: the tap starts in the daily view and lands in the hourly one.
-                    var noHourlyMessage by remember { mutableStateOf<String?>(null) }
-                    var noHourlyFetching by remember { mutableStateOf(false) }
+                    // Keyed on the displayed source: the banner speaks for one source, so a switch
+                    // drops it, and an old source's pending fetch completes into the discarded state
+                    // rather than over the new source's graph (2026-11-28: WeatherAPI's "No hourly
+                    // forecast for Tue" stayed up over NWS). The new source's pan check raises its own.
+                    var noHourlyMessage by remember(config.displaySource) { mutableStateOf<String?>(null) }
+                    var noHourlyFetching by remember(config.displaySource) { mutableStateOf(false) }
                     LaunchedEffect(noHourlyMessage, noHourlyFetching) {
                         if (noHourlyMessage != null && !noHourlyFetching) {
                             kotlinx.coroutines.delay(NoHourlyChecker.MESSAGE_DURATION_MS)

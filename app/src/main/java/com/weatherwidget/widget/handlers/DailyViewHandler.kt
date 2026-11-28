@@ -764,13 +764,13 @@ object DailyViewHandler : WidgetViewHandler {
 
     /**
      * Shows the transient message banner (e.g. the no-hourly-data notice) if one is active for this
-     * widget, otherwise hides it. Driven by [WidgetStateManager.getActiveTransientMessage], which
-     * expires the message on its own; the caller schedules a delayed UI-only repaint so the banner
+     * widget and speaks for the displayed source (or none), otherwise hides it. Driven by
+     * [WidgetStateManager.getShownTransientMessage], which expires the message on its own; the caller schedules a delayed UI-only repaint so the banner
      * clears at expiry without keeping a process alive.
      */
     @VisibleForTesting
     internal fun bindTransientMessage(views: RemoteViews, stateManager: WidgetStateManager, appWidgetId: Int, callerTag: String) {
-        val message = stateManager.getActiveTransientMessage(appWidgetId)
+        val message = stateManager.getShownTransientMessage(appWidgetId)
         if (message != null) {
             views.setTextViewText(R.id.widget_message_banner, message)
             views.setViewVisibility(R.id.widget_message_banner, View.VISIBLE)

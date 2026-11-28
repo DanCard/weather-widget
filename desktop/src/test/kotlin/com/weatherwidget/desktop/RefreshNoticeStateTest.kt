@@ -2,6 +2,8 @@ package com.weatherwidget.desktop
 
 import androidx.compose.foundation.layout.Box
 import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onNodeWithTag
@@ -190,5 +192,43 @@ class RefreshNoticeStateTest {
         nowMs += RefreshNotice.DURATION_MS - 100
         state.show(Queued(Kind.FORECAST), RefreshNoticeSurface.COMPARISON, "history")
         assertEquals(true, logged.last().endsWith("suppressed"))
+    }
+
+    // --- A source's notice shows only while that source is displayed (SourceBanner;
+    // plans/261128-source-banners-follow-displayed-source.md). Emulator 2026-11-28: "Silur refreshed" sat over NWS.
+
+    @Test
+    fun `a source's notice is held back while another source is displayed`() {
+        state.showOutcome(RefreshOutcome.Refreshed, "Silur", RefreshNoticeSurface.POPUP, "source_switch", ownerSourceId = "SILURIAN")
+
+        assertEquals("Silur refreshed", state.textFor(RefreshNoticeSurface.POPUP, "SILURIAN"))
+        assertNull(state.textFor(RefreshNoticeSurface.POPUP, "NWS"))
+        assertEquals("no displayed source given: unfiltered", "Silur refreshed", state.textFor(RefreshNoticeSurface.POPUP))
+    }
+
+    @Test
+    fun `an all-sources notice shows under any source`() {
+        state.showAllSourcesOutcome(RefreshOutcome.Refreshed, RefreshNoticeSurface.POPUP, "settings")
+
+        assertEquals("Refresh complete", state.textFor(RefreshNoticeSurface.POPUP, "NWS"))
+    }
+
+    @Test
+    fun `the popup pill drops the old source's notice when the source switches`() {
+        var displayed by androidx.compose.runtime.mutableStateOf("SILURIAN")
+        compose.setContent {
+            CompositionLocalProvider(LocalRefreshNotice provides state) {
+                Box { RefreshNoticePill(RefreshNoticeSurface.POPUP, displayedSourceId = displayed) }
+            }
+        }
+        compose.runOnIdle {
+            state.showOutcome(RefreshOutcome.Refreshed, "Silur", RefreshNoticeSurface.POPUP, "source_switch", ownerSourceId = "SILURIAN")
+        }
+        compose.onNodeWithText("Silur refreshed").assertIsDisplayed()
+
+        compose.runOnIdle { displayed = "NWS" }
+        println("pill after switch to NWS: text=${state.textFor(RefreshNoticeSurface.POPUP, "NWS")}")
+
+        compose.onNodeWithTag("refresh_notice_popup").assertDoesNotExist()
     }
 }

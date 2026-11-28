@@ -72,6 +72,7 @@ internal object ViewingForecastRefresher {
                     "widget_tap_refresh",
                     notice.copy(sourceName = WeatherSource.fromId(sourceId).shortDisplayName),
                     intArrayOf(appWidgetId),
+                    ownerSourceId = sourceId,
                 )
             }
         }

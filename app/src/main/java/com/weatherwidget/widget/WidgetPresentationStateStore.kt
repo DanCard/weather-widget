@@ -206,12 +206,18 @@ internal class WidgetPresentationStateStore(
         return next
     }
 
-    fun setTransientMessage(widgetId: Int, message: String, expiresAtMs: Long) {
+    /** [ownerSourceId]: the source the message speaks for, null when source-neutral (`SourceBanner`). */
+    fun setTransientMessage(widgetId: Int, message: String, expiresAtMs: Long, ownerSourceId: String? = null) {
         prefs.edit()
             .putString(transientMessageKey(widgetId), message)
             .putLong(transientExpiresKey(widgetId), expiresAtMs)
+            .apply {
+                if (ownerSourceId != null) putString(transientOwnerKey(widgetId), ownerSourceId) else remove(transientOwnerKey(widgetId))
+            }
             .apply()
     }
+
+    fun transientMessageOwner(widgetId: Int): String? = prefs.getString(transientOwnerKey(widgetId), null)
 
     fun activeTransientMessage(widgetId: Int, nowMs: Long = clock.millis()): String? {
         val expiresAt = prefs.getLong(transientExpiresKey(widgetId), 0L)
@@ -226,6 +232,7 @@ internal class WidgetPresentationStateStore(
         prefs.edit()
             .remove(transientMessageKey(widgetId))
             .remove(transientExpiresKey(widgetId))
+            .remove(transientOwnerKey(widgetId))
             .apply()
     }
 
@@ -335,6 +342,7 @@ internal class WidgetPresentationStateStore(
     private fun zoomKey(widgetId: Int) = "$KEY_ZOOM_LEVEL_PREFIX$widgetId"
     private fun transientMessageKey(widgetId: Int) = "$KEY_TRANSIENT_MESSAGE_PREFIX$widgetId"
     private fun transientExpiresKey(widgetId: Int) = "$KEY_TRANSIENT_MESSAGE_EXPIRES_PREFIX$widgetId"
+    private fun transientOwnerKey(widgetId: Int) = "$KEY_TRANSIENT_MESSAGE_OWNER_PREFIX$widgetId"
     private fun lastGraphRenderKey(widgetId: Int) = "$KEY_LAST_GRAPH_RENDER_MS_PREFIX$widgetId"
     private fun lastDisplayedTempKey(widgetId: Int) = "$KEY_LAST_DISPLAYED_TEMP_PREFIX$widgetId"
     private fun lastDataWatermarkKey(widgetId: Int) = "$KEY_LAST_DATA_WATERMARK_PREFIX$widgetId"
@@ -349,6 +357,7 @@ internal class WidgetPresentationStateStore(
         const val KEY_ZOOM_LEVEL_PREFIX = "widget_zoom_level_"
         const val KEY_TRANSIENT_MESSAGE_PREFIX = "widget_transient_msg_"
         const val KEY_TRANSIENT_MESSAGE_EXPIRES_PREFIX = "widget_transient_msg_expires_"
+        const val KEY_TRANSIENT_MESSAGE_OWNER_PREFIX = "widget_transient_msg_owner_"
         const val KEY_DAILY_COLUMN_COUNT_PREFIX = "widget_daily_col_count_"
         const val KEY_LAST_GRAPH_RENDER_MS_PREFIX = "widget_last_graph_render_ms_"
         const val KEY_LAST_DISPLAYED_TEMP_PREFIX = "widget_last_displayed_temp_"
