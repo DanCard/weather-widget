@@ -219,8 +219,8 @@ Android's render-detected observation gap runs the same runner's recent pass (`O
 sized to the actual gap (`HourlyBackfillWindow`: `ceil(gapMin / 60) + 2` h, clamped to `3..72` h; empty sites
 keep 72 h). While `ENQUEUED` (never `RUNNING`), each widget interaction pushes its start out by 20 s up to a
 90 s cap (`BackfillDeferralPolicy`, logged `OBS_HOURLY_BACKFILL_DEFERRED`), and it yields at start if a
-user-initiated forecast sync is active. A targeted forecast sync defers its observation fill and actuals
-recompute to a debounced tail; see [Targeted forecast syncs](#targeted-forecast-syncs). `PriorDayCloudRun` runs asynchronously off the forecast-paint critical path on both
+user-initiated forecast sync is active. A paint-first forecast sync defers its observation fill and actuals
+recompute to a debounced tail; see [Forecast sync order](#forecast-sync-order). `PriorDayCloudRun` runs asynchronously off the forecast-paint critical path on both
 platforms (enqueuing a UI repaint on Android only when new rows are stored). A fill that never reached NWS —
 station lookup failed or every station failed, not an answered-but-empty one — retries on the shared
 `ObservationBackfillRetryPolicy` (10 s → 1 m → 4 m): Android as delayed worker requests, desktop as coroutine
@@ -229,16 +229,34 @@ delays after the wake, stopping if the location or source changes (`OBS_HOURLY_B
 Interpolating a current temperature from cached hourly rows is a UI operation, not a network fetch.
 Repaints can therefore be more frequent than observation requests without changing provider usage.
 
-## Targeted forecast syncs
+## Forecast sync order
 
-A forecast fetch the user forced for **one** source paints first and does its slow work later, on both
-platforms, under `:shared` `TargetedForecastSyncRun` (`plans/261123-shared-targeted-sync-paint-then-tail.md`,
-`plans/261123-targeted-sync-tail-parity.md`).
-Android: a forced, non-UI sync with a `targetSourceId` (toggle, viewing-stale tap, tap to refresh, source
-retry). Desktop: a `FORECAST` request without `observationWindow` (viewing-stale, popup/panel Refresh,
-single-source refresh), the source-switch launch refresh, and source retries. Settings "Refresh data"
-(every source; desktop's Refresh with `observationWindow = true`) and routine syncs keep the inline order:
-backfills, recompute, paint.
+<a id="targeted-forecast-syncs"></a>`:shared` `ForecastSyncOrder` decides what runs between a sync's fetch and
+its paint; each platform only names its trigger, logged once as `SYNC_ORDER trigger=… order=… reason=…`
+(`plans/261128-shared-forecast-sync-order.md`). Android asks on every full sync; desktop asks on fetch
+requests, launch refreshes and source retries, while its `forecast_loop` and `viewing_forecast_due`
+fetches (cadence-due, routine) call the inline refresh directly.
+
+| Trigger | Android | Desktop | Order |
+|---|---|---|---|
+| `routine` | cadence / due-wake syncs | `forecast_loop` | inline |
+| `user_all_sources` | Settings → Refresh data | Settings Refresh (`observationWindow = true`) | inline |
+| `user_targeted` | forced sync with a `targetSourceId` (toggle, viewing-stale tap, tap to refresh, source retry) | `FORECAST` request for one source, source-switch launch refresh, source retries | paint first |
+| `user_location_change` | setup-screen change | picker move (launch refresh) | paint first |
+| `catch_up` | screen-on due-time sync (`KEY_CATCH_UP`) | startup / resume / network / other launch refreshes | paint first |
+
+**Inline:** fetch → observation fill (NWS history, METAR) → actuals recompute → one paint. Desktop's
+Settings Refresh fills NWS history before its single publish, as Android does (it used to publish, fill,
+and publish again).
+
+**Paint first:** the rest of this section (`:shared` `TargetedForecastSyncRun`,
+`plans/261123-shared-targeted-sync-paint-then-tail.md`, `plans/261123-targeted-sync-tail-parity.md`). A
+location change's "Getting weather for {place}…" banner ends at the paint (`LOCATION_FETCH_PENDING
+action=banner_cleared reason=forecast_painted`); Android's location sync used to backfill a new site's
+history first, 52 s of a 69 s sync on 2026-11-28 (`plans/261128-location-banner-clears-at-forecast-paint.md`).
+A one-source refresh asks the tail for that source; a location change or catch-up asks for every visible
+source. Desktop's catch-up used to publish, then pull the NWS window inline with its own retry loop; the
+tail's fill and its unreachable retry replace both.
 
 1. **Fast path:** fetch (with the source's `SourceFetchTable` follow-ups), then `DailyHistoryRun.afterFetch`
    (the rain-chance freeze must see every fetch), then the paint from cached actuals, then a tail request

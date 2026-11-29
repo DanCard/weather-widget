@@ -2,6 +2,7 @@ package com.weatherwidget.desktop
 
 import kotlinx.coroutines.withTimeoutOrNull
 import com.weatherwidget.shared.util.BatteryTier
+import com.weatherwidget.shared.util.ForecastSyncOrder
 import com.weatherwidget.shared.util.PreUnplugFetchRunner
 import com.weatherwidget.data.remote.ForecastSchedule
 import com.weatherwidget.data.remote.ForecastHorizonCadence
@@ -184,17 +185,20 @@ internal class DaemonRuntime(
                 FetchRequest.Kind.FORECAST -> {
                     activeUserSyncs.incrementAndGet()
                     val snapshot = try {
-                        // Shared predicate: single-source user refresh is targeted; Settings "Refresh data"
-                        // (observationWindow = true) stays inline.
-                        val targeted = com.weatherwidget.shared.util.TargetedForecastSyncRun.isTargeted(
-                            forceRefresh = true,
-                            uiOnly = false,
-                            targetSourceId = if (request.observationWindow) null else request.sourceId,
-                        )
-                        if (targeted) {
-                            refreshTargeted(repo, request.reason, userRefresh = request.userRefresh, userLocationChange = request.userLocationChange)
+                        // `:shared` ForecastSyncOrder: a single-source user refresh paints first; Settings
+                        // "Refresh data" (observationWindow = true) is inline, history fill included,
+                        // and publishes once, as Android (plans/261128-shared-forecast-sync-order.md).
+                        val trigger = logSyncTrigger(fetchRequestSyncTrigger(request), request.reason)
+                        if (ForecastSyncOrder.of(trigger) == ForecastSyncOrder.Order.PAINT_FIRST) {
+                            refreshPaintFirst(repo, request.reason, setOf(repo.sourceId), userRefresh = request.userRefresh, userLocationChange = request.userLocationChange)
                         } else {
-                            repo.refresh(reason = request.reason, userRefresh = request.userRefresh, userLocationChange = request.userLocationChange)
+                            val fetched = repo.refresh(reason = request.reason, userRefresh = request.userRefresh, userLocationChange = request.userLocationChange)
+                            if (request.observationWindow) {
+                                val served = cfg.effectiveSources.map(WeatherSource::fromId)
+                                if (repo.refreshObservationWindow(served, reason = request.reason) > 0) repo.loadCached() ?: fetched else fetched
+                            } else {
+                                fetched
+                            }
                         }
                     } catch (e: CancellationException) {
                         throw e
@@ -205,10 +209,6 @@ internal class DaemonRuntime(
                         activeUserSyncs.decrementAndGet()
                     }
                     publish(snapshot)
-                    if (request.observationWindow) {
-                        val served = cfg.effectiveSources.map(WeatherSource::fromId)
-                        if (repo.refreshObservationWindow(served, reason = request.reason) > 0) publish(repo.loadCached())
-                    }
                     true
                 }
                 FetchRequest.Kind.OBSERVATIONS -> {
@@ -301,7 +301,7 @@ internal class DaemonRuntime(
                 if (isActive) {
                     val result = launchRefreshJobs.fetchOnce(key) {
                         Log.i(TAG, "Loop forecast retry starting for active source: $retrySource...")
-                        refreshTargeted(activeRepo, reason = SourceRetry.REASON)
+                        refreshFor(retryTrigger(retrySource), activeRepo, SourceRetry.REASON, setOf(retrySource))
                     } ?: continue
                     if (launchRefreshPublishes(config, currentConfig)) {
                         panelPublisher.publishForecastState(result)
@@ -321,12 +321,14 @@ internal class DaemonRuntime(
                             personalStationWeight = config.personalStationWeight(),
                         )
                         try {
-                            refreshTargeted(
+                            refreshFor(
+                                retryTrigger(retrySource),
                                 DesktopWeatherRepository(
                                     retryService, weatherDao, config.lat, config.lon, retrySource, config.personalStationWeight(),
                                     radarNowSampler = retryService.radarNowSampler,
                                 ),
-                                reason = SourceRetry.REASON,
+                                SourceRetry.REASON,
+                                setOf(retrySource),
                             )
                         } finally {
                             retryService.close()
@@ -477,13 +479,15 @@ internal class DaemonRuntime(
     }
 
     /**
-     * The fast path of a targeted forecast fetch: fetch without the actuals work, then the shared runner's
-     * afterFetch, load and tail request. Returns the snapshot for the caller to publish now; a fetch
+     * The fast path of a [ForecastSyncOrder.Order.PAINT_FIRST] sync (a one-source user refresh, a location
+     * change, a catch-up): fetch without the actuals work, then the shared runner's afterFetch, load and
+     * tail request for [servedSourceIds]. Returns the snapshot for the caller to publish now; a fetch
      * failure throws as [DesktopWeatherRepository.refreshWithOutcome] does.
      */
-    private suspend fun refreshTargeted(
+    private suspend fun refreshPaintFirst(
         activeRepo: DesktopWeatherRepository,
         reason: String,
+        servedSourceIds: Set<String>,
         userRefresh: Boolean = false,
         userLocationChange: Boolean = false,
         deferObservationWindow: Boolean = false,
@@ -500,7 +504,7 @@ internal class DaemonRuntime(
             var painted = stored
             targetedSync.onFetched(
                 targetedSyncHost(activeRepo, paint = { painted = activeRepo.loadCached() ?: stored }),
-                activeRepo.sourceId,
+                servedSourceIds,
                 stored = true,
             )
             return painted
@@ -508,6 +512,31 @@ internal class DaemonRuntime(
             activeUserSyncs.decrementAndGet()
         }
     }
+
+    /** Runs [trigger]'s `:shared` [ForecastSyncOrder]; returns the snapshot for the caller to publish. */
+    private suspend fun refreshFor(
+        trigger: ForecastSyncOrder.SyncTrigger,
+        activeRepo: DesktopWeatherRepository,
+        reason: String,
+        servedSourceIds: Set<String>,
+        userLocationChange: Boolean = false,
+        deferObservationWindow: Boolean = false,
+    ): ForecastSnapshot = when (ForecastSyncOrder.of(trigger)) {
+        ForecastSyncOrder.Order.PAINT_FIRST -> refreshPaintFirst(
+            activeRepo, reason, servedSourceIds,
+            userLocationChange = userLocationChange,
+            deferObservationWindow = deferObservationWindow,
+        )
+        ForecastSyncOrder.Order.INLINE ->
+            activeRepo.refreshWithOutcome(userLocationChange = userLocationChange, reason = reason).snapshot
+    }
+
+    private fun retryTrigger(sourceId: String) = logSyncTrigger(sourceRetrySyncTrigger(sourceId), SourceRetry.REASON)
+
+    /** Writes the `SYNC_ORDER` line for a fetching sync's `:shared` [ForecastSyncOrder] trigger. */
+    private fun logSyncTrigger(trigger: ForecastSyncOrder.SyncTrigger, reason: String): ForecastSyncOrder.SyncTrigger =
+        trigger.also { weatherDao.log(ForecastSyncOrder.TAG, ForecastSyncOrder.line(it, reason), "INFO") }
+
     private var lastResumeKickMs = 0L
     private var lastNetworkKickMs = 0L
     private var lastObservationCatchUpKickMs = 0L
@@ -1115,7 +1144,14 @@ internal class DaemonRuntime(
                 level = "INFO"
             )
 
-            var observationWindowDeferred = false
+            // `:shared` ForecastSyncOrder: every launch fetch has someone looking (a source switch, a picker
+            // move, startup/resume/network catch-up), so it paints first and leaves the history fill
+            // and recompute to the shared tail (plans/261128-shared-forecast-sync-order.md).
+            val launchTrigger = if (launchRefreshAction == LaunchRefreshAction.FULL_FORECAST) {
+                logSyncTrigger(launchSyncTrigger(reason, displaySource.id), "launch:$reason")
+            } else {
+                null
+            }
             // Paint only while this refresh's source and site are still displayed: one left running
             // past a source change stores what it fetched and leaves the screen to the new source.
             fun stillDisplayed() = launchRefreshPublishes(config, currentConfig)
@@ -1141,21 +1177,21 @@ internal class DaemonRuntime(
                     while (true) {
                         try {
                             val result = when (launchRefreshAction) {
-                                LaunchRefreshAction.FULL_FORECAST -> if (reason == SOURCE_CYCLE_REASON) {
-                                    // A source switch is a targeted sync: its window and actuals are the tail's.
-                                    lastUserInteractionMs.set(System.currentTimeMillis())
-                                    Log.i(TAG, "Refreshing switched-to source from network (targeted)...")
-                                    refreshTargeted(activeRepo, reason = "launch:$reason", deferObservationWindow = true)
-                                } else {
-                                    Log.i(TAG, "Refreshing full forecast from network...")
-                                    // Publish first; the 7-day observation window follows below.
-                                    activeRepo.refreshWithOutcome(
+                                LaunchRefreshAction.FULL_FORECAST -> {
+                                    val trigger = requireNotNull(launchTrigger)
+                                    // A source switch is a click: the tail yields to it like any interaction.
+                                    if (reason == SOURCE_CYCLE_REASON) lastUserInteractionMs.set(System.currentTimeMillis())
+                                    Log.i(TAG, "Refreshing full forecast from network (trigger=$trigger)...")
+                                    refreshFor(
+                                        trigger,
+                                        activeRepo,
+                                        reason = "launch:$reason",
+                                        servedSourceIds = if (reason == SOURCE_CYCLE_REASON) setOf(displaySource.id) else config.effectiveSources.toSet(),
                                         // A Synoptic backoff earned at the previous site must not blank this one's actuals.
                                         userLocationChange = reason == LOCATION_CHANGE_REASON,
+                                        // Recent observations only: the tail fills the history.
                                         deferObservationWindow = true,
-                                        reason = "launch:$reason",
-                                    ).snapshot
-                                        .also { observationWindowDeferred = true }
+                                    )
                                 }
                                 LaunchRefreshAction.OBSERVATIONS -> {
                                     Log.i(TAG, "Refreshing current observations from network...")
@@ -1226,35 +1262,6 @@ internal class DaemonRuntime(
                     weatherDao.log("LAUNCH_REFRESH_SKIP", "reason=$reason source=${displaySource.id} skip=in_flight", "INFO")
                 }
             }
-
-            // The deferred window and the normals belong to the displayed source's screen.
-            if (!stillDisplayed()) return
-
-            if (observationWindowDeferred) {
-                // Already published: a stalled or failed window costs history depth, never the
-                // forecast or the current reading. refreshObservationWindow logs its own outcome.
-                val publishStored: suspend () -> Unit = {
-                    activeRepo.loadCached()?.let { panelPublisher.publishForecastState(it) }
-                    notifyDataUpdated()
-                }
-                // Every visible source, as Android's sync: a borrower of NWS actuals needs the fill too.
-                val served = config.effectiveSources.map(WeatherSource::fromId)
-                val outcome = activeRepo.refreshObservationWindow(served, reason = "launch:$reason")
-                if (outcome > 0) publishStored()
-                if (outcome == DesktopWeatherRepository.OBS_WINDOW_UNREACHABLE) {
-                    // NWS never answered: retry on the shared schedule without holding up this wake.
-                    daemonScope.launch {
-                        ObservationWindowRetry.run(
-                            firstOutcome = outcome,
-                            refresh = { activeRepo.refreshObservationWindow(served, reason = "launch_retry:$reason") },
-                            stillCurrent = { repo === activeRepo && stillDisplayed() },
-                            onStored = publishStored,
-                            log = { tag, message, level -> weatherDao.log(tag, message, level) },
-                        )
-                    }
-                }
-            }
-
         } catch (e: Exception) {
             if (e is CancellationException) throw e
             Log.e(TAG, "[$reason] Initialization failure: ${e.message}")

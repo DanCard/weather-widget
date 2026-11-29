@@ -264,7 +264,7 @@ class ScreenOnReceiverTest {
         every { com.weatherwidget.widget.handlers.RefreshScheduler.enqueueForcedRefresh(any(), any(), any(), any(), any()) } returns
             com.weatherwidget.shared.util.RefreshNotice.Queued(com.weatherwidget.shared.util.RefreshNotice.Kind.FORECAST)
         val delays = mutableListOf<Long>()
-        every { WidgetWorkScheduler.enqueueDueWakeSync(any(), capture(delays), any()) } returns null
+        every { WidgetWorkScheduler.enqueueDueWakeSync(any(), capture(delays), any(), any()) } returns null
 
         receiver.onReceive(context, Intent(Intent.ACTION_SCREEN_ON))
 

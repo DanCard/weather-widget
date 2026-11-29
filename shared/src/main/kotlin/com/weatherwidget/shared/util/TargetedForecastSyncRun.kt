@@ -10,8 +10,9 @@ import java.time.Instant
 import java.time.ZoneId
 
 /**
- * A forecast fetch the user forced for ONE source (a toggle, a viewing-stale tap, a source retry,
- * or a popup/widget refresh): the rule both platforms run
+ * The [ForecastSyncOrder.Order.PAINT_FIRST] half of every forecast sync someone is looking at (a
+ * one-source user refresh, a location change, a catch-up; [ForecastSyncOrder] decides): the rule both
+ * platforms run
  * (plans/261123-shared-targeted-sync-paint-then-tail.md, plans/261123-targeted-sync-tail-parity.md).
  *
  * Fast path ([onFetched]): the rain-chance freeze ([Host.afterFetch], which must see every fetch while
@@ -101,13 +102,20 @@ class TargetedForecastSyncRun(
     private val requested = linkedSetOf<String>()
 
     /** The fast path after a fetch for [sourceId]; [stored] is whether the fetch answered and was persisted. */
-    suspend fun onFetched(host: Host, sourceId: String, stored: Boolean) {
+    suspend fun onFetched(host: Host, sourceId: String, stored: Boolean) =
+        onFetched(host, setOf(sourceId), stored)
+
+    /**
+     * The fast path after a fetch that served [sourceIds]: one for a targeted sync, the visible ones for
+     * a location change or catch-up ([ForecastSyncOrder.Order.PAINT_FIRST]).
+     */
+    suspend fun onFetched(host: Host, sourceIds: Set<String>, stored: Boolean) {
         if (stored) {
             step(host, "after_fetch") { host.afterFetch() }
         }
         host.paint()
-        host.log(TAG_SYNC, "stage=painted source=$sourceId stored=$stored")
-        if (stored) requestTail(host, setOf(sourceId))
+        host.log(TAG_SYNC, "stage=painted source=${sourceIds.joinToString("|")} stored=$stored")
+        if (stored) requestTail(host, sourceIds)
     }
 
     /** Debounced request for a tail serving [sourceIds]. */
@@ -317,13 +325,6 @@ class TargetedForecastSyncRun(
         const val TAG_DEFERRED = "POST_SYNC_ACTUALS_DEFERRED"
         const val TAG_FAIL = "POST_SYNC_ACTUALS_FAIL"
         const val REPAINT_REASON = "post_sync_actuals"
-
-        /**
-         * A user forced exactly one source. Settings "Refresh data" (no target, every source) and
-         * routine syncs (not forced) keep the inline order: backfills, recompute, then paint.
-         */
-        fun isTargeted(forceRefresh: Boolean, uiOnly: Boolean, targetSourceId: String?): Boolean =
-            forceRefresh && !uiOnly && targetSourceId != null
 
         fun encodeSources(ids: Set<String>): String = ids.joinToString(",")
 

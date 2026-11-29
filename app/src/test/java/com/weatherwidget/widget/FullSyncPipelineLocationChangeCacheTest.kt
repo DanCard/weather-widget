@@ -56,6 +56,13 @@ class FullSyncPipelineLocationChangeCacheTest {
 
     @Before
     fun setUp() {
+        androidx.work.testing.WorkManagerTestInitHelper.initializeTestWorkManager(
+            context,
+            androidx.work.Configuration.Builder()
+                .setExecutor(androidx.work.testing.SynchronousExecutor())
+                .build(),
+        )
+        WidgetTargetedSync.run.resetForTesting()
         ActiveLocationResolver.persist(context, lat, lon)
         weatherRepository = mockk(relaxed = true)
         painter = mockk(relaxed = true)
@@ -141,7 +148,32 @@ class FullSyncPipelineLocationChangeCacheTest {
         // Forced syncs carry the cadence context too, so sources other than a forced target are
         // judged by the same cadence as a scheduled sync rather than the old rank thresholds.
         assertNotNull(fetch.context)
-        coVerify(exactly = 1) { painter.finishLocationChangeBanner("Mountain View", succeeded = true, reason = "sync_success") }
+        coVerify(exactly = 1) { painter.finishLocationChangeBanner("Mountain View", succeeded = true, reason = "forecast_painted") }
+    }
+
+    /**
+     * 2026-11-28 (Pixel 7 Pro): the forecast was stored 3 s into the location sync, but the banner
+     * stayed 67 s — the sync backfilled a new site's observation history (52 s) and recomputed
+     * actuals (9 s) before its only paint. The sync now paints first (clearing the banner) and leaves
+     * the backfills and recompute to the shared post-sync tail.
+     * plans/261128-location-banner-clears-at-forecast-paint.md
+     */
+    @Test
+    fun `banner clears at the first paint and the observation backfill moves to the post-sync tail`() = runBlocking {
+        runBannerSync(cacheAdopted = false)
+
+        coVerifyOrder {
+            weatherRepository.getWeatherData(any(), any(), any(), any(), any(), any(), any())
+            painter.finishLocationChangeBanner("Mountain View", succeeded = true, reason = "forecast_painted")
+            painter.updateAllWidgets(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
+        }
+        // Nothing slow runs inline before (or after) the paint.
+        coVerify(exactly = 0) { weatherRepository.backfillNwsObservationsIfNeeded(any(), any(), any(), any()) }
+        coVerify(exactly = 0) { dataBundleLoader.fetchDailyActuals(any(), any(), any(), any(), recompute = true, lookbackDays = any()) }
+        // The shared runner armed the tail through the Android host's unique work.
+        val tail = WidgetWorkScheduler.postSyncActualsState(context)
+        println("tail state after location sync: $tail")
+        assertEquals(com.weatherwidget.shared.util.TargetedForecastSyncRun.TailState.PENDING, tail)
     }
 
     @Test

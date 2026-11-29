@@ -103,3 +103,41 @@ fun runDaemon(reopenUi: Boolean = false) {
         configState = configState,
     ).start(reopenUi)
 }
+
+/**
+ * What each desktop fetch tells `:shared` [com.weatherwidget.shared.util.ForecastSyncOrder]; the order
+ * itself is decided there (plans/261128-shared-forecast-sync-order.md).
+ *
+ * A popup/CLI `FORECAST` request: one source unless it is Settings "Refresh data" (`observationWindow`).
+ */
+internal fun fetchRequestSyncTrigger(request: FetchRequest): com.weatherwidget.shared.util.ForecastSyncOrder.SyncTrigger =
+    com.weatherwidget.shared.util.ForecastSyncOrder.trigger(
+        forceRefresh = true,
+        targetSourceId = if (request.observationWindow) null else request.sourceId,
+        allSources = request.observationWindow,
+        userLocationChange = request.userLocationChange,
+        catchUp = false,
+    )
+
+/**
+ * A launch refresh's fetch: every launch has someone looking — a source switch (the displayed source,
+ * forced), a picker move, or a startup/resume/network catch-up.
+ */
+internal fun launchSyncTrigger(reason: String, displaySourceId: String): com.weatherwidget.shared.util.ForecastSyncOrder.SyncTrigger =
+    com.weatherwidget.shared.util.ForecastSyncOrder.trigger(
+        forceRefresh = reason == SOURCE_CYCLE_REASON,
+        targetSourceId = displaySourceId.takeIf { reason == SOURCE_CYCLE_REASON },
+        allSources = false,
+        userLocationChange = reason == LOCATION_CHANGE_REASON,
+        catchUp = true,
+    )
+
+/** A source retry is a forced fetch of that one source, as on Android. */
+internal fun sourceRetrySyncTrigger(sourceId: String): com.weatherwidget.shared.util.ForecastSyncOrder.SyncTrigger =
+    com.weatherwidget.shared.util.ForecastSyncOrder.trigger(
+        forceRefresh = true,
+        targetSourceId = sourceId,
+        allSources = false,
+        userLocationChange = false,
+        catchUp = false,
+    )

@@ -284,11 +284,11 @@ class TargetedForecastSyncRunTest {
     }
 
     @Test
-    fun `isTargeted is a forced, non-UI sync for one source`() {
-        assertTrue(TargetedForecastSyncRun.isTargeted(forceRefresh = true, uiOnly = false, targetSourceId = "NWS"))
-        assertFalse(TargetedForecastSyncRun.isTargeted(forceRefresh = true, uiOnly = false, targetSourceId = null))
-        assertFalse(TargetedForecastSyncRun.isTargeted(forceRefresh = false, uiOnly = false, targetSourceId = "NWS"))
-        assertFalse(TargetedForecastSyncRun.isTargeted(forceRefresh = true, uiOnly = true, targetSourceId = "NWS"))
+    fun `a location change's fast path paints then asks one tail for every served source`() = runBlocking {
+        val host = RecordingHost()
+        runner().onFetched(host, setOf("NWS", "OPEN_METEO"), stored = true)
+        assertEquals(listOf("afterFetch", "paint", "schedule:SCHEDULE"), host.calls)
+        assertEquals(setOf("NWS", "OPEN_METEO"), host.scheduled.single().third)
     }
 
     @Test

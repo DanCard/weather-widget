@@ -761,16 +761,15 @@ class DesktopWeatherRepository(
     }
 
     /**
-     * Second half of a [refreshWithOutcome] run with `deferObservationWindow = true`: the daily pass of
-     * the shared [NwsGapFillRun] (as Android's full sync) — when day−2, yesterday or today lacks NWS
-     * history, the last 3 days per station, nearest first, stored as a refresh stores them and the
-     * extremes recomputed; nothing at all when every day is complete. It pulled 7 days on every wake
-     * (plans/261025-shared-nws-gap-fill.md). Best-effort, because the forecast and current reading were
-     * already published: returns the readings stored (0 when nothing was needed or no source in
+     * Settings "Refresh data"'s history step, run inline before its one publish (`:shared`
+     * ForecastSyncOrder INLINE, plans/261128-shared-forecast-sync-order.md): the daily pass of the shared
+     * [NwsGapFillRun] (as Android's full sync) — when day−2, yesterday or today lacks NWS history, the
+     * last 3 days per station, nearest first, stored as a refresh stores them and the extremes
+     * recomputed; nothing at all when every day is complete (plans/261025-shared-nws-gap-fill.md).
+     * Best-effort: returns the readings stored (0 when nothing was needed or no source in
      * [sourcesServed] takes its actuals from NWS — [NwsGapFillRun.dailyForSources] owns that gate and the
-     * `NWS_DAILY_BACKFILL_RESULT` line), [OBS_WINDOW_UNREACHABLE] when NWS never answered (the daemon
-     * retries it on the shared schedule, [ObservationWindowRetry]), or [OBS_WINDOW_FAILED] on any other
-     * failure. Also run by the Settings Refresh, after its fetch.
+     * `NWS_DAILY_BACKFILL_RESULT` line), [OBS_WINDOW_UNREACHABLE] when NWS never answered, or
+     * [OBS_WINDOW_FAILED] on any other failure. Paint-first syncs leave this fill to the shared tail.
      */
     suspend fun refreshObservationWindow(
         sourcesServed: List<WeatherSource>,

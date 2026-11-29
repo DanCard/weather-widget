@@ -119,7 +119,7 @@ See `performance/261115-boot-first-paint-frozen-behind-startup-syncs.md`.
 
 ### Slow source switches and desktop SQLite lock stalls
 
-A switch that refetches is a targeted forecast sync ([cadence](forecast-and-observation-cadence.md#targeted-forecast-syncs)):
+A switch that refetches is a targeted forecast sync ([cadence](forecast-and-observation-cadence.md#forecast-sync-order)):
 `TARGETED_SYNC stage=painted` marks the paint, and the next toggle's `SYNC_START` should follow within about a
 second on Android. The observation fill and recompute come later as one `POST_SYNC_ACTUALS_RUN` /
 `POST_SYNC_ACTUALS_RESULT changed= ms=` pair per burst; `POST_SYNC_ACTUALS_DEFERRED reason=settling|busy`

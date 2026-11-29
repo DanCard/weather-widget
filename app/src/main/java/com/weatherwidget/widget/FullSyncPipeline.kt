@@ -18,6 +18,7 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.repository.WeatherRepository
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.launch
+import com.weatherwidget.shared.util.ForecastSyncOrder
 import java.time.LocalDate
 import java.time.ZoneId
 import java.util.concurrent.TimeUnit
@@ -206,13 +207,11 @@ internal class FullSyncPipeline(
         startMs: Long,
         retryAttempt: Int = 1,
     ): ListenableWorker.Result {
-        val targeted = com.weatherwidget.shared.util.TargetedForecastSyncRun.isTargeted(
-            forceRefresh = input.forceRefresh,
-            uiOnly = input.uiOnlyRefresh,
-            targetSourceId = input.targetSourceId,
-        )
-        // A targeted sync leaves the observation backfills to the post-sync tail (below).
-        val load = loadAndBackfill(weatherList, input, location, runBackfills = !targeted)
+        // `:shared` decides whether this sync paints before its observation backfills (a targeted
+        // refresh, a location change, the screen-on catch-up) or after them.
+        // plans/261128-shared-forecast-sync-order.md
+        val paintsFirst = !input.uiOnlyRefresh && syncOrder(input) == ForecastSyncOrder.Order.PAINT_FIRST
+        val load = loadAndBackfill(weatherList, input, location, runBackfills = !paintsFirst)
         if (input.currentTempReason == com.weatherwidget.shared.util.SourceRetry.REASON) {
             val targetId = input.targetSourceId
             if (targetId != null && widgetStateManager.getSourceRetry(com.weatherwidget.data.model.WeatherSource.fromId(targetId)) == null) {
@@ -223,8 +222,8 @@ internal class FullSyncPipeline(
                 ) { tag, message, level -> appLogDao.log(tag, message, level) }
             }
         }
-        if (targeted) {
-            return onTargetedFetchSuccess(weatherList, input, device, location, activeSourceList, bannerPlace, startMs, load)
+        if (paintsFirst) {
+            return onPaintFirstFetchSuccess(weatherList, input, device, location, activeSourceList, bannerPlace, startMs, load)
         }
         val actuals = recomputeActuals(weatherList, input, location, activeSourceList, load)
         val afterUpdateMs = paintAll(weatherList, input, location, bannerPlace, load, actuals)
@@ -236,13 +235,15 @@ internal class FullSyncPipeline(
     }
 
     /**
-     * A user forced one source (`:shared` [com.weatherwidget.shared.util.TargetedForecastSyncRun]): the
-     * rain-chance freeze, the paint from cached actuals, and a debounced post-sync tail
-     * (`weather_widget_post_sync_actuals`) for the observation backfills and the actuals recompute. The
-     * worker returns right after the paint, so the next toggle on the sync queue starts at once
-     * (plans/261123-shared-targeted-sync-paint-then-tail.md).
+     * [ForecastSyncOrder.Order.PAINT_FIRST] (a targeted refresh, a location change, the screen-on
+     * catch-up; `:shared` [ForecastSyncOrder]): the rain-chance freeze, the
+     * paint from cached actuals (which ends a location change's banner), and a debounced post-sync
+     * tail (`weather_widget_post_sync_actuals`) for the observation backfills and the actuals
+     * recompute. The worker returns right after the paint, so the next toggle on the sync queue
+     * starts at once (plans/261123-shared-targeted-sync-paint-then-tail.md,
+     * plans/261128-location-banner-clears-at-forecast-paint.md).
      */
-    private suspend fun onTargetedFetchSuccess(
+    private suspend fun onPaintFirstFetchSuccess(
         weatherList: List<com.weatherwidget.data.local.ForecastEntity>,
         input: WorkInput,
         device: DeviceContext,
@@ -257,11 +258,13 @@ internal class FullSyncPipeline(
             context, weatherRepository, widgetStateManager, appLogDao, metarRefresher, location,
         ) {
             val actuals = recomputeActuals(weatherList, input, location, activeSourceList, load, runRecompute = false)
-            painted = actuals to paintAll(weatherList, input, location, bannerPlace, load, actuals)
+            painted = actuals to paintAll(weatherList, input, location, bannerPlace, load, actuals, bannerReason = "forecast_painted")
         }
-        val targetId = requireNotNull(input.targetSourceId)
-        val stored = weatherList.isNotEmpty() && !widgetStateManager.isSourceErrored(WeatherSource.fromId(targetId))
-        WidgetTargetedSync.run.onFetched(host, targetId, stored = stored)
+        val targetId = input.targetSourceId
+        val sourceIds = targetId?.let { setOf(it) } ?: activeSourceList.toSet()
+        val stored = weatherList.isNotEmpty() &&
+            (targetId == null || !widgetStateManager.isSourceErrored(WeatherSource.fromId(targetId)))
+        WidgetTargetedSync.run.onFetched(host, sourceIds, stored = stored)
         painted?.let { (actuals, afterUpdateMs) -> logSyncPerf(input, startMs, load, actuals, afterUpdateMs) }
         scheduleAfterSync(input, device)
 
@@ -277,6 +280,7 @@ internal class FullSyncPipeline(
         bannerPlace: String?,
         load: LoadPhase,
         actuals: ActualsPhase,
+        bannerReason: String = "sync_success",
     ): Long {
         appLogDao.log(
             "WIDGET_LIFECYCLE",
@@ -286,7 +290,7 @@ internal class FullSyncPipeline(
         val workerOrigin = if (input.uiOnlyRefresh) WidgetPushDispatcher.Origin.UI_ONLY else WidgetPushDispatcher.Origin.WORKER_FETCH
         // Before the paint, so the new site's render binds the banner GONE itself.
         if (bannerPlace != null && weatherList.isNotEmpty()) {
-            painter.finishLocationChangeBanner(bannerPlace, succeeded = true, reason = "sync_success")
+            painter.finishLocationChangeBanner(bannerPlace, succeeded = true, reason = bannerReason)
         }
         painter.updateAllWidgets(
             weatherList = weatherList,
@@ -565,6 +569,19 @@ internal class FullSyncPipeline(
         }
         val afterActualsMs = SystemClock.elapsedRealtime()
         return ActualsPhase(currentTemps, afterCurrentTempsMs, actualsSourceList, renderHourlyForecasts, renderHourlySourceIds, dailyActuals, afterRecomputeMs, afterRepairsMs, afterActualsMs)
+    }
+
+    /** The `:shared` [ForecastSyncOrder] for this fetching sync, logged once (`SYNC_ORDER`). */
+    private suspend fun syncOrder(input: WorkInput): ForecastSyncOrder.Order {
+        val trigger = ForecastSyncOrder.trigger(
+            forceRefresh = input.forceRefresh,
+            targetSourceId = input.targetSourceId,
+            allSources = input.allSources,
+            userLocationChange = input.locationChangePlace != null,
+            catchUp = input.catchUp,
+        )
+        appLogDao.log(ForecastSyncOrder.TAG, ForecastSyncOrder.line(trigger, input.currentTempReason), "INFO")
+        return ForecastSyncOrder.of(trigger)
     }
 
     private suspend fun logStage(stage: String) {
