@@ -84,6 +84,7 @@ internal fun WidgetPopup(
     onOpenSimLoop: () -> Unit = {},
     onOpenRadar: () -> Unit = {},
     onRegisterArrowKeyHandler: (((left: Boolean) -> Boolean)?) -> Unit = {},
+    onRegisterHomeKeyHandler: ((() -> Unit)?) -> Unit = {},
     onNeedHistory: (Int) -> Unit = {},
     onNeedHourlyRefresh: (date: LocalDate, onComplete: (List<HourlyForecast>) -> Unit) -> Unit = { _, _ -> },
     onDayClickAudit: (String) -> Unit = {},
@@ -191,6 +192,7 @@ internal fun WidgetPopup(
                             todayInView = dailyTodayInView,
                             observationsInView = dailyObservationsInView,
                             homeDateOffset = dailyHomeDateOffset,
+                            onRegisterHomeKeyHandler = onRegisterHomeKeyHandler,
                         )
                     }
 

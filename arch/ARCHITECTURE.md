@@ -291,6 +291,16 @@ Left-cluster header tap routing is shared in `HeaderTapRouting`: temperature/del
 rain `%` toggles `PRECIPITATION ↔ DAILY`, and the weather icon follows rain `%` while `HeaderContent.Content.isRainingNow`
 is true or temperature/delta otherwise.
 
+Desktop main-window keys: Esc closes, ←/→ pan, ↑/↓ cycle the displayed source, and Space cycles the
+view `DAILY → TEMPERATURE → CLOUD_COVER → PRECIPITATION → DAILY` (`GraphSelector.nextWithDaily`, the
+header graph selector's order with Daily at both ends); `t`/`c`/`r` jump to temperature/cloud/rain
+(`GraphSelector.forKey`). They are handled in the window's
+`onPreviewKeyEvent` (`handlePopupPreviewKeyEvent`, `VIEW_KEY` log) so a focused header button does not
+take Space as a click (`DesktopPopupViewKeysTest`; `plans/261129-desktop-space-key-cycles-views.md`).
+Home does what the header's home button does: `WidgetHeader` builds one `homeClick` for both and
+registers it with the window (`onRegisterHomeKeyHandler`); with no home action the key is not consumed
+(`DesktopHomeKeyTest`).
+
 The header's rain percentage scans forward by `DisplaySettings.headerRainLookaheadHours` (1–8 h,
 default 1 h, 6 h before 2026-11-20; installs that never moved the slider follow the default; Settings → **Header** on both platforms) from `now` in every view: panning or switching
 views never changes it, and its daily fallback is always today's row

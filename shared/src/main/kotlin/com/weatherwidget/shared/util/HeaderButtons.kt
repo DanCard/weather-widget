@@ -89,6 +89,28 @@ object GraphSelector {
         ViewMode.TEMPERATURE, ViewMode.DAILY -> ViewMode.PRECIPITATION
     }
 
+    /**
+     * Desktop Space key: [next]'s graph order with Daily at both ends —
+     * daily → temperature → cloud → precipitation → daily (user, 2026-11-29;
+     * `plans/261129-desktop-space-key-cycles-views.md`).
+     */
+    fun nextWithDaily(current: ViewMode): ViewMode = when (current) {
+        ViewMode.DAILY -> ViewMode.TEMPERATURE
+        ViewMode.PRECIPITATION -> ViewMode.DAILY
+        ViewMode.TEMPERATURE, ViewMode.CLOUD_COVER -> next(current)
+    }
+
+    /**
+     * Desktop letter keys (user, 2026-11-29): `t` temperature, `c` cloud cover, `r` rain chance; null
+     * for any other character. Case-insensitive.
+     */
+    fun forKey(char: Char): ViewMode? = when (char.lowercaseChar()) {
+        't' -> ViewMode.TEMPERATURE
+        'c' -> ViewMode.CLOUD_COVER
+        'r' -> ViewMode.PRECIPITATION
+        else -> null
+    }
+
     /** The emoji naming [next]'s view. */
     fun emoji(current: ViewMode): String = when (next(current)) {
         ViewMode.CLOUD_COVER -> "☁️" // ☁️

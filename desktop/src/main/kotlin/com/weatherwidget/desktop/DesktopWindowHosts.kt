@@ -35,8 +35,10 @@ import com.weatherwidget.desktop.theme.WeatherTypography
 import com.weatherwidget.data.model.RecentLocation
 import com.weatherwidget.shared.sourceview.SourceViewTrigger
 import com.weatherwidget.shared.util.CurrentLocationSetting
+import com.weatherwidget.shared.util.GraphSelector
 import com.weatherwidget.shared.util.RecentLocationsHelper
 import com.weatherwidget.shared.util.Log
+import com.weatherwidget.widget.ViewMode
 import java.time.LocalDate
 
 private const val TAG = "Main"
@@ -269,6 +271,8 @@ internal fun PopupWindowHost(
 ) {
     val latestConfig = rememberUpdatedState(config)
     var arrowKeyHandler by remember { mutableStateOf<((left: Boolean) -> Boolean)?>(null) }
+    // Plain holder, not state: the header re-registers on every composition.
+    val homeKeyHandler = remember { java.util.concurrent.atomic.AtomicReference<(() -> Unit)?>(null) }
     val windowState = rememberSanitizedWindowState(
         savedX = config.windowX,
         savedY = config.windowY,
@@ -310,6 +314,9 @@ internal fun PopupWindowHost(
         state = windowState,
         title = "Weather Widget",
         icon = icon,
+        onPreviewKeyEvent = { keyEvent ->
+            handlePopupPreviewKeyEvent(keyEvent.key, keyEvent.type, latestConfig.value, onUpdateConfig)
+        },
         onKeyEvent = { keyEvent ->
             handlePopupKeyEvent(
                 key = keyEvent.key,
@@ -318,6 +325,7 @@ internal fun PopupWindowHost(
                 onClose = onClose,
                 onUpdateConfig = onUpdateConfig,
                 arrowKeyHandler = arrowKeyHandler,
+                homeKeyHandler = homeKeyHandler.get(),
             )
         },
     ) {
@@ -347,6 +355,7 @@ internal fun PopupWindowHost(
                 onOpenSimLoop = onOpenSimLoop,
                 onOpenRadar = onOpenRadar,
                 onRegisterArrowKeyHandler = { arrowKeyHandler = it },
+                onRegisterHomeKeyHandler = { homeKeyHandler.set(it) },
                 onNeedHistory = onNeedHistory,
                 onNeedHourlyRefresh = onNeedHourlyRefresh,
                 onDayClickAudit = onDayClickAudit,
@@ -364,6 +373,43 @@ internal fun PopupWindowHost(
     }
 }
 
+/**
+ * Main popup view keys, taken before focused content sees them: Space cycles the view
+ * ([GraphSelector.nextWithDaily]); `t`/`c`/`r` jump to temperature/cloud/rain ([GraphSelector.forKey]).
+ * Preview, because a focused header button would otherwise take Space as a click; the popup has no
+ * text field (the location picker is its own window).
+ */
+internal fun handlePopupPreviewKeyEvent(
+    key: Key,
+    type: KeyEventType,
+    config: DesktopConfig,
+    onUpdateConfig: (DesktopConfig) -> Unit,
+): Boolean {
+    val name: String
+    val next: ViewMode
+    when (key) {
+        Key.Spacebar -> { name = "space"; next = GraphSelector.nextWithDaily(config.viewMode) }
+        Key.T, Key.C, Key.R -> {
+            name = key.letter.toString()
+            next = GraphSelector.forKey(key.letter) ?: return false
+        }
+        else -> return false
+    }
+    // KeyUp too, so a focused button never sees the release half of the press.
+    if (type != KeyEventType.KeyDown) return true
+    Log.d(TAG, "VIEW_KEY $name ${config.viewMode} -> $next")
+    if (next != config.viewMode) onUpdateConfig(config.copy(viewMode = next))
+    return true
+}
+
+private val Key.letter: Char
+    get() = when (this) {
+        Key.T -> 't'
+        Key.C -> 'c'
+        Key.R -> 'r'
+        else -> '?'
+    }
+
 internal fun handlePopupKeyEvent(
     key: Key,
     type: KeyEventType,
@@ -371,7 +417,15 @@ internal fun handlePopupKeyEvent(
     onClose: () -> Unit,
     onUpdateConfig: (DesktopConfig) -> Unit,
     arrowKeyHandler: ((left: Boolean) -> Boolean)?,
-): Boolean = handleSourceWindowKeyEvent(
+    /** The home button's action, registered by the header; the Home key does the same. */
+    homeKeyHandler: (() -> Unit)? = null,
+): Boolean = if (key == Key.MoveHome && homeKeyHandler != null) {
+    if (type == KeyEventType.KeyDown) {
+        Log.d(TAG, "VIEW_KEY home ${config.viewMode} dateOffset=${config.dateOffset} source=${config.displaySource}")
+        homeKeyHandler()
+    }
+    true
+} else handleSourceWindowKeyEvent(
     key = key,
     type = type,
     config = config,

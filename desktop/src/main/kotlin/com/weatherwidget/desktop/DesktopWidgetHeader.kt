@@ -9,6 +9,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.SideEffect
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
@@ -68,6 +69,8 @@ internal fun WidgetHeader(
     observationsInView: Boolean = true,
     /** The daily window the home button's recentre goes to, zoom kept (`DesktopDailyViewState.homeDateOffset`). */
     homeDateOffset: Int = 0,
+    /** Receives the home button's action (null when there is none) for the window's Home key. */
+    onRegisterHomeKeyHandler: ((() -> Unit)?) -> Unit = {},
 ) {
     val showWeatherSummary = config.viewMode.isHourly
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()) }
@@ -130,6 +133,34 @@ internal fun WidgetHeader(
         visibleSourceIds = config.effectiveSources,
         todayInView = todayInView,
     )
+    // The home button's action, shared with the Home key (registered below): hourly → daily view;
+    // daily → [homeAction]. Null when the daily view has no home action (no button either).
+    val homeClick: (() -> Unit)? = when {
+        isHourly -> {
+            { onUpdateConfig(config.copy(viewMode = ViewMode.DAILY)) }
+        }
+        homeAction == PreferredSourceHome.HomeAction.RECENTER_TODAY -> {
+            // Zoom-out is kept: homeDateOffset already moves the window forward by it, so
+            // yesterday is the one history day. From the months view this also returns to the
+            // daily view.
+            { onUpdateConfig(config.copy(dateOffset = homeDateOffset, monthsView = false)) }
+        }
+        homeAction != null -> {
+            {
+                val preferred = PreferredSourceHome.preferredSourceId(config.effectiveSources)
+                if (preferred != null) {
+                    DesktopSourceSwitch.switchTo(
+                        config,
+                        preferred,
+                        com.weatherwidget.shared.sourceview.SourceViewTrigger.HOME,
+                        onUpdateConfig,
+                    )
+                }
+            }
+        }
+        else -> null
+    }
+    SideEffect { onRegisterHomeKeyHandler(homeClick) }
     // Months view (zoom out), as on Android's daily header; hidden while it is open (the home
     // button brings the daily view back) or disabled in settings.
     val wantMonthsButton = !config.monthsView && config.settings.showDailyZoomOutButton
@@ -382,28 +413,7 @@ internal fun WidgetHeader(
                 // A little taller than the icons, so a click just above or below one still lands.
                 val buttonHeightDp = iconSizeDp + 8 * scale
                 fun onClick(button: HeaderButton): () -> Unit = when (button) {
-                    HeaderButton.HOME -> if (isHourly) {
-                        { onUpdateConfig(config.copy(viewMode = ViewMode.DAILY)) }
-                    } else {
-                        {
-                            if (homeAction == PreferredSourceHome.HomeAction.RECENTER_TODAY) {
-                                // Zoom-out is kept: homeDateOffset already moves the window forward
-                                // by it, so yesterday is the one history day. From the months view
-                                // this also returns to the daily view.
-                                onUpdateConfig(config.copy(dateOffset = homeDateOffset, monthsView = false))
-                            } else {
-                                val preferred = PreferredSourceHome.preferredSourceId(config.effectiveSources)
-                                if (preferred != null) {
-                                    DesktopSourceSwitch.switchTo(
-                                        config,
-                                        preferred,
-                                        com.weatherwidget.shared.sourceview.SourceViewTrigger.HOME,
-                                        onUpdateConfig,
-                                    )
-                                }
-                            }
-                        }
-                    }
+                    HeaderButton.HOME -> homeClick ?: {}
                     // The date only scopes the window's Refresh (a previous day's Google history
                     // refill), as for history below.
                     HeaderButton.OBSERVATIONS -> {
