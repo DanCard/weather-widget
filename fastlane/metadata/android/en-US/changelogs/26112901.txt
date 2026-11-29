@@ -1,0 +1,1 @@
+Quick previous-location toggle in Settings and preserved recent addresses; cleaner hourly and daily charts (no placeholder actuals line, clipped ghost fill, better zoom/pan mapping); Current Observations provenance and METAR condition fixes; smarter Google Weather quota handling; clearer refresh notices and source-specific banners; and extended source retry recovery.
