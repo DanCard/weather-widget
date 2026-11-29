@@ -208,9 +208,9 @@ internal class FullSyncPipeline(
         retryAttempt: Int = 1,
     ): ListenableWorker.Result {
         // `:shared` decides whether this sync paints before its observation backfills (a targeted
-        // refresh, a location change, the screen-on catch-up) or after them.
-        // plans/261128-shared-forecast-sync-order.md
-        val paintsFirst = !input.uiOnlyRefresh && syncOrder(input) == ForecastSyncOrder.Order.PAINT_FIRST
+        // refresh, a location change, or anyone looking at the screen now) or after them.
+        // plans/261128-uniform-forecast-sync.md
+        val paintsFirst = !input.uiOnlyRefresh && syncOrder(input, device) == ForecastSyncOrder.Order.PAINT_FIRST
         val load = loadAndBackfill(weatherList, input, location, runBackfills = !paintsFirst)
         if (input.currentTempReason == com.weatherwidget.shared.util.SourceRetry.REASON) {
             val targetId = input.targetSourceId
@@ -235,8 +235,8 @@ internal class FullSyncPipeline(
     }
 
     /**
-     * [ForecastSyncOrder.Order.PAINT_FIRST] (a targeted refresh, a location change, the screen-on
-     * catch-up; `:shared` [ForecastSyncOrder]): the rain-chance freeze, the
+     * [ForecastSyncOrder.Order.PAINT_FIRST] (a targeted refresh, a location change, any sync while the
+     * screen is on; `:shared` [ForecastSyncOrder]): the rain-chance freeze, the
      * paint from cached actuals (which ends a location change's banner), and a debounced post-sync
      * tail (`weather_widget_post_sync_actuals`) for the observation backfills and the actuals
      * recompute. The worker returns right after the paint, so the next toggle on the sync queue
@@ -571,14 +571,17 @@ internal class FullSyncPipeline(
         return ActualsPhase(currentTemps, afterCurrentTempsMs, actualsSourceList, renderHourlyForecasts, renderHourlySourceIds, dailyActuals, afterRecomputeMs, afterRepairsMs, afterActualsMs)
     }
 
-    /** The `:shared` [ForecastSyncOrder] for this fetching sync, logged once (`SYNC_ORDER`). */
-    private suspend fun syncOrder(input: WorkInput): ForecastSyncOrder.Order {
+    /**
+     * The `:shared` [ForecastSyncOrder] for this fetching sync, logged once (`SYNC_ORDER`). "Someone is
+     * looking" is the screen as this sync runs, not a label on the queued work.
+     */
+    private suspend fun syncOrder(input: WorkInput, device: DeviceContext): ForecastSyncOrder.Order {
         val trigger = ForecastSyncOrder.trigger(
             forceRefresh = input.forceRefresh,
             targetSourceId = input.targetSourceId,
             allSources = input.allSources,
             userLocationChange = input.locationChangePlace != null,
-            catchUp = input.catchUp,
+            someoneLooking = device.isScreenInteractive,
         )
         appLogDao.log(ForecastSyncOrder.TAG, ForecastSyncOrder.line(trigger, input.currentTempReason), "INFO")
         return ForecastSyncOrder.of(trigger)

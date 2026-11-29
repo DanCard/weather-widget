@@ -329,7 +329,7 @@ class ScreenOnReceiver : BroadcastReceiver() {
                 val dueAt = screenOnForecastDueAtMs(stateManager, location.first, location.second, nowMs, battery.batteryLevel, battery.isCharging)
                     ?: return@launch
                 val delayMs = (dueAt - nowMs).coerceAtLeast(0L)
-                WidgetWorkScheduler.enqueueDueWakeSync(context, delayMs, onlyIfEarlier = true, catchUp = true) ?: return@launch
+                WidgetWorkScheduler.enqueueDueWakeSync(context, delayMs, onlyIfEarlier = true) ?: return@launch
                 val line = "outcome=replanned battery=${battery.batteryLevel} charging=${battery.isCharging} delayMin=${delayMs / 60_000L}"
                 WeatherDatabase.getDatabase(context).appLogDao().log("SCREEN_ON_FORECAST", line, "INFO")
             } catch (e: Exception) {

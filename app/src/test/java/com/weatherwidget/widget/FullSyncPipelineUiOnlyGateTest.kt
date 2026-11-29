@@ -195,7 +195,8 @@ class FullSyncPipelineUiOnlyGateTest {
      */
     @Test
     fun `full sync performs the network work that ui-only skips`() = runBlocking {
-        pipeline().run(workInput(uiOnly = false), device(), stopReason = 0)
+        // Screen off: nobody looking, so the full sync keeps the inline order (`:shared` ForecastSyncOrder).
+        pipeline().run(workInput(uiOnly = false), device().copy(isScreenInteractive = false), stopReason = 0)
 
         val tiers = slot<Set<MetarFetchPolicy.Tier>>()
         val metarLat = slot<Double>()
@@ -251,7 +252,8 @@ class FullSyncPipelineUiOnlyGateTest {
             mockk(relaxed = true)
         }
 
-        pipeline().run(workInput(uiOnly = false), device(), stopReason = 0)
+        // Screen off: nobody looking, so the full sync keeps the inline order (`:shared` ForecastSyncOrder).
+        pipeline().run(workInput(uiOnly = false), device().copy(isScreenInteractive = false), stopReason = 0)
 
         assertEquals(listOf("metar", "actuals"), order)
     }

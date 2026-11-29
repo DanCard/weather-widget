@@ -34,6 +34,7 @@
                 <action android:name="com.weatherwidget.debug.REFRESH" />
                 <action android:name="com.weatherwidget.debug.FULL_SYNC" />
                 <action android:name="com.weatherwidget.debug.PRUNE" />
+                <action android:name="com.weatherwidget.debug.DUE_WAKE" />
                 <action android:name="com.weatherwidget.debug.TOGGLE_API" />
             </intent-filter>
         </receiver>

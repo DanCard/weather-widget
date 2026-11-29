@@ -40,8 +40,9 @@ Examples include:
 - `WeatherApiHistoryRun` and `GoogleHistoryRun`: provider-specific history workflows.
 - `SourceFetchTable`: what each source's forecast fetch requests, and (`runFollowUps`) which of the
   history runners above ride that fetch, a failed one included.
-- `ForecastSyncOrder`: every fetching sync's trigger (routine, Settings refresh, targeted, location
-  change, catch-up) → inline or paint-first; see [cadence](forecast-and-observation-cadence.md#forecast-sync-order).
+- `ForecastSyncOrder`: every fetching sync's trigger (location change, targeted, Settings refresh,
+  watched = someone looking at run time, routine) → inline or paint-first. Desktop's single entry point is
+  `DaemonRuntime.runForecastSync`; see [cadence](forecast-and-observation-cadence.md#forecast-sync-order).
 - `TargetedForecastSyncRun`: the paint-first order — rain-chance freeze, paint, then a
   debounced post-sync tail for observations and the actuals recompute. Hosts: Android
   `AndroidTargetedSyncHost` (`weather_widget_post_sync_actuals` work), desktop `DesktopTargetedSyncHost`

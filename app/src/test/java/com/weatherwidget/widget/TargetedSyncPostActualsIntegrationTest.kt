@@ -201,7 +201,8 @@ class TargetedSyncPostActualsIntegrationTest {
 
     @Test
     fun `Settings refresh of every source keeps the inline backfills and asks for no tail`() = runBlocking {
-        pipeline().run(targeted("manual_refresh", targetSourceId = null), device(), stopReason = 0)
+        // Settings sets KEY_ALL_SOURCES; it stays inline even with the screen on.
+        pipeline().run(targeted("manual_refresh", targetSourceId = null).copy(allSources = true), device(), stopReason = 0)
         println("order=$order")
 
         assertEquals(listOf("nwsBackfill", "metar", "afterFetch", "paint"), order)

@@ -31,10 +31,10 @@ import org.robolectric.RobolectricTestRunner
 import org.robolectric.annotation.Config
 
 /**
- * Android's side of `:shared` [ForecastSyncOrder] (plans/261128-shared-forecast-sync-order.md): the
- * screen-on due-time sync is a catch-up, so it paints before its observation backfills and leaves them
- * to the post-sync tail, as desktop's resume refresh does. A routine sync and Settings "Refresh data"
- * stay inline. Real [FullSyncPipeline], `:shared` runner, [AndroidTargetedSyncHost] and a test WorkManager.
+ * Android's side of `:shared` [ForecastSyncOrder] (plans/261128-uniform-forecast-sync.md): a sync that
+ * runs while the screen is interactive is watched, so it paints before its observation backfills and
+ * leaves them to the post-sync tail, as desktop's resume refresh does — decided at run time, whatever
+ * queued it. Screen-off routine syncs and Settings "Refresh data" stay inline. Real [FullSyncPipeline], `:shared` runner, [AndroidTargetedSyncHost] and a test WorkManager.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -97,17 +97,13 @@ class FullSyncPipelineSyncOrderTest {
         },
     )
 
+    /**
+     * The side-agent case (2026-11-28): a routine due wake queued while the screen was off, with no
+     * label, runs after the screen comes on. It is watched because the screen is on now.
+     */
     @Test
-    fun `the screen-on due wake carries the catch-up flag to the worker, a routine one does not`() {
-        val catchUp = WidgetWorkScheduler.enqueueDueWakeSync(context, delayMs = 60_000L, catchUp = true)!!
-        assertTrue(WorkInput.from(catchUp.workSpec.input).catchUp)
-        val routine = WidgetWorkScheduler.enqueueDueWakeSync(context, delayMs = 30_000L)!!
-        assertFalse(WorkInput.from(routine.workSpec.input).catchUp)
-    }
-
-    @Test
-    fun `a catch-up paints before any backfill and arms the tail`() = runBlocking {
-        pipeline().run(input(catchUp = true), device(), stopReason = 0)
+    fun `a routine due wake that runs with the screen on paints before any backfill and arms the tail`() = runBlocking {
+        pipeline().run(input(), device(screenOn = true), stopReason = 0)
 
         coVerifyOrder {
             weatherRepository.getWeatherData(any(), any(), any(), any(), any(), any(), any())
@@ -116,14 +112,15 @@ class FullSyncPipelineSyncOrderTest {
         coVerify(exactly = 0) { weatherRepository.backfillNwsObservationsIfNeeded(any(), any(), any(), any()) }
         coVerify(exactly = 0) { dataBundleLoader.fetchDailyActuals(any(), any(), any(), any(), recompute = true, lookbackDays = any()) }
         assertEquals(TargetedForecastSyncRun.TailState.PENDING, WidgetWorkScheduler.postSyncActualsState(context))
-        assertTrue(logs.toString(), logs.any { it.first == ForecastSyncOrder.TAG && it.second.startsWith("trigger=catch_up order=paint_first") })
+        assertTrue(logs.toString(), logs.any { it.first == ForecastSyncOrder.TAG && it.second.startsWith("trigger=watched order=paint_first") })
     }
 
     @Test
-    fun `a routine sync and Settings refresh data stay inline - backfill before the paint, no tail`() = runBlocking {
-        for (input in listOf(input(), input(force = true, allSources = true))) {
+    fun `screen off routine, and Settings refresh data even with the screen on, stay inline - backfill before paint, no tail`() = runBlocking {
+        val cases = listOf(input() to false, input(force = true, allSources = true) to true)
+        for ((input, screenOn) in cases) {
             io.mockk.clearMocks(weatherRepository, painter, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
-            pipeline().run(input, device(), stopReason = 0)
+            pipeline().run(input, device(screenOn = screenOn), stopReason = 0)
             coVerifyOrder {
                 weatherRepository.backfillNwsObservationsIfNeeded(any(), any(), any(), any())
                 painter.updateAllWidgets(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())
@@ -145,9 +142,10 @@ class FullSyncPipelineSyncOrderTest {
         locationLon = lon,
     )
 
-    private fun device() = DeviceContext(isCharging = true, batteryLevel = 96, isScreenInteractive = true, lastFullFetchAgeSeconds = 900L)
+    private fun device(screenOn: Boolean) =
+        DeviceContext(isCharging = true, batteryLevel = 96, isScreenInteractive = screenOn, lastFullFetchAgeSeconds = 900L)
 
-    private fun input(catchUp: Boolean = false, force: Boolean = false, allSources: Boolean = false) = WorkInput(
+    private fun input(force: Boolean = false, allSources: Boolean = false) = WorkInput(
         uiOnlyRefresh = false,
         forceRefresh = force,
         candidateLocationRefresh = false,
@@ -163,6 +161,5 @@ class FullSyncPipelineSyncOrderTest {
         backfillHours = 0L,
         backfillReason = "",
         allSources = allSources,
-        catchUp = catchUp,
     )
 }

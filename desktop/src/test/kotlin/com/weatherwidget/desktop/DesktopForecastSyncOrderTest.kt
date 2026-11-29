@@ -29,8 +29,9 @@ import java.nio.file.Files
 import java.nio.file.Path
 
 /**
- * Desktop's side of `:shared` [ForecastSyncOrder] (plans/261128-shared-forecast-sync-order.md): what each
- * daemon fetch path classifies itself as, and the paint-first catch-up through the real repository,
+ * Desktop's side of `:shared` [ForecastSyncOrder] (plans/261128-uniform-forecast-sync.md): what each
+ * daemon fetch path tells [DaemonRuntime.runForecastSync] ([DesktopSyncRequest]), looking or not, and a
+ * watched resume through the real repository,
  * SQLite, [DesktopTargetedSyncHost] and [DesktopPostSyncTail]. Replaces the desktop-only
  * publish → inline 7-day window → publish order and its `ObservationWindowRetry`.
  */
@@ -75,35 +76,55 @@ class DesktopForecastSyncOrderTest {
         userLocationChange = userLocationChange,
     )
 
+    private val effective = listOf("NWS", "OPEN_METEO")
+
+    private fun order(request: DesktopSyncRequest, looking: Boolean) = ForecastSyncOrder.of(request.trigger(looking))
+
     @Test
-    fun `launch refreshes all paint first - switch is targeted, a picker move is a location change, the rest catch up`() {
-        val cases = mapOf(
-            SOURCE_CYCLE_REASON to SyncTrigger.USER_TARGETED,
-            LOCATION_CHANGE_REASON to SyncTrigger.USER_LOCATION_CHANGE,
-            STARTUP_REASON to SyncTrigger.CATCH_UP,
-            "resume" to SyncTrigger.CATCH_UP,
-            "network" to SyncTrigger.CATCH_UP,
-            "actuals_provider_change" to SyncTrigger.CATCH_UP,
-        )
-        cases.forEach { (reason, expected) ->
-            val trigger = launchSyncTrigger(reason, "NWS")
-            println("launch reason=$reason -> ${ForecastSyncOrder.line(trigger, reason)}")
-            assertEquals(reason, expected, trigger)
-            assertEquals(reason, Order.PAINT_FIRST, ForecastSyncOrder.of(trigger))
+    fun `launch - a switch is targeted and a picker move a location change either way, the rest watched only while looking`() {
+        val switch = DesktopSyncRequest.forLaunch(SOURCE_CYCLE_REASON, "NWS", effective)
+        val move = DesktopSyncRequest.forLaunch(LOCATION_CHANGE_REASON, "NWS", effective)
+        for (looking in listOf(true, false)) {
+            assertEquals(SyncTrigger.USER_TARGETED, switch.trigger(looking))
+            assertEquals(SyncTrigger.USER_LOCATION_CHANGE, move.trigger(looking))
+        }
+        assertEquals(setOf("NWS"), switch.servedSourceIds)
+        assertEquals(effective.toSet(), move.servedSourceIds)
+        for (reason in listOf(STARTUP_REASON, "resume", "network", "actuals_provider_change")) {
+            val launch = DesktopSyncRequest.forLaunch(reason, "NWS", effective)
+            println("launch reason=$reason looking -> ${ForecastSyncOrder.line(launch.trigger(true), launch.reason)}")
+            assertEquals(reason, SyncTrigger.WATCHED, launch.trigger(someoneLooking = true))
+            assertEquals(reason, SyncTrigger.ROUTINE, launch.trigger(someoneLooking = false))
+            assertEquals(effective.toSet(), launch.servedSourceIds)
         }
     }
 
     @Test
-    fun `fetch requests - one source paints first, Settings refresh data is inline like Android`() {
-        assertEquals(SyncTrigger.USER_TARGETED, fetchRequestSyncTrigger(request()))
-        assertEquals(SyncTrigger.USER_ALL_SOURCES, fetchRequestSyncTrigger(request(observationWindow = true)))
-        assertEquals(Order.INLINE, ForecastSyncOrder.of(fetchRequestSyncTrigger(request(observationWindow = true))))
-        assertEquals(SyncTrigger.USER_LOCATION_CHANGE, fetchRequestSyncTrigger(request(userLocationChange = true)))
-        assertEquals(SyncTrigger.USER_TARGETED, sourceRetrySyncTrigger("OPEN_METEO"))
+    fun `cadence fetches paint first only while someone is looking - the uniform rule`() {
+        val loop = DesktopSyncRequest.forCadence("NWS", "forecast_loop")
+        assertEquals(Order.PAINT_FIRST, order(loop, looking = true))
+        assertEquals(Order.INLINE, order(loop, looking = false))
+        assertEquals(false, loop.userInitiated)
     }
 
     @Test
-    fun `a catch-up publishes before the NWS history fill, which the tail runs for every visible source`() = runTest {
+    fun `fetch requests and retries - one source paints first, Settings is inline even while looking`() {
+        val one = DesktopSyncRequest.forFetchRequest(request(), effective)
+        assertEquals(SyncTrigger.USER_TARGETED, one.trigger(false))
+        assertEquals(setOf("NWS"), one.servedSourceIds)
+        val settings = DesktopSyncRequest.forFetchRequest(request(observationWindow = true), effective)
+        assertEquals(SyncTrigger.USER_ALL_SOURCES, settings.trigger(true))
+        assertEquals(Order.INLINE, order(settings, looking = true))
+        assertTrue(settings.fillObservationHistory)
+        val other = DesktopSyncRequest.forSettingsOtherSource("OPEN_METEO", "settings", userRefresh = true)
+        assertEquals(Order.INLINE, order(other, looking = true))
+        assertEquals(false, other.fillObservationHistory)
+        assertEquals(SyncTrigger.USER_LOCATION_CHANGE, DesktopSyncRequest.forFetchRequest(request(userLocationChange = true), effective).trigger(false))
+        assertEquals(SyncTrigger.USER_TARGETED, DesktopSyncRequest.forSourceRetry("OPEN_METEO", "source_retry").trigger(false))
+    }
+
+    @Test
+    fun `a watched resume publishes before the NWS history fill, which the tail runs for every visible source`() = runTest {
         val repo = DesktopWeatherRepository(weatherService, dao, lat, lon, "NWS", currentTimeMillis = { now })
         val events = mutableListOf<String>()
         val tailScope = TestScope(StandardTestDispatcher(testScheduler))
@@ -118,10 +139,9 @@ class DesktopForecastSyncOrderTest {
             publish = { events += "republish" },
             paint = { events += "paint" },
         )
-        val trigger = launchSyncTrigger("resume", "NWS")
-        assertEquals(Order.PAINT_FIRST, ForecastSyncOrder.of(trigger))
+        assertEquals(Order.PAINT_FIRST, order(DesktopSyncRequest.forLaunch("resume", "NWS", effective), looking = true))
 
-        // What DaemonRuntime.refreshPaintFirst runs for a launch catch-up.
+        // What DaemonRuntime.runForecastSync runs for a watched resume (refreshPaintFirst).
         repo.refreshWithOutcome(now, deferObservationWindow = true, reason = "launch:resume", deferActuals = true)
         TargetedForecastSyncRun(clock = { now }, wallClock = { now }).onFetched(host, setOf("NWS", "OPEN_METEO"), stored = true)
         println("fast path events=$events tail=${tail.state()}")

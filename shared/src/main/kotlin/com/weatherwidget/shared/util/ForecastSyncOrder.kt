@@ -4,26 +4,25 @@ package com.weatherwidget.shared.util
  * The one rule, for both platforms, for what a forecast sync does between its fetch and its paint
  * (plans/261128-shared-forecast-sync-order.md).
  *
- * - [Order.INLINE]: fetch → observation fill → actuals recompute → paint. For syncs nobody is waiting
- *   on ([SyncTrigger.ROUTINE]) and for Settings "Refresh data" ([SyncTrigger.USER_ALL_SOURCES]),
+ * - [Order.INLINE]: fetch → observation fill → actuals recompute → paint. For syncs nobody is looking
+ *   at ([SyncTrigger.ROUTINE]) and for Settings "Refresh data" ([SyncTrigger.USER_ALL_SOURCES]),
  *   whose one paint shows everything it refreshed.
  * - [Order.PAINT_FIRST]: fetch → `DailyHistoryRun.afterFetch` → paint → the debounced
  *   [TargetedForecastSyncRun] tail (observation fill with its unreachable retry, station network,
- *   recompute, repaint if changed). For syncs someone is looking at: a one-source user refresh, a
- *   user's location change, and the catch-up when the screen comes on (Android) or the desktop
- *   resumes, reconnects or starts.
+ *   recompute, repaint if changed). For a one-source user refresh, a user's location change, and any
+ *   other sync while someone is looking ([SyncTrigger.WATCHED]).
  *
- * Each platform only says which [SyncTrigger] it is running ([trigger]); the order is decided here.
- * Desktop once had its own third order for catch-up (publish → inline fill → publish, with its own
- * retry loop), and Android's location change backfilled for 52 s before its first paint because the
- * desktop fix never reached it (2026-11-28).
+ * "Someone is looking" is read when the sync runs, never stamped on queued work: a screen-on label on
+ * Android's due-wake work was lost whenever an earlier wake was already planned, and that wake ran
+ * inline (plans/261128-uniform-forecast-sync.md). Each platform only supplies the facts ([trigger]);
+ * the order is decided here.
  */
 object ForecastSyncOrder {
 
     enum class Order { INLINE, PAINT_FIRST }
 
     enum class SyncTrigger {
-        /** The cadence: a due source, nobody necessarily looking. */
+        /** Nobody is looking: the cadence (or any unforced sync) with the screen off / user away. */
         ROUTINE,
 
         /** Settings "Refresh data": every source and its history. */
@@ -35,31 +34,34 @@ object ForecastSyncOrder {
         /** The user picked a new location (setup screen / picker). */
         USER_LOCATION_CHANGE,
 
-        /** Someone is about to look: Android screen-on due-time sync; desktop resume, network, startup. */
-        CATCH_UP,
+        /**
+         * Someone is looking when the sync runs: Android screen interactive; desktop screen on and the
+         * user not away. Covers the screen-on and resume catch-ups and a cadence sync while in use.
+         */
+        WATCHED,
     }
 
     fun of(trigger: SyncTrigger): Order = when (trigger) {
         SyncTrigger.ROUTINE, SyncTrigger.USER_ALL_SOURCES -> Order.INLINE
-        SyncTrigger.USER_TARGETED, SyncTrigger.USER_LOCATION_CHANGE, SyncTrigger.CATCH_UP -> Order.PAINT_FIRST
+        SyncTrigger.USER_TARGETED, SyncTrigger.USER_LOCATION_CHANGE, SyncTrigger.WATCHED -> Order.PAINT_FIRST
     }
 
     /**
      * Classifies a fetching sync from what both platforms know about it. A location change wins (it
      * may also be forced); a forced sync with a target is [SyncTrigger.USER_TARGETED]; a forced
-     * all-sources sync is Settings; otherwise a catch-up or the cadence.
+     * all-sources sync is Settings; otherwise whether [someoneLooking] (read at run time) decides.
      */
     fun trigger(
         forceRefresh: Boolean,
         targetSourceId: String?,
         allSources: Boolean,
         userLocationChange: Boolean,
-        catchUp: Boolean,
+        someoneLooking: Boolean,
     ): SyncTrigger = when {
         userLocationChange -> SyncTrigger.USER_LOCATION_CHANGE
         forceRefresh && targetSourceId != null -> SyncTrigger.USER_TARGETED
         forceRefresh && allSources -> SyncTrigger.USER_ALL_SOURCES
-        catchUp -> SyncTrigger.CATCH_UP
+        someoneLooking -> SyncTrigger.WATCHED
         else -> SyncTrigger.ROUTINE
     }
 
@@ -69,8 +71,8 @@ object ForecastSyncOrder {
         targetSourceId: String?,
         allSources: Boolean,
         userLocationChange: Boolean,
-        catchUp: Boolean,
-    ): Order = of(trigger(forceRefresh, targetSourceId, allSources, userLocationChange, catchUp))
+        someoneLooking: Boolean,
+    ): Order = of(trigger(forceRefresh, targetSourceId, allSources, userLocationChange, someoneLooking))
 
     /** The `SYNC_ORDER` line both platforms write once per fetching sync. */
     const val TAG = "SYNC_ORDER"

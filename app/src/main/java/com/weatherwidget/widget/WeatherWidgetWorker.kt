@@ -833,13 +833,6 @@ class WeatherWidgetWorker
             const val KEY_ALL_SOURCES = "all_sources"
 
             /**
-             * The screen-on due-time sync ([ScreenOnReceiver]): someone is about to look, so it paints
-             * before the observation backfills ([com.weatherwidget.shared.util.ForecastSyncOrder]
-             * `CATCH_UP`), as desktop's resume refresh does.
-             */
-            const val KEY_CATCH_UP = "catch_up"
-
-            /**
              * With [KEY_ALL_SOURCES]: sources fetched or refreshed within 10 minutes at the click, not
              * forced ([com.weatherwidget.shared.util.SettingsRefreshAllSources.partition]).
              */

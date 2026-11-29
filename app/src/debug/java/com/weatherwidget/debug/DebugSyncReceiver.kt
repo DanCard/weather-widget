@@ -29,6 +29,11 @@ import com.weatherwidget.widget.WidgetWorkScheduler
  * adb shell am broadcast -a com.weatherwidget.debug.FULL_SYNC \
  *   -n com.weatherwidget/com.weatherwidget.debug.DebugSyncReceiver
  *
+ * # The due-time sync now, as the cadence would run it (unforced): SYNC_START reason=due_wake. Its
+ * # SYNC_ORDER trigger is watched with the screen on, routine with it off.
+ * adb shell am broadcast -a com.weatherwidget.debug.DUE_WAKE \
+ *   -n com.weatherwidget/com.weatherwidget.debug.DebugSyncReceiver
+ *
  * # The history prune now, ignoring its charging + idle wait (HISTORY_PRUNE in app_logs).
  * adb shell am broadcast -a com.weatherwidget.debug.PRUNE \
  *   -n com.weatherwidget/com.weatherwidget.debug.DebugSyncReceiver
@@ -75,6 +80,22 @@ class DebugSyncReceiver : BroadcastReceiver() {
                 )
                 Log.i(TAG, "forwarded TOGGLE_API to WidgetInteractionReceiver widgetId=$widgetId")
             }
+            ACTION_DUE_WAKE -> {
+                // Off the main thread: the due-wake policy reads WorkManager state.
+                val pending = goAsync()
+                CoroutineScope(Dispatchers.IO).launch {
+                    try {
+                        val request = WidgetWorkScheduler.enqueueDueWakeSync(appContext, delayMs = 0L)
+                        Log.i(TAG, "enqueued due wake id=${request?.id}")
+                    } catch (e: CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        Log.e(TAG, "due wake enqueue failed", e)
+                    } finally {
+                        pending.finish()
+                    }
+                }
+            }
             ACTION_PRUNE -> {
                 val pending = goAsync()
                 CoroutineScope(Dispatchers.IO).launch {
@@ -102,5 +123,6 @@ class DebugSyncReceiver : BroadcastReceiver() {
         const val ACTION_FULL_SYNC = "com.weatherwidget.debug.FULL_SYNC"
         const val ACTION_TOGGLE_API = "com.weatherwidget.debug.TOGGLE_API"
         const val ACTION_PRUNE = "com.weatherwidget.debug.PRUNE"
+        const val ACTION_DUE_WAKE = "com.weatherwidget.debug.DUE_WAKE"
     }
 }

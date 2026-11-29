@@ -119,13 +119,7 @@ object WidgetWorkScheduler {
      * due — Android's form of desktop's forecast-loop sleep. Enqueued after every full sync, so it
      * always reflects the latest plan (plans/261028-screen-off-cadence-and-due-time-wakes.md).
      */
-    fun enqueueDueWakeSync(
-        context: Context,
-        delayMs: Long,
-        onlyIfEarlier: Boolean = false,
-        /** The screen-on re-plan ([WeatherWidgetWorker.KEY_CATCH_UP]). */
-        catchUp: Boolean = false,
-    ): OneTimeWorkRequest? {
+    fun enqueueDueWakeSync(context: Context, delayMs: Long, onlyIfEarlier: Boolean = false): OneTimeWorkRequest? {
         val prefs = com.weatherwidget.util.SharedPreferencesUtil.getPrefs(context, DUE_WAKE_PREFS)
         val nowMs = System.currentTimeMillis()
         val atMs = nowMs + delayMs
@@ -140,7 +134,6 @@ object WidgetWorkScheduler {
             forceRefresh = false,
             reason = "due_wake",
             initialDelayMs = delayMs,
-            extraInput = if (catchUp) ({ putBoolean(WeatherWidgetWorker.KEY_CATCH_UP, true) }) else null,
             constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
         )
     }

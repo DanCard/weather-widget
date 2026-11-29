@@ -220,6 +220,10 @@ $ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.REFRESH \
 # Forced full sync of every enabled source (billed): SYNC_START force=true reason=debug_full_sync.
 $ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.FULL_SYNC \
   -n com.weatherwidget/com.weatherwidget.debug.DebugSyncReceiver
+# The due-time sync now, unforced as the cadence runs it (SYNC_START reason=due_wake). Its SYNC_ORDER
+# trigger is watched (paint first) with the screen on, routine (inline) with it off.
+$ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.DUE_WAKE \
+  -n com.weatherwidget/com.weatherwidget.debug.DebugSyncReceiver
 # The history prune now, ignoring its charging + idle wait (HISTORY_PRUNE in app_logs).
 $ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.PRUNE \
   -n com.weatherwidget/com.weatherwidget.debug.DebugSyncReceiver

@@ -183,10 +183,10 @@ the sleep. Full refreshes (desktop's recovery pull, Android's full sync) always 
 `METAR_OBS_STORED hours=…` (Android).
 
 Recent NWS station history is filled by the shared `NwsGapFillRun` daily pass. Every trigger enters
-through `NwsGapFillRun.dailyForSources` — Android's full sync, desktop's launch/wake catch-up after it
-publishes, and a user Refresh on both platforms (desktop Settings → Refresh after its fetch; Android's
-widget Refresh on fresh data enqueues it alone as `WORK_NAME_HISTORY_GAP_FILL`, since a stale tap's
-sync runs it already). That entry owns the source gate: it runs when any visible source takes its
+through `NwsGapFillRun.dailyForSources` — Android's inline full sync, the post-sync tail of every
+paint-first sync on both platforms ([Forecast sync order](#forecast-sync-order)), and a user Refresh on
+both platforms (desktop Settings → Refresh before its publish; Android's widget Refresh on fresh data
+enqueues it alone as `WORK_NAME_HISTORY_GAP_FILL`, since a stale tap's sync runs it already). That entry owns the source gate: it runs when any visible source takes its
 actuals from NWS (`ActualsFeedPolicy.requiresFeed`), not only the displayed one. Once per device boot
 and site, it first reconciles the NWS station rows with the stations' own METARs
 (`NwsGapFillRun.reconcileOncePerBoot` → `reconcileMetars`): one Aviation Weather
@@ -232,31 +232,33 @@ Repaints can therefore be more frequent than observation requests without changi
 ## Forecast sync order
 
 <a id="targeted-forecast-syncs"></a>`:shared` `ForecastSyncOrder` decides what runs between a sync's fetch and
-its paint; each platform only names its trigger, logged once as `SYNC_ORDER trigger=… order=… reason=…`
-(`plans/261128-shared-forecast-sync-order.md`). Android asks on every full sync; desktop asks on fetch
-requests, launch refreshes and source retries, while its `forecast_loop` and `viewing_forecast_due`
-fetches (cadence-due, routine) call the inline refresh directly.
+its paint, logged once per fetch as `SYNC_ORDER trigger=… order=… reason=…`
+(`plans/261128-shared-forecast-sync-order.md`, `plans/261128-uniform-forecast-sync.md`). Each platform
+supplies facts about the request and one fact read **when the sync runs**: whether someone is looking
+(Android: screen interactive; desktop: screen on and not away). That fact is never stamped onto queued
+work: a screen-on label on Android's due wake was lost whenever an earlier wake was already planned.
+Android has one sync path (`FullSyncPipeline`); every desktop forecast fetch goes through
+`DaemonRuntime.runForecastSync` (`DesktopSyncRequest`; `DesktopForecastFetchGuardTest`).
 
-| Trigger | Android | Desktop | Order |
+| Precedence | Trigger | When | Order |
 |---|---|---|---|
-| `routine` | cadence / due-wake syncs | `forecast_loop` | inline |
-| `user_all_sources` | Settings → Refresh data | Settings Refresh (`observationWindow = true`) | inline |
-| `user_targeted` | forced sync with a `targetSourceId` (toggle, viewing-stale tap, tap to refresh, source retry) | `FORECAST` request for one source, source-switch launch refresh, source retries | paint first |
-| `user_location_change` | setup-screen change | picker move (launch refresh) | paint first |
-| `catch_up` | screen-on due-time sync (`KEY_CATCH_UP`) | startup / resume / network / other launch refreshes | paint first |
+| 1 | `user_location_change` | setup-screen change / picker move | paint first |
+| 2 | `user_targeted` | forced fetch of one source: toggle, viewing-stale tap, tap to refresh, popup/CLI refresh, source switch, source retry | paint first |
+| 3 | `user_all_sources` | Settings → Refresh data (Android `KEY_ALL_SOURCES`; desktop `observationWindow = true` and its other-sources pass) | inline |
+| 4 | `watched` | any other sync while someone is looking: cadence, due wake, desktop startup / resume / network | paint first |
+| 5 | `routine` | the same with nobody looking | inline |
 
 **Inline:** fetch → observation fill (NWS history, METAR) → actuals recompute → one paint. Desktop's
-Settings Refresh fills NWS history before its single publish, as Android does (it used to publish, fill,
-and publish again).
+Settings Refresh fills NWS history before its single publish, as Android does.
 
 **Paint first:** the rest of this section (`:shared` `TargetedForecastSyncRun`,
 `plans/261123-shared-targeted-sync-paint-then-tail.md`, `plans/261123-targeted-sync-tail-parity.md`). A
 location change's "Getting weather for {place}…" banner ends at the paint (`LOCATION_FETCH_PENDING
 action=banner_cleared reason=forecast_painted`); Android's location sync used to backfill a new site's
 history first, 52 s of a 69 s sync on 2026-11-28 (`plans/261128-location-banner-clears-at-forecast-paint.md`).
-A one-source refresh asks the tail for that source; a location change or catch-up asks for every visible
-source. Desktop's catch-up used to publish, then pull the NWS window inline with its own retry loop; the
-tail's fill and its unreachable retry replace both.
+A one-source refresh asks the tail for that source; a location change or a desktop launch refresh asks for
+every visible source. Desktop's resume used to publish, then pull the NWS window inline with its own retry
+loop; the tail's fill and its unreachable retry replace both.
 
 1. **Fast path:** fetch (with the source's `SourceFetchTable` follow-ups), then `DailyHistoryRun.afterFetch`
    (the rain-chance freeze must see every fetch), then the paint from cached actuals, then a tail request

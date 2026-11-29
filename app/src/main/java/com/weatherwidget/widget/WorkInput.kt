@@ -36,8 +36,6 @@ internal data class WorkInput(
     val userRefresh: Boolean = false,
     /** See [WeatherWidgetWorker.KEY_ALL_SOURCES]. */
     val allSources: Boolean = false,
-    /** See [WeatherWidgetWorker.KEY_CATCH_UP]. */
-    val catchUp: Boolean = false,
     /** See [WeatherWidgetWorker.KEY_SKIP_SOURCES]. */
     val skipSourceIds: Set<String> = emptySet(),
     /** See [WeatherWidgetWorker.KEY_POST_SYNC_ACTUALS]. */
@@ -79,7 +77,6 @@ internal data class WorkInput(
                 locationCacheAdopted = data.getBoolean(WeatherWidgetWorker.KEY_LOCATION_CACHE_ADOPTED, false),
                 userRefresh = data.getBoolean(WeatherWidgetWorker.KEY_USER_REFRESH, false),
                 allSources = data.getBoolean(WeatherWidgetWorker.KEY_ALL_SOURCES, false),
-                catchUp = data.getBoolean(WeatherWidgetWorker.KEY_CATCH_UP, false),
                 skipSourceIds = data.getStringArray(WeatherWidgetWorker.KEY_SKIP_SOURCES)?.toSet().orEmpty(),
                 postSyncActuals = data.getBoolean(WeatherWidgetWorker.KEY_POST_SYNC_ACTUALS, false),
                 postSyncSourceIds = com.weatherwidget.shared.util.TargetedForecastSyncRun.decodeSources(
