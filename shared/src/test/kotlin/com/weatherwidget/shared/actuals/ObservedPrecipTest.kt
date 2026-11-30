@@ -134,6 +134,39 @@ class ObservedPrecipTest {
         assertEquals(0.254f, byHour[hour(13)]!!, 0.001f)
     }
 
+    /**
+     * KNUQ 2026-11-29, verbatim shape: reports every 20 min (:15/:35/:55), :15 slightly the most
+     * common in the stored rows (desktop: 137 vs 135), `P` groups only at :55. The 19:55 `P0011`
+     * closes 18:55–19:55: the 7pm hour (day window), as Android showed. The old code filed it into
+     * 8pm on desktop (plans/261129-routine-minute-tie-splits-rain-hour.md).
+     */
+    @Test
+    fun `a 20-minute station's rain goes to the hour its routine report closes`() {
+        fun knuq(h: Int, m: Int, p: String = "", mm: Float? = null) = row(
+            "KNUQ", 3.8f, at(h, m),
+            raw = "KNUQ 30${"%02d".format(h)}${"%02d".format(m)}Z AUTO 00000KT 10SM OVC030 17/16 A2981 RMK AO2$p",
+            precipMm = mm,
+        )
+        val rows = (10..20).flatMap { h -> listOf(knuq(h, 15), knuq(h, 35)) + if (h == 19 || h == 20) emptyList() else listOf(knuq(h, 55)) } +
+            listOf(knuq(9, 15), knuq(9, 35)) + // :15 and :35 outnumber :55
+            listOf(knuq(19, 55, " P0011", 2.794f), knuq(20, 55, " P0002", 0.508f))
+        val byHour = ObservedPrecip.byHour(rows, zone)
+        println("routine-minute KNUQ: 19h=${byHour[hour(19)]} 20h=${byHour[hour(20)]} 21h=${byHour[hour(21)]}")
+        assertEquals(2.794f, byHour[hour(19)]!!, 0.001f)
+        assertEquals(0.508f, byHour[hour(20)]!!, 0.001f)
+    }
+
+    @Test
+    fun `with no rain groups, the routine minute is the one in 45-59, not the most common`() {
+        fun r(h: Int, m: Int) = row("KNUQ", 3.8f, at(h, m), raw = "KNUQ 30${"%02d".format(h)}${"%02d".format(m)}Z AUTO 00000KT 10SM OVC030 17/16 A2981 RMK AO2")
+        val rows = (10..14).flatMap { h -> listOf(r(h, 15), r(h, 35), r(h, 55)) } + listOf(r(9, 15), r(9, 35))
+        // A dry 13:55 report is measured 0 for 13:00, not for 14:00.
+        val byHour = ObservedPrecip.byHour(rows, zone)
+        assertEquals(0f, byHour[hour(13)]!!, 0f)
+        // The old rule picked :15 and filed every :35/:55 report an hour on, reaching 15:00.
+        assertEquals((9..14).map(::hour).toSet(), byHour.keys)
+    }
+
     @Test
     fun `a trace at the nearest station is a trace at the site`() {
         val rows = ao2Station("KNUQ", 3.8f, 55, 10..11) +

@@ -39,6 +39,12 @@ object ObservedPrecip {
     /** A station's routine minute needs this many raw reports to be trusted. */
     private const val MIN_REPORTS_FOR_ROUTINE_MINUTE = 3
 
+    /** Two hourly precip groups at one minute say routine; one may be a SPECI (KSJC 12:58 `P0001`). */
+    private const val MIN_HOURLY_PRECIP_REPORTS = 2
+
+    /** Where US routine hourly METARs are filed (:45–:59). */
+    private val ROUTINE_MINUTES = 45..59
+
     private const val TAG = "ObservedPrecip"
 
     data class Totals(val total: Float?, val day: Float?, val night: Float?)
@@ -172,7 +178,7 @@ object ObservedPrecip {
         zone: ZoneId,
         decoded: MutableMap<String, MetarDecoder.MetarRemarks?>,
     ): Map<LocalDateTime, Float> {
-        val routineMinute = routineMinute(rows, zone)
+        val routineMinute = routineMinute(rows, zone, decoded)
         val byPeriod = HashMap<LocalDateTime, Float>()
         for (row in rows) {
             if (row.qcFailed) continue
@@ -191,15 +197,42 @@ object ObservedPrecip {
     }
 
     /**
-     * The minute a station files its routine reports (KSJC :53, KNUQ :55) — the most common minute
-     * among its raw reports. api.weather.gov drops the METAR/SPECI word, so this is how a SPECI is
-     * told apart there. Null when there are too few reports to say.
+     * The minute a station files its routine hourly reports (KSJC :53, KNUQ :55, KPAO :47).
+     * api.weather.gov drops the METAR/SPECI word, so this is how a SPECI is told apart there. Null when
+     * there are too few reports to say. In order:
+     * 1. the minute at least [MIN_HOURLY_PRECIP_REPORTS] reports carrying an hourly precip group were
+     *    filed at (the `P` group totals the hour since the last routine report);
+     * 2. else the most common minute in :45–:59, where US routine hourly reports are filed;
+     * 3. else the most common minute.
+     * Ties go to the later minute. KNUQ files every 20 minutes (:15/:35/:55) and a bare "most common
+     * minute" flipped between :15 and :55 with the rows each device held: desktop read 137 vs 135 and
+     * filed the 19:55 `P0011` into 20:00, Android filed it into 19:00
+     * (plans/261129-routine-minute-tie-splits-rain-hour.md).
      */
-    private fun routineMinute(rows: List<ObservationReading>, zone: ZoneId): Int? {
-        val minutes = rows.filter { it.rawMetar != null }
-            .map { Instant.ofEpochMilli(it.timestamp).atZone(zone).minute }
-        if (minutes.size < MIN_REPORTS_FOR_ROUTINE_MINUTE) return null
-        return minutes.groupingBy { it }.eachCount().maxByOrNull { it.value }?.key
+    private fun routineMinute(
+        rows: List<ObservationReading>,
+        zone: ZoneId,
+        decoded: MutableMap<String, MetarDecoder.MetarRemarks?>,
+    ): Int? {
+        val reports = rows.filter { it.rawMetar != null }
+        if (reports.size < MIN_REPORTS_FOR_ROUTINE_MINUTE) return null
+        fun minuteOf(row: ObservationReading) = Instant.ofEpochMilli(row.timestamp).atZone(zone).minute
+        fun modal(minutes: List<Int>): Pair<Int, Int>? =
+            minutes.groupingBy { it }.eachCount().entries
+                .maxWithOrNull(compareBy<Map.Entry<Int, Int>> { it.value }.thenBy { it.key })
+                ?.let { it.key to it.value }
+        val withHourlyPrecip = reports.filter { row ->
+            val raw = row.rawMetar ?: return@filter false
+            decoded.getOrPut(raw) { MetarDecoder.decode(raw)?.remarks }?.hourlyPrecipMm != null
+        }
+        modal(withHourlyPrecip.map(::minuteOf))
+            ?.takeIf { it.second >= MIN_HOURLY_PRECIP_REPORTS }
+            ?.let { return it.first }
+        val minutes = reports.map(::minuteOf)
+        modal(minutes.filter { it in ROUTINE_MINUTES })
+            ?.takeIf { it.second >= MIN_REPORTS_FOR_ROUTINE_MINUTE }
+            ?.let { return it.first }
+        return modal(minutes)?.first
     }
 
     /**

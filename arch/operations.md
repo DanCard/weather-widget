@@ -374,7 +374,11 @@ it once if missing. Packaging requires a full JDK with `jpackage`; Android Studi
 
 The long-lived daemon owns storage, fetch loops, Linux integration, tray/IPC, and the genmon socket.
 Compose windows run in an ephemeral UI process; closing the last window does not necessarily stop the
-daemon. Last-launch-wins uses `.quit-<launchId>` files under
+daemon. A timezone change restarts the daemon by launching a successor and exiting
+(`TIMEZONE_CHANGE action=restart` in `app_logs`). `scripts/buildStart-desktop.sh` runs the launcher in a
+transient `systemd-run --user` service with `KillMode=process`, so that successor outlives the exit. The
+default control-group mode killed it, and the app vanished after a timezone change (2026-11-29). Login
+autostart runs outside systemd and was never affected. Last-launch-wins uses `.quit-<launchId>` files under
 `~/.local/share/weather-widget/`: a new launch removes old tokens and writes its own, and older
 instances detect it through file watching with polling fallback. Brief tray overlap is expected.
 

@@ -34,7 +34,10 @@ printf "\n\t Starting desktop app through autostart launcher: $AUTOSTART_SCRIPT\
 set -x
 if command -v systemd-run >/dev/null 2>&1 && systemctl --user show-environment >/dev/null 2>&1; then
   # Launch in a transient systemd user service so it outlives the caller's process tree/cgroup.
-  systemd-run --user --collect \
+  # KillMode=process: the daemon restarts itself by starting a successor and exiting (timezone
+  # change, last-launch-wins). With the default control-group mode systemd then stopped the unit
+  # and killed that successor too, so the app vanished after a timezone change (2026-11-29).
+  systemd-run --user --collect -p KillMode=process \
     -p "StandardOutput=append:$LOG_FILE" \
     -p "StandardError=append:$LOG_FILE" \
     ${DISPLAY:+--setenv="DISPLAY=$DISPLAY"} \

@@ -94,14 +94,16 @@ class RadarRainGraphRoboTest {
             rainLabelMode = com.weatherwidget.shared.graph.RainPeriodSelection.Mode.DAY_NIGHT,
             showHourlyIcons = false, textMeasurer = measurer,
         )
-        println("RadarRainGraphRoboTest ticks=${layout.radarTicks} labels=${layout.radarRainAmountPlacements.map { it.text }}")
+        println("RadarRainGraphRoboTest ticks=${layout.radarTicks} blocks=${layout.windowBlocks.map { it.text }}")
         val tick = layout.radarTicks.single()
         val nineIndex = hours.indexOf(nine)
         assertEquals(layout.hourWidth * nineIndex, tick.left)
         assertEquals(layout.hourWidth * nineIndex + layout.hourWidth * 50f / 60f, tick.right, 0.01f)
         assertEquals(RadarTicks.SOLID_HEIGHT_DP, tick.heightDp)
-        assertEquals(listOf("Act 0 · radar sprinkles"), layout.radarRainAmountPlacements.map { it.text })
-        assertTrue(layout.actualRainAmountPlacements.isEmpty())
+        // Day/night mode: the radar note is the last line of its window's block.
+        val radarLines = layout.windowBlocks.flatMap { b -> b.block.lines.filter { l -> l.runs.any { it.role == com.weatherwidget.shared.graph.RainWindowLabels.Role.RADAR } } }
+        assertEquals(listOf("Act 0 · radar sprinkles"), radarLines.map { l -> l.runs.single().text })
+        assertTrue(layout.windowBlocks.none { b -> b.text.contains("Act .") })
     }
 
     /** The daily view's request carries radar per date into the render data, flagged for the radar colour. */

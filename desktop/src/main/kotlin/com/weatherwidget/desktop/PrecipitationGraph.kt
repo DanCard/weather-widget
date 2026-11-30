@@ -275,66 +275,43 @@ fun PrecipitationGraph(
             mode = RainPeriodSelection.Mode.DAY_NIGHT,
             hourWidth = stepWidth,
         )
-        val forecastRainPeriods = selectedRain.forecast
-        val actualRainPeriods = selectedRain.actual
-
+        // One block per day/night window: "8a–8p" over Pred and Act, radar last (shared
+        // RainWindowLabels, as Android; plans/261129-rain-graph-grouped-window-labels.md).
         val rainCurvePoints = coords.map { it.x to it.y }
-        val rainPlacements = calculateRainAmountPlacements(
-            rainPeriods = forecastRainPeriods,
-            widthPx = w,
-            graphTop = graphTop,
-            graphBottom = graphBottom,
-            graphHeight = graphHeight,
-            initialCollisionBounds = drawnLabels,
-            curvePoints = rainCurvePoints,
-            labelPrefix = "Pred ",
-            textMeasurer = textMeasurer,
-            textStyle = TextStyle(fontSize = (10 * scale).sp, color = COLOR_RAIN_AMOUNT, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            dpToPx = 1.dp.toPx() * scale
+        fun runStyle(run: com.weatherwidget.shared.graph.RainWindowLabels.Run) = TextStyle(
+            fontSize = (10 * scale * run.scale).sp,
+            fontWeight = androidx.compose.ui.text.font.FontWeight.Bold,
+            color = when (run.role) {
+                com.weatherwidget.shared.graph.RainWindowLabels.Role.HEADING -> Color.White.copy(alpha = 0.6f)
+                com.weatherwidget.shared.graph.RainWindowLabels.Role.PRED -> COLOR_RAIN_AMOUNT
+                com.weatherwidget.shared.graph.RainWindowLabels.Role.ACT -> COLOR_ACTUAL_RAIN_AMOUNT
+                com.weatherwidget.shared.graph.RainWindowLabels.Role.RADAR -> Color(com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB)
+            },
         )
-        val actualRainPlacements = calculateRainAmountPlacements(
-            rainPeriods = actualRainPeriods,
-            widthPx = w,
-            graphTop = graphTop,
-            graphBottom = graphBottom,
-            graphHeight = graphHeight,
-            initialCollisionBounds = drawnLabels + rainPlacements.map { it.bounds },
-            curvePoints = rainCurvePoints,
-            labelPrefix = "Act ",
-            observed = true,
-            textMeasurer = textMeasurer,
-            textStyle = TextStyle(fontSize = (10 * scale).sp, color = COLOR_ACTUAL_RAIN_AMOUNT, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold),
-            dpToPx = 1.dp.toPx() * scale
-        )
-
-        // Draw Rain Amount Labels
-        for (p in rainPlacements) {
-            val textLayout = textMeasurer.measure(p.text, TextStyle(fontSize = (10 * scale).sp, color = COLOR_RAIN_AMOUNT, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
-            drawText(textLayout, topLeft = p.bounds.topLeft)
-            drawnLabels.add(p.bounds)
+        val windowMeasure = object : com.weatherwidget.shared.graph.RainWindowLabels.Measure {
+            private fun style(s: Float) = TextStyle(fontSize = (10 * scale * s).sp, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+            override fun width(text: String, scale: Float) = textMeasurer.measure(text, style(scale)).size.width.toFloat()
+            override fun ascent(scale: Float) = textMeasurer.measure("Ag", style(scale)).firstBaseline
+            override fun descent(scale: Float) = textMeasurer.measure("Ag", style(scale)).let { it.size.height - it.firstBaseline }
         }
-        for (p in actualRainPlacements) {
-            val textLayout = textMeasurer.measure(p.text, TextStyle(fontSize = (10 * scale).sp, color = COLOR_ACTUAL_RAIN_AMOUNT, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
-            drawText(textLayout, topLeft = p.bounds.topLeft)
-            drawnLabels.add(p.bounds)
-        }
-        // Radar rain no gauge measured ("Act 0 · radar sprinkles"), placed after Pred/Act.
-        val radarStyle = TextStyle(fontSize = (10 * scale).sp, color = Color(com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
-        val radarPlacements = calculateRainAmountPlacements(
-            rainPeriods = selectedRain.radar,
+        val windowBlocks = com.weatherwidget.shared.graph.RainWindowLabels.place(
+            blocks = com.weatherwidget.shared.graph.RainWindowLabels.blocks(rainHours, selectedRain),
+            measure = windowMeasure,
             widthPx = w,
             graphTop = graphTop,
             graphBottom = graphBottom,
             graphHeight = graphHeight,
-            initialCollisionBounds = drawnLabels.toList(),
+            initialCollisions = drawnLabels.map { com.weatherwidget.shared.graph.GraphRect(it.left, it.top, it.right, it.bottom) },
             curvePoints = rainCurvePoints,
-            textMeasurer = textMeasurer,
-            textStyle = radarStyle,
-            dpToPx = 1.dp.toPx() * scale
+            paddingPx = com.weatherwidget.shared.graph.RainAmountLabelPlacer.PADDING_DP * 1.dp.toPx() * scale,
         )
-        for (p in radarPlacements) {
-            drawText(textMeasurer.measure(p.text, radarStyle), topLeft = p.bounds.topLeft)
-            drawnLabels.add(p.bounds)
+        for (block in windowBlocks) {
+            for (placed in block.runs) {
+                val layout = textMeasurer.measure(placed.run.text, runStyle(placed.run))
+                drawText(layout, topLeft = Offset(placed.x, placed.baseline - layout.firstBaseline))
+            }
+            drawnLabels.add(Rect(block.bounds.left, block.bounds.top, block.bounds.right, block.bounds.bottom))
+            com.weatherwidget.shared.util.Log.v("PrecipitationGraph", "rainWindowBlock: \"${block.text}\" at ${block.bounds}")
         }
 
         // Draw Watermark Rain Icon (centered)
@@ -493,56 +470,3 @@ internal fun buildRainHours(
     }
 }
 
-private fun formatPrecipAmount(amountMm: Float): String =
-    com.weatherwidget.shared.util.DailyRainLabels.formatPrecipAmount(amountMm)
-
-private data class RainAmountPlacement(
-    val text: String,
-    val x: Float,
-    val y: Float,
-    val bounds: Rect,
-)
-
-private fun calculateRainAmountPlacements(
-    rainPeriods: List<RainPeriod>,
-    widthPx: Float,
-    graphTop: Float,
-    graphBottom: Float,
-    graphHeight: Float,
-    initialCollisionBounds: List<Rect>,
-    curvePoints: List<Pair<Float, Float>>,
-    labelPrefix: String = "",
-    observed: Boolean = false,
-    textMeasurer: androidx.compose.ui.text.TextMeasurer,
-    textStyle: TextStyle,
-    dpToPx: Float,
-): List<RainAmountPlacement> {
-    val sharedBounds = initialCollisionBounds.map {
-        com.weatherwidget.shared.graph.GraphRect(it.left, it.top, it.right, it.bottom)
-    }
-    val sharedPlacements = com.weatherwidget.shared.graph.RainAmountLabelPlacer.calculatePlacements(
-        rainPeriods = rainPeriods,
-        widthPx = widthPx,
-        graphTop = graphTop,
-        graphBottom = graphBottom,
-        graphHeight = graphHeight,
-        initialCollisionBounds = sharedBounds,
-        curvePoints = curvePoints,
-        labelPrefix = labelPrefix,
-        observed = observed,
-        measureText = { textMeasurer.measure(it, textStyle).size.width.toFloat() },
-        getTextBounds = {
-            val h = textMeasurer.measure(it, textStyle).size.height.toFloat()
-            Pair(-h / 2f, h / 2f)
-        },
-        paddingPx = com.weatherwidget.shared.graph.RainAmountLabelPlacer.PADDING_DP * dpToPx,
-    )
-    return sharedPlacements.map {
-        RainAmountPlacement(
-            text = it.text,
-            x = it.x,
-            y = it.y,
-            bounds = Rect(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom),
-        )
-    }
-}

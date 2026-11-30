@@ -313,9 +313,17 @@ and `nightRainLabelIsRadar` carry the flag so both platforms draw it in `RadarRa
 rain graph draws `RadarTicks` along its bottom edge (pale and thin for a light echo, solid otherwise, as
 long as the hour's wet minutes) and one label per day/night run that no gauge measured
 (`RainPeriodSelection.radarPeriods`: "Act 0 · radar sprinkles" when every gauge hour read 0). Radar
-yields to gauge rain within an hour of it, across the 8pm split too: a METAR at :55 files the hour's rain
-one hour on, so one shower can fall either side of the split (`RadarRain.DayNight.yieldingToGauges`, the
-neighbour hours in `radarPeriods`; KNUQ 2026-11-29). The months view draws no rain.
+yields to gauge rain within an hour of it, across the 8pm split too: a gauge's hourly period (:55 to :55)
+and radar's frames need not fall on the same side of the split for one shower
+(`RadarRain.DayNight.yieldingToGauges`, the neighbour hours in `radarPeriods`). The months view draws no
+rain.
+
+Rain graph amount labels: in day/night mode (desktop always; Android at the zooms that use
+`RainPeriodSelection.Mode.DAY_NIGHT`) each window is one block (`RainWindowLabels`, both platforms;
+`plans/261129-rain-graph-grouped-window-labels.md`): a small "8a–8p" / "8p–8a" heading, then "Pred" and
+"Act" lines (small word, full-size amount), then the radar note; empty lines are left out. A block with an
+Act line sits over the window's elapsed hours, as Act did; it is placed as one box by
+`RainAmountLabelPlacer.placeBox`. The window-total and per-hour modes keep single-line labels.
 
 The header's rain percentage scans forward by `DisplaySettings.headerRainLookaheadHours` (1–8 h,
 default 1 h, 6 h before 2026-11-20; installs that never moved the slider follow the default; Settings → **Header** on both platforms) from `now` in every view: panning or switching

@@ -153,6 +153,12 @@ object PrecipitationGraphRenderer {
         val getNowTextBounds: (String) -> Pair<Float, Float>,
         val measureDayText: (String, Boolean) -> Float,
         val getDayTextBounds: (Boolean) -> Pair<Float, Float>,
+        /** A window-block run's width at a scale of the amount size (shared RainWindowLabels). */
+        val measureRunText: (String, Float) -> Float = { text, scale -> measureRainAmountText(text) * scale },
+        /** Ascent (positive) and descent of a run at a scale of the amount size. */
+        val getRunBounds: (Float) -> Pair<Float, Float> = { scale ->
+            getRainAmountTextBounds("Ag").let { (a, d) -> -a * scale to d * scale }
+        },
     )
 
     data class PrecipGraphLayout(
@@ -162,6 +168,8 @@ object PrecipitationGraphRenderer {
         val actualRainAmountPlacements: List<RainAmountPlacement>,
         /** Radar rain no gauge measured ("Act 0 · radar sprinkles"; shared RainPeriodSelection.radarPeriods). */
         val radarRainAmountPlacements: List<RainAmountPlacement> = emptyList(),
+        /** Day/night mode: one block per window (shared RainWindowLabels); the three lists above stay empty. */
+        val windowBlocks: List<com.weatherwidget.shared.graph.RainWindowLabels.PlacedBlock> = emptyList(),
         /** The radar strip along the bottom edge (shared RadarTicks, as desktop). */
         val radarTicks: List<com.weatherwidget.shared.graph.RadarTicks.Tick> = emptyList(),
         val graphTop: Float,
@@ -329,7 +337,23 @@ object PrecipitationGraphRenderer {
             null
         }
 
-        val rainPlacements = calculateRainAmountPlacements(
+        val grouped = rainLabelMode == RainLabelMode.DAY_NIGHT
+        val windowBlocks = if (!grouped) emptyList() else com.weatherwidget.shared.graph.RainWindowLabels.place(
+            blocks = com.weatherwidget.shared.graph.RainWindowLabels.blocks(rainHours, selected),
+            measure = object : com.weatherwidget.shared.graph.RainWindowLabels.Measure {
+                override fun width(text: String, scale: Float) = textMeasurer.measureRunText(text, scale)
+                override fun ascent(scale: Float) = textMeasurer.getRunBounds(scale).first
+                override fun descent(scale: Float) = textMeasurer.getRunBounds(scale).second
+            },
+            widthPx = widthPx.toFloat(),
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            graphHeight = graphHeight,
+            initialCollisions = rainCollisionBounds.map { com.weatherwidget.shared.graph.GraphRect(it.left, it.top, it.right, it.bottom) },
+            curvePoints = points,
+            paddingPx = textMeasurer.dpToPx(com.weatherwidget.shared.graph.RainAmountLabelPlacer.PADDING_DP),
+        )
+        val rainPlacements = if (grouped) emptyList() else calculateRainAmountPlacements(
             rainPeriods = rainPeriods,
             geometry = GraphGeometry(widthPx, heightPx, graphTop, graphBottom, graphHeight),
             initialCollisionBounds = rainCollisionBounds,
@@ -339,7 +363,7 @@ object PrecipitationGraphRenderer {
             getTextBounds = textMeasurer.getRainAmountTextBounds,
             dpToPx = textMeasurer.dpToPx
         )
-        val actualRainPlacements = calculateRainAmountPlacements(
+        val actualRainPlacements = if (grouped) emptyList() else calculateRainAmountPlacements(
             rainPeriods = actualRainPeriods,
             geometry = GraphGeometry(widthPx, heightPx, graphTop, graphBottom, graphHeight),
             initialCollisionBounds = rainCollisionBounds + rainPlacements.map { it.bounds },
@@ -351,7 +375,7 @@ object PrecipitationGraphRenderer {
             dpToPx = textMeasurer.dpToPx
         )
 
-        val radarRainPlacements = calculateRainAmountPlacements(
+        val radarRainPlacements = if (grouped) emptyList() else calculateRainAmountPlacements(
             rainPeriods = selected.radar,
             geometry = GraphGeometry(widthPx, heightPx, graphTop, graphBottom, graphHeight),
             initialCollisionBounds = rainCollisionBounds + rainPlacements.map { it.bounds } + actualRainPlacements.map { it.bounds },
@@ -366,7 +390,8 @@ object PrecipitationGraphRenderer {
             probabilityPlacements.map { it.bounds } +
                 rainPlacements.map { it.bounds } +
                 actualRainPlacements.map { it.bounds } +
-                radarRainPlacements.map { it.bounds }
+                radarRainPlacements.map { it.bounds } +
+                windowBlocks.map { PrecipRect(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom) }
             ).toMutableList()
         nowLabelPlacement?.let { overlayBounds.add(it.bounds) }
 
@@ -441,6 +466,7 @@ object PrecipitationGraphRenderer {
             rainAmountPlacements = rainPlacements,
             actualRainAmountPlacements = actualRainPlacements,
             radarRainAmountPlacements = radarRainPlacements,
+            windowBlocks = windowBlocks,
             radarTicks = radarTicks,
             graphTop = graphTop,
             graphBottom = graphBottom,
@@ -455,6 +481,12 @@ object PrecipitationGraphRenderer {
             dayNightBoundaryXs = dayNightBoundaryXs,
             occupiedBounds = overlayBounds + drawnIconBounds,
         )
+    }
+
+    /** A window-block run's paint: [base] at [scale] of its size, drawn from its left edge. */
+    private fun windowRunPaint(base: android.graphics.Paint, scale: Float) = android.graphics.Paint(base).apply {
+        textSize = base.textSize * scale
+        textAlign = android.graphics.Paint.Align.LEFT
     }
 
     private fun ensurePaints(context: Context, heightDp: Float, labelScale: Float) =
@@ -622,6 +654,11 @@ object PrecipitationGraphRenderer {
                 val fm = paint.fontMetrics
                 (fm?.ascent ?: -paint.textSize) to (fm?.descent ?: 0f)
             },
+            measureRunText = { text, scale -> windowRunPaint(paints.rainAmountPaint, scale).measureText(text) },
+            getRunBounds = { scale ->
+                val fm = windowRunPaint(paints.rainAmountPaint, scale).fontMetrics
+                -(fm?.ascent ?: -paints.rainAmountPaint.textSize * scale) to (fm?.descent ?: 0f)
+            },
         )
 
         val nowLabelText = context.getString(R.string.forecast_hourly_legend)
@@ -713,6 +750,26 @@ object PrecipitationGraphRenderer {
             Log.v(TAG, logMsg)
             onDebugLog?.invoke(logMsg)
         }
+        // Day/night mode: one block per window ("8a–8p" over Pred and Act; shared RainWindowLabels, as desktop).
+        for (block in layout.windowBlocks) {
+            for (placed in block.runs) {
+                val base = when (placed.run.role) {
+                    com.weatherwidget.shared.graph.RainWindowLabels.Role.ACT -> paints.actualRainAmountPaint
+                    else -> paints.rainAmountPaint
+                }
+                val paint = windowRunPaint(base, placed.run.scale).apply {
+                    when (placed.run.role) {
+                        com.weatherwidget.shared.graph.RainWindowLabels.Role.HEADING -> alpha = 153
+                        com.weatherwidget.shared.graph.RainWindowLabels.Role.RADAR -> color = com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB.toInt()
+                        else -> Unit
+                    }
+                }
+                canvas.drawText(placed.run.text, placed.x, placed.baseline, paint)
+            }
+            val logMsg = "rainWindowBlock: \"${block.text}\" at ${block.bounds}"
+            Log.d(TAG, logMsg)
+            onDebugLog?.invoke(logMsg)
+        }
         // Radar ticks along the bottom edge: hours radar saw rain.
         val tickPaint = android.graphics.Paint().apply { style = android.graphics.Paint.Style.FILL }
         for (tick in layout.radarTicks) {
@@ -725,7 +782,8 @@ object PrecipitationGraphRenderer {
             layout.probabilityPlacements.map { it.bounds.toRectF() } +
                 layout.rainAmountPlacements.map { it.bounds.toRectF() } +
                 layout.actualRainAmountPlacements.map { it.bounds.toRectF() } +
-                layout.radarRainAmountPlacements.map { it.bounds.toRectF() }
+                layout.radarRainAmountPlacements.map { it.bounds.toRectF() } +
+                layout.windowBlocks.map { RectF(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom) }
             ).toMutableList()
 
         // Day/night dividers span the full plot height so the day vs night regions read clearly;

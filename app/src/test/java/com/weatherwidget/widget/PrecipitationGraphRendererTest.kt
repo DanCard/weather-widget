@@ -627,8 +627,9 @@ class PrecipitationGraphRendererTest {
             textMeasurer = mockTextMeasurer,
         )
 
-        assertTrue("Pred label present", layout.rainAmountPlacements.any { it.text.startsWith("Pred ") })
-        assertTrue("Act label present", layout.actualRainAmountPlacements.any { it.text.startsWith("Act ") })
+        assertTrue("Pred line present", layout.windowBlocks.any { it.text.contains("Pred ") })
+        assertTrue("Act line present", layout.windowBlocks.any { it.text.contains("Act ") })
+        assertTrue("No loose labels in day/night mode", layout.rainAmountPlacements.isEmpty() && layout.actualRainAmountPlacements.isEmpty())
         assertEquals("Two day/night dividers expected", 2, layout.dayNightBoundaryXs.size)
     }
 
@@ -714,13 +715,14 @@ class PrecipitationGraphRendererTest {
             textMeasurer = mockTextMeasurer,
         )
         val nowX = checkNotNull(layout.nowX) { "NOW is inside the window" }
-        val acts = layout.actualRainAmountPlacements
-        val preds = layout.rainAmountPlacements
-        println("nowX=$nowX acts=${acts.map { it.text to it.x }} preds=${preds.map { it.text to it.x }}")
+        // Day/night mode groups each window into one block (plans/261129-rain-graph-grouped-window-labels.md);
+        // a block with an Act line keeps Act's anchor over the elapsed hours.
+        val withAct = layout.windowBlocks.filter { b -> b.block.lines.any { l -> l.runs.any { it.text == "Act" } } }
+        println("nowX=$nowX blocks=${layout.windowBlocks.map { it.text to (it.bounds.left + it.bounds.right) / 2f }}")
 
-        assertEquals("Night 0-7 and day 8-11 actuals", 2, acts.size)
-        assertTrue("Every Act label centre is left of NOW", acts.all { it.x < nowX })
-        assertTrue("The day Pred label still sits over the future part of its run", preds.any { it.x > nowX })
+        assertEquals("Night 0-7 and day 8-11 actuals", 2, withAct.size)
+        assertTrue("Every Act block centre is left of NOW", withAct.all { (it.bounds.left + it.bounds.right) / 2f < nowX })
+        assertTrue("The day block carries its Pred too", withAct.any { b -> b.block.lines.any { l -> l.runs.any { it.text == "Pred" } } })
     }
 
     /** True when the polyline [curve] passes through [box] (sampled every 2px across its width). */
@@ -775,20 +777,18 @@ class PrecipitationGraphRendererTest {
             showHourlyIcons = false,
             textMeasurer = mockTextMeasurer,
         )
-        val labels = layout.rainAmountPlacements + layout.actualRainAmountPlacements
-        println("fold-plateau labels=${labels.map { it.text to it.bounds }} curve=${layout.points}")
+        val blocks = layout.windowBlocks
+        println("fold-plateau blocks=${blocks.map { it.text to it.bounds }} curve=${layout.points}")
 
-        assertTrue("Pred and Act labels placed", labels.any { it.text.startsWith("Act ") } && labels.any { it.text.startsWith("Pred ") })
-        // Text over text is the worse failure: no two rain-amount labels may overlap, even where a
-        // steep climb (3a-7a) leaves no row clear of the curve.
-        for (i in labels.indices) for (j in i + 1 until labels.size) {
-            val a = labels[i].bounds
-            val b = labels[j].bounds
-            val overlap = a.left < b.right && b.left < a.right && a.top < b.bottom && b.top < a.bottom
-            assertFalse("${labels[i].text} overlaps ${labels[j].text}: $a vs $b", overlap)
+        assertTrue("Pred and Act placed", blocks.any { b -> b.text.contains("Act ") } && blocks.any { b -> b.text.contains("Pred ") })
+        // Text over text is the worse failure: no two blocks may overlap, even where a steep climb
+        // (3a-7a) leaves no row clear of the curve.
+        for (i in blocks.indices) for (j in i + 1 until blocks.size) {
+            assertFalse("${blocks[i].text} overlaps ${blocks[j].text}", blocks[i].bounds.intersects(blocks[j].bounds))
         }
-        // The 9a-noon Act label sits under the plateau, where a clear row exists: never on the line.
-        val dayAct = labels.single { it.text.startsWith("Act ") && it.x > layout.points[4].first }
-        assertFalse("Day Act ${dayAct.bounds} crossed by the curve", curveThrough(dayAct.bounds, layout.points))
+        // The day block (with its 9a-noon Act) sits under the plateau, where a clear row exists: never on the line.
+        val day = blocks.single { it.text.startsWith("8a–8p") }
+        val box = PrecipitationGraphRenderer.PrecipRect(day.bounds.left, day.bounds.top, day.bounds.right, day.bounds.bottom)
+        assertFalse("Day block $box crossed by the curve", curveThrough(box, layout.points))
     }
 }

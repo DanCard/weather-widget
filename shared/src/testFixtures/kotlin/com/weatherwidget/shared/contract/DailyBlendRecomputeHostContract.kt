@@ -166,6 +166,40 @@ abstract class DailyBlendRecomputeHostContract {
         assertEquals(51f, tomorrow.computedHighTemp!!, 0.5f)
     }
 
+    /**
+     * KNUQ 2026-11-29: reports every 20 min (:15/:35/:55), :15 slightly the most common, `P` groups
+     * only at :55 (19:55 `P0011`, 20:55 `P0002`). The stored day keeps 0.11 in and the night 0.02 in,
+     * on both platforms (plans/261129-routine-minute-tie-splits-rain-hour.md; desktop stored day 0,
+     * night 2.8 mm before the fix).
+     */
+    @Test
+    fun `recompute - a 20-minute station's evening rain splits at 8pm by its routine report`() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day = LocalDate.of(2026, 11, 29)
+        fun at(d: LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        for (d in listOf(day, day.plusDays(1))) for (h in 0..23) for (m in listOf(15, 35, 55)) {
+            if (m == 55 && d == day && h in 9..12) continue // :15 outnumbers :55, as on desktop
+            val p = if (d == day && m == 55) when (h) { 19 -> " P0011"; 20 -> " P0002"; else -> "" } else ""
+            seed.observation(
+                obs("KNUQ", at(d, h, m), "NWS", temp = 60f).copy(
+                    isMetar = true,
+                    precipAmountMm = when (p) { " P0011" -> 2.794f; " P0002" -> 0.508f; else -> null },
+                    rawMetar = "KNUQ ${d.dayOfMonth}${"%02d".format(h)}${m}Z AUTO 00000KT 10SM OVC030 17/16 A2981 RMK AO2$p",
+                ),
+            )
+        }
+        ActualsProviderResolver.installLocationSource { LAT to LON }
+        try {
+            DailyBlendRecomputeRun.day(host, day, at(day.plusDays(2), 12, 0), zone, force = true)
+        } finally {
+            ActualsProviderResolver.resetLocationSource()
+        }
+        val nws = host.dailyHistoryAt(day.toEpochDay() * DAY).single { it.source == "NWS" }
+        println("contract routine minute: day=${nws.precipDayMm} night=${nws.precipNightMm}")
+        assertEquals(2.794f, nws.precipDayMm!!, 0.001f)
+        assertEquals(0.508f, nws.precipNightMm!!, 0.001f)
+    }
+
     companion object {
         const val LAT = 37.417
         const val LON = -122.089

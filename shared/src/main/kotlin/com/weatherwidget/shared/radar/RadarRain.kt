@@ -86,9 +86,10 @@ object RadarRain {
     data class DayNight(val day: Summary?, val night: Summary?, val nightStartMs: Long = 0L) {
         /**
          * Drops a window's radar when a gauge measured rain in the other window within
-         * [CORROBORATION_WINDOW_MS] of the split: one shower whose gauge report filed it across 8pm
-         * (KNUQ's 7:55pm `RA … P0011` landed in the night while radar saw 7:16–7:46pm, and the day
-         * read "rain (radar)" beside a measured night, 2026-11-29).
+         * [CORROBORATION_WINDOW_MS] of the split: radar frames and a gauge's hourly report period
+         * (:55 to :55) need not fall on the same side of 8pm for one shower. Seen 2026-11-29 while
+         * desktop misfiled KNUQ's 7:55pm `P0011` into the night (plans/261129-routine-minute-tie-splits-rain-hour.md);
+         * the rule stands for showers that really straddle the split.
          */
         fun yieldingToGauges(dayMeasuredMm: Float?, nightMeasuredMm: Float?): DayNight = copy(
             day = day?.takeUnless { (nightMeasuredMm ?: 0f) > 0f && it.lastWetMs >= nightStartMs - CORROBORATION_WINDOW_MS },

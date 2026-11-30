@@ -384,67 +384,91 @@ object RainAmountLabelPlacer {
             }
             val textWidth = measureText(amountText)
             val (textAscent, textDescent) = getTextBounds(amountText)
-
-            var bestX = 0f
-            var bestY = 0f
-            var bestBounds = GraphRect.Zero
-            var bestOverlapArea = Float.MAX_VALUE
-            var bestCrossesCurve = true
-            var found = false
-
-            val candidateXs = period.anchorX?.let { listOf(it) }
-                ?: xFractions.map { widthPx * it }
-
-            outer@ for (yFrac in yFractions) {
-                for (rawX in candidateXs) {
-                    val cx = rawX.coerceIn(textWidth / 2f, widthPx - textWidth / 2f)
-                    val cy = graphTop + graphHeight * yFrac
-                    val candidateBounds = GraphRect(
-                        cx - textWidth / 2f,
-                        cy + textAscent,
-                        cx + textWidth / 2f,
-                        cy + textDescent,
-                    )
-                    if (candidateBounds.top < graphTop || candidateBounds.bottom > graphBottom) continue
-
-                    val paddedBounds = candidateBounds.inflate(paddingPx)
-                    val overlapping = rainCollisionBounds.filter { it.intersects(paddedBounds) }
-                    val crossesCurve = curveCrosses(paddedBounds, curvePoints)
-                    if (overlapping.isEmpty() && !crossesCurve) {
-                        bestX = cx
-                        bestY = cy
-                        bestBounds = candidateBounds
-                        bestOverlapArea = 0f
-                        found = true
-                        break@outer
-                    }
-
-                    // Fallback order: least overlap with other labels first (text over text is
-                    // unreadable), then clear of the curve. Pricing a crossing as label area let
-                    // "Act" land on "Pred" to dodge a steep climb (Fold 4, 2026-11-18).
-                    val overlapArea = overlapping.sumOf { existing ->
-                        existing.intersectionArea(paddedBounds).toDouble()
-                    }.toFloat()
-                    val better = overlapArea < bestOverlapArea ||
-                        (overlapArea == bestOverlapArea && bestCrossesCurve && !crossesCurve)
-
-                    if (better) {
-                        bestOverlapArea = overlapArea
-                        bestCrossesCurve = crossesCurve
-                        bestX = cx
-                        bestY = cy
-                        bestBounds = candidateBounds
-                        found = true
-                    }
-                }
-            }
-
-            if (found) {
-                placements.add(PlacementResult(amountText, bestX, bestY, bestBounds, bestOverlapArea))
-                rainCollisionBounds.add(bestBounds.inflate(paddingPx))
-            }
+            val candidateXs = period.anchorX?.let { listOf(it) } ?: xFractions.map { widthPx * it }
+            val best = placeBox(
+                textWidth, textAscent, textDescent, candidateXs, widthPx, graphTop, graphBottom, graphHeight,
+                rainCollisionBounds, curvePoints, paddingPx, yFractions,
+            ) ?: continue
+            placements.add(PlacementResult(amountText, best.x, best.y, best.bounds, best.overlapArea))
+            rainCollisionBounds.add(best.bounds.inflate(paddingPx))
         }
         return placements
+    }
+
+    /** Where [placeBox] put a box: its centre ([x], [y]) and bounds. */
+    data class BoxPlacement(val x: Float, val y: Float, val bounds: GraphRect, val overlapArea: Float)
+
+    /**
+     * The search every rain-amount label and window block uses: the first candidate (rows of
+     * [yFractions], then [candidateXs]) clear of [collisions] and the curve, else the least overlap,
+     * then clear of the curve. A box [width] wide spanning [ascent]..[descent] around its centre y.
+     * Null when no candidate fits the plot vertically.
+     */
+    internal fun placeBox(
+        width: Float,
+        ascent: Float,
+        descent: Float,
+        candidateXs: List<Float>,
+        widthPx: Float,
+        graphTop: Float,
+        graphBottom: Float,
+        graphHeight: Float,
+        collisions: List<GraphRect>,
+        curvePoints: List<Pair<Float, Float>>,
+        paddingPx: Float,
+        yFractions: List<Float> = HourlyGraphDefaults.OVERLAY_Y_FRACTIONS,
+    ): BoxPlacement? {
+        var bestX = 0f
+        var bestY = 0f
+        var bestBounds = GraphRect.Zero
+        var bestOverlapArea = Float.MAX_VALUE
+        var bestCrossesCurve = true
+        var found = false
+
+        outer@ for (yFrac in yFractions) {
+            for (rawX in candidateXs) {
+                val cx = rawX.coerceIn(width / 2f, widthPx - width / 2f)
+                val cy = graphTop + graphHeight * yFrac
+                val candidateBounds = GraphRect(
+                    cx - width / 2f,
+                    cy + ascent,
+                    cx + width / 2f,
+                    cy + descent,
+                )
+                if (candidateBounds.top < graphTop || candidateBounds.bottom > graphBottom) continue
+
+                val paddedBounds = candidateBounds.inflate(paddingPx)
+                val overlapping = collisions.filter { it.intersects(paddedBounds) }
+                val crossesCurve = curveCrosses(paddedBounds, curvePoints)
+                if (overlapping.isEmpty() && !crossesCurve) {
+                    bestX = cx
+                    bestY = cy
+                    bestBounds = candidateBounds
+                    bestOverlapArea = 0f
+                    found = true
+                    break@outer
+                }
+
+                // Fallback order: least overlap with other labels first (text over text is
+                // unreadable), then clear of the curve. Pricing a crossing as label area let
+                // "Act" land on "Pred" to dodge a steep climb (Fold 4, 2026-11-18).
+                val overlapArea = overlapping.sumOf { existing ->
+                    existing.intersectionArea(paddedBounds).toDouble()
+                }.toFloat()
+                val better = overlapArea < bestOverlapArea ||
+                    (overlapArea == bestOverlapArea && bestCrossesCurve && !crossesCurve)
+
+                if (better) {
+                    bestOverlapArea = overlapArea
+                    bestCrossesCurve = crossesCurve
+                    bestX = cx
+                    bestY = cy
+                    bestBounds = candidateBounds
+                    found = true
+                }
+            }
+        }
+        return if (found) BoxPlacement(bestX, bestY, bestBounds, bestOverlapArea) else null
     }
 
     /** Spacing (px) between curve samples across a label box. */

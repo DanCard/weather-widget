@@ -79,9 +79,9 @@ object RainPeriodSelection {
         val candidates = dayNightRuns(hours).mapNotNull { run ->
             val indices = (run.startIndex..run.endIndex).filter { hours[it].radar != null }
             if (indices.isEmpty()) return@mapNotNull null
-            // A gauge's report at :55 files the hour's rain one hour on, possibly across the 8 pm
-            // split: an hour either side counts, or "Act 0" sits beside "Act .11in" for one shower
-            // (KNUQ 2026-11-30 02:55Z `RA … P0011` after radar rain 02:16–02:46Z).
+            // A gauge's hourly period (:55 to :55) and radar's frames need not share an hour, nor a
+            // side of the 8 pm split: gauge rain an hour either side counts, or "Act 0" can sit beside
+            // "Act .11in" for one shower (KNUQ 2026-11-30 02:55Z `RA … P0011`, radar 02:16–02:46Z).
             val near = (maxOf(0, indices.first() - 1)..minOf(hours.lastIndex, indices.last() + 1))
             val measured = ((run.startIndex..run.endIndex) + near).distinct()
                 .sumOf { (hours[it].actualPrecipAmountMm ?: 0f).toDouble() }

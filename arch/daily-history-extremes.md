@@ -57,6 +57,12 @@ forecast chance. `ActualsFeedPolicy.rainFeedFor` makes the fetch side ask for th
 (`requiresFeed`, `currentTempFeeds`, `borrowers`, `SourceFetchGate.actualsFeeds`); the recompute's
 skip signature includes the rain providers (`plans/261120-rain-actuals-from-gauges-for-rainless-feeds.md`).
 
+`ObservedPrecip.byHour` files a gauge report into the hour of the routine hourly report that closes its
+period: the station's routine minute is the one its hourly precip groups (`P`) were filed at, else its
+most common minute in :45–:59, else its most common minute (ties to the later). KNUQ files every 20
+minutes (:15/:35/:55), and a bare "most common minute" once split one shower differently on Android and
+desktop (`plans/261129-routine-minute-tie-splits-rain-hour.md`).
+
 Radar is not a measurement and never enters these columns. What radar saw over the site is kept in
 `radar_frames` (same 18-month retention) and only labels a day or night no gauge measured rain on
 ([Rendering and interaction](ARCHITECTURE.md#rendering-and-interaction)).
