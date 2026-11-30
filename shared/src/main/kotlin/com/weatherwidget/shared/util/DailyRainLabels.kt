@@ -54,9 +54,9 @@ object DailyRainLabels {
     /**
      * Font scale of a daily rain label reading what radar saw ("rain radar", "sprinkles"), day or
      * night: at an amount's size "rain (radar)" was too big for a word that gives no amount
-     * (user, 2026-11-30).
+     * (user, 2026-11-30; reduced 30% from 0.75f).
      */
-    const val RADAR_FONT_SCALE = 0.75f
+    const val RADAR_FONT_SCALE = 0.525f
 
     /**
      * The radar word above a night chance, relative to the chance's size: "just a tiny font"
