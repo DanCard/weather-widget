@@ -142,11 +142,14 @@ class DailyColumnRadarTest {
 
     /**
      * 2026-11-30 desktop: builder → shared layout runner. The stack reads, bottom up, "68%" at full
-     * size, the peak hour, then "rain radar" in the radar colour at RADAR_FONT_SCALE.
+     * size, the peak hour, then "rain radar" in the radar colour sized by weighted intensity + count
+     * (independent of the 68% chance).
      */
     @Test
     fun `chance, peak hour and rain radar stack bottom up through the shared layout`() {
-        val col = column(RadarRain.DayNight(day = RadarRain.Summary(RadarRain.Kind.RAIN, 30), night = null))
+        val summary = RadarRain.Summary(RadarRain.Kind.RAIN, 30)
+        val col = column(RadarRain.DayNight(day = summary, night = null))
+        assertEquals(summary.weightedScore(), col.dailyRainRadarScore)
         val host = com.weatherwidget.shared.graph.DailyRainLabelLayout.Host { text, _, fontScale ->
             com.weatherwidget.shared.graph.DailyRainLabelLayout.TextSize(text.length * 10f * fontScale, 14f * fontScale, 11f * fontScale)
         }
@@ -157,12 +160,13 @@ class DailyColumnRadarTest {
                 probability = col.dayPrecipProbability, isPast = true, daysFromToday = -1, centerX = 50f,
                 highLabelTop = 200f, snapshotBarTop = null, rawHighLabelTop = 200f, ceiling = 0f, pxPerDp = 1f,
                 radar = col.dailyRainLabelIsRadar, radarText = col.dailyRainRadarLabelText,
+                radarScore = col.dailyRainRadarScore,
             ),
             "test",
         )!!
         val peak = labels.peak!!
         val radar = labels.radar!!
-        println("DailyColumnRadarTest stack rain=${labels.rain.text}@${labels.rain.top} peak=${peak.text}@${peak.top} radar=${radar.text}@${radar.top} scale=${radar.fontScale} rawTop=${labels.rawTop}")
+        println("DailyColumnRadarTest stack rain=${labels.rain.text}@${labels.rain.top} peak=${peak.text}@${peak.top} radar=${radar.text}@${radar.top} scale=${radar.fontScale} score=${col.dailyRainRadarScore} rawTop=${labels.rawTop}")
         assertEquals("68%", labels.rain.text)
         assertFalse(labels.rain.radar)
         assertEquals("rain radar", radar.text)
@@ -170,7 +174,7 @@ class DailyColumnRadarTest {
         assertTrue(peak.top < labels.rain.top)
         assertTrue(radar.bottom <= peak.top + 3f)
         assertTrue(radar.top < peak.top)
-        assertEquals(labels.rain.fontScale * com.weatherwidget.shared.util.DailyRainLabels.RADAR_FONT_SCALE, radar.fontScale, 1e-4f)
+        assertEquals(com.weatherwidget.shared.util.DailyRainLabels.radarFontScale(col.dailyRainRadarScore), radar.fontScale, 1e-4f)
         assertTrue(labels.rawTop <= radar.top)
     }
 }

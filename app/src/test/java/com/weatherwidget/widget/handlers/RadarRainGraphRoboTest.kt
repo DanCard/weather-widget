@@ -140,5 +140,6 @@ class RadarRainGraphRoboTest {
         println("RadarRainGraphRoboTest daily sunday=${sun.rainData}")
         assertEquals("sprinkles", sun.rainData.dailyRainLabelText)
         assertTrue(sun.rainData.dailyRainLabelIsRadar)
+        assertEquals(1, sun.rainData.dailyRainRadarScore)
     }
 }

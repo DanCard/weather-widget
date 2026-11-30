@@ -813,6 +813,31 @@ class DailyRainLabelsTest {
     }
 
     @Test
+    fun `radarFontScale scales from 0_50 to 1_00 by weighted intensity and count`() {
+        assertEquals(0.50f, DailyRainLabels.radarFontScale(0), 1e-5f)
+        assertEquals(0.50f, DailyRainLabels.radarFontScale(1), 1e-5f)
+        assertEquals(0.625f, DailyRainLabels.radarFontScale(2), 1e-5f)
+        assertEquals(0.75f, DailyRainLabels.radarFontScale(4), 1e-5f)
+        assertEquals(0.875f, DailyRainLabels.radarFontScale(8), 1e-5f)
+        assertEquals(1.00f, DailyRainLabels.radarFontScale(16), 1e-5f)
+        assertEquals(1.00f, DailyRainLabels.radarFontScale(64), 1e-5f)
+
+        fun frame(r: Int, g: Int, b: Int, min: Long) = com.weatherwidget.shared.radar.RadarFrameRow(
+            37.417, -122.089, min * 60_000L, r, g, b, 255, fetchedAt = 0L,
+        )
+        val blue = com.weatherwidget.shared.radar.RadarRain.summarize(listOf(frame(86, 149, 193, 10)))!!
+        val green = com.weatherwidget.shared.radar.RadarRain.summarize(listOf(frame(34, 214, 63, 10)))!!
+        val heavy = com.weatherwidget.shared.radar.RadarRain.summarize(listOf(frame(230, 30, 30, 10)))!!
+        val mixed = com.weatherwidget.shared.radar.RadarRain.summarize(
+            listOf(frame(86, 149, 193, 10), frame(34, 214, 63, 20), frame(230, 30, 30, 30)),
+        )!!
+        assertEquals(1, blue.weightedScore())
+        assertEquals(2, green.weightedScore())
+        assertEquals(4, heavy.weightedScore())
+        assertEquals(7, mixed.weightedScore())
+    }
+
+    @Test
     fun `a past day with only a trace reads trace, day and night`() {
         Locale.setDefault(Locale.US)
         val yesterday = today.minusDays(1)

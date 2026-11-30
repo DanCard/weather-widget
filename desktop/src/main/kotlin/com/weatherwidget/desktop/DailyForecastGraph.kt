@@ -701,6 +701,7 @@ fun DailyForecastGraph(
                         pxPerDp = scale,
                         radar = day.dailyRainLabelIsRadar,
                         radarText = day.dailyRainRadarLabelText,
+                        radarScore = day.dailyRainRadarScore,
                     ),
                     PLATFORM,
                 )?.let { labels ->
@@ -744,6 +745,7 @@ fun DailyForecastGraph(
                     pxPerDp = scale,
                     radar = day.nightRainLabelIsRadar,
                     radarText = day.nightRainRadarLabelText,
+                    radarScore = day.nightRainRadarScore,
                 )
             }
         }

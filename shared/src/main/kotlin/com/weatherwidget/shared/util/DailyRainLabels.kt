@@ -52,27 +52,36 @@ object DailyRainLabels {
     const val TRACE_FONT_SCALE = 0.75f
 
     /**
-     * Font scale of a daily rain label reading what radar saw ("rain radar", "sprinkles"), day or
-     * night: at an amount's size "rain (radar)" was too big for a word that gives no amount
-     * (user, 2026-11-30; reduced 30% from 0.75f).
+     * Daily radar label font scale range (relative to day base size), driven by weighted radar
+     * echo intensity + detection count ([com.weatherwidget.shared.radar.RadarRain.Summary.weightedScore])
+     * rather than forecast % rain chance (`plans/261130-radar-label-size-by-intensity-and-count.md`).
+     * A single blue frame (score 1) starts at [RADAR_FONT_SCALE_MIN] (0.50); sustained or heavy
+     * rain (score ≥ [RADAR_SCORE_MAX], e.g. 80 min green or 40 min heavy) reaches [RADAR_FONT_SCALE_MAX] (1.00).
      */
-    const val RADAR_FONT_SCALE = 0.525f
+    const val RADAR_FONT_SCALE_MIN = 0.50f
+    const val RADAR_FONT_SCALE_MAX = 1.00f
+    const val RADAR_SCORE_MAX = 16f
 
     /**
-     * The radar word above a night chance, relative to the chance's size: "just a tiny font"
+     * Font scale for a daily/night radar label from its weighted intensity + count [score].
+     * Independent of forecast precip probability and days from today.
+     */
+    fun radarFontScale(score: Int): Float {
+        val clamped = score.coerceAtLeast(1).toFloat()
+        val t = (log2(clamped) / log2(RADAR_SCORE_MAX)).coerceIn(0f, 1f)
+        return RADAR_FONT_SCALE_MIN + (RADAR_FONT_SCALE_MAX - RADAR_FONT_SCALE_MIN) * t
+    }
+
+    /**
+     * The radar word under a night chance, relative to the night radar size: "just a tiny font"
      * (user, 2026-11-30). It shrinks further when needed so it is never wider than the chance.
      */
     const val NIGHT_RADAR_STACK_SCALE = 0.6f
 
     /**
-     * [TRACE_FONT_SCALE] for "trace", [RADAR_FONT_SCALE] for a radar label, 1 for any other.
-     * Night labels use this.
+     * [TRACE_FONT_SCALE] for "trace", 1 for any other. Night non-radar labels use this.
      */
-    fun traceFontScale(text: String): Float = when {
-        text == PrecipTrace.LABEL -> TRACE_FONT_SCALE
-        com.weatherwidget.shared.radar.RadarRain.Kind.isDailyLabel(text) -> RADAR_FONT_SCALE
-        else -> 1f
-    }
+    fun traceFontScale(text: String): Float = if (text == PrecipTrace.LABEL) TRACE_FONT_SCALE else 1f
 
     /**
      * Font scale of a **day** rain label reading an amount (".91in", "3mm"), on top of the label's
@@ -82,12 +91,10 @@ object DailyRainLabels {
     const val DAY_AMOUNT_FONT_SCALE = 0.85f
 
     /**
-     * Day label: [TRACE_FONT_SCALE] for "trace", [RADAR_FONT_SCALE] for a radar label, 1 for a
-     * chance ("40%"), else [DAY_AMOUNT_FONT_SCALE].
+     * Day non-radar label: [TRACE_FONT_SCALE] for "trace", 1 for a chance ("40%"), else [DAY_AMOUNT_FONT_SCALE].
      */
     fun dayLabelKindFontScale(text: String): Float = when {
         text == PrecipTrace.LABEL -> TRACE_FONT_SCALE
-        com.weatherwidget.shared.radar.RadarRain.Kind.isDailyLabel(text) -> RADAR_FONT_SCALE
         text.endsWith("%") -> 1f
         else -> DAY_AMOUNT_FONT_SCALE
     }

@@ -95,7 +95,33 @@ object RadarRain {
         val firstWetMs: Long = 0L,
         val lastWetMs: Long = 0L,
         val frames: List<RadarFrameRow> = emptyList(),
-    )
+    ) {
+        /**
+         * Weighted intensity + detection count over this window, used to size daily radar labels
+         * independently of forecast % chance (`plans/261130-radar-label-size-by-intensity-and-count.md`):
+         * blue (`SPRINKLING`) = 1, green (`RAINING`) = 2, red/yellow (`HEAVY`) = 4 per 10-min wet frame.
+         * Falls back to `kind` × frame count when [frames] is empty (synthetic summaries).
+         */
+        fun weightedScore(): Int {
+            if (frames.isNotEmpty()) {
+                return frames.sumOf { frameWeight(it) }.coerceAtLeast(1)
+            }
+            val count = (wetMinutes / STEP_MINUTES).coerceAtLeast(1)
+            val perFrame = if (kind == Kind.RAIN) FRAME_WEIGHT_RAIN else FRAME_WEIGHT_LIGHT
+            return count * perFrame
+        }
+    }
+
+    const val FRAME_WEIGHT_LIGHT = 1
+    const val FRAME_WEIGHT_RAIN = 2
+    const val FRAME_WEIGHT_HEAVY = 4
+
+    fun frameWeight(frame: RadarFrameRow): Int = when (frame.level) {
+        RainNow.Level.HEAVY -> FRAME_WEIGHT_HEAVY
+        RainNow.Level.RAINING -> FRAME_WEIGHT_RAIN
+        RainNow.Level.SPRINKLING -> FRAME_WEIGHT_LIGHT
+        null -> 0
+    }
 
     /**
      * A day's two windows, as the daily labels split them: 8am–8pm and the night that follows;

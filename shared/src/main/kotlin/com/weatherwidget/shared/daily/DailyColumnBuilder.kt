@@ -69,10 +69,17 @@ data class DailyColumn(
      */
     val dailyRainRadarLabelText: String? = null,
     /**
-     * What radar saw in the night window ("rain"), tiny above [nightRainLabelText] and never wider
+     * What radar saw in the night window ("rain"), tiny under [nightRainLabelText] and never wider
      * than it; null when radar is the night label itself ([nightRainLabelIsRadar]) or saw nothing.
      */
     val nightRainRadarLabelText: String? = null,
+    /**
+     * Weighted intensity + count score ([com.weatherwidget.shared.radar.RadarRain.Summary.weightedScore])
+     * for the day / night radar label when shown (main slot or stacked); drives radar label font size
+     * independently of forecast % chance. 0 when no radar label is shown.
+     */
+    val dailyRainRadarScore: Int = 0,
+    val nightRainRadarScore: Int = 0,
     /** The instant [dailyRainPeakLabelText] names; null whenever that label is. */
     val dailyRainPeakAt: Long? = null,
     /**
@@ -637,6 +644,8 @@ object DailyColumnBuilder {
             dailyRainPeakLabelText = dailyRainPeakLabelText,
             dailyRainRadarLabelText = dailyRainRadarLabelText,
             nightRainRadarLabelText = nightRainRadarLabelText,
+            dailyRainRadarScore = if (radarWon) radar.day.weightedScore() else 0,
+            nightRainRadarScore = if (nightRadarWon) radar.night.weightedScore() else 0,
             dailyRainPeakAt = resolvedPrecip.dayPeakAt.takeIf { dailyRainPeakLabelText != null },
             dayPrecipPeakAt = resolvedPrecip.dayPeakAt,
             nightRainLabelText = nightRainLabelText,

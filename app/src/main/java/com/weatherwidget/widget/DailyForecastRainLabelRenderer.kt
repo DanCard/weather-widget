@@ -127,6 +127,7 @@ internal object DailyForecastRainLabelRenderer {
                 pxPerDp = layout.density * layout.bitmapScale.coerceAtMost(1f),
                 radar = day.rainData.dailyRainLabelIsRadar,
                 radarText = day.rainData.dailyRainRadarLabelText,
+                radarScore = day.rainData.dailyRainRadarScore,
             ),
             PLATFORM,
         )
@@ -176,6 +177,7 @@ internal object DailyForecastRainLabelRenderer {
                 bitmapScale = layout.bitmapScale,
                 radar = day.rainData.nightRainLabelIsRadar,
                 radarText = day.rainData.nightRainRadarLabelText,
+                radarScore = day.rainData.nightRainRadarScore,
             )
         }
         val placed = DailyRainLabelLayout.layoutNights(rainLabelHost(paints), inputs.map { it.second }, PLATFORM)

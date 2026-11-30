@@ -569,6 +569,8 @@ object DailyViewLogic {
                             nightRainLabelText = column.nightRainLabelText,
                             dailyRainLabelIsRadar = column.dailyRainLabelIsRadar,
                             nightRainLabelIsRadar = column.nightRainLabelIsRadar,
+                            dailyRainRadarScore = column.dailyRainRadarScore,
+                            nightRainRadarScore = column.nightRainRadarScore,
                         ),
                         columnIndex = days.size,
                         isTodayForecastFallback = isToday && column.solidHigh == null && !todayHasActualLow &&
