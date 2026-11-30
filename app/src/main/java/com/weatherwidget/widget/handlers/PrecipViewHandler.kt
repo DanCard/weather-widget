@@ -167,6 +167,7 @@ object PrecipViewHandler {
         } else {
             views.setViewVisibility(R.id.sim_loop_touch_zone, View.GONE)
             views.setViewVisibility(R.id.radar_touch_zone, View.GONE)
+            views.setViewVisibility(R.id.radar_strip_touch_zone, View.GONE)
             views.setViewVisibility(R.id.error_pill_touch_zone, View.GONE)
             views.setViewVisibility(R.id.text_container, View.VISIBLE)
             views.setViewVisibility(R.id.graph_view, View.GONE)
@@ -628,6 +629,8 @@ object PrecipViewHandler {
         var simLoopPill: android.graphics.RectF? = null
         var radarPill: android.graphics.RectF? = null
         var simLoopPlotBottom = 0f
+        var radarMarks: List<com.weatherwidget.shared.graph.RadarTicks.Tick> = emptyList()
+        var radarMarksBottom = 0f
         val bitmap = PrecipitationGraphRenderer.renderGraph(
             context = context,
             hours = hours,
@@ -654,6 +657,10 @@ object PrecipViewHandler {
                 simLoopPill = simLoop
                 simLoopPlotBottom = plotBottom
             },
+            onRadarMarksPlaced = { marks, plotBottom ->
+                radarMarks = marks
+                radarMarksBottom = plotBottom
+            },
             nowcastSlots = nowcastBandSlots(context, lat, lon, displaySource),
         )
         emptyNotice?.let {
@@ -664,6 +671,11 @@ object PrecipViewHandler {
         renderLogs.forEach { appLogDao.log("PrecipGraph", it) }
         val renderMs = SystemClock.elapsedRealtime() - renderStartMs
         views.setImageViewBitmap(R.id.graph_view, bitmap)
+        val radarDetail = RadarStripTouchTarget.apply(
+            context, views, appWidgetId, radarMarks, radarMarksBottom,
+            bitmapDims.widthPx, bitmapDims.heightPx, dimensions.widthDp, dimensions.heightDp,
+        )
+        if (radarDetail != null) Log.v(TAG, "radar strip zone: marks=${radarMarks.size} detail=\"$radarDetail\"")
 
         // Body zones always zoom; bottom-row zones use icon-dependent routing
         val hourIcons = hours.map { it.iconRes }

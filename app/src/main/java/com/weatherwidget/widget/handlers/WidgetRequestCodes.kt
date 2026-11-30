@@ -43,6 +43,7 @@ object WidgetRequestCodes {
     private const val BASE_ERROR_PILL = 5750
     private const val BASE_MONTHS_VIEW = 5800
     private const val BASE_RADAR = 5850
+    private const val BASE_RADAR_DETAIL = 5900
 
     fun navLeft(id: Int) = id * 10000 + BASE_NAV_LEFT
     fun navRight(id: Int) = id * 10000 + BASE_NAV_RIGHT
@@ -107,4 +108,7 @@ object WidgetRequestCodes {
 
     /** The precipitation graph's "Radar" button opening RadarActivity. */
     fun radar(id: Int) = id * 10000 + BASE_RADAR
+
+    /** The precipitation graph's radar strip: a tap shows what radar saw, frame by frame. */
+    fun radarDetail(id: Int) = id * 10000 + BASE_RADAR_DETAIL
 }

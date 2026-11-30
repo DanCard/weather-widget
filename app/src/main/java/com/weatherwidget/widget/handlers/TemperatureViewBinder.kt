@@ -176,6 +176,7 @@ HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, header.isPrecipVis
         views.setViewVisibility(R.id.sim_loop_touch_zone, View.GONE)
 
         views.setViewVisibility(R.id.radar_touch_zone, View.GONE)
+        views.setViewVisibility(R.id.radar_strip_touch_zone, View.GONE)
 
         // 5. Graph
         if (state.graph.useGraph && state.graph.bitmap != null) {

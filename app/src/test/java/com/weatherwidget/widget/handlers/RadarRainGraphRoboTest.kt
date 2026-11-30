@@ -95,14 +95,20 @@ class RadarRainGraphRoboTest {
             showHourlyIcons = false, textMeasurer = measurer,
         )
         println("RadarRainGraphRoboTest ticks=${layout.radarTicks} blocks=${layout.windowBlocks.map { it.text }}")
-        val tick = layout.radarTicks.single()
+        // One mark per frame, each in its own 10-min slot (plans/261130-hourly-radar-drops-and-detail.md).
         val nineIndex = hours.indexOf(nine)
-        assertEquals(layout.hourWidth * nineIndex, tick.left)
-        assertEquals(layout.hourWidth * nineIndex + layout.hourWidth * 50f / 60f, tick.right, 0.01f)
-        assertEquals(RadarTicks.SOLID_HEIGHT_DP, tick.heightDp)
+        assertEquals(5, layout.radarTicks.size)
+        layout.radarTicks.forEachIndexed { k, tick ->
+            assertEquals(layout.hourWidth * nineIndex + layout.hourWidth * k * 10f / 60f, tick.left, 0.01f)
+            assertEquals(layout.hourWidth * nineIndex + layout.hourWidth * (k + 1) * 10f / 60f, tick.right, 0.01f)
+        }
+        val slotPx = layout.hourWidth / 6f
+        val expectedShape = if (slotPx >= RadarTicks.DROP_MIN_SLOT_DP) RadarTicks.Shape.DROP else RadarTicks.Shape.TICK
+        assertTrue(layout.radarTicks.all { it.shape == expectedShape })
+        assertEquals(RadarRain.Kind.SPRINKLES, layout.radarTicks.first().kind)
         // Day/night mode: the radar note is the last line of its window's block.
         val radarLines = layout.windowBlocks.flatMap { b -> b.block.lines.filter { l -> l.runs.any { it.role == com.weatherwidget.shared.graph.RainWindowLabels.Role.RADAR } } }
-        assertEquals(listOf("Act 0 · radar sprinkles"), radarLines.map { l -> l.runs.single().text })
+        assertEquals(listOf("Act 0 · radar sprinkles 9:00–9:40a"), radarLines.map { l -> l.runs.single().text })
         assertTrue(layout.windowBlocks.none { b -> b.text.contains("Act .") })
 
         // Heading alternates between "8a–8p" and "Day" on a 3-minute clock bucket.

@@ -91,6 +91,7 @@ internal object SimLoopTouchTarget {
     fun hide(views: RemoteViews) {
         views.setViewVisibility(R.id.sim_loop_touch_zone, View.GONE)
         views.setViewVisibility(R.id.radar_touch_zone, View.GONE)
+        views.setViewVisibility(R.id.radar_strip_touch_zone, View.GONE)
     }
 
     /** Shows the zone over the drawn pill, or hides it when no pill was drawn. Returns the zone (content dp). */

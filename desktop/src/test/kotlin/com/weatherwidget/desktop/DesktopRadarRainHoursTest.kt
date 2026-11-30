@@ -7,6 +7,7 @@ import com.weatherwidget.shared.radar.RadarFrameRow
 import com.weatherwidget.shared.radar.RadarRain
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import java.time.LocalDateTime
@@ -33,11 +34,17 @@ class DesktopRadarRainHoursTest {
 
         val ticks = RadarTicks.build(hours, { it * 50f }, 50f)
         println("DesktopRadarRainHoursTest ticks=$ticks")
-        assertEquals(1, ticks.size)
-        assertEquals(450f, ticks.single().left)
-        // No gauge rows on desktop here, so no "Act 0": the label says only what radar saw.
+        // One mark per frame in its own 10-min slot (plans/261130-hourly-radar-drops-and-detail.md):
+        // a 50 px hour gives 8.3 px slots, wide enough for drops.
+        assertEquals(5, ticks.size)
+        assertEquals(listOf(450f, 458.33f, 466.67f, 475f, 483.33f), ticks.map { Math.round(it.left * 100) / 100f })
+        assertTrue(ticks.all { it.shape == RadarTicks.Shape.DROP })
+        // 9:00 confirmed by a station: sprinkles blue; the rest an unconfirmed light echo.
+        assertEquals(listOf(RadarRain.Kind.SPRINKLES) + List(4) { RadarRain.Kind.LIGHT_ECHO }, ticks.map { it.kind })
+        assertEquals(RadarTicks.DROP_SPRINKLES_DP, ticks.first().heightDp)
+        // No gauge rows on desktop here, so no "Act 0": the label says what radar saw, and when.
         assertEquals(
-            listOf("radar sprinkles"),
+            listOf("radar sprinkles 9:00–9:40a"),
             RainPeriodSelection.selectPeriods(hours, RainPeriodSelection.Mode.DAY_NIGHT, 50f).radar.map { it.text },
         )
     }

@@ -74,6 +74,7 @@ internal object DailyVisibilityManager {
         views.setViewVisibility(R.id.dual_touch_zone, View.GONE)
         views.setViewVisibility(R.id.sim_loop_touch_zone, View.GONE)
         views.setViewVisibility(R.id.radar_touch_zone, View.GONE)
+        views.setViewVisibility(R.id.radar_strip_touch_zone, View.GONE)
         setSingleRowControlsVisible(views, true)
     }
 

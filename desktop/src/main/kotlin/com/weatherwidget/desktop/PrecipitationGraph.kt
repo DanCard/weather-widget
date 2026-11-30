@@ -13,6 +13,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
@@ -97,10 +98,14 @@ fun PrecipitationGraph(
     // Where the canvas drew the "Sim loop" and "Radar" pills (px), so the clickable overlays can sit on them.
     var simLoopPill by remember { mutableStateOf<Rect?>(null) }
     var radarPill by remember { mutableStateOf<Rect?>(null) }
+    // The radar strip as last drawn (marks, strip band) and the pointer over it, for the hover detail.
+    var radarMarks by remember { mutableStateOf<List<com.weatherwidget.shared.graph.RadarTicks.Tick>>(emptyList()) }
+    var radarStrip by remember { mutableStateOf(0f..0f) }
+    var hoverAt by remember { mutableStateOf<Offset?>(null) }
 
     Box(modifier = modifier) {
         Canvas(
-            modifier = Modifier.fillMaxSize().hourlyGraphTapInput(
+            modifier = Modifier.fillMaxSize().radarHoverInput { hoverAt = it }.hourlyGraphTapInput(
             start = start,
             cutoff = cutoff,
             nowMs = now,
@@ -261,15 +266,13 @@ fun PrecipitationGraph(
             hourlyActuals = hourlyActuals,
             radarFrames = radarFrames,
         )
-        // Radar ticks along the bottom edge: hours radar saw rain (shared RadarTicks, as Android).
-        for (tick in com.weatherwidget.shared.graph.RadarTicks.build(rainHours, xAt, stepWidth)) {
-            val tickHeight = tick.heightDp.dp.toPx() * scale
-            drawRect(
-                color = Color(tick.argb),
-                topLeft = Offset(tick.left, graphBottom - tickHeight),
-                size = Size((tick.right - tick.left).coerceAtLeast(1f), tickHeight),
-            )
-        }
+        // Radar marks along the bottom edge: one per wet frame at its time, a drop where the
+        // 10-min slot is wide enough (shared RadarTicks, as Android).
+        val marks = com.weatherwidget.shared.graph.RadarTicks.build(rainHours, xAt, stepWidth, pxPerDp = 1.dp.toPx() * scale)
+        drawRadarMarks(marks, graphBottom, 1.dp.toPx() * scale)
+        if (marks != radarMarks) radarMarks = marks
+        val stripTop = graphBottom - com.weatherwidget.shared.graph.RadarTicks.DROP_HEAVY_DP.dp.toPx() * scale - 6.dp.toPx() * scale
+        if (radarStrip.start != stripTop) radarStrip = stripTop..(graphBottom + 4.dp.toPx() * scale)
         val selectedRain = RainPeriodSelection.selectPeriods(
             hours = rainHours,
             mode = RainPeriodSelection.Mode.DAY_NIGHT,
@@ -410,6 +413,18 @@ fun PrecipitationGraph(
         val pillRect = drawPill(pills.simLoop, pillText)
         if (pillRect != simLoopPill) simLoopPill = pillRect
         if (radarRect != radarPill) radarPill = radarRect
+
+        // Hovering the radar strip: what radar saw in the shower under the pointer, frame by frame
+        // (shared RadarRain.detailText; Android shows the same text on a tap).
+        val pointer = hoverAt
+        if (pointer != null && pointer.y in radarStrip) {
+            val under = com.weatherwidget.shared.graph.RadarTicks.at(radarMarks, pointer.x, 4.dp.toPx() * scale).firstOrNull()?.frame
+            val shower = under?.let { f ->
+                com.weatherwidget.shared.radar.RadarRain.stretches(radarMarks.mapNotNull { it.frame }).firstOrNull { s -> s.any { it.frameTimeMs == f.frameTimeMs } }
+            }
+            val detail = shower?.let { com.weatherwidget.shared.radar.RadarRain.detailText(it, ZoneId.systemDefault()) }
+            if (detail != null) drawRadarDetail(textMeasurer, detail, pointer, radarStrip.start, scale)
+        }
     }
 
     for ((pill, onOpen) in listOf(simLoopPill to onOpenSimLoop, radarPill to onOpenRadar)) {
@@ -430,6 +445,58 @@ fun PrecipitationGraph(
     }
     }
 }
+
+/** Fills each radar mark: a tick rectangle, or the shared teardrop outline (RadarDrop). */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRadarMarks(
+    marks: List<com.weatherwidget.shared.graph.RadarTicks.Tick>,
+    graphBottom: Float,
+    pxPerDp: Float,
+) {
+    for (tick in marks) {
+        val height = tick.heightDp * pxPerDp
+        if (tick.shape == com.weatherwidget.shared.graph.RadarTicks.Shape.DROP) {
+            val width = com.weatherwidget.shared.graph.RadarTicks.dropWidthPx(tick, height)
+            val pts = com.weatherwidget.shared.graph.RadarDrop.outline(tick.centerX, graphBottom, width, height)
+            val path = Path().apply {
+                moveTo(pts.first().first, pts.first().second)
+                pts.drop(1).forEach { (x, y) -> lineTo(x, y) }
+                close()
+            }
+            drawPath(path, Color(tick.argb))
+        } else {
+            drawRect(
+                color = Color(tick.argb),
+                topLeft = Offset(tick.left, graphBottom - height),
+                size = Size((tick.right - tick.left).coerceAtLeast(1f), height),
+            )
+        }
+    }
+}
+
+/** The hover detail: a dark box above the strip, kept inside the canvas. */
+private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRadarDetail(
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
+    text: String,
+    pointer: Offset,
+    stripTop: Float,
+    scale: Float,
+) {
+    val layout = textMeasurer.measure(text, TextStyle(fontSize = (11 * scale).sp, color = Color(com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB)))
+    val pad = 4.dp.toPx() * scale
+    val w = layout.size.width + 2 * pad
+    val h = layout.size.height + 2 * pad
+    val left = (pointer.x - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
+    val top = (stripTop - h - 2.dp.toPx() * scale).coerceAtLeast(0f)
+    drawRoundRect(Color(0xE6202124), Offset(left, top), Size(w, h), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx() * scale))
+    drawText(layout, topLeft = Offset(left + pad, top + pad))
+}
+
+/** Reports the pointer's position over the graph (null when it leaves), for the radar hover detail. */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
+private fun Modifier.radarHoverInput(onHover: (Offset?) -> Unit): Modifier = this
+    .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Enter) { onHover(it.changes.first().position) }
+    .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Move) { onHover(it.changes.first().position) }
+    .onPointerEvent(androidx.compose.ui.input.pointer.PointerEventType.Exit) { onHover(null) }
 
 private const val SIM_LOOP_LABEL = "🌧 Sim loop"
 private const val RADAR_LABEL = "📡 Radar"

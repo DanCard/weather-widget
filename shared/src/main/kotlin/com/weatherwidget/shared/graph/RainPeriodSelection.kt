@@ -100,13 +100,23 @@ object RainPeriodSelection {
                     startLabel = hours[first].label,
                     endLabel = hours[last].label,
                     anchorX = hourWidth * (first + last) / 2f,
-                    text = (if (gaugeSaidZero) "Act 0 · " else "") + kind.hourlyLabel,
+                    text = (if (gaugeSaidZero) "Act 0 · " else "") + kind.hourlyLabel + spanSuffix(hours, first, last),
                 ),
             )
         }
         return candidates.groupBy { it.isDay }.values
             .mapNotNull { group -> group.maxByOrNull { it.wetMinutes }?.period }
             .sortedBy { it.startIndex }
+    }
+
+    /**
+     * " 6:34–7:23a": the run's first to last wet frame (plans/261130-hourly-radar-drops-and-detail.md);
+     * empty when the hours carry no frame times.
+     */
+    private fun spanSuffix(hours: List<RainHour>, first: Int, last: Int): String {
+        val start = hours[first].radar?.firstWetMs?.takeIf { it > 0L } ?: return ""
+        val end = hours[last].radar?.lastWetMs?.takeIf { it > 0L } ?: return ""
+        return " " + com.weatherwidget.shared.radar.RadarRain.spanText(start, end, java.time.ZoneId.systemDefault())
     }
 
     /** How rain-amount labels are aggregated across the visible window. */

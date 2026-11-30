@@ -86,9 +86,16 @@ object RadarRain {
 
     /**
      * What radar saw over a span: the strongest [kind] and how many minutes were wet; [firstWetMs] and
-     * [lastWetMs] bound the wet frames (0 where unknown).
+     * [lastWetMs] bound the wet frames (0 where unknown). [frames] are the wet frames themselves,
+     * oldest first, so the hourly graph can mark each at its own time (empty where not kept).
      */
-    data class Summary(val kind: Kind, val wetMinutes: Int, val firstWetMs: Long = 0L, val lastWetMs: Long = 0L)
+    data class Summary(
+        val kind: Kind,
+        val wetMinutes: Int,
+        val firstWetMs: Long = 0L,
+        val lastWetMs: Long = 0L,
+        val frames: List<RadarFrameRow> = emptyList(),
+    )
 
     /**
      * A day's two windows, as the daily labels split them: 8am–8pm and the night that follows;
@@ -120,7 +127,8 @@ object RadarRain {
             wet.any { it.stationRain } -> Kind.SPRINKLES
             else -> Kind.LIGHT_ECHO
         }
-        return Summary(kind, wet.distinctBy { it.frameTimeMs }.size * STEP_MINUTES, wet.minOf { it.frameTimeMs }, wet.maxOf { it.frameTimeMs })
+        val distinct = wet.distinctBy { it.frameTimeMs }.sortedBy { it.frameTimeMs }
+        return Summary(kind, distinct.size * STEP_MINUTES, distinct.first().frameTimeMs, distinct.last().frameTimeMs, distinct)
     }
 
     /** [summarize] over frames in `[startMs, endMs)`. */
@@ -185,6 +193,78 @@ object RadarRain {
 
     /** Muted blue for radar labels on both platforms, so they never read as a gauge "Act" amount. */
     const val LABEL_ARGB: Long = 0xFF8FB4D4
+
+    /** One frame's [Kind], by the same rule as [summarize]. */
+    fun frameKind(frame: RadarFrameRow): Kind = when {
+        frame.level == RainNow.Level.RAINING || frame.level == RainNow.Level.HEAVY -> Kind.RAIN
+        frame.stationRain -> Kind.SPRINKLES
+        else -> Kind.LIGHT_ECHO
+    }
+
+    /**
+     * One frame's colour on the hourly rain graph (plans/261130-hourly-radar-drops-and-detail.md):
+     * pale blue light echo, blue sprinkles, green rain, yellow heavy — the mosaic's own families.
+     */
+    fun markArgb(frame: RadarFrameRow): Long =
+        if (frame.level == RainNow.Level.HEAVY) HEAVY_ARGB else tickArgb(frameKind(frame))
+
+    const val HEAVY_ARGB: Long = 0xFFE6C619
+
+    /** One word per frame for the detail text: "echo", "sprinkles", "rain", "heavy". */
+    fun frameWord(frame: RadarFrameRow): String =
+        if (frame.level == RainNow.Level.HEAVY) "heavy" else when (frameKind(frame)) {
+            Kind.LIGHT_ECHO -> "echo"
+            Kind.SPRINKLES -> "sprinkles"
+            Kind.RAIN -> "rain"
+        }
+
+    /** "6:34a", the hourly graph's clock form with minutes. */
+    fun clockText(ms: Long, zone: ZoneId): String {
+        val t = LocalDateTime.ofInstant(Instant.ofEpochMilli(ms), zone)
+        val (h, m) = com.weatherwidget.shared.util.HourLabelFormatter.hourLabelParts(t.hour)
+        return "$h:${"%02d".format(t.minute)}$m"
+    }
+
+    /** "6:34–7:23a" (one meridiem), "11:54a–12:13p", or "8:53a" for one frame. */
+    fun spanText(firstMs: Long, lastMs: Long, zone: ZoneId): String {
+        val a = clockText(firstMs, zone)
+        if (lastMs <= firstMs) return a
+        val b = clockText(lastMs, zone)
+        return if (a.last() == b.last()) "${a.dropLast(1)}–$b" else "$a–$b"
+    }
+
+    /**
+     * What radar saw, frame by frame, for the hourly graph's detail: consecutive frames with the same
+     * word merge into a span. "Radar 6:34a echo · 6:54a rain · 7:04–7:23a echo · 8:53a rain".
+     */
+    fun detailText(frames: List<RadarFrameRow>, zone: ZoneId): String? {
+        val wet = frames.filter { it.isWet }.distinctBy { it.frameTimeMs }.sortedBy { it.frameTimeMs }
+        if (wet.isEmpty()) return null
+        val parts = mutableListOf<String>()
+        var start = wet.first()
+        var prev = start
+        fun close() { parts += "${spanText(start.frameTimeMs, prev.frameTimeMs, zone)} ${frameWord(start)}" }
+        for (f in wet.drop(1)) {
+            val contiguous = f.frameTimeMs - prev.frameTimeMs <= STEP_MS + 2 * 60_000L
+            if (contiguous && frameWord(f) == frameWord(start)) { prev = f; continue }
+            close()
+            start = f
+            prev = f
+        }
+        close()
+        return "Radar " + parts.joinToString(" · ")
+    }
+
+    /** [frames] split where radar saw nothing for over [gapMs]: one detail per shower. */
+    fun stretches(frames: List<RadarFrameRow>, gapMs: Long = 30 * 60_000L): List<List<RadarFrameRow>> {
+        val wet = frames.filter { it.isWet }.distinctBy { it.frameTimeMs }.sortedBy { it.frameTimeMs }
+        val out = mutableListOf<MutableList<RadarFrameRow>>()
+        for (f in wet) {
+            val last = out.lastOrNull()?.last()
+            if (last == null || f.frameTimeMs - last.frameTimeMs > gapMs) out += mutableListOf(f) else out.last() += f
+        }
+        return out
+    }
 
     /** Tick colours on the hourly rain graph: thin pale blue, solid blue, green. */
     fun tickArgb(kind: Kind): Long = when (kind) {

@@ -388,7 +388,16 @@ object PrecipitationGraphRenderer {
             getTextBounds = textMeasurer.getActualRainAmountTextBounds,
             dpToPx = textMeasurer.dpToPx
         )
-        val radarTicks = com.weatherwidget.shared.graph.RadarTicks.build(rainHours, { hourWidth * it }, hourWidth)
+        // Bitmap px per screen dp: the bitmap may be drawn downscaled and stretched (Fold 4: 0.33x),
+        // so the device density alone made every slot look a third as wide and drew only ticks.
+        val radarTicks = com.weatherwidget.shared.graph.RadarTicks.build(
+            rainHours, { hourWidth * it }, hourWidth,
+            pxPerDp = textMeasurer.dpToPx(1f) * bitmapScale.coerceAtMost(1f),
+        )
+        if (radarTicks.isNotEmpty()) onDebugLog?.invoke(
+            "radarMarks n=${radarTicks.size} shapes=${radarTicks.groupingBy { it.shape }.eachCount()} " +
+                "slotDp=${"%.1f".format(hourWidth / 6f / (textMeasurer.dpToPx(1f) * bitmapScale.coerceAtMost(1f)))}",
+        )
 
         val overlayBounds = (
             probabilityPlacements.map { it.bounds } +
@@ -577,6 +586,8 @@ object PrecipitationGraphRenderer {
         radarLabel: String? = null,
         /** Where each pill was drawn (bitmap px; null when not offered or no space fit it) and the plot's bottom. */
         onPillsPlaced: ((radar: RectF?, simLoop: RectF?, plotBottomPx: Float) -> Unit)? = null,
+        /** The radar marks as drawn (bitmap px) and the plot's bottom, for the strip's tap zone. */
+        onRadarMarksPlaced: ((marks: List<com.weatherwidget.shared.graph.RadarTicks.Tick>, plotBottomPx: Float) -> Unit)? = null,
         /** Open-Meteo's next 2 h at 15 min (`:shared` NowcastDisplay.bandSlots); empty draws no band. */
         nowcastSlots: List<com.weatherwidget.shared.nowcast.NowcastSlot> = emptyList(),
     ): Bitmap {
@@ -774,12 +785,24 @@ object PrecipitationGraphRenderer {
             Log.d(TAG, logMsg)
             onDebugLog?.invoke(logMsg)
         }
-        // Radar ticks along the bottom edge: hours radar saw rain.
-        val tickPaint = android.graphics.Paint().apply { style = android.graphics.Paint.Style.FILL }
+        // Radar marks along the bottom edge: one per wet frame at its time, a drop where the 10-min
+        // slot is wide enough (shared RadarTicks/RadarDrop, as desktop).
+        val tickPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
         for (tick in layout.radarTicks) {
             tickPaint.color = tick.argb.toInt()
             val tickHeight = dpToPx(context, tick.heightDp) * labelScale
-            canvas.drawRect(tick.left, layout.graphBottom - tickHeight, maxOf(tick.right, tick.left + 1f), layout.graphBottom, tickPaint)
+            if (tick.shape == com.weatherwidget.shared.graph.RadarTicks.Shape.DROP) {
+                val width = com.weatherwidget.shared.graph.RadarTicks.dropWidthPx(tick, tickHeight)
+                val pts = com.weatherwidget.shared.graph.RadarDrop.outline(tick.centerX, layout.graphBottom, width, tickHeight)
+                val path = android.graphics.Path().apply {
+                    moveTo(pts.first().first, pts.first().second)
+                    pts.drop(1).forEach { (x, y) -> lineTo(x, y) }
+                    close()
+                }
+                canvas.drawPath(path, tickPaint)
+            } else {
+                canvas.drawRect(tick.left, layout.graphBottom - tickHeight, maxOf(tick.right, tick.left + 1f), layout.graphBottom, tickPaint)
+            }
         }
 
         val drawnLabelBounds = (
@@ -839,6 +862,7 @@ object PrecipitationGraphRenderer {
             Log.d(TAG, describe("SIM_LOOP", simLoopLabel, simLoop))
             onPillsPlaced?.invoke(radar, simLoop, layout.graphBottom)
         }
+        onRadarMarksPlaced?.invoke(layout.radarTicks, layout.graphBottom)
 
         return bitmap
     }

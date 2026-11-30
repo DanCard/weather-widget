@@ -327,9 +327,14 @@ never wider than the %. The % is placed as if the word were absent; the word sho
 clear of every obstacle and earlier label and inside the canvas, else it is dropped
 (`DailyRainLabelLayout.Placed.below`, `nightRadarWord skipped` at VERBOSE). `DailyColumn.dailyRainLabelIsRadar`
 and `nightRainLabelIsRadar` carry the flag so both platforms draw it in `RadarRain.LABEL_ARGB`. The hourly
-rain graph draws `RadarTicks` along its bottom edge (pale and thin for a light echo, solid otherwise, as
-long as the hour's wet minutes) and one label per day/night run that no gauge measured
-(`RainPeriodSelection.radarPeriods`: "Act 0 · radar sprinkles" when every gauge hour read 0). Radar
+rain graph draws one mark per wet radar frame along its bottom edge, in the frame's own 10-minute slot
+(`RadarTicks`; `plans/261130-hourly-radar-drops-and-detail.md`): a teardrop (`RadarDrop.outline`, taller
+for stronger echoes) when the slot is at least `RadarTicks.DROP_MIN_SLOT_DP` wide, else a tick filling the
+slot; coloured by `RadarRain.markArgb` (pale blue light echo, blue sprinkles, green rain, yellow heavy). One
+label per day/night run that no gauge measured (`RainPeriodSelection.radarPeriods`: "Act 0 · radar
+sprinkles 9:00–9:40a" when every gauge hour read 0) gives the run's first to last wet frame. Detail per
+shower (`RadarRain.detailText`, "Radar 6:34a echo · 6:54a rain · 7:04–7:23a echo"): desktop on hover over
+the strip, Android on a tap of `radar_strip_touch_zone` (API 31+, a toast). Radar
 yields to gauge rain within an hour of it, across the 8pm split too: a gauge's hourly period (:55 to :55)
 and radar's frames need not fall on the same side of the split for one shower
 (`RadarRain.DayNight.yieldingToGauges`, the neighbour hours in `radarPeriods`). The months view draws no
