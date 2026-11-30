@@ -25,12 +25,14 @@ class DailyRainLabelLayoutTest {
         daysFromToday: Int = 0,
         peakCeiling: Float = ceiling,
         rainText: String = "$probability%",
+        radarText: String? = null,
     ) = DailyRainLabelLayout.layoutDay(
         host,
         DailyRainLabelLayout.DayInput(
             date = "d", rainText = rainText, peakText = peakText, probability = probability, isPast = false,
             daysFromToday = daysFromToday, centerX = 50f, highLabelTop = highLabelTop, snapshotBarTop = null,
             rawHighLabelTop = rawHighLabelTop, ceiling = ceiling, peakCeiling = peakCeiling, pxPerDp = 1f,
+            radarText = radarText,
         ),
         "test",
     )
@@ -153,5 +155,65 @@ class DailyRainLabelLayoutTest {
         // Within one placer search step (stepDp at pxPerDp) of the edge margin; the old margin was 10.5 px.
         val step = NightRainLabelPlacer.DEFAULT_WEIGHTS.stepDp * p
         assertTrue("right $right within a step of ${canvasWidth - expectedMargin}", right <= canvasWidth - expectedMargin + 0.01f && right >= canvasWidth - expectedMargin - step)
+    }
+
+    @Test
+    fun `radar line sits on the chance without a peak hour and drops past the peak ceiling`() {
+        val noPeak = day(highLabelTop = 100f, radarText = "rain radar")!!
+        println("DailyRainLabelLayoutTest radar noPeak rain=${noPeak.rain.top} radar=${noPeak.radar?.top} rawTop=${noPeak.rawTop}")
+        assertEquals(noPeak.rain.top - 14f - DailyRainLabels.RAIN_PEAK_GAP_DP, noPeak.radar!!.top, 0.01f)
+        assertEquals("ABOVE_RAIN", noPeak.radar!!.placement)
+        assertEquals(noPeak.radar!!.top, noPeak.rawTop, 0.01f)
+
+        val withPeak = day(highLabelTop = 100f, peakText = "1pm", radarText = "rain radar")!!
+        assertEquals("ABOVE_PEAK", withPeak.radar!!.placement)
+        assertTrue(withPeak.radar!!.top < withPeak.peak!!.top)
+
+        // Room for the chance and the peak only: the radar line is dropped, never pushes them down.
+        val tight = day(highLabelTop = 30f, peakText = "1pm", radarText = "rain radar", peakCeiling = 0f)!!
+        println("DailyRainLabelLayoutTest radar tight rain=${tight.rain.top} peak=${tight.peak?.top} radar=${tight.radar}")
+        assertNull(tight.radar)
+        assertEquals(withPeak.rain.top - 70f, tight.rain.top, 0.01f)
+        assertTrue(tight.peak != null)
+    }
+
+    /**
+     * 2026-11-30: radar's word goes tiny under the night chance ("40%" over "rain"), never wider than
+     * it. The % is placed exactly as without the word, and the word shows only with clear room
+     * ("if there isn't room for rain then it shouldn't show").
+     */
+    @Test
+    fun `night radar word goes tiny under the chance only when there is room`() {
+        val lowInk = DailyRainLabelPlanner.Box(80f, 200f, 120f, 220f)
+        fun input(text: String, radarText: String?, gap: Float, canvasHeight: Float = 600f, obstacles: List<DailyRainLabelPlanner.Box> = listOf(lowInk)) =
+            DailyRainLabelLayout.NightInput(
+                date = "2026-11-30", text = text, probability = 40, isPast = false, daysFromToday = 0,
+                columnCenterX = gap - 50f, gapCenterX = gap, columnWidth = 100f,
+                leftLowInk = lowInk, rightLowInk = null, obstacles = obstacles,
+                floorInkTop = 400f, canvasWidth = 600f, pxPerDp = 1f, radarText = radarText, canvasHeight = canvasHeight,
+            )
+        val plain = DailyRainLabelLayout.layoutNights(host, listOf(input("40%", null, 150f)), "test").single()
+        assertNull(plain.below)
+        listOf("rain", "light echo").forEach { word ->
+            val label = DailyRainLabelLayout.layoutNights(host, listOf(input("40%", word, 150f)), "test").single()
+            val below = label.below!!
+            println("night radar below word=$word main=${label.text}@${label.top} w=${label.width} below=${below.text}@${below.top} w=${below.width} scale=${below.fontScale}/${label.fontScale}")
+            // The % does not move for the word.
+            assertEquals(plain.top, label.top, 0.01f)
+            assertEquals(plain.centerX, label.centerX, 0.01f)
+            assertTrue(below.radar)
+            assertTrue(below.top > label.top)
+            assertTrue(below.width <= label.width + 0.01f)
+            assertEquals(label.centerX, below.centerX, 0.01f)
+            assertTrue(below.fontScale <= label.fontScale * DailyRainLabels.NIGHT_RADAR_STACK_SCALE + 1e-4f)
+        }
+        // No room under the %: the canvas ends, or a day name sits there. The word is dropped, the % stays.
+        val atBottom = DailyRainLabelLayout.layoutNights(host, listOf(input("40%", "rain", 150f, canvasHeight = plain.bottom + 1f)), "test").single()
+        assertNull(atBottom.below)
+        assertEquals(plain.top, atBottom.top, 0.01f)
+        val dayName = DailyRainLabelPlanner.Box(plain.left, plain.bottom + 2f, plain.right, plain.bottom + 20f)
+        val blocked = DailyRainLabelLayout.layoutNights(host, listOf(input("40%", "rain", 150f, obstacles = listOf(lowInk, dayName))), "test").single()
+        println("night radar blocked main=${blocked.top} below=${blocked.below}")
+        assertNull(blocked.below)
     }
 }

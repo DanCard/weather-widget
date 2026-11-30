@@ -312,10 +312,18 @@ registers it with the window (`onRegisterHomeKeyHandler`); with no home action t
 
 Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-rain-history.md`): wet
 `radar_frames` summarize per hour and per day (8am–8pm) / night window. A blue echo alone is "light
-echo", a blue echo a nearby station confirmed is "sprinkles", green or stronger is "rain (radar)". Radar
+echo", a blue echo a nearby station confirmed is "sprinkles", green or stronger is "rain radar" (drawn at `DailyRainLabels.RADAR_FONT_SCALE`). Radar
 never gives an amount and never means "dry", and it never enters `daily_history`'s measured columns. The
 daily rain labels order a measured amount, then radar, then the forecast chance %. Today and tonight show
-radar once it is seen, and a radar label drops the forecast peak hour. `DailyColumn.dailyRainLabelIsRadar`
+radar once it is seen. On the day label radar never hides the chance: the % (or forecast amount) and its
+peak hour stay, and `DailyColumn.dailyRainRadarLabelText` stacks above them, smallest on top
+(`DailyRainLabelLayout.DayLabels.radar`; `plans/261130-daily-radar-label-above-chance.md`). Radar takes
+the day's main slot, without a peak hour, only when no other label exists. The night label works the same
+way: its % stays and `DailyColumn.nightRainRadarLabelText` (`RadarRain.Kind.nightStackLabel`, "rain" for a
+green echo) goes tiny under it at `DailyRainLabels.NIGHT_RADAR_STACK_SCALE`, shrunk further so it is
+never wider than the %. The % is placed as if the word were absent; the word shows only where its ink is
+clear of every obstacle and earlier label and inside the canvas, else it is dropped
+(`DailyRainLabelLayout.Placed.below`, `nightRadarWord skipped` at VERBOSE). `DailyColumn.dailyRainLabelIsRadar`
 and `nightRainLabelIsRadar` carry the flag so both platforms draw it in `RadarRain.LABEL_ARGB`. The hourly
 rain graph draws `RadarTicks` along its bottom edge (pale and thin for a light echo, solid otherwise, as
 long as the hour's wet minutes) and one label per day/night run that no gauge measured

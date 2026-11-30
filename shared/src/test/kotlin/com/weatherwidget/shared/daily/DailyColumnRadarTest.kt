@@ -52,27 +52,67 @@ class DailyColumnRadarTest {
         displaySourceId = "NWS", centerLat = lat, centerLon = lon, use24HourClock = false, radar = radar,
     )
 
+    /**
+     * 2026-11-30 desktop: "rain (radar)" replaced the day's chance and its peak hour, "not helpful".
+     * Radar now rides above them; the chance stays the main label (plans/261130-daily-radar-label-above-chance.md).
+     */
     @Test
-    fun `radar replaces the forecast chance on a past day, flagged, with no peak hour`() {
+    fun `radar sits above the chance and its peak hour on a past day`() {
         val frames = listOf(frame(sunday, 9, 0, stationRain = true), frame(sunday, 10, 0, stationRain = false))
         val with = column(RadarRain.dayNight(frames, sunday, zone))
-        println("DailyColumnRadarTest day=${with.dailyRainLabelText} radar=${with.dailyRainLabelIsRadar} peak=${with.dailyRainPeakLabelText}")
-        assertEquals("sprinkles", with.dailyRainLabelText)
-        assertTrue(with.dailyRainLabelIsRadar)
-        assertNull(with.dailyRainPeakLabelText)
+        println("DailyColumnRadarTest day=${with.dailyRainLabelText} radar=${with.dailyRainLabelIsRadar} radarLine=${with.dailyRainRadarLabelText} peak=${with.dailyRainPeakLabelText}")
+        assertEquals("68%", with.dailyRainLabelText)
+        assertFalse(with.dailyRainLabelIsRadar)
+        assertEquals("sprinkles", with.dailyRainRadarLabelText)
+        assertEquals("5pm", with.dailyRainPeakLabelText)
 
         val without = column(null)
         println("DailyColumnRadarTest without day=${without.dailyRainLabelText} peak=${without.dailyRainPeakLabelText}")
         assertEquals("68%", without.dailyRainLabelText)
-        assertFalse(without.dailyRainLabelIsRadar)
+        assertNull(without.dailyRainRadarLabelText)
+        assertEquals(with.dailyRainPeakLabelText, without.dailyRainPeakLabelText)
     }
 
     @Test
-    fun `night radar after 8pm labels the night, unconfirmed as a light echo`() {
+    fun `radar is the main label, without a peak hour, when there is no chance to show`() {
+        val dry = DailyColumnBuilder.build(
+            date = sunday, label = "Sun", today = monday, now = monday.atTime(10, 0), forecast = null,
+            actual = actual.copy(forecastDayPrecipChance = null, forecastDayPrecipPeakAt = null),
+            snapshots = listOf(snapshot.copy(daytimePrecipProbability = 0)), hourly = emptyList(), currentTemp = null,
+            displaySourceId = "NWS", centerLat = lat, centerLon = lon, use24HourClock = false,
+            radar = RadarRain.DayNight(day = RadarRain.Summary(RadarRain.Kind.RAIN, 30), night = null),
+        )
+        println("DailyColumnRadarTest dry day=${dry.dailyRainLabelText} radar=${dry.dailyRainLabelIsRadar} radarLine=${dry.dailyRainRadarLabelText} peak=${dry.dailyRainPeakLabelText}")
+        assertEquals("rain radar", dry.dailyRainLabelText)
+        assertTrue(dry.dailyRainLabelIsRadar)
+        assertNull(dry.dailyRainRadarLabelText)
+        assertNull(dry.dailyRainPeakLabelText)
+    }
+
+    /** 2026-11-30: the night keeps its % with radar's word tiny above it, "rain" for green echoes. */
+    @Test
+    fun `night radar after 8pm rides above the night chance, unconfirmed as a light echo`() {
         val night = column(RadarRain.dayNight(listOf(frame(sunday, 22, 0, stationRain = false)), sunday, zone))
-        assertEquals("light echo", night.nightRainLabelText)
-        assertTrue(night.nightRainLabelIsRadar)
+        println("DailyColumnRadarTest night=${night.nightRainLabelText} radar=${night.nightRainLabelIsRadar} radarLine=${night.nightRainRadarLabelText}")
+        assertEquals("40%", night.nightRainLabelText)
+        assertFalse(night.nightRainLabelIsRadar)
+        assertEquals("light echo", night.nightRainRadarLabelText)
         assertFalse(night.dailyRainLabelIsRadar)
+
+        val rain = column(RadarRain.DayNight(day = null, night = RadarRain.Summary(RadarRain.Kind.RAIN, 20)))
+        assertEquals("40%", rain.nightRainLabelText)
+        assertEquals("rain", rain.nightRainRadarLabelText)
+
+        // No night chance to show: radar is the night label itself.
+        val dry = DailyColumnBuilder.build(
+            date = sunday, label = "Sun", today = monday, now = monday.atTime(10, 0), forecast = null,
+            actual = actual, snapshots = listOf(snapshot.copy(nighttimePrecipProbability = 0)), hourly = emptyList(),
+            currentTemp = null, displaySourceId = "NWS", centerLat = lat, centerLon = lon, use24HourClock = false,
+            radar = RadarRain.DayNight(day = null, night = RadarRain.Summary(RadarRain.Kind.RAIN, 20)),
+        )
+        assertEquals("rain radar", dry.nightRainLabelText)
+        assertTrue(dry.nightRainLabelIsRadar)
+        assertNull(dry.nightRainRadarLabelText)
     }
 
     /**
@@ -98,5 +138,39 @@ class DailyColumnRadarTest {
         // Earlier radar the same day (no gauge neighbour) would still show.
         val morning = RadarRain.dayNight(listOf(RadarFrameRow(lat, lon, at(sunday, 9), 34, 214, 63, 255, fetchedAt = 0L)), sunday, zone)
         assertEquals(RadarRain.Kind.RAIN, morning.yieldingToGauges(0f, 2.8f).day?.kind)
+    }
+
+    /**
+     * 2026-11-30 desktop: builder → shared layout runner. The stack reads, bottom up, "68%" at full
+     * size, the peak hour, then "rain radar" in the radar colour at RADAR_FONT_SCALE.
+     */
+    @Test
+    fun `chance, peak hour and rain radar stack bottom up through the shared layout`() {
+        val col = column(RadarRain.DayNight(day = RadarRain.Summary(RadarRain.Kind.RAIN, 30), night = null))
+        val host = com.weatherwidget.shared.graph.DailyRainLabelLayout.Host { text, _, fontScale ->
+            com.weatherwidget.shared.graph.DailyRainLabelLayout.TextSize(text.length * 10f * fontScale, 14f * fontScale, 11f * fontScale)
+        }
+        val labels = com.weatherwidget.shared.graph.DailyRainLabelLayout.layoutDay(
+            host,
+            com.weatherwidget.shared.graph.DailyRainLabelLayout.DayInput(
+                date = sunday.toString(), rainText = col.dailyRainLabelText!!, peakText = col.dailyRainPeakLabelText,
+                probability = col.dayPrecipProbability, isPast = true, daysFromToday = -1, centerX = 50f,
+                highLabelTop = 200f, snapshotBarTop = null, rawHighLabelTop = 200f, ceiling = 0f, pxPerDp = 1f,
+                radar = col.dailyRainLabelIsRadar, radarText = col.dailyRainRadarLabelText,
+            ),
+            "test",
+        )!!
+        val peak = labels.peak!!
+        val radar = labels.radar!!
+        println("DailyColumnRadarTest stack rain=${labels.rain.text}@${labels.rain.top} peak=${peak.text}@${peak.top} radar=${radar.text}@${radar.top} scale=${radar.fontScale} rawTop=${labels.rawTop}")
+        assertEquals("68%", labels.rain.text)
+        assertFalse(labels.rain.radar)
+        assertEquals("rain radar", radar.text)
+        assertTrue(radar.radar)
+        assertTrue(peak.top < labels.rain.top)
+        assertTrue(radar.bottom <= peak.top + 3f)
+        assertTrue(radar.top < peak.top)
+        assertEquals(labels.rain.fontScale * com.weatherwidget.shared.util.DailyRainLabels.RADAR_FONT_SCALE, radar.fontScale, 1e-4f)
+        assertTrue(labels.rawTop <= radar.top)
     }
 }

@@ -66,7 +66,7 @@ internal object DailyForecastRainLabelRenderer {
         canvas: Canvas,
     ) {
         val labels = layoutDayLabels(day, centerX, layout, paints) ?: return
-        listOfNotNull(labels.rain, labels.peak).forEach { label ->
+        listOfNotNull(labels.rain, labels.peak, labels.radar).forEach { label ->
             canvas.drawText(label.text, label.centerX, label.baseline, createRainPaint(paints, label.fontScale, label.radar))
             onRainLabelDrawn?.invoke(label.toPlacement(day, labels.rawTop))
         }
@@ -126,6 +126,7 @@ internal object DailyForecastRainLabelRenderer {
                 peakCeiling = 0f,
                 pxPerDp = layout.density * layout.bitmapScale.coerceAtMost(1f),
                 radar = day.rainData.dailyRainLabelIsRadar,
+                radarText = day.rainData.dailyRainRadarLabelText,
             ),
             PLATFORM,
         )
@@ -170,15 +171,19 @@ internal object DailyForecastRainLabelRenderer {
                 obstacles = left.nightObstacles + right?.nightObstacles.orEmpty(),
                 floorInkTop = minOf(left.dayNameInkTop, right?.dayNameInkTop ?: left.dayNameInkTop),
                 canvasWidth = layout.widthPx.toFloat(),
+                canvasHeight = layout.heightPx.toFloat(),
                 pxPerDp = layout.density,
                 bitmapScale = layout.bitmapScale,
                 radar = day.rainData.nightRainLabelIsRadar,
+                radarText = day.rainData.nightRainRadarLabelText,
             )
         }
         val placed = DailyRainLabelLayout.layoutNights(rainLabelHost(paints), inputs.map { it.second }, PLATFORM)
         inputs.zip(placed).forEach { (entry, label) ->
-            canvas.drawText(label.text, label.centerX, label.baseline, createRainPaint(paints, label.fontScale, label.radar))
-            onRainLabelDrawn?.invoke(label.toPlacement(entry.first, Float.NaN))
+            listOfNotNull(label, label.below).forEach { line ->
+                canvas.drawText(line.text, line.centerX, line.baseline, createRainPaint(paints, line.fontScale, line.radar))
+                onRainLabelDrawn?.invoke(line.toPlacement(entry.first, Float.NaN))
+            }
         }
     }
 

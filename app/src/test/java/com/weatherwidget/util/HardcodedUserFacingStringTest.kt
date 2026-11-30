@@ -116,6 +116,7 @@ class HardcodedUserFacingStringTest {
                 "radar light echo" to "RadarRain.Kind hourly label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
                 "radar sprinkles" to "RadarRain.Kind hourly label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
                 "radar rain" to "RadarRain.Kind hourly label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
+                "rain radar" to "RadarRain.Kind daily label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
                 "Dust Whirls" to "MetarConditionFormatter canonical English observation condition stored in observations.condition (matching NWS textDescription)",
                 "Few Clouds" to "MetarConditionFormatter canonical English observation condition stored in observations.condition (matching NWS textDescription)",
                 "Funnel Cloud" to "MetarConditionFormatter canonical English observation condition stored in observations.condition (matching NWS textDescription)",

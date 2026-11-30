@@ -61,6 +61,18 @@ data class DailyColumn(
     val nightRainLabelIsRadar: Boolean = false,
     /** When the daytime chance peaks ("1pm"), drawn above [dailyRainLabelText]; null = none. */
     val dailyRainPeakLabelText: String? = null,
+    /**
+     * What radar saw in the day window ("rain radar"), drawn small above the peak hour (or the %)
+     * when [dailyRainLabelText] is still the chance/forecast: radar no longer hides the % (user,
+     * 2026-11-30; plans/261130-daily-radar-label-above-chance.md). Null when radar is the main
+     * label ([dailyRainLabelIsRadar]) or saw nothing.
+     */
+    val dailyRainRadarLabelText: String? = null,
+    /**
+     * What radar saw in the night window ("rain"), tiny above [nightRainLabelText] and never wider
+     * than it; null when radar is the night label itself ([nightRainLabelIsRadar]) or saw nothing.
+     */
+    val nightRainRadarLabelText: String? = null,
     /** The instant [dailyRainPeakLabelText] names; null whenever that label is. */
     val dailyRainPeakAt: Long? = null,
     /**
@@ -418,22 +430,30 @@ object DailyColumnBuilder {
             centerLon = centerLon,
             targetDate = date,
         )
-        val dailyRainLabelText = com.weatherwidget.shared.util.DailyRainLabels.buildDailyRainLabel(
-            date = date,
-            today = today,
-            isPastDate = isPast,
-            precipAmountMm = forecastAmountMm,
-            dayPrecipProbability = resolvedPrecip.dayPrecip,
-            allowTodayRainChanceLabel = allowTodayRainChanceLabel,
-            observedPrecipAmountMm = com.weatherwidget.shared.util.DailyRainLabels
-                .resolveObservedDayPrecip(
-                    dayMm = actual?.precipDayMm,
-                    nightMm = actual?.precipNightMm,
-                    totalMm = actual?.precipAmountMm,
-                ),
-            radar = radar?.day,
-        )
-        val dailyRainLabelIsRadar = dailyRainLabelText != null && dailyRainLabelText == radar?.day?.kind?.dailyLabel
+        fun dayLabel(radarSummary: com.weatherwidget.shared.radar.RadarRain.Summary?) =
+            com.weatherwidget.shared.util.DailyRainLabels.buildDailyRainLabel(
+                date = date,
+                today = today,
+                isPastDate = isPast,
+                precipAmountMm = forecastAmountMm,
+                dayPrecipProbability = resolvedPrecip.dayPrecip,
+                allowTodayRainChanceLabel = allowTodayRainChanceLabel,
+                observedPrecipAmountMm = com.weatherwidget.shared.util.DailyRainLabels
+                    .resolveObservedDayPrecip(
+                        dayMm = actual?.precipDayMm,
+                        nightMm = actual?.precipNightMm,
+                        totalMm = actual?.precipAmountMm,
+                    ),
+                radar = radarSummary,
+            )
+        val withRadar = dayLabel(radar?.day)
+        val radarWon = withRadar != null && withRadar == radar?.day?.kind?.dailyLabel
+        // Radar sits above the chance and its peak hour, never in their place (user, 2026-11-30);
+        // it takes the main slot only when there is no other label.
+        val withoutRadar = if (radarWon) dayLabel(null) else withRadar
+        val dailyRainLabelText = withoutRadar ?: withRadar
+        val dailyRainLabelIsRadar = radarWon && withoutRadar == null
+        val dailyRainRadarLabelText = withRadar.takeIf { radarWon && withoutRadar != null }
         val dailyRainPeakLabelText = com.weatherwidget.shared.util.DailyRainLabels.buildDailyRainPeakLabel(
             // The forecast's peak hour above a radar label would read as when the radar rain fell.
             dailyRainLabelText = dailyRainLabelText.takeUnless { dailyRainLabelIsRadar },
@@ -441,23 +461,31 @@ object DailyColumnBuilder {
             dayPeakAt = resolvedPrecip.dayPeakAt,
             use24HourClock = use24HourClock,
         )
-        val nightRainLabelText = com.weatherwidget.shared.util.DailyRainLabels.buildNightRainLabel(
-            date = date,
-            today = today,
-            isPastDate = isPast,
-            nightPrecipProbability = resolvedPrecip.nightPrecip,
-            observedNightPrecipMm = actual?.precipNightMm,
-            forecastNightAmountMm = com.weatherwidget.shared.util.DailyRainLabels.nightForecastAmountMm(
-                hourly = hourly,
-                displaySourceId = displaySourceId,
-                centerLat = centerLat,
-                centerLon = centerLon,
-                targetDate = date,
-            ),
-            nightInProgress = com.weatherwidget.shared.util.DailyRainLabels.isNightInProgress(date, now),
-            radar = radar?.night,
+        val forecastNightAmountMm = com.weatherwidget.shared.util.DailyRainLabels.nightForecastAmountMm(
+            hourly = hourly,
+            displaySourceId = displaySourceId,
+            centerLat = centerLat,
+            centerLon = centerLon,
+            targetDate = date,
         )
-        val nightRainLabelIsRadar = nightRainLabelText != null && nightRainLabelText == radar?.night?.kind?.dailyLabel
+        fun nightLabel(radarSummary: com.weatherwidget.shared.radar.RadarRain.Summary?) =
+            com.weatherwidget.shared.util.DailyRainLabels.buildNightRainLabel(
+                date = date,
+                today = today,
+                isPastDate = isPast,
+                nightPrecipProbability = resolvedPrecip.nightPrecip,
+                observedNightPrecipMm = actual?.precipNightMm,
+                forecastNightAmountMm = forecastNightAmountMm,
+                nightInProgress = com.weatherwidget.shared.util.DailyRainLabels.isNightInProgress(date, now),
+                radar = radarSummary,
+            )
+        // As the day: the night keeps its chance and radar's word rides above it, tiny (user, 2026-11-30).
+        val nightWithRadar = nightLabel(radar?.night)
+        val nightRadarWon = nightWithRadar != null && nightWithRadar == radar?.night?.kind?.dailyLabel
+        val nightWithoutRadar = if (nightRadarWon) nightLabel(null) else nightWithRadar
+        val nightRainLabelText = nightWithoutRadar ?: nightWithRadar
+        val nightRainLabelIsRadar = nightRadarWon && nightWithoutRadar == null
+        val nightRainRadarLabelText = radar?.night?.kind?.nightStackLabel?.takeIf { nightRadarWon && nightWithoutRadar != null }
 
         // Source-filtered noon cloud cover (shared with Android) drives both the bar split ratio and
         // the daily icon. The GENERIC_GAP exception applies only to climate-normal future days.
@@ -607,6 +635,8 @@ object DailyColumnBuilder {
             dailyRainLabelIsRadar = dailyRainLabelIsRadar,
             nightRainLabelIsRadar = nightRainLabelIsRadar,
             dailyRainPeakLabelText = dailyRainPeakLabelText,
+            dailyRainRadarLabelText = dailyRainRadarLabelText,
+            nightRainRadarLabelText = nightRainRadarLabelText,
             dailyRainPeakAt = resolvedPrecip.dayPeakAt.takeIf { dailyRainPeakLabelText != null },
             dayPrecipPeakAt = resolvedPrecip.dayPeakAt,
             nightRainLabelText = nightRainLabelText,

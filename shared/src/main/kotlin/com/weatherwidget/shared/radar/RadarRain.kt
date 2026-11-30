@@ -67,10 +67,21 @@ object RadarRain {
         val dailyLabel: String,
         /** Hourly rain graph label, after "Act 0 · " when a gauge measured 0. */
         val hourlyLabel: String,
+        /**
+         * The tiny word above a night chance ("rain" over "40%"), never wider than the % (user,
+         * 2026-11-30; plans/261130-daily-radar-label-above-chance.md).
+         */
+        val nightStackLabel: String = dailyLabel,
     ) {
         LIGHT_ECHO("light echo", "radar light echo"),
         SPRINKLES("sprinkles", "radar sprinkles"),
-        RAIN("rain (radar)", "radar rain"),
+        RAIN("rain radar", "radar rain", "rain"),
+        ;
+
+        companion object {
+            /** True when [text] is one of the daily radar labels. */
+            fun isDailyLabel(text: String): Boolean = entries.any { it.dailyLabel == text }
+        }
     }
 
     /**

@@ -670,7 +670,7 @@ fun DailyForecastGraph(
                 dayTextTopLeft.y + dayText.size.height,
             )
 
-            // Day rain chance above the high label, peak hour above that: shared rule.
+            // Day rain chance above the high label, peak hour above that, radar on top: shared rule.
             val rainText = day.dailyRainLabelText
             if (rainText != null) {
                 // Past (and opt-in future) columns have a thinner left bar than today's; the chance
@@ -700,12 +700,14 @@ fun DailyForecastGraph(
                         peakCeiling = minOf(labelCeiling, headerBottomPx - headerHeightPx),
                         pxPerDp = scale,
                         radar = day.dailyRainLabelIsRadar,
+                        radarText = day.dailyRainRadarLabelText,
                     ),
                     PLATFORM,
                 )?.let { labels ->
                     noteRawTop(labels.rawTop)
                     drawRainLabel(labels.rain)
                     labels.peak?.let(::drawRainLabel)
+                    labels.radar?.let(::drawRainLabel)
                 }
             }
 
@@ -738,8 +740,10 @@ fun DailyForecastGraph(
                     obstacles = nightLabelObstacles[index].orEmpty() + nightLabelObstacles[index + 1].orEmpty(),
                     floorInkTop = minOf(leftFloor, dayNameInkTops[index + 1] ?: leftFloor),
                     canvasWidth = size.width,
+                    canvasHeight = size.height,
                     pxPerDp = scale,
                     radar = day.nightRainLabelIsRadar,
+                    radarText = day.nightRainRadarLabelText,
                 )
             }
         }
@@ -749,7 +753,10 @@ fun DailyForecastGraph(
 
         // Every night label is laid out, in column order, before any is drawn, so each avoids those placed before it.
         DailyRainLabelLayout.layoutNights(rainHost, deferredNightLabels.mapNotNull { it() }, PLATFORM)
-            .forEach(::drawRainLabel)
+            .forEach { label ->
+                drawRainLabel(label)
+                label.below?.let(::drawRainLabel)
+            }
 
         val overlayContent = state.todayOverlay
         if (

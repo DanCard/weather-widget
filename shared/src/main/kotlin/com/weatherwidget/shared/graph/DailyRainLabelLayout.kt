@@ -56,6 +56,11 @@ object DailyRainLabelLayout {
         val anchorY: Float,
         /** What radar saw, not a gauge or forecast: drawn in [com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB]. */
         val radar: Boolean = false,
+        /**
+         * A night label's tiny radar word ([NightInput.radarText]), drawn just below it; null when
+         * none or when it had no clear room there.
+         */
+        val below: Placed? = null,
     ) {
         val left: Float get() = centerX - width / 2f
         val right: Float get() = centerX + width / 2f
@@ -71,6 +76,11 @@ object DailyRainLabelLayout {
          * [DailyTopStack] headroom.
          */
         val rawTop: Float,
+        /**
+         * What radar saw ([DayInput.radarText]), above [peak] (or [rain] without one), in
+         * [com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB]; null when none or over the ceiling.
+         */
+        val radar: Placed? = null,
     )
 
     data class DayInput(
@@ -99,6 +109,11 @@ object DailyRainLabelLayout {
         val pxPerDp: Float,
         /** [rainText] is what radar saw ([com.weatherwidget.shared.daily.DailyColumn.dailyRainLabelIsRadar]). */
         val radar: Boolean = false,
+        /**
+         * What radar saw, stacked small above the peak hour while [rainText] stays the chance
+         * ([com.weatherwidget.shared.daily.DailyColumn.dailyRainRadarLabelText]).
+         */
+        val radarText: String? = null,
     )
 
     /**
@@ -155,14 +170,39 @@ object DailyRainLabelLayout {
                 )
             }
         }
+        // Radar above the peak hour (or the chance), at the radar label's own size; like the peak
+        // it may rise into the header and is dropped only past [DayInput.peakCeiling].
+        val radarLine = input.radarText?.let { radarText ->
+            val radarScale = DailyRainLabels.rainLabelFontScale(input.isPast, input.probability, input.daysFromToday) *
+                DailyRainLabels.RADAR_FONT_SCALE
+            val radarSize = host.measure(radarText, Kind.PEAK, radarScale)
+            val gap = DailyRainLabels.RAIN_PEAK_GAP_DP * input.pxPerDp
+            val below = peak ?: rain
+            val radarTop = DailyRainLabelPlanner.resolveRainAboveAnchorTop(below.top, radarSize.height, gap)
+            stackRawTop = DailyRainLabelPlanner.resolveRainAboveAnchorTop(stackRawTop, radarSize.height, gap)
+            if (radarTop < input.peakCeiling) {
+                Log.d(
+                    TAG,
+                    "dayRadarLabel skipped: platform=$platform date=${input.date} text=\"$radarText\"" +
+                        " reason=ceiling top=${radarTop.r()} peakCeiling=${input.peakCeiling.r()}",
+                )
+                null
+            } else {
+                Placed(
+                    Kind.PEAK, radarText, radarScale, input.centerX, radarTop, radarSize.width, radarSize.height,
+                    radarTop + radarSize.baseline, if (peak != null) "ABOVE_PEAK" else "ABOVE_RAIN", below.top, radar = true,
+                )
+            }
+        }
         Log.v(
             TAG,
             "dayRainLabel placement: platform=$platform date=${input.date} text=\"${input.rainText}\"" +
                 " anchorTop=${anchorTop.r()} highTop=${input.highLabelTop?.r()} snapshotTop=${input.snapshotBarTop?.r()}" +
                 " top=${top.r()} bottom=${rain.bottom.r()} rawTop=${rawTop.r()} ceiling=${input.ceiling.r()}" +
-                " peak=${peak?.let { "\"${it.text}\"@${it.top.r()}" }}",
+                " peak=${peak?.let { "\"${it.text}\"@${it.top.r()}" }}" +
+                " radar=${radarLine?.let { "\"${it.text}\"@${it.top.r()}" }}",
         )
-        return DayLabels(rain, peak, stackRawTop)
+        return DayLabels(rain, peak, stackRawTop, radarLine)
     }
 
     data class NightInput(
@@ -202,6 +242,14 @@ object DailyRainLabelLayout {
         val bitmapScale: Float = 1f,
         /** [text] is what radar saw ([com.weatherwidget.shared.daily.DailyColumn.nightRainLabelIsRadar]). */
         val radar: Boolean = false,
+        /**
+         * Radar's word ("rain"), tiny under [text] and never wider than it
+         * ([com.weatherwidget.shared.daily.DailyColumn.nightRainRadarLabelText]). The chance is placed
+         * as if the word were not there; the word shows only where it has clear room below it.
+         */
+        val radarText: String? = null,
+        /** Canvas bottom: the radar word's ink never reaches past it. */
+        val canvasHeight: Float = Float.MAX_VALUE,
     )
 
     /**
@@ -299,13 +347,18 @@ object DailyRainLabelLayout {
 
         val best = chosen.result.best
         val size = chosen.size
-        val label = Placed(
+        val chance = Placed(
             Kind.NIGHT, input.text, chosen.scale, best.centerX, best.top, size.width, size.height,
             best.top + size.baseline, chosen.placement, chosen.anchorInkBottom, radar = input.radar,
         )
-        val labelInk = DailyRainLabelPlanner.Box(
-            label.left + chosen.ink.left, label.top + chosen.ink.top, label.left + chosen.ink.right, label.top + chosen.ink.bottom,
+        val chanceInk = DailyRainLabelPlanner.Box(
+            chance.left + chosen.ink.left, chance.top + chosen.ink.top, chance.left + chosen.ink.right, chance.top + chosen.ink.bottom,
         )
+        // The % is the interesting part (user, 2026-11-30): it is placed as if the word were not
+        // there, and the word goes under it only where that is clear.
+        val word = input.radarText?.let { nightRadarWordBelow(host, input, it, chance, chanceInk, obstacles, platform) }
+        val label = chance.copy(below = word?.first)
+        val labelInk = word?.second?.let { chanceInk.union(it) } ?: chanceInk
         val runner = chosen.result.runnerUp
         Log.v(
             TAG,
@@ -318,6 +371,7 @@ object DailyRainLabelLayout {
                 " runnerUp=${runner?.let { "(${it.centerX.r()},${it.top.r()},${it.score.r()})" }}" +
                 " ink=(${labelInk.left.r()},${labelInk.top.r()},${labelInk.right.r()},${labelInk.bottom.r()})" +
                 " floorInkTop=${input.floorInkTop.r()} edgeMargin=${edge.r()} bitmapScale=${input.bitmapScale}" +
+                " radarBelow=${word?.first?.let { "\"${it.text}\"@${it.top.r()} w=${it.width.r()} scale=${"%.2f".format(it.fontScale)}" }}" +
                 " obstacles=${obstacles.size}",
         )
         return label to labelInk
@@ -333,6 +387,67 @@ object DailyRainLabelLayout {
         val anchorInkBottom: Float,
         val result: NightRainLabelPlacer.Result,
     )
+
+    /**
+     * The tiny radar word under a placed night chance: [DailyRainLabels.NIGHT_RADAR_STACK_SCALE] of the
+     * chance's size, shrunk further so it is never wider than the chance, its ink
+     * [NIGHT_RADAR_WORD_GAP_DP] under the chance's ink. Null (logged) when it would touch any
+     * obstacle or earlier label, or pass the canvas bottom: no room, no word (user, 2026-11-30).
+     * Returns the word and its ink.
+     */
+    private fun nightRadarWordBelow(
+        host: Host,
+        input: NightInput,
+        word: String,
+        chance: Placed,
+        chanceInk: DailyRainLabelPlanner.Box,
+        obstacles: List<DailyRainLabelPlanner.Box>,
+        platform: String,
+    ): Pair<Placed, DailyRainLabelPlanner.Box>? {
+        val p = input.pxPerDp
+        var scale = chance.fontScale * DailyRainLabels.NIGHT_RADAR_STACK_SCALE
+        var size = host.measure(word, Kind.NIGHT, scale)
+        if (size.width > chance.width && size.width > 0f) {
+            scale *= chance.width / size.width
+            size = host.measure(word, Kind.NIGHT, scale)
+        }
+        val ink = host.ink(word, Kind.NIGHT, scale) ?: DailyRainLabelPlanner.Box(0f, 0f, size.width, size.baseline)
+        val top = chanceInk.bottom + NIGHT_RADAR_WORD_GAP_DP * p - ink.top
+        val left = chance.centerX - size.width / 2f
+        val wordInk = ink.shift(left, top)
+        val clearance = NIGHT_RADAR_WORD_GAP_DP * p
+        val hit = obstacles.firstOrNull {
+            wordInk.left < it.right + clearance && wordInk.right > it.left - clearance &&
+                wordInk.top < it.bottom + clearance && wordInk.bottom > it.top - clearance
+        }
+        // Ink inside the canvas is visible; the day names run as low.
+        val pastBottom = wordInk.bottom > input.canvasHeight
+        if (hit != null || pastBottom) {
+            Log.v(
+                TAG,
+                "nightRadarWord skipped: platform=$platform date=${input.date} text=\"$word\" under=\"${chance.text}\"" +
+                    " reason=${if (pastBottom) "canvas_bottom" else "collision"}" +
+                    " ink=(${wordInk.left.r()},${wordInk.top.r()},${wordInk.right.r()},${wordInk.bottom.r()})" +
+                    " hit=${hit?.let { "(${it.left.r()},${it.top.r()},${it.right.r()},${it.bottom.r()})" }}" +
+                    " canvasHeight=${input.canvasHeight.r()}",
+            )
+            return null
+        }
+        val placed = Placed(
+            Kind.NIGHT, word, scale, chance.centerX, top, size.width, size.height, top + size.baseline,
+            "NIGHT_RADAR_BELOW", chanceInk.bottom, radar = true,
+        )
+        return placed to wordInk
+    }
+
+    private fun DailyRainLabelPlanner.Box.shift(dx: Float, dy: Float) =
+        DailyRainLabelPlanner.Box(left + dx, top + dy, right + dx, bottom + dy)
+
+    private fun DailyRainLabelPlanner.Box.union(o: DailyRainLabelPlanner.Box) =
+        DailyRainLabelPlanner.Box(minOf(left, o.left), minOf(top, o.top), maxOf(right, o.right), maxOf(bottom, o.bottom))
+
+    /** Gap (dp) between a night chance's ink and the radar word's ink under it, and the word's clearance. */
+    private const val NIGHT_RADAR_WORD_GAP_DP = 1f
 
     private fun Float.r(): String = "%.1f".format(this)
 }

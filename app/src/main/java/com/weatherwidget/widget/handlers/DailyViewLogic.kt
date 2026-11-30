@@ -564,6 +564,8 @@ object DailyViewLogic {
                             nighttimePrecipProbability = column.nightPrecipProbability,
                             dailyRainLabelText = column.dailyRainLabelText,
                             dailyRainPeakLabelText = column.dailyRainPeakLabelText,
+                            dailyRainRadarLabelText = column.dailyRainRadarLabelText,
+                            nightRainRadarLabelText = column.nightRainRadarLabelText,
                             nightRainLabelText = column.nightRainLabelText,
                             dailyRainLabelIsRadar = column.dailyRainLabelIsRadar,
                             nightRainLabelIsRadar = column.nightRainLabelIsRadar,

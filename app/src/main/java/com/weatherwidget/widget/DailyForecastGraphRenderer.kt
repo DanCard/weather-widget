@@ -138,6 +138,10 @@ object DailyForecastGraphRenderer {
         val dailyRainLabelText: String? = null,
         /** When the daytime chance peaks ("1pm"), drawn above [dailyRainLabelText]; null = none. */
         val dailyRainPeakLabelText: String? = null,
+        /** What radar saw, drawn small above the peak hour (shared DailyColumn.dailyRainRadarLabelText). */
+        val dailyRainRadarLabelText: String? = null,
+        /** What radar saw at night, tiny above the night % (shared DailyColumn.nightRainRadarLabelText). */
+        val nightRainRadarLabelText: String? = null,
         val nightRainLabelText: String? = null,
         /** The day / night label is what radar saw (DailyColumn): drawn in RadarRain.LABEL_ARGB. */
         val dailyRainLabelIsRadar: Boolean = false,
