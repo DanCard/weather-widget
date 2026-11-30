@@ -295,7 +295,11 @@ fun PrecipitationGraph(
             override fun descent(scale: Float) = textMeasurer.measure("Ag", style(scale)).let { it.size.height - it.firstBaseline }
         }
         val windowBlocks = com.weatherwidget.shared.graph.RainWindowLabels.place(
-            blocks = com.weatherwidget.shared.graph.RainWindowLabels.blocks(rainHours, selectedRain),
+            blocks = com.weatherwidget.shared.graph.RainWindowLabels.blocks(
+                rainHours,
+                selectedRain,
+                headingStyle = com.weatherwidget.shared.graph.RainWindowLabels.headingStyleAt(now),
+            ),
             measure = windowMeasure,
             widthPx = w,
             graphTop = graphTop,

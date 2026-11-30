@@ -320,7 +320,8 @@ rain.
 
 Rain graph amount labels: in day/night mode (desktop always; Android at the zooms that use
 `RainPeriodSelection.Mode.DAY_NIGHT`) each window is one block (`RainWindowLabels`, both platforms;
-`plans/261129-rain-graph-grouped-window-labels.md`): a small "8a–8p" / "8p–8a" heading, then "Pred" and
+`plans/261129-rain-graph-grouped-window-labels.md`): a small heading that alternates every 3 minutes
+between "8a–8p" / "8p–8a" and "Day" / "Night" (`RainWindowLabels.headingStyleAt`), then "Pred" and
 "Act" lines (small word, full-size amount), then the radar note; empty lines are left out. A block with an
 Act line sits over the window's elapsed hours, as Act did; it is placed as one box by
 `RainAmountLabelPlacer.placeBox`. The window-total and per-hour modes keep single-line labels.

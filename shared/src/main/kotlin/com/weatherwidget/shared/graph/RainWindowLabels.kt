@@ -2,13 +2,15 @@ package com.weatherwidget.shared.graph
 
 import com.weatherwidget.shared.util.DailyRainLabels
 import com.weatherwidget.shared.util.HourLabelFormatter
+import java.time.LocalDateTime
+import java.time.ZoneId
 
 /**
  * The rain graph's day/night labels as one block per window, both platforms
  * (plans/261129-rain-graph-grouped-window-labels.md):
  *
  * ```
- *   8a–8p          heading, small
+ *   8a–8p (or Day) heading, small — alternates every 3 min
  *  Pred .13in      "Pred" small, amount full size
  *  Act  .11in      "Act" small, amount full size
  *  radar sprinkles radar no gauge measured
@@ -25,8 +27,22 @@ object RainWindowLabels {
     /** The radar note: smaller than an amount, as it is no measurement. */
     const val RADAR_SCALE = 0.85f
 
+    /** Alternation period for [headingStyleAt]: 3 min (coprime to Android's 2-min charger UI tick). */
+    const val HEADING_ALTERNATE_MS = 3L * 60_000L
+
     /** Gap between a run's word and its amount, in px per amount-size px of text height. */
     private const val WORD_GAP_EM = 0.25f
+
+    /** Whether the window heading shows hours ("8a–8p" / "8p–8a") or "Day" / "Night". */
+    enum class HeadingStyle { HOURS, DAY_NIGHT }
+
+    /** Alternates [HeadingStyle.HOURS] and [HeadingStyle.DAY_NIGHT] every [HEADING_ALTERNATE_MS]. */
+    fun headingStyleAt(nowMs: Long): HeadingStyle =
+        if (Math.floorDiv(nowMs, HEADING_ALTERNATE_MS) % 2L == 0L) HeadingStyle.HOURS else HeadingStyle.DAY_NIGHT
+
+    /** Local-time overload for renderers holding a [LocalDateTime] instead of epoch ms. */
+    fun headingStyleAt(time: LocalDateTime, zone: ZoneId = ZoneId.systemDefault()): HeadingStyle =
+        headingStyleAt(time.atZone(zone).toInstant().toEpochMilli())
 
     /** What colour a run takes; each platform maps it to its paint. */
     enum class Role { HEADING, PRED, ACT, RADAR }
@@ -38,7 +54,11 @@ object RainWindowLabels {
     data class Block(val isDay: Boolean, val lines: List<Line>, val anchorX: Float)
 
     /** Each window's block, in time order; windows with no Pred, Act or radar line are absent. */
-    fun blocks(hours: List<RainPeriodSelection.RainHour>, periods: RainPeriodSelection.RainPeriods): List<Block> {
+    fun blocks(
+        hours: List<RainPeriodSelection.RainHour>,
+        periods: RainPeriodSelection.RainPeriods,
+        headingStyle: HeadingStyle = HeadingStyle.HOURS,
+    ): List<Block> {
         val runs = RainPeriodSelection.dayNightRuns(hours)
         fun runOf(period: RainPeriodSelection.RainPeriod) =
             runs.indexOfFirst { period.startIndex in it.startIndex..it.endIndex }
@@ -47,7 +67,7 @@ object RainWindowLabels {
             .filterKeys { it >= 0 }
         return byRun.toSortedMap().map { (runIndex, entries) ->
             val run = runs[runIndex]
-            val lines = mutableListOf(Line(listOf(Run(heading(run.isDay), SMALL_SCALE, Role.HEADING))))
+            val lines = mutableListOf(Line(listOf(Run(heading(run.isDay, headingStyle), SMALL_SCALE, Role.HEADING))))
             entries.firstOrNull { it.second == Role.PRED }?.first?.let {
                 lines += Line(listOf(Run("Pred", SMALL_SCALE, Role.PRED), Run(DailyRainLabels.formatPrecipAmount(it.totalAmountMm), 1f, Role.PRED)))
             }
@@ -66,11 +86,14 @@ object RainWindowLabels {
         }
     }
 
-    /** "8a–8p" / "8p–8a", in the hourly footer's hour format. */
-    fun heading(isDay: Boolean): String {
-        val day = HourLabelFormatter.hourLabel(DayNightHours.DAY_START_HOUR)
-        val night = HourLabelFormatter.hourLabel(DayNightHours.DAY_END_HOUR)
-        return if (isDay) "$day–$night" else "$night–$day"
+    /** "8a–8p" / "8p–8a" (in the hourly footer's hour format) or "Day" / "Night". */
+    fun heading(isDay: Boolean, style: HeadingStyle = HeadingStyle.HOURS): String = when (style) {
+        HeadingStyle.HOURS -> {
+            val day = HourLabelFormatter.hourLabel(DayNightHours.DAY_START_HOUR)
+            val night = HourLabelFormatter.hourLabel(DayNightHours.DAY_END_HOUR)
+            if (isDay) "$day–$night" else "$night–$day"
+        }
+        HeadingStyle.DAY_NIGHT -> if (isDay) "Day" else "Night"
     }
 
     /** One run where to draw it: left edge [x], [baseline]. */

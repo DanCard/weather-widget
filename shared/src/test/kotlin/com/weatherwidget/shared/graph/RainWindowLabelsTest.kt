@@ -84,4 +84,36 @@ class RainWindowLabelsTest {
         assertTrue(pred[1].x > pred[0].x)
         assertTrue(!placed[0].bounds.intersects(placed[1].bounds))
     }
+
+    @Test
+    fun `DAY_NIGHT heading style labels windows Day and Night`() {
+        val periods = RainPeriodSelection.selectPeriods(hours, RainPeriodSelection.Mode.DAY_NIGHT, 10f)
+        val blocks = RainWindowLabels.blocks(hours, periods, RainWindowLabels.HeadingStyle.DAY_NIGHT)
+        println("RainWindowLabelsTest day/night blocks=${blocks.map(::lines)}")
+        assertEquals(
+            listOf(
+                listOf("Day", "Pred .13in", "Act .11in"),
+                listOf("Night", "Pred .02in", "Act .02in"),
+            ),
+            blocks.map(::lines),
+        )
+    }
+
+    @Test
+    fun `headingStyleAt alternates every 3 minutes and LocalDateTime matches epoch ms`() {
+        val step = RainWindowLabels.HEADING_ALTERNATE_MS
+        assertEquals(RainWindowLabels.HeadingStyle.HOURS, RainWindowLabels.headingStyleAt(0L))
+        assertEquals(RainWindowLabels.HeadingStyle.HOURS, RainWindowLabels.headingStyleAt(step - 1L))
+        assertEquals(RainWindowLabels.HeadingStyle.DAY_NIGHT, RainWindowLabels.headingStyleAt(step))
+        assertEquals(RainWindowLabels.HeadingStyle.DAY_NIGHT, RainWindowLabels.headingStyleAt(2L * step - 1L))
+        assertEquals(RainWindowLabels.HeadingStyle.HOURS, RainWindowLabels.headingStyleAt(2L * step))
+
+        val zone = java.time.ZoneOffset.UTC
+        val t0 = LocalDateTime.of(2026, 11, 29, 21, 0)
+        val t3 = t0.plusMinutes(3)
+        val t6 = t0.plusMinutes(6)
+        assertEquals(RainWindowLabels.HeadingStyle.HOURS, RainWindowLabels.headingStyleAt(t0, zone))
+        assertEquals(RainWindowLabels.HeadingStyle.DAY_NIGHT, RainWindowLabels.headingStyleAt(t3, zone))
+        assertEquals(RainWindowLabels.HeadingStyle.HOURS, RainWindowLabels.headingStyleAt(t6, zone))
+    }
 }

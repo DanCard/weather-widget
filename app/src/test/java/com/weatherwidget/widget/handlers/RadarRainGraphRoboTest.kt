@@ -104,6 +104,17 @@ class RadarRainGraphRoboTest {
         val radarLines = layout.windowBlocks.flatMap { b -> b.block.lines.filter { l -> l.runs.any { it.role == com.weatherwidget.shared.graph.RainWindowLabels.Role.RADAR } } }
         assertEquals(listOf("Act 0 · radar sprinkles"), radarLines.map { l -> l.runs.single().text })
         assertTrue(layout.windowBlocks.none { b -> b.text.contains("Act .") })
+
+        // Heading alternates between "8a–8p" and "Day" on a 3-minute clock bucket.
+        val headingNow = layout.windowBlocks.single().block.lines.first().runs.single().text
+        val layoutThreeMinLater = PrecipitationGraphRenderer.calculateLayout(
+            hours = hours, widthPx = 1200, heightPx = 400, currentTime = now.plusMinutes(3),
+            rainLabelMode = com.weatherwidget.shared.graph.RainPeriodSelection.Mode.DAY_NIGHT,
+            showHourlyIcons = false, textMeasurer = measurer,
+        )
+        val headingLater = layoutThreeMinLater.windowBlocks.single().block.lines.first().runs.single().text
+        println("RadarRainGraphRoboTest headings: now=$headingNow +3m=$headingLater")
+        assertEquals(setOf("8a–8p", "Day"), setOf(headingNow, headingLater))
     }
 
     /** The daily view's request carries radar per date into the render data, flagged for the radar colour. */

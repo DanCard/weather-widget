@@ -339,7 +339,11 @@ object PrecipitationGraphRenderer {
 
         val grouped = rainLabelMode == RainLabelMode.DAY_NIGHT
         val windowBlocks = if (!grouped) emptyList() else com.weatherwidget.shared.graph.RainWindowLabels.place(
-            blocks = com.weatherwidget.shared.graph.RainWindowLabels.blocks(rainHours, selected),
+            blocks = com.weatherwidget.shared.graph.RainWindowLabels.blocks(
+                rainHours,
+                selected,
+                headingStyle = com.weatherwidget.shared.graph.RainWindowLabels.headingStyleAt(currentTime),
+            ),
             measure = object : com.weatherwidget.shared.graph.RainWindowLabels.Measure {
                 override fun width(text: String, scale: Float) = textMeasurer.measureRunText(text, scale)
                 override fun ascent(scale: Float) = textMeasurer.getRunBounds(scale).first
