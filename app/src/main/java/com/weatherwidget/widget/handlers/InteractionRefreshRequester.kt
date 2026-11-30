@@ -23,7 +23,14 @@ internal class InteractionRefreshRequester(
         },
     private val forcedRequest:
         (Context, String, ExistingWorkPolicy, Long, String?) -> RefreshNotice =
-        RefreshScheduler::enqueueForcedRefresh,
+        { context, reason, policy, delayMs, targetSourceId ->
+            // A tap's one-source refresh runs in-process at once (plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md).
+            if (targetSourceId != null && delayMs == 0L) {
+                RefreshScheduler.requestTapForecastRefresh(context, reason, targetSourceId)
+            } else {
+                RefreshScheduler.enqueueForcedRefresh(context, reason, policy, delayMs, targetSourceId)
+            }
+        },
 ) {
     suspend fun requestIfStale(
         context: Context,

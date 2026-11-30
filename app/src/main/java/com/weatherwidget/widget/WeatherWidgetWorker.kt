@@ -88,17 +88,26 @@ class WeatherWidgetWorker
             deferForStartupCooldown(requested)?.let { return it }
             deferForInteraction(requested)?.let { return it }
             val input = dropSatisfiedForce(requested)
+            // The retry of a tap's in-process fetch: nothing left to do once that fetch succeeded.
+            if (requested.tapFallback && requested.forceRefresh && !input.forceRefresh) {
+                appLogDao.log(
+                    com.weatherwidget.shared.util.TapForecastRefreshRun.TAG,
+                    "source=${input.targetSourceId} reason=${input.currentTempReason} phase=fallback_skip cause=satisfied",
+                    "INFO",
+                )
+                return Result.success()
+            }
+            if (requested.tapFallback) {
+                appLogDao.log(
+                    com.weatherwidget.shared.util.TapForecastRefreshRun.TAG,
+                    "source=${input.targetSourceId} reason=${input.currentTempReason} phase=fallback_run attempt=$runAttemptCount",
+                    "INFO",
+                )
+            }
             val device = measureDeviceContext()
             if (device.isScreenInteractive) UsageHoursTracker.sight(context) else UsageHoursTracker.advance(context)
             PreUnplugFetchScheduler.runner(context).observePower(device.isCharging)
-            appLogDao.log(
-                "SYNC_START",
-                "uiOnly=${input.uiOnlyRefresh}, force=${input.forceRefresh}, target=${input.targetSourceId ?: "all"}, " +
-                    "currentOnly=${input.currentTempOnly}, opportunistic=${input.opportunisticCurrentTemp}, " +
-                    "battery=${device.batteryLevel}%, plugged=${device.isCharging}, " +
-                    "interactive=${device.isScreenInteractive}, reason=${input.currentTempReason}, " +
-                    "obsBackfillOnly=${input.observationBackfillMode}, lastFullFetch=${device.lastFullFetchAgeSeconds}s ago",
-            )
+            appLogDao.log("SYNC_START", input.syncStartLine(device))
 
             // No global "just fetched, skip" gate here. Per-source freshness is enforced one layer
             // down, in ForecastRepository.getWeatherData → ForecastFetchCoordinator.requiresNetworkFetch
@@ -113,7 +122,7 @@ class WeatherWidgetWorker
             completeLegacyDefaultMigration()
 
             if (input.uiOnlyRefresh) {
-                return fullSyncPipeline.run(input, device, stopReason)
+                return fullSyncPipeline.run(input, device) { stopReason }
             }
 
             // Everything that is not a repaint runs on the low-priority sync pool, so it yields the
@@ -133,7 +142,7 @@ class WeatherWidgetWorker
                     } else if (input.nonPrimaryCurrentTempOnly) {
                         handleNonPrimaryCurrentTempOnlyWork(input, device)
                     } else {
-                        fullSyncPipeline.run(input, device, stopReason)
+                        fullSyncPipeline.run(input, device) { stopReason }
                     }
                 }
             }
@@ -705,24 +714,7 @@ class WeatherWidgetWorker
 
         // ---- diagnostics ----
 
-        private fun measureDeviceContext(): DeviceContext {
-            val snapshot = BatterySnapshotProvider.snapshot(context)
-            val isScreenInteractive = isScreenInteractive()
-            val lastFullFetchMs = weatherRepository.lastNetworkFetchTimeMs
-            val lastFullFetchAge = if (lastFullFetchMs > 0) (System.currentTimeMillis() - lastFullFetchMs) / 1000 else -1
-            return DeviceContext(
-                isCharging = snapshot.isCharging,
-                batteryLevel = snapshot.batteryLevel,
-                isScreenInteractive = isScreenInteractive,
-                lastFullFetchAgeSeconds = lastFullFetchAge,
-                wakeAtMs = PreUnplugFetchScheduler.nextWake(context)?.atMs,
-            )
-        }
-
-        private fun isScreenInteractive(): Boolean {
-            val powerManager = context.getSystemService(Context.POWER_SERVICE) as android.os.PowerManager
-            return powerManager.isInteractive
-        }
+        private fun measureDeviceContext(): DeviceContext = DeviceContext.measure(context, weatherRepository.lastNetworkFetchTimeMs)
 
         /**
          * Never fabricates a place name. This used to answer "Mountain View, CA" for the hard-default
@@ -825,6 +817,14 @@ class WeatherWidgetWorker
              * ([com.weatherwidget.shared.util.DailyForecastWrite]).
              */
             const val KEY_USER_REFRESH = "user_refresh"
+
+            /**
+             * The WorkManager retry armed beside a tap's in-process fetch
+             * ([com.weatherwidget.shared.util.TapForecastRefreshRun]): it ends at once when that fetch
+             * has already succeeded, and runs the forced sync only when it did not (process frozen or
+             * killed mid-fetch).
+             */
+            const val KEY_TAP_FALLBACK = "tap_fallback"
 
             /**
              * Settings → Refresh data: an untargeted forced sync skips the recently-viewed gate and

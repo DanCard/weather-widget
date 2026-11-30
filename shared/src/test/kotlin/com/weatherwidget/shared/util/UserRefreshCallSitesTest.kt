@@ -26,6 +26,21 @@ class UserRefreshCallSitesTest {
         assertEquals(2, UserRefreshCallSites.count(src, fetch))
     }
 
+    /** TapForecastRefreshRun.request runs its host's fetch on the runner it is given (plans/261130-…-samsung-job-stop.md). */
+    @Test
+    fun `a fetch in a host passed to tapForecastRun request is covered, one after it is not`() {
+        val src = """
+            val notice = tapForecastRun.request(
+                host = object : Host {
+                    override suspend fun fetch(id: String) = repo.fetchSourceOnDemand(lat, lon)
+                },
+                runner = refreshRunner,
+            )
+            repo.fetchSourceOnDemand(e, f)
+        """.trimIndent()
+        assertEquals(listOf(7), UserRefreshCallSites.uncovered(src, fetch))
+    }
+
     @Test
     fun `afterDetached argument, nested braces and string templates stay inside the block`() {
         val src = """

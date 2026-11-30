@@ -275,8 +275,8 @@ loop; the tail's fill and its unreachable retry replace both.
 
 1. **Fast path:** fetch (with the source's `SourceFetchTable` follow-ups), then `DailyHistoryRun.afterFetch`
    (the rain-chance freeze must see every fetch), then the paint from cached actuals, then a tail request
-   (`TARGETED_SYNC stage=painted|tail_scheduled`). On Android the worker returns here, so the next toggle on
-   the serial sync queue starts at once.
+   (`TARGETED_SYNC stage=painted|tail_scheduled`). On Android the run returns here, so a source's next
+   forced sync starts at once.
 2. **Tail** (`POST_SYNC_ACTUALS_RUN` / `_RESULT changed= ms=`): serves the requested sources plus every
    visible one, with `:shared` owning every step:
    - the NWS history fill (`NwsGapFillRun.dailyForSources`); when NWS is unreachable, the runner re-arms
@@ -325,6 +325,23 @@ source_switched`; desktop's no-hourly state is keyed on the displayed source). H
 User Refresh, source switches, history-specific refills, and
 location changes have their own targeted scope. These paths do not make routine forecast cadence
 equivalent to "fetch everything on every interaction."
+
+<a id="tap-forecast-refresh"></a>**A tap's one-source forecast refresh runs in-process at once** (both platforms; `:shared`
+`TapForecastRefreshRun`; `plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md`). The widget's
+Refresh, a source toggle onto a stale source, and a viewing-stale tap start the forced fetch of that source
+on `UserRefreshRunner` (Android: the worker's own `FullSyncPipeline`, `SYNC_START … inline=true`; desktop:
+the daemon `FetchRequest`). One fetch per source at a time: a second tap on a source still fetching shows
+"in progress" and starts nothing; taps on different sources never wait on each other. Each logs
+`TAP_FORECAST_REFRESH source=… reason=… phase=start fallback=…`, then `phase=done|failed ms=…`.
+Android also arms a WorkManager retry of the same source, delayed 8 s
+(`TapForecastRefreshRun.FALLBACK_DELAY_MS`), under that source's own unique work
+(`weather_widget_forced_<SOURCE>`, `KEEP`, input `tap_fallback`). It ends at once if the source was fetched
+since the tap (`phase=fallback_skip cause=satisfied`), and runs the forced sync if not (`phase=fallback_run`,
+e.g. the process was frozen or killed mid-fetch). A retry already waiting for the source is kept; one the
+system stopped and never restarted (an attempt counted, a stop reason set, back to `ENQUEUED`) logs `FORCED_SYNC_STALLED`, and the
+tap's in-process fetch runs anyway. On the Fold 4 (2026-11-30) Samsung's Olaf restriction stopped the head of
+the old shared chain (`stop_reason=11`) and three later source taps sat `BLOCKED` behind it while their
+notices said "queued".
 
 A user location change (setup screen / location picker / previous-location toggle) shows the new site's
 cached graph at once when it has one. A move is not a look: on both platforms only the background cadence
@@ -420,10 +437,13 @@ last 10 minutes (`Plan.withoutRecentlyTried`; `FetchMetadata` stores each try, s
 limit is per source: fetching others never holds back one that is due. Held sources log
 `NET_FETCH_THROTTLED sources=…`. Forced fetches and a site with no cached forecast skip the limit.
 
-A forced refresh for one source queues behind a pending all-sources sync unless one for that source
-is already pending, because an all-sources sync skips gated sources. If it did fetch the source, the
-follow-up coalesces under the repository lock (`ForcedRefreshSatisfaction`). Missing-actuals refreshes
-force only the displayed source.
+A forced sync of one source queues under its own unique work (`WidgetWorkScheduler.forcedWorkName`:
+`weather_widget_forced_<SOURCE>`; untargeted forced syncs keep `weather_widget_one_time`), so it never
+waits behind a sync for another source, and `KEEP` joins only a sync already forced for the same source.
+Two forced fetches of one source that overlap coalesce under the repository lock
+(`ForcedRefreshSatisfaction`). Missing-actuals refreshes force only the displayed source. Taps fetch
+in-process first ([tap forecast refresh](#tap-forecast-refresh)). A stale-source tap's 30 s debounce
+(`RefreshScheduler.refreshIfStale`) is per reason and source, so toggling NWS then Silurian refreshes both.
 
 ### User-initiated refresh throttle (10-minute limit)
 

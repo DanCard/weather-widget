@@ -100,7 +100,7 @@ class FullSyncPipelineLocationChangeCacheTest {
 
     private suspend fun runBannerSync(cacheAdopted: Boolean): Fetch {
         coEvery { painter.adoptCachedNewSite(any(), any(), any(), any(), any()) } returns cacheAdopted
-        pipeline().run(bannerInput(), device(), stopReason = 0)
+        pipeline().run(bannerInput(), device(), stopReason = { 0 })
         val force = slot<Boolean>()
         val fetchContext = mutableListOf<ForecastFetchContext?>()
         coVerify(exactly = 1) {
@@ -127,7 +127,7 @@ class FullSyncPipelineLocationChangeCacheTest {
     fun `a replay whose deferral already adopted the cache skips the probe and runs unforced`() = runBlocking {
         // 2026-09-29 22:24:45: the replay re-probed and repainted Kyiv (4.7 s) after the deferral
         // had already drawn it and dropped the banner.
-        pipeline().run(bannerInput().copy(locationCacheAdopted = true), device(), stopReason = 0)
+        pipeline().run(bannerInput().copy(locationCacheAdopted = true), device(), stopReason = { 0 })
 
         coVerify(exactly = 0) { painter.adoptCachedNewSite(any(), any(), any(), any(), any()) }
         val force = slot<Boolean>()
@@ -189,7 +189,7 @@ class FullSyncPipelineLocationChangeCacheTest {
 
     @Test
     fun `interstitial changes never probe for a banner adoption`() = runBlocking {
-        pipeline().run(bannerInput().copy(locationChangeBanner = false), device(), stopReason = 0)
+        pipeline().run(bannerInput().copy(locationChangeBanner = false), device(), stopReason = { 0 })
 
         coVerify(exactly = 0) { painter.adoptCachedNewSite(any(), any(), any(), any(), any()) }
         coVerify(exactly = 1) { painter.paintLocationChangeInterstitial("Mountain View", any(), any(), any()) }

@@ -90,7 +90,7 @@ class FullSyncPipelineClimateSettleTest {
             true
         }
 
-        val run = async { pipeline().run(workInput(uiOnly = false), device(), stopReason = 0) }
+        val run = async { pipeline().run(workInput(uiOnly = false), device(), stopReason = { 0 }) }
         withTimeout(10_000) {
             settleStarted.await()
             while (!painted()) kotlinx.coroutines.delay(10)
@@ -110,7 +110,7 @@ class FullSyncPipelineClimateSettleTest {
 
     @Test
     fun `a paint-only run never settles normals`() = runBlocking {
-        pipeline().run(workInput(uiOnly = true), device(), stopReason = 0)
+        pipeline().run(workInput(uiOnly = true), device(), stopReason = { 0 })
         assertTrue("fixture: the repaint ran", painted())
         coVerify(exactly = 0) { weatherRepository.settleClimateNormals(any(), any(), any()) }
     }

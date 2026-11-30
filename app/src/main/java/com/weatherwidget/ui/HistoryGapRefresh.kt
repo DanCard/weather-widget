@@ -40,8 +40,7 @@ internal object HistoryGapRefresh {
             Log.d(TAG, "skip source=${source.id} widget=$widgetId reason=cooldown")
             return false
         }
-        // KEEP joins a pending sync for this source; one forced for another source would never
-        // fetch this one, so enqueueForcedSync queues a follow-up behind it instead.
+        // KEEP joins a pending sync forced for this same source (its own unique name), which fetches it.
         val enqueue = WidgetWorkScheduler.enqueueForcedSync(
             context = context,
             reason = reason(source),
@@ -49,7 +48,7 @@ internal object HistoryGapRefresh {
             targetSourceId = source.id,
         )
         stateManager.markMissingDataRefreshRequested(widgetId, source.id, REFRESH_TYPE)
-        Log.d(TAG, "enqueued source=${source.id} widget=$widgetId followUp=${enqueue.followUp}")
+        Log.d(TAG, "enqueued source=${source.id} widget=$widgetId name=${enqueue.uniqueName}")
         return true
     }
 }

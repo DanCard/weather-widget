@@ -264,6 +264,8 @@ internal fun runDesktopUiApplication() = application {
         // Every fetch that stores data runs in the daemon: this process exits 400 ms after its last
         // window closes (plans/261112-desktop-fetches-run-in-daemon.md). It only waits for the reply.
         val fetchClient = remember { DaemonFetchClient(appDataDir()) }
+        // One per process, like Android's: one fetch per source at a time.
+        val tapForecastRun = remember { com.weatherwidget.shared.util.TapForecastRefreshRun(System::currentTimeMillis) }
 
         val weatherService = remember(currentConfig?.lat, currentConfig?.lon, currentConfig?.settings?.weatherSource, currentConfig?.settings?.apiKeys, currentConfig?.personalStationWeight()) {
             currentConfig?.let {
@@ -1250,34 +1252,46 @@ internal fun runDesktopUiApplication() = application {
             }
 
             refreshInFlight = true
-            refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), refreshNoticeSurface(origin), origin, source.id)
             val startedAtMs = System.currentTimeMillis()
-            // The shared runner, as in requestFullRefresh: closing the window cannot cancel it.
-            val refresh = refreshRunner.start("user_refresh:$origin:${source.id}") {
-                fetchClient.send(
-                    FetchRequest(FetchRequest.Kind.FORECAST, source.id, cfg.lat, cfg.lon, origin, "user_refresh:$origin", userRefresh = true),
+            // The rule Android shares (`:shared` TapForecastRefreshRun): the fetch starts at once on the
+            // runner, so closing the window cannot cancel it. Desktop has no deferred retry.
+            val notice = try {
+                tapForecastRun.request(
+                    host = DesktopTapForecastHost(
+                        weatherDao = weatherDao,
+                        request = { sourceId, reason ->
+                            DesktopRefreshRequests.displayedForecast(sourceId, cfg.lat, cfg.lon, origin, allSources = false, reason = reason)
+                        },
+                        send = fetchClient::send,
+                    ) { sourceId, ok, error ->
+                        try {
+                            if (ok) {
+                                dataUpdateCount++
+                                notifyRefreshRequested()
+                                weatherDao.log("REFRESH_CLICK", "origin=$origin source=$sourceId completed", "INFO")
+                            } else {
+                                weatherDao.log(
+                                    "REFRESH_CLICK",
+                                    "origin=$origin source=$sourceId failed ${error?.let { "${it::class.simpleName}: ${it.message}" }}",
+                                    "WARN",
+                                )
+                            }
+                            announceRefreshDone(origin, sourceId, ok = ok, startedAtMs)
+                        } finally {
+                            refreshInFlight = false
+                        }
+                    },
+                    runner = refreshRunner,
+                    sourceId = source.id,
+                    sourceName = source.shortDisplayName,
+                    reason = "user_refresh:$origin",
                 )
+            } catch (e: Exception) {
+                refreshInFlight = false
+                throw e
             }
-            uiScope.launch {
-                try {
-                    refresh.await()
-                    dataUpdateCount++
-                    notifyRefreshRequested()
-                    weatherDao.log("REFRESH_CLICK", "origin=$origin source=${source.id} completed", "INFO")
-                    announceRefreshDone(origin, source.id, ok = true, startedAtMs)
-                } catch (e: kotlinx.coroutines.CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    weatherDao.log(
-                        "REFRESH_CLICK",
-                        "origin=$origin source=${source.id} failed ${e::class.simpleName}: ${e.message}",
-                        "WARN",
-                    )
-                    announceRefreshDone(origin, source.id, ok = false, startedAtMs)
-                } finally {
-                    refreshInFlight = false
-                }
-            }
+            if (notice !is RefreshNotice.Queued) refreshInFlight = false
+            refreshNotice.show(notice, refreshNoticeSurface(origin), origin, source.id)
         }
 
         if (statsVisible && currentConfig != null) {

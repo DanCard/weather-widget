@@ -159,7 +159,7 @@ class TargetedSyncPostActualsIntegrationTest {
 
     @Test
     fun `a targeted toggle sync paints after the rain-chance freeze and returns with no backfill or recompute`() = runBlocking {
-        val result = pipeline().run(targeted("toggle_api_stale", WeatherSource.OPEN_METEO.id), device(), stopReason = 0)
+        val result = pipeline().run(targeted("toggle_api_stale", WeatherSource.OPEN_METEO.id), device(), stopReason = { 0 })
         println("order=$order result=$result")
 
         assertTrue(result is androidx.work.ListenableWorker.Result.Success)
@@ -181,7 +181,7 @@ class TargetedSyncPostActualsIntegrationTest {
     fun `a failed targeted fetch still paints from cache but skips afterFetch and schedules no tail`() = runBlocking {
         every { widgetStateManager.isSourceErrored(WeatherSource.OPEN_METEO) } returns true
 
-        val result = pipeline().run(targeted("viewing_forecast_stale", WeatherSource.OPEN_METEO.id), device(), stopReason = 0)
+        val result = pipeline().run(targeted("viewing_forecast_stale", WeatherSource.OPEN_METEO.id), device(), stopReason = { 0 })
         println("failed targeted order=$order result=$result")
 
         assertTrue(result is androidx.work.ListenableWorker.Result.Success)
@@ -192,7 +192,7 @@ class TargetedSyncPostActualsIntegrationTest {
     @Test
     fun `three toggles in a row leave one tail`() = runBlocking {
         for (source in listOf(WeatherSource.GOOGLE_WEATHER, WeatherSource.OPEN_METEO, WeatherSource.SILURIAN)) {
-            pipeline().run(targeted("toggle_api_stale", source.id), device(), stopReason = 0)
+            pipeline().run(targeted("toggle_api_stale", source.id), device(), stopReason = { 0 })
         }
         val unfinished = tailWork().filterNot { it.state.isFinished }
         println("tails=${unfinished.map { it.state }}")
@@ -202,7 +202,7 @@ class TargetedSyncPostActualsIntegrationTest {
     @Test
     fun `Settings refresh of every source keeps the inline backfills and asks for no tail`() = runBlocking {
         // Settings sets KEY_ALL_SOURCES; it stays inline even with the screen on.
-        pipeline().run(targeted("manual_refresh", targetSourceId = null).copy(allSources = true), device(), stopReason = 0)
+        pipeline().run(targeted("manual_refresh", targetSourceId = null).copy(allSources = true), device(), stopReason = { 0 })
         println("order=$order")
 
         assertEquals(listOf("nwsBackfill", "metar", "afterFetch", "paint"), order)

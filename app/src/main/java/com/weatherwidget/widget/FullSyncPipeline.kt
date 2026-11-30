@@ -40,7 +40,12 @@ internal class FullSyncPipeline(
     private val painter: WidgetPaintCoordinator,
     private val metarRefresher: MetarObservationRefresher,
 ) {
-    suspend fun run(input: WorkInput, device: DeviceContext, stopReason: Int): ListenableWorker.Result {
+    /**
+     * [stopReason] is read when the run is cancelled, not at its start: WorkManager sets it on the
+     * stop (Samsung Olaf's `STOP_REASON_BACKGROUND_RESTRICTION` = 11, 2026-11-30), and a value read
+     * up front is always `STOP_REASON_NOT_STOPPED` (-256). [STOP_REASON_INLINE] for an in-process run.
+     */
+    suspend fun run(input: WorkInput, device: DeviceContext, stopReason: () -> Int): ListenableWorker.Result {
         val isUserForecastSync = !input.uiOnlyRefresh && input.forceRefresh
         if (isUserForecastSync) WidgetBackfillDeferral.policy.userSyncStarted()
         try {
@@ -177,7 +182,7 @@ internal class FullSyncPipeline(
                 )
             }
         } catch (e: CancellationException) {
-            appLogDao.log("SYNC_CANCELLED", "Worker cancelled. stopReason=$stopReason msg=${e.message}", "INFO")
+            appLogDao.log("SYNC_CANCELLED", "Worker cancelled. stopReason=${stopReason()} msg=${e.message}", "INFO")
             throw e
         } catch (e: Exception) {
             appLogDao.logException("SYNC_EXCEPTION", "Synchronization failed", e)
@@ -616,5 +621,8 @@ internal class FullSyncPipeline(
         private const val TAG = "FullSyncPipeline"
         private const val WORK_NAME_DEBUG_FAST_REFRESH = "weather_widget_debug_fast_refresh"
         private const val DEBUG_FAST_FULL_REFRESH_SECONDS = 0L
+
+        /** [run]'s stop reason for an in-process run ([AndroidTapForecastRefresher]): no WorkManager stop exists. */
+        const val STOP_REASON_INLINE = -1
     }
 }

@@ -88,9 +88,9 @@ class TestModeWorkNamesTest {
 
         enqueueUnder(WidgetWorkScheduler.WORK_NAME_ONE_TIME)
         WeatherDatabase.setIsTesting(true)
-        assertNull("real work is not test mode's", WidgetWorkScheduler.pendingOneTimeSync(context))
+        assertNull("real work is not test mode's", WidgetWorkScheduler.pendingForcedSync(context, targetSourceId = null))
 
         enqueueUnder("${WidgetWorkScheduler.WORK_NAME_ONE_TIME}_test")
-        assertNotNull(WidgetWorkScheduler.pendingOneTimeSync(context))
+        assertNotNull(WidgetWorkScheduler.pendingForcedSync(context, targetSourceId = null))
     }
 }

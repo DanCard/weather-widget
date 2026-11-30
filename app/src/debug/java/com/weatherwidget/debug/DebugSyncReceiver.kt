@@ -65,7 +65,7 @@ class DebugSyncReceiver : BroadcastReceiver() {
             }
             ACTION_FULL_SYNC -> {
                 val enqueued = WidgetWorkScheduler.enqueueForcedSync(appContext, REASON, ExistingWorkPolicy.KEEP)
-                Log.i(TAG, "enqueued forced full sync id=${enqueued.request.id} followUp=${enqueued.followUp}")
+                Log.i(TAG, "enqueued forced full sync id=${enqueued.request.id} name=${enqueued.uniqueName}")
             }
             ACTION_TOGGLE_API -> {
                 val widgetId = intent.getIntExtra(

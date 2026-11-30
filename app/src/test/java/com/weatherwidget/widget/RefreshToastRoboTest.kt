@@ -45,6 +45,11 @@ class RefreshToastRoboTest {
     private lateinit var db: WeatherDatabase
     private var clockMs = 100_000L
 
+    /** The in-process tap fetches requested (reason, source); the real refresher has its own integration test. */
+    private val tapRequests = mutableListOf<Pair<String, String>>()
+    private var tapNotice: (String) -> RefreshNotice = { source -> Queued(Kind.FORECAST, WeatherSource.fromId(source).shortDisplayName) }
+    private val realTapRequester = RefreshScheduler.tapForecastRequester
+
     @Before
     fun setup() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
@@ -59,10 +64,15 @@ class RefreshToastRoboTest {
         RefreshScheduler.setIsRefreshDisabledForTesting(false)
         context.getSharedPreferences("widget_refresh", Context.MODE_PRIVATE).edit().clear().commit()
         SourceQuotaBlocks.reset()
+        RefreshScheduler.tapForecastRequester = { _, reason, source, _ ->
+            tapRequests += reason to source
+            tapNotice(source)
+        }
     }
 
     @After
     fun teardown() {
+        RefreshScheduler.tapForecastRequester = realTapRequester
         RefreshToast.resetForTesting()
         SourceQuotaBlocks.reset()
         WeatherDatabase.resetInstanceForTesting()
@@ -140,10 +150,30 @@ class RefreshToastRoboTest {
     }
 
     @Test
-    fun `refreshIfStale - stale data queues the forecast and the current temperature`() = runBlocking {
+    fun `refreshIfStale - stale data fetches the source in-process and queues the current temperature`() = runBlocking {
         val notice = RefreshScheduler.refreshIfStale(context, 0L, "toggle_api", db.appLogDao(), WeatherSource.NWS.id)
 
-        assertEquals(Queued(Kind.BOTH), notice)
+        assertEquals(Queued(Kind.BOTH, "NWS"), notice)
+        assertEquals(listOf("stale_on_toggle_api" to WeatherSource.NWS.id), tapRequests)
+    }
+
+    /** Fold 4 2026-11-30: a Silurian toggle 22 s after an NWS toggle was skipped as "debounced". */
+    @Test
+    fun `refreshIfStale - the debounce is per source, so the next source's tap still refreshes`() = runBlocking {
+        RefreshScheduler.refreshIfStale(context, 0L, "toggle_api", db.appLogDao(), WeatherSource.NWS.id)
+        val silurian = RefreshScheduler.refreshIfStale(context, 0L, "toggle_api", db.appLogDao(), WeatherSource.SILURIAN.id)
+
+        assertEquals(Queued(Kind.BOTH, WeatherSource.SILURIAN.shortDisplayName), silurian)
+        assertEquals(listOf(WeatherSource.NWS.id, WeatherSource.SILURIAN.id), tapRequests.map { it.second })
+    }
+
+    @Test
+    fun `refreshIfStale - a source already fetching queues only the current temperature`() = runBlocking {
+        tapNotice = { source -> NotQueued(Reason.IN_PROGRESS, WeatherSource.fromId(source).shortDisplayName) }
+
+        val notice = RefreshScheduler.refreshIfStale(context, 0L, "toggle_api", db.appLogDao(), WeatherSource.NWS.id)
+
+        assertEquals(Queued(Kind.OBSERVATIONS), notice)
     }
 
     @Test
@@ -167,14 +197,16 @@ class RefreshToastRoboTest {
     }
 
     @Test
-    fun `refreshIfStale - a sync already forced for the source absorbs the forecast, only observations are queued`() = runBlocking {
+    fun `refreshIfStale - a WorkManager sync waiting for the source does not hold back the tap's fetch`() = runBlocking {
+        // What stalled the Fold: a waiting forced sync the system never started again.
         WidgetWorkScheduler.enqueueForcedSync(
             context, "earlier", ExistingWorkPolicy.KEEP, initialDelayMs = 3_600_000L, targetSourceId = WeatherSource.NWS.id,
         )
 
         val notice = RefreshScheduler.refreshIfStale(context, 0L, "toggle_api", db.appLogDao(), WeatherSource.NWS.id)
 
-        assertEquals(Queued(Kind.OBSERVATIONS), notice)
+        assertEquals(Queued(Kind.BOTH, "NWS"), notice)
+        assertEquals(1, tapRequests.size)
     }
 
     @Test
@@ -187,7 +219,7 @@ class RefreshToastRoboTest {
 
         val notice = RefreshScheduler.refreshIfStale(context, 0L, "toggle_api", db.appLogDao(), WeatherSource.NWS.id)
 
-        assertEquals(Queued(Kind.BOTH), notice)
+        assertEquals(Queued(Kind.BOTH, "NWS"), notice)
     }
 
     @Test

@@ -2,7 +2,8 @@ package com.weatherwidget.shared.util
 
 /**
  * The guard tests' rule for [UserRefreshRunner]: which fetch calls in a source file are NOT inside a
- * `…RefreshRunner.start(…) { … }` block. Android and desktop each pin their UI code with it, so
+ * `…RefreshRunner.start(…) { … }` block (or a `…TapForecastRun.request(…)` call, which runs its host's
+ * fetch on the runner it is given). Android and desktop each pin their UI code with it, so
  * "inside the runner" means one thing on both platforms.
  *
  * A block runs from `start(` through its matching `)` and, when one follows, its trailing lambda —
@@ -10,7 +11,9 @@ package com.weatherwidget.shared.util
  * of string literals (templates included) are skipped.
  */
 object UserRefreshCallSites {
-    private val startCall = Regex("""\w*[Rr]efreshRunner\.start\(""")
+    // TapForecastRefreshRun.request hands its host's fetch to the runner it is given, so a fetch inside
+    // its call counts as inside the runner too.
+    private val startCall = Regex("""\w*[Rr]efreshRunner\.start\(|\w*[Tt]apForecastRun\.request\(""")
 
     /** 1-based line numbers of [fetchCall] matches outside every runner block in [source]. */
     fun uncovered(source: String, fetchCall: Regex): List<Int> {

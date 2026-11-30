@@ -119,7 +119,7 @@ class FullSyncPipelineUiOnlyGateTest {
 
     @Test
     fun `ui-only refresh touches the network in no way at all`() = runBlocking {
-        pipeline().run(workInput(uiOnly = true), device(), stopReason = 0)
+        pipeline().run(workInput(uiOnly = true), device(), stopReason = { 0 })
 
         // THE regression guard. This call sat outside the gate on 2026-08-23.
         coVerify(exactly = 0) { metarRefresher.refreshIfDue(any(), any(), any(), any(), any()) }
@@ -172,7 +172,7 @@ class FullSyncPipelineUiOnlyGateTest {
     fun `a full sync enqueues the next due-time sync at the plan's wake, a repaint does not`() = runBlocking {
         val workManager = androidx.work.WorkManager.getInstance(context)
         workManager.cancelUniqueWork(WidgetWorkScheduler.WORK_NAME_DUE_WAKE).result.get()
-        pipeline().run(workInput(uiOnly = true), device(), stopReason = 0)
+        pipeline().run(workInput(uiOnly = true), device(), stopReason = { 0 })
         assertTrue(
             "a repaint never plans",
             workManager.getWorkInfosForUniqueWork(WidgetWorkScheduler.WORK_NAME_DUE_WAKE).get()
@@ -183,7 +183,7 @@ class FullSyncPipelineUiOnlyGateTest {
         coEvery { weatherRepository.nextForecastDue(any(), any(), any()) } answers {
             com.weatherwidget.data.remote.ForecastSchedule.Due(WeatherSource.NWS.id, System.currentTimeMillis() + dueIn)
         }
-        pipeline().run(workInput(uiOnly = false), device(), stopReason = 0)
+        pipeline().run(workInput(uiOnly = false), device(), stopReason = { 0 })
         val pending = workManager.getWorkInfosForUniqueWork(WidgetWorkScheduler.WORK_NAME_DUE_WAKE).get()
             .single { it.state == androidx.work.WorkInfo.State.ENQUEUED }
         assertTrue("delay ${pending.initialDelayMillis}", pending.initialDelayMillis in dueIn - 60_000L..dueIn + 60_000L)
@@ -196,7 +196,7 @@ class FullSyncPipelineUiOnlyGateTest {
     @Test
     fun `full sync performs the network work that ui-only skips`() = runBlocking {
         // Screen off: nobody looking, so the full sync keeps the inline order (`:shared` ForecastSyncOrder).
-        pipeline().run(workInput(uiOnly = false), device().copy(isScreenInteractive = false), stopReason = 0)
+        pipeline().run(workInput(uiOnly = false), device().copy(isScreenInteractive = false), stopReason = { 0 })
 
         val tiers = slot<Set<MetarFetchPolicy.Tier>>()
         val metarLat = slot<Double>()
@@ -253,7 +253,7 @@ class FullSyncPipelineUiOnlyGateTest {
         }
 
         // Screen off: nobody looking, so the full sync keeps the inline order (`:shared` ForecastSyncOrder).
-        pipeline().run(workInput(uiOnly = false), device().copy(isScreenInteractive = false), stopReason = 0)
+        pipeline().run(workInput(uiOnly = false), device().copy(isScreenInteractive = false), stopReason = { 0 })
 
         assertEquals(listOf("metar", "actuals"), order)
     }

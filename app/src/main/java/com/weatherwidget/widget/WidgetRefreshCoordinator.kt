@@ -10,6 +10,7 @@ import com.weatherwidget.data.repository.FetchMetadata
 import com.weatherwidget.data.repository.WeatherRepository
 import com.weatherwidget.shared.util.RefreshNotice
 import com.weatherwidget.shared.util.UserRefreshThrottle
+import com.weatherwidget.widget.handlers.RefreshScheduler
 import com.weatherwidget.widget.handlers.WidgetIntentRouter
 import kotlinx.coroutines.CancellationException
 
@@ -59,21 +60,19 @@ internal object WidgetRefreshCoordinator {
                 }
                 is UserRefreshThrottle.Decision.Allowed -> {
                     FetchMetadata.setLastUserRefreshTime(context, nowMs, stampKey)
-                    val pending = WidgetWorkScheduler.pendingOneTimeSync(context)
-                    WidgetWorkScheduler.enqueueRequiredImmediateSync(
+                    // One source (user, 2026-11-01): only Settings' Refresh data covers them all. So
+                    // "completed" names the source "queued" did. Others still fetch when due. Fetched
+                    // in-process at once (plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md).
+                    RefreshScheduler.requestTapForecastRefresh(
                         context = context,
-                        forceRefresh = true,
                         reason = SyncDoneNotice.WIDGET_TAP_REASON,
-                        // One source (user, 2026-11-01): only Settings' Refresh data covers them all. So
-                        // "completed" names the source "queued" did. Others still fetch when due.
                         targetSourceId = sourceId,
                         userRefresh = true,
                     )
-                    pending?.let { RefreshNotice.NotQueued(it) } ?: RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, displaySource.shortDisplayName)
                 }
             }
         } else if (WidgetRefreshPolicy.shouldTriggerNetworkFetchAfterRefresh(uiOnly, isDataStale)) {
-            val pending = WidgetWorkScheduler.pendingOneTimeSync(context)
+            val pending = WidgetWorkScheduler.pendingForcedSync(context, targetSourceId = null)
             // Not forced: "stale" now means some source is due under the cadence, and a normal sync
             // fetches exactly the due sources. Forcing refetched every source, fresh or not.
             WidgetWorkScheduler.enqueueRedundantImmediateSync(

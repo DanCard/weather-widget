@@ -109,21 +109,47 @@ object RefreshScheduler {
             return RefreshNotice.Queued(RefreshNotice.Kind.FORECAST)
         }
 
-        // Read before the enqueue: under KEEP a sync already pending or running absorbs an untargeted
-        // request, or one for the source it already fetches — the toast must not claim a new refresh.
-        val pending = if (policy == ExistingWorkPolicy.KEEP) WidgetWorkScheduler.pendingOneTimeSync(context) else null
-        val enqueued = WidgetWorkScheduler.enqueueForcedSync(
+        // Read before the enqueue: under KEEP a sync already pending or running for the same target
+        // (its own unique name) absorbs the request — the toast must not claim a new refresh.
+        val pending = if (policy == ExistingWorkPolicy.KEEP) WidgetWorkScheduler.pendingForcedSync(context, targetSourceId) else null
+        WidgetWorkScheduler.enqueueForcedSync(
             context = context,
             reason = reason,
             policy = policy,
             initialDelayMs = initialDelayMs,
             targetSourceId = targetSourceId,
         )
-        if (enqueued.followUp) {
-            Log.i(TAG, "FORCED_SYNC_FOLLOW_UP reason=$reason target=$targetSourceId id=${enqueued.request.id}")
-            return RefreshNotice.Queued(RefreshNotice.Kind.FORECAST)
-        }
         return pending?.let { RefreshNotice.NotQueued(it) } ?: RefreshNotice.Queued(RefreshNotice.Kind.FORECAST)
+    }
+
+    /**
+     * A forecast refresh of one source that a tap started: fetched in this process at once, with a
+     * WorkManager retry beside it ([com.weatherwidget.widget.AndroidTapForecastRefresher],
+     * `:shared` [com.weatherwidget.shared.util.TapForecastRefreshRun]). The notice names the source.
+     */
+    fun requestTapForecastRefresh(
+        context: Context,
+        reason: String,
+        targetSourceId: String,
+        userRefresh: Boolean = false,
+    ): RefreshNotice {
+        val sourceName = com.weatherwidget.data.model.WeatherSource.fromId(targetSourceId).shortDisplayName
+        if (isRefreshDisabledForTesting) {
+            Log.d(TAG, "Skipping tap forecast refresh in test mode (reason=$reason, target=$targetSourceId)")
+            lastForcedRefreshForTesting = ForcedRefreshRequest(reason, targetSourceId)
+            return RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, sourceName)
+        }
+        return tapForecastRequester(context, reason, targetSourceId, userRefresh)
+    }
+
+    /** Resolved through Hilt at call time; a test seam for the in-process fetch. */
+    @Volatile
+    @VisibleForTesting
+    internal var tapForecastRequester: (Context, String, String, Boolean) -> RefreshNotice = { context, reason, sourceId, userRefresh ->
+        dagger.hilt.android.EntryPointAccessors
+            .fromApplication(context.applicationContext, com.weatherwidget.di.RepositoryEntryPoint::class.java)
+            .tapForecastRefresher()
+            .request(sourceId, reason, userRefresh)
     }
 
     /**
@@ -157,7 +183,10 @@ object RefreshScheduler {
             )
         }
         val prefs = context.getSharedPreferences("widget_refresh", Context.MODE_PRIVATE)
-        val lastEnqueueMs = prefs.getLong("last_enqueue_$staleReason", -1L).takeIf { it >= 0L }
+        // Per source: one source's tap must not debounce the next source's (Fold 4 2026-11-30: a
+        // Silurian toggle 22 s after an NWS toggle was skipped as "debounced").
+        val debounceKey = debounceKey(staleReason, targetSourceId)
+        val lastEnqueueMs = prefs.getLong(debounceKey, -1L).takeIf { it >= 0L }
         val decision = buildRefreshScheduleDecision(
             latestSuccessfulOrContentAtMs = latestSuccessfulOrContentAtMs,
             nowMs = nowMs,
@@ -182,13 +211,16 @@ object RefreshScheduler {
             }
         }
         val ageMin = (nowMs - (latestSuccessfulOrContentAtMs ?: 0L)) / 1000 / 60
-        prefs.edit().putLong("last_enqueue_${decision.reason}", nowMs).apply()
-        val forecast = enqueueForcedRefresh(
-            context,
-            reason = decision.reason,
-            policy = decision.policy,
-            targetSourceId = targetSourceId,
-        )
+        prefs.edit().putLong(debounceKey, nowMs).apply()
+        val forecast = if (targetSourceId != null) {
+            requestTapForecastRefresh(context, reason = decision.reason, targetSourceId = targetSourceId)
+        } else {
+            enqueueForcedRefresh(
+                context,
+                reason = decision.reason,
+                policy = decision.policy,
+            )
+        }
         // The full sync above fetches weather/hourly, not current observations. The user is looking
         // at the widget, so also refresh the current temperature immediately and bypass the battery
         // gate — a stale location/observation is exactly what this interaction surfaced.
@@ -206,6 +238,10 @@ object RefreshScheduler {
         }
         return RefreshNotice.merge(forecast, RefreshNotice.Queued(RefreshNotice.Kind.OBSERVATIONS))
     }
+
+    @VisibleForTesting
+    internal fun debounceKey(staleReason: String, targetSourceId: String?): String =
+        "last_enqueue_$staleReason" + (targetSourceId?.let { ":$it" } ?: "")
 
     private fun sourceName(sourceId: String?): String? =
         sourceId?.let { com.weatherwidget.data.model.WeatherSource.fromId(it).shortDisplayName }

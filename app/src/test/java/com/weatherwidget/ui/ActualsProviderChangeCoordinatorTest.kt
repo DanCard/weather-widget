@@ -80,7 +80,8 @@ class ActualsProviderChangeCoordinatorTest {
         }
         verify(exactly = 1) {
             workManager.enqueueUniqueWork(
-                eq(WidgetWorkScheduler.WORK_NAME_ONE_TIME),
+                // A forced sync of one source queues under that source's own name.
+                eq(WidgetWorkScheduler.forcedWorkName(WeatherSource.OPEN_METEO.id)),
                 eq(ExistingWorkPolicy.APPEND_OR_REPLACE),
                 capture(refresh),
             )

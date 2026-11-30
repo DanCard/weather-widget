@@ -64,7 +64,7 @@ internal object ViewingForecastRefresher {
         val (lat, lon) = ActiveLocationResolver.current(context) ?: return
         val source = WidgetStateManager(context).getCurrentDisplaySource(appWidgetId)
         check(context, source, lat, lon, "widget_tap") { sourceId ->
-            val notice = RefreshScheduler.enqueueForcedRefresh(context, reason = SyncDoneNotice.TAP_REASON, targetSourceId = sourceId)
+            val notice = RefreshScheduler.requestTapForecastRefresh(context, reason = SyncDoneNotice.TAP_REASON, targetSourceId = sourceId)
             // Absorbed by a sync already pending, it owes no message: that sync is not ours to report.
             if (notice is RefreshNotice.Queued) {
                 RefreshToast.show(

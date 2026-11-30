@@ -87,6 +87,9 @@ interface RepositoryEntryPoint {
      * it the graph's observation read is skipped and the widget paints with no actuals.
      */
     fun weatherRepository(): com.weatherwidget.data.repository.WeatherRepository
+
+    /** A tap's in-process one-source forecast refresh, for the widget's plain receivers and handlers. */
+    fun tapForecastRefresher(): com.weatherwidget.widget.AndroidTapForecastRefresher
 }
 
 @Module

@@ -103,7 +103,7 @@ class FullSyncPipelineSyncOrderTest {
      */
     @Test
     fun `a routine due wake that runs with the screen on paints before any backfill and arms the tail`() = runBlocking {
-        pipeline().run(input(), device(screenOn = true), stopReason = 0)
+        pipeline().run(input(), device(screenOn = true), stopReason = { 0 })
 
         coVerifyOrder {
             weatherRepository.getWeatherData(any(), any(), any(), any(), any(), any(), any())
@@ -120,7 +120,7 @@ class FullSyncPipelineSyncOrderTest {
         val cases = listOf(input() to false, input(force = true, allSources = true) to true)
         for ((input, screenOn) in cases) {
             io.mockk.clearMocks(weatherRepository, painter, answers = false, recordedCalls = true, childMocks = false, verificationMarks = true, exclusionRules = false)
-            pipeline().run(input, device(screenOn = screenOn), stopReason = 0)
+            pipeline().run(input, device(screenOn = screenOn), stopReason = { 0 })
             coVerifyOrder {
                 weatherRepository.backfillNwsObservationsIfNeeded(any(), any(), any(), any())
                 painter.updateAllWidgets(any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any(), any())

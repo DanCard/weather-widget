@@ -73,40 +73,89 @@ class WidgetWorkSchedulerCollisionTest {
     }
 
     /**
-     * KEEP used to fold a forced request for one source into a pending sync forced for another, which
-     * never fetches it (Samsung 2026-10-15: NWS 375 min old, absorbed by an Open-Meteo-only sync).
-     * A targeted request now queues behind it; one the pending work already covers still joins it.
+     * A forced sync for one source never waits on another source's. Targeted requests used to APPEND
+     * behind whatever forced sync was unfinished on [WidgetWorkScheduler.WORK_NAME_ONE_TIME]; on the
+     * Fold 4 (2026-11-30) Samsung stopped that head and NWS, Silurian and OWM sat BLOCKED behind it
+     * (plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md). Each source now has its own
+     * unique work; KEEP joins only a sync already forced for that same source.
      */
     @Test
-    fun `a forced sync for another source queues behind the pending one, a covered one joins it`() {
+    fun `a forced sync for one source never queues behind another source's`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         fun forced(target: String?) = WidgetWorkScheduler.enqueueForcedSync(
             context, reason = "test", policy = androidx.work.ExistingWorkPolicy.KEEP, targetSourceId = target,
             // Held so it stays pending: undelayed work runs (and fails) at once under the test driver.
             initialDelayMs = 60_000,
         )
-        fun pendingTargets() = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(WidgetWorkScheduler.WORK_NAME_ONE_TIME).get(5, TimeUnit.SECONDS)
+        fun unfinished(target: String?) = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(target)).get(5, TimeUnit.SECONDS)
             .filterNot { it.state.isFinished }
-            .map { info -> info.tags.single { it.startsWith("forced_target:") } }
 
-        assertEquals(false, forced(WeatherSource.OPEN_METEO.id).followUp)
-        assertEquals("another source queues behind", true, forced(WeatherSource.NWS.id).followUp)
-        assertEquals("already queued for NWS", false, forced(WeatherSource.NWS.id).followUp)
-        assertEquals("untargeted keeps KEEP", false, forced(null).followUp)
-        assertEquals(setOf("forced_target:OPEN_METEO", "forced_target:NWS"), pendingTargets().toSet())
-        assertEquals(2, pendingTargets().size)
+        assertEquals("weather_widget_forced_OPEN_METEO", forced(WeatherSource.OPEN_METEO.id).uniqueName)
+        assertEquals("weather_widget_forced_NWS", forced(WeatherSource.NWS.id).uniqueName)
+        forced(WeatherSource.NWS.id)
+        assertEquals(WidgetWorkScheduler.WORK_NAME_ONE_TIME, forced(null).uniqueName)
+
+        assertEquals(listOf(WorkInfo.State.ENQUEUED), unfinished(WeatherSource.OPEN_METEO.id).map { it.state })
+        assertEquals("a second NWS request joins the first", listOf(WorkInfo.State.ENQUEUED), unfinished(WeatherSource.NWS.id).map { it.state })
+        assertEquals(listOf(WorkInfo.State.ENQUEUED), unfinished(null).map { it.state })
+        assertEquals(setOf("forced_target:NWS"), unfinished(WeatherSource.NWS.id).single().tags.filter { it.startsWith("forced_target:") }.toSet())
     }
 
+    /** The Fold's sequence: the Refresh button's sync, then three source taps; none of the four may be BLOCKED. */
     @Test
-    fun `only a sync forced for this source covers a target`() {
-        val all = setOf(WidgetWorkScheduler.forcedTargetTag(null))
-        val meteo = setOf(WidgetWorkScheduler.forcedTargetTag("OPEN_METEO"))
-        assertEquals(false, WidgetWorkScheduler.needsForcedFollowUp(emptyList(), "NWS"))
-        assertEquals("an untargeted sync may skip a gated source", true, WidgetWorkScheduler.needsForcedFollowUp(listOf(all), "NWS"))
-        assertEquals(true, WidgetWorkScheduler.needsForcedFollowUp(listOf(meteo), "NWS"))
-        assertEquals("an unforced sync fetches nothing on demand", true, WidgetWorkScheduler.needsForcedFollowUp(listOf(emptySet()), "NWS"))
-        assertEquals(false, WidgetWorkScheduler.needsForcedFollowUp(listOf(meteo), "OPEN_METEO"))
+    fun `the Refresh button's sync and three tap retries stay independent`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        WidgetWorkScheduler.enqueueForcedSync(
+            context, reason = "stale_on_refresh_action_cache_first", policy = androidx.work.ExistingWorkPolicy.KEEP,
+            targetSourceId = WeatherSource.WEATHER_API.id, initialDelayMs = 60_000,
+        )
+        val armed = listOf(WeatherSource.NWS, WeatherSource.SILURIAN, WeatherSource.OPEN_WEATHER_MAP).map {
+            WidgetWorkScheduler.armTapForecastFallback(context, it.id, "stale_on_toggle_api").state
+        }
+        assertEquals(List(3) { com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.ARMED }, armed)
+
+        val states = listOf(WeatherSource.WEATHER_API, WeatherSource.NWS, WeatherSource.SILURIAN, WeatherSource.OPEN_WEATHER_MAP)
+            .associate { source ->
+                source.id to WorkManager.getInstance(context)
+                    .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(source.id)).get(5, TimeUnit.SECONDS)
+                    .map { it.state }
+            }
+        println("states=$states")
+        states.forEach { (source, s) -> assertEquals("$source waits on nothing", listOf(WorkInfo.State.ENQUEUED), s) }
+
+        assertEquals(
+            "a second tap on NWS keeps its retry",
+            com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.PENDING,
+            WidgetWorkScheduler.armTapForecastFallback(context, WeatherSource.NWS.id, "stale_on_toggle_api").state,
+        )
+    }
+
+    /** What the Fold's stuck head looked like: ENQUEUED again after one attempt, stopped with reason 11. */
+    @Test
+    fun `a waiting forced sync that was already stopped once reads as stalled`() {
+        fun info(state: WorkInfo.State, attempts: Int, stopReason: Int) = WorkInfo(
+            UUID.randomUUID(), state, emptySet(), androidx.work.Data.EMPTY, androidx.work.Data.EMPTY,
+            attempts, 0, androidx.work.Constraints.NONE, 0L, null, Long.MAX_VALUE, stopReason,
+        )
+        val stalled = WidgetWorkScheduler.describeUnfinishedForced(info(WorkInfo.State.ENQUEUED, attempts = 1, stopReason = 11))
+        assertEquals(com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.STALLED, stalled.state)
+        assertTrue(stalled.detail, stalled.detail.contains("attempts=1 stopReason=11"))
+
+        assertEquals(
+            com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.PENDING,
+            WidgetWorkScheduler.describeUnfinishedForced(info(WorkInfo.State.ENQUEUED, attempts = 0, stopReason = WorkInfo.STOP_REASON_NOT_STOPPED)).state,
+        )
+        assertEquals(
+            "a retry waiting out its backoff is not stalled",
+            com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.PENDING,
+            WidgetWorkScheduler.describeUnfinishedForced(info(WorkInfo.State.ENQUEUED, attempts = 2, stopReason = WorkInfo.STOP_REASON_NOT_STOPPED)).state,
+        )
+        assertEquals(
+            "running is not stalled",
+            com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.PENDING,
+            WidgetWorkScheduler.describeUnfinishedForced(info(WorkInfo.State.RUNNING, attempts = 1, stopReason = WorkInfo.STOP_REASON_NOT_STOPPED)).state,
+        )
     }
 
     /**

@@ -60,6 +60,13 @@ class WidgetRefreshToastIntegrationRoboTest {
     private val lat = 37.4220
     private val lon = -122.0841
 
+    /**
+     * The in-process tap fetches requested: (reason, source, userRefresh). The real refresher runs in
+     * `AndroidTapForecastRefresherIntegrationTest`; here its process-wide in-flight set would leak between tests.
+     */
+    private val tapRequests = mutableListOf<Triple<String, String, Boolean>>()
+    private val realTapRequester = RefreshScheduler.tapForecastRequester
+
     @Before
     fun setup() {
         WorkManagerTestInitHelper.initializeTestWorkManager(
@@ -79,12 +86,20 @@ class WidgetRefreshToastIntegrationRoboTest {
         SourceQuotaBlocks.reset()
         RefreshToast.resetForTesting()
         RefreshScheduler.setIsRefreshDisabledForTesting(false)
+        RefreshScheduler.tapForecastRequester = { _, reason, source, userRefresh ->
+            tapRequests += Triple(reason, source, userRefresh)
+            com.weatherwidget.shared.util.RefreshNotice.Queued(
+                com.weatherwidget.shared.util.RefreshNotice.Kind.FORECAST,
+                WeatherSource.fromId(source).shortDisplayName,
+            )
+        }
         // The handlers catch and log; without this a failure inside them is invisible.
         org.robolectric.shadows.ShadowLog.stream = System.out
     }
 
     @After
     fun teardown() {
+        RefreshScheduler.tapForecastRequester = realTapRequester
         unmockkAll()
         stateManager.clearWidgetState(widgetId)
         RefreshScheduler.setIsRefreshDisabledForTesting(false)
@@ -179,10 +194,10 @@ class WidgetRefreshToastIntegrationRoboTest {
     }
 
     @Test
-    fun `home tap during another source's sync - its refresh queues behind it instead of being dropped`() = runBlocking {
+    fun `home tap during another source's sync - its source is fetched at once, not dropped or queued behind it`() = runBlocking {
         // The Samsung, 2026-10-15: toggle to a stale Open-Meteo, home back to a stale NWS 3 s later;
-        // the NWS request joined the Open-Meteo-only sync under KEEP and NWS was never fetched. The
-        // Open-Meteo sync is held by a delay to stay pending (undelayed work runs at once here).
+        // the NWS request joined the Open-Meteo-only sync under KEEP and NWS was never fetched. Then it
+        // queued behind it, and the Fold 4 (2026-11-30) showed that a stopped head blocks it forever.
         com.weatherwidget.widget.WidgetWorkScheduler.enqueueForcedSync(
             context, "toggle_api_stale", androidx.work.ExistingWorkPolicy.KEEP,
             initialDelayMs = 60_000, targetSourceId = WeatherSource.OPEN_METEO.id,
@@ -191,12 +206,10 @@ class WidgetRefreshToastIntegrationRoboTest {
 
         WidgetIntentRouter.handleResetSource(context, widgetId)
 
-        val targets = oneTimeSyncTags().map { tags -> tags.single { it.startsWith("forced_target:") } }
-        assertEquals(
-            setOf("forced_target:${WeatherSource.OPEN_METEO.id}", "forced_target:${WeatherSource.NWS.id}"),
-            targets.toSet(),
-        )
-        assertEquals(2, targets.size)
+        // The reset's staleness check and the tap's render both ask for NWS; the real run fetches once
+        // and answers the second IN_PROGRESS (AndroidTapForecastRefresherIntegrationTest).
+        assertEquals(setOf(WeatherSource.NWS.id), tapRequests.map { it.second }.toSet())
+        assertTrue("nothing waits in the shared chain", oneTimeSyncTags().isEmpty())
         assertEquals("rows=${rows()}", "NWS · Forecast and observations refresh queued", banner())
         assertEquals(listOf("origin=widget_reset_source queued=BOTH source=NWS shown banner=1"), rows())
     }
@@ -392,12 +405,7 @@ class WidgetRefreshToastIntegrationRoboTest {
         WidgetRefreshCoordinator.refresh(context, uiOnly = false, mockk(relaxed = true), widgetId)
 
         assertEquals("Meteo · Forecast refresh queued", banner())
-        // Undelayed work runs at once here, so finished work counts.
-        val tags = androidx.work.WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(com.weatherwidget.widget.testScopedWorkName(com.weatherwidget.widget.WidgetWorkScheduler.WORK_NAME_ONE_TIME))
-            .get(5, java.util.concurrent.TimeUnit.SECONDS)
-            .flatMap { it.tags }
-        assertTrue(tags.toString(), com.weatherwidget.widget.WidgetWorkScheduler.forcedTargetTag(WeatherSource.OPEN_METEO.id) in tags)
+        assertEquals(listOf(Triple(com.weatherwidget.widget.SyncDoneNotice.WIDGET_TAP_REASON, WeatherSource.OPEN_METEO.id, true)), tapRequests)
     }
 
     @Test
@@ -407,13 +415,9 @@ class WidgetRefreshToastIntegrationRoboTest {
 
         WidgetRefreshCoordinator.refresh(context, uiOnly = false, mockk(relaxed = true), requestedWidgetId = null)
 
-        val tags = androidx.work.WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(com.weatherwidget.widget.testScopedWorkName(com.weatherwidget.widget.WidgetWorkScheduler.WORK_NAME_ONE_TIME))
-            .get(5, java.util.concurrent.TimeUnit.SECONDS)
-            .flatMap { it.tags }
         val primary = stateManager.getPrimarySource().id
-        assertTrue(tags.toString(), com.weatherwidget.widget.WidgetWorkScheduler.forcedTargetTag(primary) in tags)
-        assertTrue(tags.toString(), com.weatherwidget.widget.WidgetWorkScheduler.forcedTargetTag(null) !in tags)
+        assertEquals(listOf(primary), tapRequests.map { it.second })
+        assertTrue("nothing untargeted", oneTimeSyncTags().isEmpty())
     }
 
     @Test

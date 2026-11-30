@@ -36,6 +36,9 @@ import java.util.concurrent.TimeUnit
 object WidgetWorkScheduler {
     const val WORK_NAME_PERIODIC = "weather_widget_update"
     const val WORK_NAME_ONE_TIME = "weather_widget_one_time"
+
+    /** Forced syncs of one source ([forcedWorkName]): `weather_widget_forced_NWS`, …. */
+    const val WORK_NAME_FORCED_SOURCE_PREFIX = "weather_widget_forced_"
     const val WORK_NAME_STARTUP_DELAYED = "weather_widget_startup_delayed"
 
     /** Runs that [StartupCooldown] deferred, replayed serially once the cooldown lapses. */
@@ -236,7 +239,9 @@ object WidgetWorkScheduler {
     ): OneTimeWorkRequest =
         enqueueFullSync(
             context = context,
-            uniqueName = WORK_NAME_ONE_TIME,
+            // A forced sync of one source queues under that source's name ([forcedWorkName]), never
+            // behind syncs for other sources.
+            uniqueName = if (forceRefresh) forcedWorkName(targetSourceId) else WORK_NAME_ONE_TIME,
             policy = ExistingWorkPolicy.APPEND_OR_REPLACE,
             forceRefresh = forceRefresh,
             reason = reason,
@@ -252,8 +257,19 @@ object WidgetWorkScheduler {
             },
         )
 
-    /** What [enqueueForcedSync] enqueued; [followUp] when it was chained behind a sync for another source. */
-    class ForcedSyncEnqueue(val request: OneTimeWorkRequest, val followUp: Boolean)
+    /** What [enqueueForcedSync] enqueued, and under which unique name ([forcedWorkName]). */
+    class ForcedSyncEnqueue(val request: OneTimeWorkRequest, val uniqueName: String)
+
+    /**
+     * Where a forced sync queues: one unique name per targeted source, [WORK_NAME_ONE_TIME] when
+     * untargeted. Targeted requests used to share [WORK_NAME_ONE_TIME] and APPEND behind any sync
+     * forced for another source; when Samsung stopped that head job and never restarted it, every
+     * later source tap waited BLOCKED behind it (Fold 4 2026-11-30,
+     * plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md). On its own name, KEEP joins
+     * only a sync already forced for this same source, which does fetch it.
+     */
+    fun forcedWorkName(targetSourceId: String?): String =
+        targetSourceId?.let { "$WORK_NAME_FORCED_SOURCE_PREFIX$it" } ?: WORK_NAME_ONE_TIME
 
     fun enqueueForcedSync(
         context: Context,
@@ -261,53 +277,87 @@ object WidgetWorkScheduler {
         policy: ExistingWorkPolicy,
         initialDelayMs: Long = 0L,
         targetSourceId: String? = null,
+        /** See [WeatherWidgetWorker.KEY_TAP_FALLBACK]. */
+        tapFallback: Boolean = false,
+        /** See [WeatherWidgetWorker.KEY_USER_REFRESH]. */
+        userRefresh: Boolean = false,
     ): ForcedSyncEnqueue {
         require(policy != ExistingWorkPolicy.REPLACE) {
             "Running-capable widget work must never use REPLACE"
         }
-        // KEEP joins whatever one-time sync is pending, and a sync forced for another source never
-        // fetches this one: the request was silently dropped (Samsung 2026-10-15: NWS 375 min old,
-        // absorbed by an Open-Meteo-only sync). A targeted request queues behind it instead.
-        val followUp = policy == ExistingWorkPolicy.KEEP && targetSourceId != null &&
-            unfinishedOneTimeSyncTags(context)?.let { needsForcedFollowUp(it, targetSourceId) } == true
+        val uniqueName = forcedWorkName(targetSourceId)
         val request = enqueueFullSync(
             context = context,
-            uniqueName = WORK_NAME_ONE_TIME,
-            policy = if (followUp) ExistingWorkPolicy.APPEND_OR_REPLACE else policy,
+            uniqueName = uniqueName,
+            policy = policy,
             forceRefresh = true,
             reason = reason,
             initialDelayMs = initialDelayMs,
             targetSourceId = targetSourceId,
+            extraInput = if (tapFallback || userRefresh) {
+                {
+                    if (tapFallback) putBoolean(WeatherWidgetWorker.KEY_TAP_FALLBACK, true)
+                    if (userRefresh) putBoolean(WeatherWidgetWorker.KEY_USER_REFRESH, true)
+                }
+            } else {
+                null
+            },
             constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
         )
-        return ForcedSyncEnqueue(request, followUp)
+        return ForcedSyncEnqueue(request, uniqueName)
     }
 
-    /** Tag naming which source a forced sync fetches ("all" when untargeted); see [needsForcedFollowUp]. */
+    /** Tag naming which source a forced sync fetches ("all" when untargeted). */
     internal fun forcedTargetTag(targetSourceId: String?): String = "forced_target:${targetSourceId ?: "all"}"
 
     /**
-     * Whether a forced request for [targetSourceId] must queue behind the pending one-time syncs
-     * (their tags) rather than join them: some are pending and none is forced for this source. An
-     * untargeted sync does not count: it skips gated sources (Pixel 2026-10-30: OWM, just enabled, was
-     * absorbed by one that left it out). If it did fetch the source, the follow-up coalesces under the
-     * repository's lock ([ForcedRefreshSatisfaction.isSatisfiedByCompletedFetch]).
+     * Arms the WorkManager retry of a tap's in-process fetch of [sourceId]
+     * ([com.weatherwidget.shared.util.TapForecastRefreshRun]): a forced sync of that source alone,
+     * delayed [com.weatherwidget.shared.util.TapForecastRefreshRun.FALLBACK_DELAY_MS], that skips
+     * itself if the fetch has succeeded by then. An unfinished one for the source is kept and
+     * reported: STALLED when the system stopped it and never restarted it.
+     */
+    fun armTapForecastFallback(
+        context: Context,
+        sourceId: String,
+        reason: String,
+        userRefresh: Boolean = false,
+    ): com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback {
+        val existing = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(testScopedWorkName(forcedWorkName(sourceId))).get(1, TimeUnit.SECONDS)
+            .filterNot { it.state.isFinished }
+        existing.firstOrNull()?.let { return describeUnfinishedForced(it) }
+        enqueueForcedSync(
+            context = context,
+            reason = reason,
+            policy = ExistingWorkPolicy.KEEP,
+            initialDelayMs = com.weatherwidget.shared.util.TapForecastRefreshRun.FALLBACK_DELAY_MS,
+            targetSourceId = sourceId,
+            tapFallback = true,
+            userRefresh = userRefresh,
+        )
+        return com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback(
+            com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.ARMED,
+        )
+    }
+
+    /**
+     * A waiting forced sync that has already run and been stopped by the system (an attempt counted,
+     * a stop reason, back to ENQUEUED) may never start again (Samsung Olaf, 2026-11-30:
+     * `stop_reason=11`, no JobScheduler job left).
      */
     @androidx.annotation.VisibleForTesting
-    internal fun needsForcedFollowUp(unfinishedTags: List<Set<String>>, targetSourceId: String): Boolean =
-        unfinishedTags.isNotEmpty() &&
-            unfinishedTags.none { forcedTargetTag(targetSourceId) in it }
-
-    private fun unfinishedOneTimeSyncTags(context: Context): List<Set<String>>? =
-        runCatching {
-            WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(testScopedWorkName(WORK_NAME_ONE_TIME)).get(1, TimeUnit.SECONDS)
-                .filterNot { it.state.isFinished }
-                .map { it.tags }
-        }.getOrElse {
-            Log.w(TAG, "One-time sync tag inspect failed: ${it.message}")
-            null
-        }
+    internal fun describeUnfinishedForced(info: androidx.work.WorkInfo): com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback {
+        // A retry waiting out its backoff is ENQUEUED with an attempt too, but no stop reason.
+        val stalled = info.state == androidx.work.WorkInfo.State.ENQUEUED && info.runAttemptCount > 0 &&
+            info.stopReason != androidx.work.WorkInfo.STOP_REASON_NOT_STOPPED
+        val detail = "state=${info.state} attempts=${info.runAttemptCount} stopReason=${info.stopReason} id=${info.id}"
+        return com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback(
+            if (stalled) com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.STALLED
+            else com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.PENDING,
+            detail,
+        )
+    }
 
     fun enqueueDelayedStartupSync(
         context: Context,
@@ -398,14 +448,15 @@ object WidgetWorkScheduler {
         }
 
     /**
-     * Whether a one-time sync is already running or waiting, which a KEEP enqueue would join instead
-     * of queuing its own. Blocking (bounded): callers are on worker or receiver coroutines, never main.
-     * Null when there is none, or when WorkManager cannot be asked.
+     * Whether a forced sync for [targetSourceId] (null: untargeted) is already running or waiting under
+     * its unique name ([forcedWorkName]), which a KEEP enqueue would join instead of queuing its own.
+     * Blocking (bounded): callers are on worker or receiver coroutines, never main. Null when there is
+     * none, or when WorkManager cannot be asked.
      */
-    internal fun pendingOneTimeSync(context: Context): com.weatherwidget.shared.util.RefreshNotice.Reason? =
+    internal fun pendingForcedSync(context: Context, targetSourceId: String?): com.weatherwidget.shared.util.RefreshNotice.Reason? =
         runCatching {
             val infos = WorkManager.getInstance(context)
-                .getWorkInfosForUniqueWork(testScopedWorkName(WORK_NAME_ONE_TIME)).get(1, TimeUnit.SECONDS)
+                .getWorkInfosForUniqueWork(testScopedWorkName(forcedWorkName(targetSourceId))).get(1, TimeUnit.SECONDS)
             when {
                 infos.any { it.state == androidx.work.WorkInfo.State.RUNNING } ->
                     com.weatherwidget.shared.util.RefreshNotice.Reason.IN_PROGRESS
@@ -413,7 +464,7 @@ object WidgetWorkScheduler {
                 else -> null
             }
         }.getOrElse {
-            Log.w(TAG, "One-time sync inspect failed: ${it.message}")
+            Log.w(TAG, "Forced sync inspect failed (target=$targetSourceId): ${it.message}")
             null
         }
 

@@ -49,6 +49,11 @@ Examples include:
   debounced post-sync tail for observations and the actuals recompute. Hosts: Android
   `AndroidTargetedSyncHost` (`weather_widget_post_sync_actuals` work), desktop `DesktopTargetedSyncHost`
   (`DesktopPostSyncTail`); see [cadence](forecast-and-observation-cadence.md#forecast-sync-order).
+- `TapForecastRefreshRun`: a tap's one-source forecast refresh — fetched in-process at once on
+  `UserRefreshRunner`, one fetch per source, never waiting on another source. Hosts: Android
+  `AndroidTapForecastRefresher` (the worker's `FullSyncPipeline`, plus a per-source WorkManager retry),
+  desktop `requestSourceRefresh` (daemon request, no retry); see
+  [cadence](forecast-and-observation-cadence.md#tap-forecast-refresh).
 - `SourceSwitchRunner`: a user's switch of the displayed source (API button, daily home button, and
   the Forecast Comparison and Current Observations screens' source pills). Persist then paint is the whole
   critical path; the view tally, the staleness check / refresh request and the `app_logs` row follow,

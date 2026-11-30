@@ -45,6 +45,19 @@ Samsung Freecess: when a Samsung widget stops advancing with the screen on, chec
 alarms (wakeup and non-wakeup) are held and the uid's network is blocked; a tap, screen-on, widget
 broadcast or job start unfreezes it, which is why the screen-on UI tick is a job (`UFZ … reason:`). See `plans/261108-samsung-freecess-stalls-now-dot.md`.
 
+Samsung Olaf: `FreecessController restrictJobsByOlaf: restrict=true, uid=<uid>` and system
+`OlafRestriction: olaf state update: state=true` mean JobScheduler stops the app's running jobs and starts
+none, even with the screen on. A stopped WorkManager run is put back as `ENQUEUED` with a counted attempt and
+`stop_reason=11` (`STOP_REASON_BACKGROUND_RESTRICTION`), sometimes with no JobScheduler job left to start it;
+the app logs `SYNC_CANCELLED … stopReason=11`. Tap refreshes do not depend on jobs
+([tap forecast refresh](forecast-and-observation-cadence.md#tap-forecast-refresh)). To read the queue, pull
+`no_backup/androidx.work.workdb{,-wal,-shm}` with `adb exec-out run-as com.weatherwidget cat …` and join
+`WorkSpec` (`state`: 0 ENQUEUED, 1 RUNNING, 2 SUCCEEDED, 3 FAILED, 4 BLOCKED, 5 CANCELLED;
+`run_attempt_count`, `stop_reason`) to `WorkName`, `Dependency` and `SystemIdInfo` (a missing row = no
+JobScheduler job). Recovery when nothing is `RUNNING`: `adb shell am force-stop com.weatherwidget`, then start
+the process (the debug `PRUNE` hook below); WorkManager reschedules every waiting request.
+`plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md`.
+
 When an emulator widget looks wrong but the app logged a good paint, run
 `scripts/capture-launcher-state.sh` before pressing HOME or restarting the launcher. It saves a
 screenshot, the launcher's live view tree, and a bugreport for every running emulator under

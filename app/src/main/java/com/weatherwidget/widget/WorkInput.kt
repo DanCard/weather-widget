@@ -42,7 +42,18 @@ internal data class WorkInput(
     val postSyncActuals: Boolean = false,
     /** See [WeatherWidgetWorker.KEY_POST_SYNC_SOURCES]. */
     val postSyncSourceIds: Set<String> = emptySet(),
+    /** See [WeatherWidgetWorker.KEY_TAP_FALLBACK]. */
+    val tapFallback: Boolean = false,
 ) {
+    /** The `SYNC_START` app-log line: the worker's and the in-process tap fetch's ([inline]). */
+    fun syncStartLine(device: DeviceContext, inline: Boolean = false): String =
+        "uiOnly=$uiOnlyRefresh, force=$forceRefresh, target=${targetSourceId ?: "all"}, " +
+            "currentOnly=$currentTempOnly, opportunistic=$opportunisticCurrentTemp, " +
+            "battery=${device.batteryLevel}%, plugged=${device.isCharging}, " +
+            "interactive=${device.isScreenInteractive}, reason=$currentTempReason, " +
+            "obsBackfillOnly=$observationBackfillMode, lastFullFetch=${device.lastFullFetchAgeSeconds}s ago" +
+            if (inline) ", inline=true" else ""
+
     companion object {
         fun from(data: Data): WorkInput {
             val uiOnlyRefresh = data.getBoolean(WeatherWidgetWorker.KEY_UI_ONLY_REFRESH, false)
@@ -82,6 +93,7 @@ internal data class WorkInput(
                 postSyncSourceIds = com.weatherwidget.shared.util.TargetedForecastSyncRun.decodeSources(
                     data.getString(WeatherWidgetWorker.KEY_POST_SYNC_SOURCES),
                 ),
+                tapFallback = data.getBoolean(WeatherWidgetWorker.KEY_TAP_FALLBACK, false),
             )
         }
     }
