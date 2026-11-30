@@ -56,6 +56,27 @@ class CurrentTempRepository
         /** The header's rain-now radar input, sampled once per run (plans/261115-header-rain-now-dots.md). */
         private val radarNowSampler: com.weatherwidget.shared.observations.RadarNowSampler? = null,
     ) {
+        /** Radar every 5 min while an echo is about, from the screen-on UI tick (shared RadarWatch). */
+        private val radarWatch by lazy {
+            radarNowSampler?.let { sampler ->
+                com.weatherwidget.shared.observations.RadarWatch(sampler, log = { tag, message, level -> appLogDao.log(tag, message, level) })
+            }
+        }
+
+        /**
+         * One [com.weatherwidget.shared.observations.RadarWatch] tick at the active location; the
+         * caller repaints after it. Null when it did not read (screen off, no echo about, not due).
+         */
+        suspend fun radarWatchTick(screenOn: Boolean): com.weatherwidget.shared.observations.RadarNowSampler.Refresh? {
+            val watch = radarWatch ?: return null
+            if (!watch.mayBeDue(screenOn)) return null
+            val location = com.weatherwidget.widget.ActiveLocationResolver.resolve(
+                context, widgetStateManager, com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).forecastDao(),
+            ) ?: return null
+            if (!watch.due(location.first, location.second, screenOn)) return null
+            return watch.tick(location.first, location.second, screenOn)
+        }
+
         /** The model feeds' current conditions, shared with desktop (plans/261013-shared-current-conditions-fetch.md). */
         private val currentConditions = CurrentConditionsFetcher.of(openMeteoApi, weatherApi, openWeatherMapApi, tomorrowIoApi)
         companion object {

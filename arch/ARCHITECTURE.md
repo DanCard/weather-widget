@@ -310,7 +310,9 @@ Home does what the header's home button does: `WidgetHeader` builds one `homeCli
 registers it with the window (`onRegisterHomeKeyHandler`); with no home action the key is not consumed
 (`DesktopHomeKeyTest`).
 
-Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-rain-history.md`): wet
+Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-rain-history.md`): each
+`radar_frames` row is the strongest echo within 2 km of the site (`RadarArea`, the rain-now dots' rule;
+`plans/261130-rain-now-misses-real-rain.md`). Wet
 `radar_frames` summarize per hour and per day (8am–8pm) / night window. A blue echo alone is "light
 echo", a blue echo a nearby station confirmed is "sprinkles", green or stronger is "rain radar" (drawn at `DailyRainLabels.RADAR_FONT_SCALE`). Radar
 never gives an amount and never means "dry", and it never enters `daily_history`'s measured columns. The

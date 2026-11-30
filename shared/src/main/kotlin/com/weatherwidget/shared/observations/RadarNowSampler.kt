@@ -2,15 +2,18 @@ package com.weatherwidget.shared.observations
 
 import com.weatherwidget.data.local.LocationMatch
 import com.weatherwidget.data.model.ObservationReading
+import com.weatherwidget.shared.radar.RadarArea
 import com.weatherwidget.shared.radar.RadarFeed
 import com.weatherwidget.shared.radar.RadarFrameList
 import com.weatherwidget.shared.radar.RadarFrameRow
 import com.weatherwidget.shared.radar.RadarRain
+import com.weatherwidget.shared.radar.SmallPng
 import com.weatherwidget.shared.util.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
 import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
+import io.ktor.client.statement.readBytes
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.async
@@ -18,11 +21,6 @@ import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Semaphore
 import kotlinx.coroutines.sync.withPermit
-import kotlinx.serialization.json.Json
-import kotlinx.serialization.json.int
-import kotlinx.serialization.json.jsonArray
-import kotlinx.serialization.json.jsonObject
-import kotlinx.serialization.json.jsonPrimitive
 import java.time.Instant
 
 /**
@@ -45,31 +43,46 @@ data class RadarNowSample(
     val green: Int,
     val blue: Int,
     val alpha: Int,
+    /** The read saw an echo within [com.weatherwidget.shared.radar.RadarArea.AREA_HALF_KM]: [RadarWatch] keeps reading. */
+    val areaEcho: Boolean = false,
+    /**
+     * When the read ran. [sampledAtMs] is when the radar saw it, older when a stored frame
+     * outranked the read ([RadarNowSampler.refresh]); [RadarWatch] paces from this one.
+     */
+    val checkedAtMs: Long = sampledAtMs,
 ) {
-    fun level(): RainNow.Level? = when {
-        alpha < ECHO_MIN_ALPHA -> null
-        red >= HEAVY_MIN_RED -> RainNow.Level.HEAVY
-        blue >= green && blue >= red -> RainNow.Level.SPRINKLING
-        else -> RainNow.Level.RAINING
-    }
+    fun level(): RainNow.Level? = levelOf(red, green, blue, alpha)
 
     fun rgbaText(): String = "$red,$green,$blue,$alpha"
 
-    /** Store form: `lat,lon,ms,r,g,b,a`. */
-    fun encode(): String = "$latitude,$longitude,$sampledAtMs,$red,$green,$blue,$alpha"
+    /** Store form: `lat,lon,ms,r,g,b,a,areaEcho,checkedAtMs` (older stores wrote the first seven). */
+    fun encode(): String = "$latitude,$longitude,$sampledAtMs,$red,$green,$blue,$alpha,${if (areaEcho) 1 else 0},$checkedAtMs"
 
     companion object {
         const val ECHO_MIN_ALPHA = 0x80
         const val HEAVY_MIN_RED = 150
+
+        /** The colour family rule above, for any pixel. */
+        fun levelOf(red: Int, green: Int, blue: Int, alpha: Int): RainNow.Level? = when {
+            alpha < ECHO_MIN_ALPHA -> null
+            red >= HEAVY_MIN_RED -> RainNow.Level.HEAVY
+            blue >= green && blue >= red -> RainNow.Level.SPRINKLING
+            else -> RainNow.Level.RAINING
+        }
 
         /** [sample] when it was taken at this weather site, else null: a move must not carry rain along. */
         fun atSite(sample: RadarNowSample?, latitude: Double, longitude: Double): RadarNowSample? =
             sample?.takeIf { LocationMatch.sameWeatherSite(it.latitude, it.longitude, latitude, longitude) }
 
         fun decode(encoded: String?): RadarNowSample? {
-            val p = encoded?.split(',')?.takeIf { it.size == 7 } ?: return null
+            val p = encoded?.split(',')?.takeIf { it.size == 7 || it.size == 9 } ?: return null
             return runCatching {
-                RadarNowSample(p[0].toDouble(), p[1].toDouble(), p[2].toLong(), p[3].toInt(), p[4].toInt(), p[5].toInt(), p[6].toInt())
+                val sampledAt = p[2].toLong()
+                RadarNowSample(
+                    p[0].toDouble(), p[1].toDouble(), sampledAt, p[3].toInt(), p[4].toInt(), p[5].toInt(), p[6].toInt(),
+                    areaEcho = p.getOrNull(7) == "1",
+                    checkedAtMs = p.getOrNull(8)?.toLong() ?: sampledAt,
+                )
             }.getOrNull()
         }
     }
@@ -77,8 +90,9 @@ data class RadarNowSample(
 
 /**
  * Samples the NWS radar mosaic at a site once per current-conditions run ([CurrentConditionsRun]),
- * the same GeoServer the Radar view animates ([RadarFeed.Nws], `{workspace}_bref_qcd`): one
- * `GetFeatureInfo` on a 3×3-pixel box ±[HALF_BOX_DEG] around the site. Outside NWS coverage
+ * the same GeoServer the Radar view animates ([RadarFeed.Nws], `{workspace}_bref_qcd`): one small
+ * `GetMap` image around the site's quantized point, read by [RadarArea] (strongest echo within 2 km,
+ * any echo within 10 km; plans/261130-rain-now-misses-real-rain.md). Outside NWS coverage
  * (RainViewer serves only tiles) there is no sample. A failure keeps the stored sample; it ages out
  * of [RainNow] after [RainNow.RADAR_MAX_AGE_MS].
  */
@@ -131,6 +145,9 @@ class RadarNowSampler(
             "reason=$reason available=$available stored=$stored wet=$wet corroborated=$corroborated failed=$failed span=$spanText"
     }
 
+    /** The stored sample wherever it was taken ([RadarWatch.mayBeDue]'s cheap check before a location lookup). */
+    fun latest(): RadarNowSample? = store.read()
+
     /** The stored sample when it was taken at this site, else null. */
     fun current(latitude: Double, longitude: Double): RadarNowSample? =
         RadarNowSample.atSite(store.read(), latitude, longitude)
@@ -140,14 +157,82 @@ class RadarNowSampler(
         val feed = RadarFeed.forLocation(latitude, longitude) as? RadarFeed.Nws ?: return null
         val started = nowMs()
         return try {
-            val sample = pixel(feed, latitude, longitude, frameTimeMs = null)
+            // The site's quantized point, as fillHistory's frames: 40 m apart the two read different
+            // pixels at a shower's edge (2026-11-30 08:56: raw point dry, site point green).
+            val read = area(feed, LocationMatch.quantize(latitude), LocationMatch.quantize(longitude), frameTimeMs = null)
+            val sample = RadarNowSample(
+                LocationMatch.quantize(latitude), LocationMatch.quantize(longitude), nowMs(),
+                read.red, read.green, read.blue, read.alpha, areaEcho = read.areaEcho,
+            )
             store.write(sample)
-            Log.v(TAG, "reason=$reason feed=${feed.logName} rgba=${sample.rgbaText()} level=${sample.level() ?: "none"} ms=${nowMs() - started}")
+            Log.v(
+                TAG,
+                "reason=$reason feed=${feed.logName} rgba=${sample.rgbaText()} level=${sample.level() ?: "none"}" +
+                    " siteEchoKm=${read.siteEchoKm?.let { "%.1f".format(it) }} areaEcho=${read.areaEcho}" +
+                    " nearestEchoKm=${read.nearestEchoKm?.let { "%.1f".format(it) }} ms=${nowMs() - started}",
+            )
             sample
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
             Log.w(FAIL_TAG, "reason=$reason feed=${feed.logName} error=${e.javaClass.simpleName}:${e.message} ms=${nowMs() - started}")
+            null
+        }
+    }
+
+    /** One [refresh]: the level before and after, the read itself, and the history pass. */
+    data class Refresh(
+        val before: RainNow.Level?,
+        /** What [RainNow] reads now; null when nothing could be read and nothing was stored. */
+        val after: RadarNowSample?,
+        val history: HistoryResult?,
+        /** A stored frame outranked the read ([after] carries the frame's time). */
+        val fromFrame: Boolean,
+    )
+
+    /**
+     * A read ([sample]), the frames since the last one ([fillHistory]), then the radar input [RainNow]
+     * reads: the stronger of the read and the wet frames of the last [RainNow.RADAR_MAX_AGE_MS]. The
+     * "now" read lands on whichever 2-minute frame is newest, so a wet frame `fillHistory` just read
+     * can be missing from it (2026-11-29 18:23: read dry, 18:16 frame green;
+     * plans/261130-rain-now-misses-real-rain.md). The frame keeps its own time, so it ages out as a
+     * read would. Never throws except on cancellation.
+     */
+    suspend fun refresh(latitude: Double, longitude: Double, reason: String): Refresh {
+        val before = current(latitude, longitude)?.level()
+        val read = sample(latitude, longitude, reason)
+        val history = fillHistory(latitude, longitude, reason)
+        val base = read ?: current(latitude, longitude)
+        val frame = strongestRecentFrame(latitude, longitude)
+        val frameRank = frame?.level?.let { it.ordinal + 1 } ?: 0
+        val baseRank = base?.level()?.let { it.ordinal + 1 } ?: 0
+        if (frame == null || frameRank <= baseRank) return Refresh(before, base, history, fromFrame = false)
+        val promoted = RadarNowSample(
+            frame.locationLat, frame.locationLon, frame.frameTimeMs, frame.red, frame.green, frame.blue, frame.alpha,
+            areaEcho = true,
+            checkedAtMs = base?.checkedAtMs ?: nowMs(),
+        )
+        store.write(promoted)
+        Log.v(
+            TAG,
+            "reason=$reason frame outranks read: frame=${Instant.ofEpochMilli(frame.frameTimeMs)} rgba=${promoted.rgbaText()}" +
+                " level=${promoted.level()} read=${base?.rgbaText()} readLevel=${base?.level() ?: "none"}",
+        )
+        return Refresh(before, promoted, history, fromFrame = true)
+    }
+
+    private suspend fun strongestRecentFrame(latitude: Double, longitude: Double): RadarFrameRow? {
+        val frameStore = frames ?: return null
+        val now = nowMs()
+        return try {
+            frameStore.wetFramesInRange(
+                LocationMatch.quantize(latitude), LocationMatch.quantize(longitude), now - RainNow.RADAR_MAX_AGE_MS, now + 1,
+            ).filter { it.isWet }
+                .maxWithOrNull(compareBy<RadarFrameRow>({ it.level?.ordinal ?: -1 }, { it.frameTimeMs }))
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(HISTORY_FAIL_TAG, "recent frames read failed: ${e.javaClass.simpleName}:${e.message}")
             null
         }
     }
@@ -181,7 +266,7 @@ class RadarNowSampler(
                     async {
                         gate.withPermit {
                             try {
-                                val p = pixel(feed, lat, lon, frameTimeMs = t)
+                                val p = area(feed, lat, lon, frameTimeMs = t)
                                 RadarFrameRow(lat, lon, t, p.red, p.green, p.blue, p.alpha, fetchedAt = nowMs())
                             } catch (e: CancellationException) {
                                 throw e
@@ -228,28 +313,28 @@ class RadarNowSampler(
         return confirmed.size
     }
 
-    /** One `GetFeatureInfo` at the site: the current frame, or the one at [frameTimeMs]. Throws on failure. */
-    private suspend fun pixel(feed: RadarFeed.Nws, latitude: Double, longitude: Double, frameTimeMs: Long?): RadarNowSample {
+    /** One `GetMap` around the site, read by [RadarArea]: the current frame, or the one at [frameTimeMs]. Throws on failure. */
+    private suspend fun area(feed: RadarFeed.Nws, latitude: Double, longitude: Double, frameTimeMs: Long?): RadarArea.Reading {
         val response = httpClient.get(feed.owsUrl) {
             parameter("service", "WMS")
             parameter("version", "1.3.0")
-            parameter("request", "GetFeatureInfo")
+            parameter("request", "GetMap")
             parameter("layers", feed.layer)
-            parameter("query_layers", feed.layer)
+            parameter("styles", "")
             parameter("crs", "EPSG:4326")
             // WMS 1.3.0 EPSG:4326 axis order is lat,lon.
-            parameter("bbox", bbox(latitude, longitude))
-            parameter("width", "3")
-            parameter("height", "3")
-            parameter("i", "1")
-            parameter("j", "1")
-            parameter("info_format", "application/json")
-            parameter("feature_count", "1")
+            parameter("bbox", RadarArea.bbox(latitude, longitude))
+            parameter("width", RadarArea.GRID.toString())
+            parameter("height", RadarArea.GRID.toString())
+            parameter("format", "image/png")
+            parameter("transparent", "true")
             if (frameTimeMs != null) parameter("time", Instant.ofEpochMilli(frameTimeMs).toString())
         }
         if (!response.status.isSuccess()) error("HTTP ${response.status.value}")
-        return parse(response.bodyAsText(), latitude, longitude, nowMs())
-            ?: error("no pixel in response")
+        val type = response.headers["Content-Type"].orEmpty()
+        // GeoServer answers a bad request with an XML exception and HTTP 200.
+        if (!type.startsWith("image/")) error("not an image: $type ${response.bodyAsText().take(200)}")
+        return RadarArea.read(SmallPng.decode(response.readBytes()), latitude)
     }
 
     companion object {
@@ -260,23 +345,5 @@ class RadarNowSampler(
 
         /** Frame reads at once, as the Radar view's downloads. */
         private const val PARALLEL = 3
-
-        /** ±0.01° ≈ ±1.1 km: the 3×3 box's centre pixel is about the site's own ~1 km radar cell. */
-        const val HALF_BOX_DEG = 0.01
-
-        private val json = Json { ignoreUnknownKeys = true }
-
-        internal fun bbox(latitude: Double, longitude: Double): String =
-            "${latitude - HALF_BOX_DEG},${longitude - HALF_BOX_DEG},${latitude + HALF_BOX_DEG},${longitude + HALF_BOX_DEG}"
-
-        /** `{"features":[{"properties":{"RED_BAND":14,"GREEN_BAND":214,"BLUE_BAND":20,"ALPHA_BAND":255}}]}`. */
-        internal fun parse(body: String, latitude: Double, longitude: Double, nowMs: Long): RadarNowSample? {
-            val features = json.parseToJsonElement(body).jsonObject["features"]?.jsonArray ?: return null
-            // A no-echo pixel still comes back as a feature with ALPHA_BAND 0 (measured 2026-11-15); no
-            // feature at all is an answer we cannot read, not "dry".
-            val props = features.firstOrNull()?.jsonObject?.get("properties")?.jsonObject ?: return null
-            fun band(name: String) = props[name]?.jsonPrimitive?.int ?: 0
-            return RadarNowSample(latitude, longitude, nowMs, band("RED_BAND"), band("GREEN_BAND"), band("BLUE_BAND"), band("ALPHA_BAND"))
-        }
     }
 }

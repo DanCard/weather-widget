@@ -160,14 +160,26 @@ then counts from the last observation fetch, never from the restart. Screen-on c
 and battery policy permit it. Other enabled sources follow `NonPrimaryObservationPolicy`, not the
 displayed source's table.
 
-Each `CurrentConditionsRun` that passes its freshness gate also samples the NWS radar mosaic once at
-the site for the header's rain-now dots (`RadarNowSampler`: one WMS `GetFeatureInfo` to
-`opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). It follows the run's
-cadence and adds no run of its own; a changed rain level bumps `StoredDataVersion` and logs `RADAR_NOW`,
-a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes, the 20-minute screen-on battery interval
-plus slack. Every run that stamps the gate samples: desktop's `DesktopWeatherRepository` defaults to its
-`DesktopWeatherService`'s sampler, so the daemon's non-primary side runs cannot consume the gate and
-skip the next run's sample (`plans/261129-rain-now-station-hourly-amount.md`).
+Each `CurrentConditionsRun` that passes its freshness gate also reads the NWS radar mosaic once
+around the site for the header's rain-now dots (`RadarNowSampler.refresh`; one WMS `GetMap` PNG to
+`opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). The image is 21×21 px
+over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by `RadarArea`:
+the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
+image. `radar_frames` stores the same site value, so the dots and the daily radar labels agree. After
+the read, the stronger of it and the wet `radar_frames` rows of the last 25 minutes is the stored input,
+keeping the frame's own time (the "now" read can land on a later, dry frame). It follows the run's
+cadence; a changed rain level bumps `StoredDataVersion` and logs `RADAR_NOW` (`fromFrame=true` when a
+stored frame outranked the read), a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes, the
+20-minute screen-on battery interval plus slack. Every run that stamps the gate samples: desktop's
+`DesktopWeatherRepository` defaults to its `DesktopWeatherService`'s sampler, so the daemon's non-primary
+side runs cannot consume the gate and skip the next run's sample
+(`plans/261129-rain-now-station-hourly-amount.md`).
+
+**Radar watch** (`RadarWatch`, both platforms; `plans/261130-rain-now-misses-real-rain.md`): while the
+screen is on and the last read saw an echo within 10 km, a radar-only read every 5 minutes. It rides
+existing screen-on ticks and adds no schedule: desktop's daemon 60-second presence loop while not away
+(a changed level pushes the UI repaint), Android's screen-on `UiTick` before its repaint. It logs
+`RADAR_NOW reason=radar_watch` on a level change.
 
 The same run then fills `radar_frames` (`RadarNowSampler.fillHistory`): one `GetCapabilities` lists
 NOAA's frames (about two hours, every ~2 minutes), and one `GetFeatureInfo` with `time=` reads each frame

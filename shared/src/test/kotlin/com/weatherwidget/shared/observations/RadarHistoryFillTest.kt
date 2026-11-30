@@ -21,7 +21,7 @@ import java.util.Collections
 
 /**
  * [RadarNowSampler.fillHistory] through a Ktor MockEngine: GetCapabilities lists NOAA's ~2 h of
- * frames, each GetFeatureInfo answers for its `time=`, and a station report confirms (plans/261129-radar-observed-rain-history.md).
+ * frames, each GetMap answers for its `time=`, and a station report confirms (plans/261129-radar-observed-rain-history.md).
  */
 @Category(ShortDuration::class)
 class RadarHistoryFillTest {
@@ -36,11 +36,10 @@ class RadarHistoryFillTest {
         """<WMS_Capabilities><Layer><Dimension name="time" default="current" units="ISO8601">""" +
             times.joinToString(",") { Instant.ofEpochMilli(it).toString() } + "</Dimension></Layer></WMS_Capabilities>"
 
-    private fun pixel(r: Int, g: Int, b: Int, a: Int) =
-        """{"type":"FeatureCollection","features":[{"type":"Feature","id":"","geometry":null,"properties":{"RED_BAND":$r,"GREEN_BAND":$g,"BLUE_BAND":$b,"ALPHA_BAND":$a}}]}"""
+    private fun pixel(r: Int, g: Int, b: Int, a: Int) = com.weatherwidget.shared.radar.RadarPngTestImages.uniform(r, g, b, a)
 
     /** Today's blue at the site from 17:00Z to 17:40Z, dry otherwise. */
-    private fun answerFor(time: String?): String {
+    private fun answerFor(time: String?): ByteArray {
         val t = time?.let { Instant.parse(it).toEpochMilli() } ?: now
         val wet = t in Instant.parse("2026-11-29T17:00:00Z").toEpochMilli()..Instant.parse("2026-11-29T17:40:00Z").toEpochMilli()
         return if (wet) pixel(86, 149, 193, 255) else pixel(0, 0, 0, 0)
@@ -54,7 +53,7 @@ class RadarHistoryFillTest {
                 if (kind == "GetCapabilities") {
                     respond(caps(listing()), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/xml"))
                 } else {
-                    respond(answerFor(request.url.parameters["time"]), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    respond(answerFor(request.url.parameters["time"]), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
                 }
             }
         }
@@ -101,7 +100,7 @@ class RadarHistoryFillTest {
         assertEquals(5, first.wet) // 17:00, 17:10, 17:20, 17:30, 17:40
         assertEquals("all five sit within an hour of KSJC's 17:53Z trace", 5, first.corroborated)
         assertTrue(frames.rows.values.filter { it.isWet }.all { it.stationRain })
-        assertTrue(requests.all { it.startsWith("GetCapabilities") || it != "GetFeatureInfo -" })
+        assertTrue(requests.all { it.startsWith("GetCapabilities") || it != "GetMap -" })
 
         // Ten minutes later NOAA lists five more frames: only the one a full step on is read.
         requests.clear()
@@ -110,7 +109,7 @@ class RadarHistoryFillTest {
         val second = sampler.fillHistory(lat, lon, "test")!!
         println("RadarHistoryFillTest second=${second.describe("test")} requests=$requests")
         assertEquals(1, second.stored)
-        assertEquals(listOf("GetCapabilities -", "GetFeatureInfo ${Instant.ofEpochMilli(listing.last())}"), requests.toList())
+        assertEquals(listOf("GetCapabilities -", "GetMap ${Instant.ofEpochMilli(listing.last())}"), requests.toList())
     }
 
     @Test

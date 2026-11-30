@@ -25,10 +25,8 @@ class RadarNowSamplerTest {
     private val lon = -122.089
     private val now = 1_794_804_000_000L
 
-    /** Measured 2026-11-15 21:12 at the site while KNUQ reported -RA. */
-    private val greenBody =
-        """{"type":"FeatureCollection","features":[{"type":"Feature","id":"","geometry":null,""" +
-            """"properties":{"RED_BAND":14,"GREEN_BAND":214,"BLUE_BAND":20,"ALPHA_BAND":255}}],"totalFeatures":"unknown","numberReturned":1}"""
+    /** Green measured 2026-11-15 21:12 at the site while KNUQ reported -RA, over the whole area. */
+    private val greenBody = com.weatherwidget.shared.radar.RadarPngTestImages.uniform(14, 214, 20, 255)
 
     private class MemoryStore : RadarNowSampler.Store {
         var sample: RadarNowSample? = null
@@ -36,13 +34,18 @@ class RadarNowSamplerTest {
         override fun write(sample: RadarNowSample) { this.sample = sample }
     }
 
-    private fun client(requests: MutableList<Url>, status: HttpStatusCode = HttpStatusCode.OK, body: String = greenBody) =
+    private fun client(
+        requests: MutableList<Url>,
+        status: HttpStatusCode = HttpStatusCode.OK,
+        body: ByteArray = greenBody,
+        contentType: String = "image/png",
+    ) =
         HttpClient(MockEngine) {
             engine {
                 addHandler { request ->
                     requests += request.url
                     if (status != HttpStatusCode.OK) respondError(status)
-                    else respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
+                    else respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, contentType))
                 }
             }
         }
@@ -57,18 +60,39 @@ class RadarNowSamplerTest {
         val url = requests.single()
         println("RADAR_NOW request $url")
         assertEquals("/geoserver/conus/conus_bref_qcd/ows", url.encodedPath)
-        assertEquals("GetFeatureInfo", url.parameters["request"])
-        assertEquals("conus_bref_qcd", url.parameters["query_layers"])
+        assertEquals("GetMap", url.parameters["request"])
+        assertEquals("conus_bref_qcd", url.parameters["layers"])
         assertEquals("EPSG:4326", url.parameters["crs"])
-        assertEquals("1", url.parameters["i"])
-        assertEquals("application/json", url.parameters["info_format"])
+        assertEquals("${com.weatherwidget.shared.radar.RadarArea.GRID}", url.parameters["width"])
+        assertEquals("image/png", url.parameters["format"])
         // WMS 1.3.0 EPSG:4326 is lat,lon order: the box straddles the site.
         val box = url.parameters["bbox"]!!.split(",").map(String::toDouble)
         assertTrue(box[0] < lat && lat < box[2] && box[1] < lon && lon < box[3])
 
-        assertEquals(RadarNowSample(lat, lon, now, 14, 214, 20, 255), sample)
+        assertEquals(RadarNowSample(lat, lon, now, 14, 214, 20, 255, areaEcho = true), sample)
         assertEquals(sample, store.sample)
         assertEquals(RainNow.Level.RAINING, sample!!.level())
+    }
+
+    /**
+     * 2026-11-30 08:56 desktop: the raw config point (37.4166014, -122.0888722) read dry while the
+     * site's quantized point, which radar_frames and the daily label read, was green for 10 minutes.
+     * The "now" sample reads the same point as history, and still counts as this site's sample.
+     */
+    @Test
+    fun `samples the quantized site point that radar history reads`() = runBlocking {
+        val requests = Collections.synchronizedList(mutableListOf<Url>())
+        val sampler = RadarNowSampler(client(requests), MemoryStore(), frames = null) { now }
+        val rawLat = 37.4166014
+        val rawLon = -122.0888722
+        sampler.sample(rawLat, rawLon, "test")
+        val bbox = requests.single().parameters["bbox"]
+        println("RADAR_NOW raw point bbox=$bbox")
+        val siteLat = com.weatherwidget.data.local.LocationMatch.quantize(rawLat)
+        val siteLon = com.weatherwidget.data.local.LocationMatch.quantize(rawLon)
+        assertEquals(com.weatherwidget.shared.radar.RadarArea.bbox(siteLat, siteLon), bbox)
+        assertTrue(com.weatherwidget.shared.radar.RadarArea.bbox(rawLat, rawLon) != bbox)
+        assertEquals(RainNow.Level.RAINING, sampler.current(rawLat, rawLon)?.level())
     }
 
     @Test
@@ -93,7 +117,11 @@ class RadarNowSamplerTest {
     @Test
     fun `an unreadable answer is a failure, not dry`() = runBlocking {
         val store = MemoryStore()
-        val sampler = RadarNowSampler(client(mutableListOf(), body = """{"type":"FeatureCollection","features":[]}"""), store, frames = null) { now }
+        // GeoServer answers a bad request with an XML ServiceException and HTTP 200.
+        val sampler = RadarNowSampler(
+            client(mutableListOf(), body = "<ServiceExceptionReport/>".toByteArray(), contentType = "application/vnd.ogc.se_xml"),
+            store, frames = null,
+        ) { now }
         assertNull(sampler.sample(lat, lon, "test"))
         assertNull(store.sample)
     }
@@ -109,8 +137,10 @@ class RadarNowSamplerTest {
 
     @Test
     fun `store encoding round-trips`() {
-        val s = RadarNowSample(lat, lon, now, 86, 149, 193, 255)
+        val s = RadarNowSample(lat, lon, now, 86, 149, 193, 255, areaEcho = true, checkedAtMs = now + 1)
         assertEquals(s, RadarNowSample.decode(s.encode()))
+        // A store written before the area read (seven fields) still reads, with no echo about.
+        assertEquals(RadarNowSample(lat, lon, now, 86, 149, 193, 255), RadarNowSample.decode("$lat,$lon,$now,86,149,193,255"))
         assertNull(RadarNowSample.decode("garbage"))
         assertNull(RadarNowSample.decode(null))
     }

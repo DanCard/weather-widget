@@ -26,6 +26,18 @@ object UiTick {
 
         Log.d(TAG, "UI update alarm triggered via=$via")
 
+        // Radar every 5 min while an echo is about (shared RadarWatch), before the repaint so the
+        // rain-now dots it changes paint now (plans/261130-rain-now-misses-real-rain.md).
+        try {
+            dagger.hilt.android.EntryPointAccessors
+                .fromApplication(context.applicationContext, com.weatherwidget.di.RepositoryEntryPoint::class.java)
+                .currentTempRepository().radarWatchTick(screenOn = true)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "radar watch tick failed via=$via", e)
+        }
+
         WidgetWorkScheduler.enqueueUiRepaint(context, reason = WidgetTimedRepaintGate.REASON_UI_TICK)
 
         // Heartbeat recovery: Ensure the charging loop is running if the device is plugged in.

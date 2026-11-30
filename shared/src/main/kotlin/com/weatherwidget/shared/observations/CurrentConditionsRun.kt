@@ -179,19 +179,19 @@ class CurrentConditionsRun(
     }
 
     /**
-     * One radar sample, then the frames since the last run into `radar_frames`
-     * ([RadarNowSampler.fillHistory]). A changed rain level, or a wet or newly confirmed frame, bumps
+     * One radar read, the frames since the last run into `radar_frames`, and the stronger of the two
+     * as the rain-now input ([RadarNowSampler.refresh]). A changed rain level, or a wet or newly confirmed frame, bumps
      * [version] so cached renders repaint.
      */
     private suspend fun sampleRadar(latitude: Double, longitude: Double, reason: String) {
         val sampler = radarNow ?: return
-        val before = sampler.current(latitude, longitude)?.level()
-        val sample = sampler.sample(latitude, longitude, reason)
-        if (sample != null && sample.level() != before) {
-            version.bump("radar_now level=${sample.level() ?: "none"}")
-            host.log(RadarNowSampler.TAG, "reason=$reason rgba=${sample.rgbaText()} level=${sample.level() ?: "none"} was=${before ?: "none"}", "INFO")
+        val refresh = sampler.refresh(latitude, longitude, reason)
+        val after = refresh.after
+        if (after != null && after.level() != refresh.before) {
+            version.bump("radar_now level=${after.level() ?: "none"}")
+            host.log(RadarNowSampler.TAG, "reason=$reason rgba=${after.rgbaText()} level=${after.level() ?: "none"} was=${refresh.before ?: "none"} fromFrame=${refresh.fromFrame}", "INFO")
         }
-        val history = sampler.fillHistory(latitude, longitude, reason) ?: return
+        val history = refresh.history ?: return
         // Wet or confirmed frames are the queryable record (app_logs); dry runs stay in logcat.
         if (history.noteworthy) {
             host.log(RadarNowSampler.HISTORY_TAG, history.describe(reason), "DEBUG")

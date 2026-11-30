@@ -68,10 +68,10 @@ class DesktopSideRunRadarSampleTest {
             val op = request.url.parameters["request"]
             asked += "${request.url.host}:${op ?: request.url.encodedPath}"
             when {
-                request.url.host == "opengeo.ncep.noaa.gov" && op == "GetFeatureInfo" -> respond(
-                    """{"type":"FeatureCollection","features":[{"properties":{"RED_BAND":14,"GREEN_BAND":214,"BLUE_BAND":20,"ALPHA_BAND":255}}]}""",
+                request.url.host == "opengeo.ncep.noaa.gov" && op == "GetMap" -> respond(
+                    greenPng(),
                     HttpStatusCode.OK,
-                    headersOf(HttpHeaders.ContentType, "application/json"),
+                    headersOf(HttpHeaders.ContentType, "image/png"),
                 )
                 request.url.host == "opengeo.ncep.noaa.gov" && op == "GetCapabilities" -> respond(
                     """<WMS_Capabilities><Dimension name="time" default="$frame" units="ISO8601">$frame</Dimension></WMS_Capabilities>""",
@@ -99,12 +99,20 @@ class DesktopSideRunRadarSampleTest {
         val sample = radarStore.read()
         assertNotNull("the side run must write the radar sample the header reads; asked=$asked", sample)
         assertEquals(RainNow.Level.RAINING, sample!!.level())
-        assertTrue("one GetFeatureInfo per run: $asked", asked.count { it.endsWith("GetFeatureInfo") } >= 1)
+        assertTrue("one GetMap per run: $asked", asked.count { it.endsWith("GetMap") } >= 1)
         assertEquals(
             "the frame is kept in radar_frames too",
             1,
             com.weatherwidget.data.local.desktop.DesktopRadarFrameStore(dao)
                 .wetFramesInRange(lat, lon, 0L, Long.MAX_VALUE).size,
         )
+    }
+
+    /** The NWS GetMap answer: green (2026-11-15 21:12 with KNUQ -RA) over the whole read area. */
+    private fun greenPng(): ByteArray {
+        val size = com.weatherwidget.shared.radar.RadarArea.GRID
+        val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until size) for (x in 0 until size) img.setRGB(x, y, (255 shl 24) or (14 shl 16) or (214 shl 8) or 20)
+        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
     }
 }

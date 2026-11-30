@@ -57,10 +57,8 @@ abstract class RadarFrameStoreContract {
                     val t = request.url.parameters["time"]?.let { Instant.parse(it).toEpochMilli() } ?: now
                     val wet = t in Instant.parse("2026-11-29T17:00:00Z").toEpochMilli()..Instant.parse("2026-11-29T17:40:00Z").toEpochMilli()
                     val (r, g, b, a) = if (wet) listOf(86, 149, 193, 255) else listOf(0, 0, 0, 0)
-                    respond(
-                        """{"features":[{"properties":{"RED_BAND":$r,"GREEN_BAND":$g,"BLUE_BAND":$b,"ALPHA_BAND":$a}}]}""",
-                        HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"),
-                    )
+                    // The NWS GetMap answer: that colour over the whole read area (RadarArea).
+                    respond(png(r, g, b, a), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
                 }
             }
         }
@@ -134,5 +132,12 @@ abstract class RadarFrameStoreContract {
 
         pruneRadarFramesOlderThan(now - 600_000L)
         assertEquals(listOf(now - 600_000L, now), store.wetFramesInRange(lat, lon, 0L, Long.MAX_VALUE).map { it.frameTimeMs })
+    }
+
+    private fun png(r: Int, g: Int, b: Int, a: Int): ByteArray {
+        val size = com.weatherwidget.shared.radar.RadarArea.GRID
+        val img = java.awt.image.BufferedImage(size, size, java.awt.image.BufferedImage.TYPE_INT_ARGB)
+        for (y in 0 until size) for (x in 0 until size) img.setRGB(x, y, (a shl 24) or (r shl 16) or (g shl 8) or b)
+        return java.io.ByteArrayOutputStream().also { javax.imageio.ImageIO.write(img, "png", it) }.toByteArray()
     }
 }

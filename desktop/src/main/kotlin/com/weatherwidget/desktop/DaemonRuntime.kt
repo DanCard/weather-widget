@@ -364,6 +364,19 @@ internal class DaemonRuntime(
         wakeForecastLoop("screen")
     }
 
+    /** One [com.weatherwidget.shared.observations.RadarWatch] tick; a changed level repaints the UI now. */
+    private suspend fun tickRadarWatch(watch: com.weatherwidget.shared.observations.RadarWatch?, lat: Double, lon: Double) {
+        watch ?: return
+        try {
+            val refresh = watch.tick(lat, lon, screenOn = !presence.isAway) ?: return
+            if (refresh.after?.level() != refresh.before) notifyDataUpdated()
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.e(TAG, "radar watch tick failed", e)
+        }
+    }
+
     /** Away state: no background fetching while nobody is at the machine (DesktopPresence). */
     private val presence = DesktopPresence(onScreenOn = { onScreenCameOn("screen_edge") })
 
@@ -1429,10 +1442,16 @@ internal class DaemonRuntime(
 
         fetchJob = daemonScope.launch {
             // 3-. Presence: read the screen every minute for the away state (DesktopPresence).
+            // The same tick reads radar every 5 min while an echo is about and someone is here
+            // (shared RadarWatch; plans/261130-rain-now-misses-real-rain.md).
+            val radarWatch = svc.radarNowSampler?.let { sampler ->
+                com.weatherwidget.shared.observations.RadarWatch(sampler, log = { tag, message, level -> DesktopAppLogQueue.log(tag, message, level) })
+            }
             launch(Dispatchers.IO) {
                 while (true) {
                     delay(DesktopPresence.CHECK_INTERVAL_MS)
                     onPresenceTransition(presence.evaluate())
+                    tickRadarWatch(radarWatch, config.lat, config.lon)
                 }
             }
 
