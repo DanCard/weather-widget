@@ -15,27 +15,34 @@ import org.junit.experimental.categories.Category
 class FogPatchTest {
     // 50..80 °F over y 300..0: 10 px per degree.
     private val yAt: (Float) -> Float = { t -> (80f - t) * 10f }
-    private val fog = MorningFog(FogLevel.LIGHT, topTempF = 56.9f, visibilityMi = 3f)
+    // Fog proper: mist (> 1 SM) is so faint its outer layers round to nothing.
+    private val fog = MorningFog(FogLevel.FOG, topTempF = 56.9f, visibilityMi = 0.75f)
 
     /** Observed fog (or none observed) never reads the hours ahead. */
     private val noAhead: () -> MorningFog? = { error("ahead read") }
 
     @Test
-    fun `opacity follows visibility on a log scale with a faint hint`() {
-        fun alpha(v: Float) = FogOpacity.alpha(MorningFog(FogLevel.FOG, 55f, v))
-        assertEquals(0.15f, alpha(6f), 0.001f)
-        assertEquals(0.15f, alpha(10f), 0.001f)
-        assertEquals(0.284f, alpha(3f), 0.002f)
-        assertEquals(0.497f, alpha(1f), 0.002f)
-        assertEquals(0.553f, alpha(0.75f), 0.002f)
-        assertEquals(0.766f, alpha(0.25f), 0.002f)
+    fun `fog proper is strong, mist a faint band, and a hint draws nothing`() {
+        fun alpha(v: Float, level: Int = FogLevel.FOG) = FogOpacity.alpha(MorningFog(level, 55f, v))
+        // Fog proper (≤ 1 SM): 50 % at 1 SM on a log scale to 90 % at ⅛ SM.
+        assertEquals(0.50f, alpha(1f), 0.002f)
+        assertEquals(0.633f, alpha(0.5f), 0.002f)
+        assertEquals(0.767f, alpha(0.25f), 0.002f)
         assertEquals(0.90f, alpha(0.125f), 0.001f)
         assertEquals(0.90f, alpha(0f), 0.001f)
-        // The hint runs on from 15 % at 6 SM down to 5 % at 10 SM: one continuous spectrum.
-        assertEquals(0.125f, FogOpacity.alpha(MorningFog(FogLevel.HINT, 55f, 7f)), 0.001f)
-        assertEquals(0.05f, FogOpacity.alpha(MorningFog(FogLevel.HINT, 55f, 10f)), 0.001f)
-        assertEquals(0.15f, FogOpacity.alpha(MorningFog(FogLevel.HINT, 55f, 6f)), 0.001f)
+        // Mist above 1 SM: 4 % at 6 SM to 10 % at 1 SM. KNUQ 2026-11-17 BR at 2 SM drew 36 % before.
+        assertEquals(0.04f, alpha(6f, FogLevel.LIGHT), 0.001f)
+        assertEquals(0.04f, alpha(10f, FogLevel.LIGHT), 0.001f)
+        assertEquals(0.063f, alpha(3f, FogLevel.LIGHT), 0.002f)
+        assertEquals(0.081f, alpha(1.75f, FogLevel.LIGHT), 0.002f)
+        assertTrue(alpha(1.01f, FogLevel.LIGHT) <= FogOpacity.MIST_MAX_ALPHA)
+        // Words only: NWS "Patchy fog" (LIGHT, stand-in 3 SM) stays faint; "Fog" (stand-in ½ SM) does not.
+        assertEquals(0.063f, FogOpacity.alpha(MorningFog(FogLevel.LIGHT, 55f, null)), 0.002f)
+        assertEquals(0.633f, FogOpacity.alpha(MorningFog(FogLevel.FOG, 55f, null)), 0.002f)
+        // A saturation hint is not fog anyone saw.
+        assertEquals(0f, FogOpacity.alpha(MorningFog(FogLevel.HINT, 55f, 7f)), 0f)
         assertEquals(0f, FogOpacity.alpha(MorningFog.NONE), 0f)
+        assertTrue(FogPatch.plan(MorningFog(FogLevel.HINT, 56f, 7f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).isEmpty())
     }
 
     @Test
@@ -201,7 +208,7 @@ class FogPatchTest {
         val hintOnly = DailyMorningFog.forColumn(hint, nwsRow, aheadOfNow = { MorningFog.NONE }, fromHourly = rowNeverRead)
         println("hint-only 07:30: ${hintOnly.fog} alpha=${FogOpacity.alpha(hintOnly.fog!!)}")
         assertEquals(hint, hintOnly.fog)
-        assertTrue(FogOpacity.alpha(hintOnly.fog!!) < FogOpacity.MIN_ALPHA)
+        assertEquals(0f, FogOpacity.alpha(hintOnly.fog!!), 0f)
         // Before the forecast fog's hours, the fog ahead still shows.
         assertEquals(FogLevel.DENSE, DailyMorningFog.forColumn(hint, nwsRow, aheadOfNow = { stillAhead }, fromHourly = rowNeverRead).fog!!.level)
 

@@ -216,7 +216,7 @@ class ObservedMorningFogTest {
             day, zone, settled(day),
         )!!
         assertEquals(FogLevel.HINT, hint.level)
-        assertEquals(0.125f, FogOpacity.alpha(hint), 0.001f) // hint at 7 SM: between 5 % (10 SM) and 15 % (6 SM)
+        assertEquals(0f, FogOpacity.alpha(hint), 0f) // a hint draws nothing (user 2026-11-30)
 
         // A conditionless personal station 1 km away does not displace KNUQ, and alone says nothing.
         val cwop = ObservationReading(

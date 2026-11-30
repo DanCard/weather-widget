@@ -97,7 +97,8 @@ object MorningFogWindow {
 
 /**
  * Fog strength codes, stored as integers. [HINT] is a station whose air was saturated with signs of
- * condensation but which did not report fog or mist itself; it draws faintest ([FogOpacity.HINT_ALPHA]).
+ * condensation but which did not report fog or mist itself; it draws nothing ([FogOpacity.alpha]) but
+ * still vetoes past-hour forecast fog (`DailyMorningFog`).
  */
 object FogLevel {
     const val NONE = 0
@@ -145,29 +146,37 @@ object FogLevel {
 }
 
 /**
- * How opaque the fog ellipse is (user, 2026-11-11: dynamic, from visibility): 15 % at 6 SM rising on a
- * log scale to [MAX_ALPHA] at ⅛ SM (raised 35 % → 50 % → 65 % → 80 % → 90 % at the user's request: dense fog read as wispy).
- * A [FogLevel.HINT] (saturated air, no fog reported) runs continuously from [HINT_ALPHA] at 10 SM to
- * [MIN_ALPHA] at 6 SM, so the whole range is one spectrum rather than fixed steps.
+ * How opaque the fog ellipse is, from the lowest visibility (user, 2026-11-11: dynamic, from visibility).
+ *
+ * Fog proper (≤ [FOG_BOUNDARY_MI], the [FogLevel.fromVisibility] line) runs on a log scale from
+ * [FOG_MIN_ALPHA] at 1 SM to [MAX_ALPHA] at ⅛ SM (cap raised 35 % → … → 90 % at the user's request: dense
+ * fog read as wispy). Mist above 1 SM is a faint band, [MIST_MIN_ALPHA] at 6 SM to [MIST_MAX_ALPHA] at
+ * 1 SM, and a [FogLevel.HINT] (saturated air, nothing reported) draws nothing. User 2026-11-30: "I often see
+ * fog indicator on daily forecast view, but I don't see fog, only exception is when there is heavy fog" —
+ * Nov 9–30 at KNUQ had 3 fog mornings (⅛–¼ SM) against 14 of mist or hint that drew at up to 45 %.
  */
 object FogOpacity {
-    const val MIN_ALPHA = 0.15f
+    const val MIST_MIN_ALPHA = 0.04f
+    const val MIST_MAX_ALPHA = 0.10f
+    const val FOG_MIN_ALPHA = 0.50f
     const val MAX_ALPHA = 0.90f
-    const val HINT_ALPHA = 0.05f
-    private const val HINT_CLEAR_MI = 10f
+    const val FOG_BOUNDARY_MI = 1f
     private const val CLEAR_MI = 6f
     private const val DENSE_MI = 0.125f
 
     fun alpha(fog: MorningFog): Float {
-        if (!fog.isFoggy) return 0f
-        if (fog.level == FogLevel.HINT) {
-            val v = (fog.visibilityMi ?: HINT_CLEAR_MI).coerceIn(CLEAR_MI, HINT_CLEAR_MI)
-            return HINT_ALPHA + (HINT_CLEAR_MI - v) / (HINT_CLEAR_MI - CLEAR_MI) * (MIN_ALPHA - HINT_ALPHA)
-        }
+        if (!fog.isFoggy || fog.level == FogLevel.HINT) return 0f
         val v = (fog.visibilityMi ?: FogLevel.standInVisibility(fog.level) ?: CLEAR_MI).coerceIn(DENSE_MI, CLEAR_MI)
-        val t = (kotlin.math.ln(CLEAR_MI) - kotlin.math.ln(v)) / (kotlin.math.ln(CLEAR_MI) - kotlin.math.ln(DENSE_MI))
-        return MIN_ALPHA + t * (MAX_ALPHA - MIN_ALPHA)
+        return if (v > FOG_BOUNDARY_MI) {
+            MIST_MIN_ALPHA + logFraction(v, CLEAR_MI, FOG_BOUNDARY_MI) * (MIST_MAX_ALPHA - MIST_MIN_ALPHA)
+        } else {
+            FOG_MIN_ALPHA + logFraction(v, FOG_BOUNDARY_MI, DENSE_MI) * (MAX_ALPHA - FOG_MIN_ALPHA)
+        }
     }
+
+    /** 0 at [from] SM to 1 at [to] SM, on a log scale. */
+    private fun logFraction(v: Float, from: Float, to: Float): Float =
+        (kotlin.math.ln(from) - kotlin.math.ln(v)) / (kotlin.math.ln(from) - kotlin.math.ln(to))
 }
 
 /** Provider visibility in statute miles, one conversion for every parser. */

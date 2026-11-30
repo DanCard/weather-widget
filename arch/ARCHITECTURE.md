@@ -386,8 +386,9 @@ visibility and top. Today's fog is recomputed live, so no stored state is involv
 (`plans/261116-isolated-fog-report-counts-only-while-active.md`).
 
 `FogPatch` plans the nested ovals (height from the low to the burn-off temperature of the fog proper,
-layers gathered toward the low so the top fades, opacity from the lowest visibility on a log scale, 5 %
-for a saturation-only hint). Fog whose every hour or report came before that day's sunrise at the site
+layers gathered toward the low so the top fades, opacity from the lowest visibility: fog proper
+(≤ 1 SM) 50–90 % on a log scale, mist above 1 SM a faint 4–10 % band, and a saturation-only hint
+nothing, since most mornings flagged foggy were mist nobody saw; `FogOpacity`). Fog whose every hour or report came before that day's sunrise at the site
 (`MorningFog.predawn`) draws petite: ⅓ the height and ½ the width, opacity unchanged. Combined fog is
 pre-dawn only when both sides are. `DailyBarRenderer` and `DailyForecastGraph` only fill the ovals.
 
