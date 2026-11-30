@@ -16,6 +16,7 @@ The authoritative durations are in
 |---|---|
 | `daily_history` | 18 months |
 | `hourly_actuals` | 18 months |
+| `radar_frames` | 18 months, by frame time (past days' radar labels read them) |
 | `hourly_forecasts` | 32 days by forecast hour; fewer snapshots past 5 days |
 | `forecasts`, `current_status`, `station_cache` | 30 days |
 | `observations` | Until archived, about 13 days; by reading time |
@@ -26,8 +27,9 @@ The authoritative durations are in
 
 Android runs retention through `WeatherRetentionManager`; desktop runs it through
 `DesktopWeatherDao.applyRetention()`. Saved configuration and API keys are preferences/configuration,
-not weather rows, and are not erased by this schedule. `hourly_forecasts`, `hourly_actuals`, and
-`observations` are deleted only by the housekeeping pass below.
+not weather rows, and are not erased by this schedule. `hourly_forecasts`, `hourly_actuals`,
+`radar_frames`, and `observations` are deleted only by the housekeeping pass below
+(`HistoryPruneRun.Host.deleteRadarFramesOlderThan`).
 
 ## Which hourly snapshots are written
 

@@ -1063,6 +1063,115 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
 
     fun latestArchivedHour(): Long? = singleLong("SELECT MAX(hourMs) FROM hourly_actuals")
 
+    // --- radar_frames (RadarFrameSql; Android RadarFrameDao) ---
+
+    /** Stored frames are kept: a frame is read once ([RadarNowSampler.FrameStore.insertFrames]). */
+    fun insertRadarFrames(rows: List<com.weatherwidget.shared.radar.RadarFrameRow>) {
+        if (rows.isEmpty()) return
+        db.getConnection().use { conn ->
+            conn.autoCommit = false
+            try {
+                conn.prepareStatement(
+                    "INSERT OR IGNORE INTO radar_frames (locationLat, locationLon, frameTimeMs, red, green, blue, alpha, stationRain, fetchedAt) " +
+                        "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+                ).use { st ->
+                    rows.forEach { r ->
+                        st.setDouble(1, r.locationLat)
+                        st.setDouble(2, r.locationLon)
+                        st.setLong(3, r.frameTimeMs)
+                        st.setInt(4, r.red)
+                        st.setInt(5, r.green)
+                        st.setInt(6, r.blue)
+                        st.setInt(7, r.alpha)
+                        st.setInt(8, if (r.stationRain) 1 else 0)
+                        st.setLong(9, r.fetchedAt)
+                        st.addBatch()
+                    }
+                    st.executeBatch()
+                }
+                conn.commit()
+            } catch (e: Exception) {
+                conn.rollback()
+                throw e
+            } finally {
+                conn.autoCommit = true
+            }
+        }
+    }
+
+    /** The site's newest stored frame time, null when none. */
+    fun newestRadarFrameMs(locationLat: Double, locationLon: Double): Long? = db.getConnection().use { conn ->
+        conn.prepareStatement("SELECT MAX(frameTimeMs) FROM radar_frames WHERE ${LocationMatch.JDBC_SAME_SITE_WHERE}").use { st ->
+            st.setDouble(1, locationLat)
+            st.setDouble(2, locationLon)
+            st.executeQuery().use { rs -> if (rs.next()) rs.getLong(1).takeUnless { rs.wasNull() } else null }
+        }
+    }
+
+    /**
+     * The site's wet frames (an echo: alpha ≥ [com.weatherwidget.shared.observations.RadarNowSample.ECHO_MIN_ALPHA])
+     * in [startMs, endMs), oldest first. Every reader needs only these, and dry frames are most of the
+     * table (144 a day per site).
+     */
+    fun getWetRadarFrames(locationLat: Double, locationLon: Double, startMs: Long, endMs: Long): List<com.weatherwidget.shared.radar.RadarFrameRow> =
+        db.getConnection().use { conn ->
+            conn.prepareStatement(
+                "SELECT * FROM radar_frames WHERE ${LocationMatch.JDBC_SAME_SITE_WHERE} AND frameTimeMs >= ? AND frameTimeMs < ? " +
+                    "AND alpha >= ${com.weatherwidget.shared.observations.RadarNowSample.ECHO_MIN_ALPHA} ORDER BY frameTimeMs ASC",
+            ).use { st ->
+                st.setDouble(1, locationLat)
+                st.setDouble(2, locationLon)
+                st.setLong(3, startMs)
+                st.setLong(4, endMs)
+                st.executeQuery().use { rs ->
+                    buildList {
+                        while (rs.next()) {
+                            add(
+                                com.weatherwidget.shared.radar.RadarFrameRow(
+                                    locationLat = rs.getDouble("locationLat"),
+                                    locationLon = rs.getDouble("locationLon"),
+                                    frameTimeMs = rs.getLong("frameTimeMs"),
+                                    red = rs.getInt("red"),
+                                    green = rs.getInt("green"),
+                                    blue = rs.getInt("blue"),
+                                    alpha = rs.getInt("alpha"),
+                                    stationRain = rs.getInt("stationRain") != 0,
+                                    fetchedAt = rs.getLong("fetchedAt"),
+                                ),
+                            )
+                        }
+                    }
+                }
+            }
+        }
+
+    /** Sets `stationRain` on the site's frames at [frameTimesMs] (never clears it). */
+    fun markRadarStationRain(locationLat: Double, locationLon: Double, frameTimesMs: List<Long>) {
+        if (frameTimesMs.isEmpty()) return
+        db.getConnection().use { conn ->
+            conn.prepareStatement(
+                "UPDATE radar_frames SET stationRain = 1 WHERE ${LocationMatch.JDBC_SAME_SITE_WHERE} AND frameTimeMs = ?",
+            ).use { st ->
+                frameTimesMs.forEach { t ->
+                    st.setDouble(1, locationLat)
+                    st.setDouble(2, locationLon)
+                    st.setLong(3, t)
+                    st.addBatch()
+                }
+                st.executeBatch()
+            }
+        }
+    }
+
+    fun deleteOldRadarFrames(cutoffMs: Long) {
+        db.getConnection().use { conn ->
+            conn.prepareStatement("DELETE FROM radar_frames WHERE frameTimeMs < ?").use { st ->
+                st.setLong(1, cutoffMs)
+                st.executeUpdate()
+            }
+        }
+    }
+
     fun oldestObservation(): Long? = singleLong("SELECT MIN(timestamp) FROM observations")
 
     private fun singleLong(sql: String): Long? = db.getConnection().use { conn ->

@@ -142,6 +142,9 @@ object DesktopDailyForecastModel {
         val historyOffsets = (1..extraHistory).map { baseOffsets.first() - it }.reversed()
         val allOffsets = historyOffsets + baseOffsets
 
+        val radarByDate = com.weatherwidget.shared.radar.RadarRain.dayNightByDate(
+            forecast.radarFrames, allOffsets.map { centerDate.plusDays(it) }, ZoneId.systemDefault(),
+        )
         val days = allOffsets.map { dayOffset ->
             val date = centerDate.plusDays(dayOffset)
             com.weatherwidget.shared.daily.DailyColumnBuilder.build(
@@ -159,6 +162,7 @@ object DesktopDailyForecastModel {
                 centerLon = config.lon,
                 showFuturePriorBar = config.settings.showFuturePriorForecast,
                 rainLookaheadHours = config.settings.headerRainLookaheadHours,
+                radar = radarByDate[date],
             )
         }
         val nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

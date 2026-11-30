@@ -167,6 +167,17 @@ cadence and adds no run of its own; a changed rain level bumps `StoredDataVersio
 a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes, the 20-minute screen-on battery interval
 plus slack.
 
+The same run then fills `radar_frames` (`RadarNowSampler.fillHistory`): one `GetCapabilities` lists
+NOAA's frames (about two hours, every ~2 minutes), and one `GetFeatureInfo` with `time=` reads each frame
+a full 10 minutes after the newest stored one, three at a time. It then marks wet frames of the last
+26 hours that an NWS station within 25 km confirms: a rain report or a measured amount, traces
+included, within an hour (`RadarRain.corroboratedFrameTimes`). A run with wet or newly confirmed frames
+logs `RADAR_HISTORY` at DEBUG and bumps `StoredDataVersion`; failures log `RADAR_HISTORY_FAIL`. Radar
+that fell between runs more than two hours apart is lost: desktop on a charger never has such gaps, but
+Android on battery with the screen off does. Only NWS radar coverage is sampled. What the frames show is
+under [Rendering and interaction](ARCHITECTURE.md#rendering-and-interaction)
+(`plans/261129-radar-observed-rain-history.md`).
+
 A forecast fetch never carries station observations or a current reading: NWS's is the forecast only
 on both platforms (`NwsForecastReply`). Desktop's full refresh adds the shared
 `ActualsFeedPolicy.fullRefreshFetch` observation pull for the displayed source's feed — NWS displaying

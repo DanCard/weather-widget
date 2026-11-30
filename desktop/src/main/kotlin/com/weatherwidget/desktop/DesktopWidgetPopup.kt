@@ -403,6 +403,7 @@ internal fun WidgetPopup(
                                     hourly = snapshot.raw.hourly,
                                     observations = snapshot.raw.rawObservations,
                                     hourlyActuals = snapshot.hourlyActuals,
+                                    radarFrames = snapshot.radarFrames,
                                     displaySourceId = snapshot.sourceId,
                                     latitude = config.lat,
                                     longitude = config.lon,

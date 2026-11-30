@@ -1332,4 +1332,35 @@ class WeatherDatabaseMigrationTest {
         }
         db.close()
     }
+
+    /**
+     * plans/261129-radar-observed-rain-history.md: radar_frames is created and matches the Room entity
+     * (validated), observations survive, and a frame round-trips with stationRain defaulting to 0.
+     */
+    @Test
+    fun migrate92To93AddsRadarFrames() {
+        helper.createDatabase(testDb, 92).use { db ->
+            db.execSQL(
+                "INSERT INTO hourly_forecasts (dateTime, locationLat, locationLon, temperature, condition, source, " +
+                    "precipProbability, fetchedAt, timestampToGroupPredictions) " +
+                    "VALUES (1792954800000, 37.417, -122.089, 50.0, 'Cloudy', 'NWS', 40, 1, 1)",
+            )
+        }
+        val db = helper.runMigrationsAndValidate(testDb, 93, true, WeatherDatabase.MIGRATION_92_93)
+        db.execSQL(
+            "INSERT INTO radar_frames (locationLat, locationLon, frameTimeMs, red, green, blue, alpha, fetchedAt) " +
+                "VALUES (37.417, -122.089, 1795977540000, 86, 149, 193, 255, 1795977600000)",
+        )
+        db.query("SELECT blue, stationRain FROM radar_frames").use { c ->
+            c.moveToFirst()
+            println("migrate92To93: blue=${c.getInt(0)} stationRain=${c.getInt(1)}")
+            assertEquals(193, c.getInt(0))
+            assertEquals(0, c.getInt(1))
+        }
+        db.query("SELECT count(*) FROM hourly_forecasts").use { c ->
+            c.moveToFirst()
+            assertEquals(1, c.getInt(0))
+        }
+        db.close()
+    }
 }

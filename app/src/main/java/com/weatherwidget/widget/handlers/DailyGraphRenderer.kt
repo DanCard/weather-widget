@@ -1,5 +1,7 @@
 package com.weatherwidget.widget.handlers
 
+import com.weatherwidget.data.local.toRow
+
 import com.weatherwidget.shared.util.HeaderButtons
 import com.weatherwidget.shared.util.HeaderFit
 import com.weatherwidget.shared.observations.NwsBlend
@@ -90,6 +92,15 @@ internal object DailyGraphRenderer {
                 "hourlyRows=${ctx.hourlyForecasts.count { it.source == ctx.displaySource.id || it.source == WeatherSource.GENERIC_GAP.id }}",
         )
 
+        // Radar over the site for the visible days (wet frames only), as desktop's snapshot.
+        val zone = ZoneId.systemDefault()
+        val radarDates = (-ctx.numColumns..ctx.numColumns).map { ctx.centerDate.plusDays(it.toLong()) }
+        val radarFrames = ctx.database.radarFrameDao().getWetInRange(
+            lat, lon,
+            radarDates.first().atStartOfDay(zone).toInstant().toEpochMilli(),
+            radarDates.last().plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli(),
+        ).map { it.toRow() }
+        val radarByDate = com.weatherwidget.shared.radar.RadarRain.dayNightByDate(radarFrames, radarDates, zone)
         val preparedDays = DailyViewLogic.prepareGraphDayInputs(
             ctx.now, ctx.centerDate, ctx.today, ctx.weatherByDate, ctx.forecastSnapshots,
             ctx.numColumns, ctx.displaySource, ctx.skipYesterday, ctx.skipHistory,
@@ -102,6 +113,7 @@ internal object DailyGraphRenderer {
             todayLabel = ctx.context.getString(R.string.today),
             centerLat = ctx.centerLat,
             centerLon = ctx.centerLon,
+            radarByDate = radarByDate,
         )
         val days = preparedDays.map(DailyViewLogic.PreparedGraphDay::renderDay)
         val prepareMs = SystemClock.elapsedRealtime() - prepareStartMs

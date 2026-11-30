@@ -23,6 +23,8 @@ class DesktopHistoryPruneHost(
 
     override suspend fun deleteHourlyActualsOlderThan(cutoffMs: Long) = dao.deleteOldHourlyActuals(cutoffMs)
 
+    override suspend fun deleteRadarFramesOlderThan(cutoffMs: Long) = dao.deleteOldRadarFrames(cutoffMs)
+
     override suspend fun latestArchivedHour(): Long? = dao.latestArchivedHour()
 
     override suspend fun oldestObservation(): Long? = dao.oldestObservation()

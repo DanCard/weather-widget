@@ -51,7 +51,7 @@ class RadarNowSamplerTest {
     fun `samples the NWS mosaic pixel at the site and stores it`() = runBlocking {
         val requests = Collections.synchronizedList(mutableListOf<Url>())
         val store = MemoryStore()
-        val sample = RadarNowSampler(client(requests), store) { now }.sample(lat, lon, "test")
+        val sample = RadarNowSampler(client(requests), store, frames = null) { now }.sample(lat, lon, "test")
 
         assertEquals(1, requests.size)
         val url = requests.single()
@@ -74,7 +74,7 @@ class RadarNowSamplerTest {
     @Test
     fun `outside NWS coverage nothing is requested`() = runBlocking {
         val requests = Collections.synchronizedList(mutableListOf<Url>())
-        val sample = RadarNowSampler(client(requests), MemoryStore()) { now }.sample(51.5, -0.12, "test")
+        val sample = RadarNowSampler(client(requests), MemoryStore(), frames = null) { now }.sample(51.5, -0.12, "test")
         assertNull(sample)
         assertEquals(0, requests.size)
     }
@@ -84,7 +84,7 @@ class RadarNowSamplerTest {
         val store = MemoryStore()
         val previous = RadarNowSample(lat, lon, now - 600_000, 86, 149, 193, 255)
         store.sample = previous
-        val sampler = RadarNowSampler(client(mutableListOf(), HttpStatusCode.ServiceUnavailable), store) { now }
+        val sampler = RadarNowSampler(client(mutableListOf(), HttpStatusCode.ServiceUnavailable), store, frames = null) { now }
         assertNull(sampler.sample(lat, lon, "test"))
         assertEquals(previous, store.sample)
         assertEquals(previous, sampler.current(lat, lon))
@@ -93,7 +93,7 @@ class RadarNowSamplerTest {
     @Test
     fun `an unreadable answer is a failure, not dry`() = runBlocking {
         val store = MemoryStore()
-        val sampler = RadarNowSampler(client(mutableListOf(), body = """{"type":"FeatureCollection","features":[]}"""), store) { now }
+        val sampler = RadarNowSampler(client(mutableListOf(), body = """{"type":"FeatureCollection","features":[]}"""), store, frames = null) { now }
         assertNull(sampler.sample(lat, lon, "test"))
         assertNull(store.sample)
     }
@@ -102,7 +102,7 @@ class RadarNowSamplerTest {
     fun `a sample from another site is not this site's`() {
         val store = MemoryStore()
         store.sample = RadarNowSample(lat, lon, now, 14, 214, 20, 255)
-        val sampler = RadarNowSampler(client(mutableListOf()), store) { now }
+        val sampler = RadarNowSampler(client(mutableListOf()), store, frames = null) { now }
         assertEquals(store.sample, sampler.current(lat, lon))
         assertNull(sampler.current(37.77, -122.42))
     }
@@ -133,7 +133,7 @@ class RadarNowSamplerTest {
             override fun recordFailure(feed: WeatherSource, error: Exception) = Unit
             override suspend fun log(tag: String, message: String, level: String) { logs += "$tag $message" }
         }
-        val run = CurrentConditionsRun(host, RadarNowSampler(client(requests), store) { now }, version) { now }
+        val run = CurrentConditionsRun(host, RadarNowSampler(client(requests), store, frames = null) { now }, version) { now }
         run.run(lat, lon, source = null, reason = "test", force = true)
 
         assertEquals(1, requests.size)

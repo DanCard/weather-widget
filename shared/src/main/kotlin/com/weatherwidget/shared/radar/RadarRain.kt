@@ -1,0 +1,183 @@
+package com.weatherwidget.shared.radar
+
+import com.weatherwidget.data.model.ObservationReading
+import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.graph.DayNightHours
+import com.weatherwidget.shared.observations.RadarNowSample
+import com.weatherwidget.shared.observations.RainNow
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.time.temporal.ChronoUnit
+
+/**
+ * One stored radar frame at a site (`radar_frames`, both platforms): the NWS mosaic pixel at
+ * [frameTimeMs], one per [RadarRain.STEP_MS]. [stationRain]: a nearby station reported rain within
+ * [RadarRain.CORROBORATION_WINDOW_MS] ([RadarRain.corroboratedFrameTimes]); only ever set, never cleared.
+ */
+data class RadarFrameRow(
+    val locationLat: Double,
+    val locationLon: Double,
+    val frameTimeMs: Long,
+    val red: Int,
+    val green: Int,
+    val blue: Int,
+    val alpha: Int,
+    val stationRain: Boolean = false,
+    val fetchedAt: Long,
+) {
+    /** The colour rule the header's rain-now dots use ([RadarNowSample.level]). */
+    val level: RainNow.Level?
+        get() = RadarNowSample(locationLat, locationLon, frameTimeMs, red, green, blue, alpha).level()
+
+    val isWet: Boolean get() = level != null
+
+    fun rgbaText(): String = "$red,$green,$blue,$alpha"
+}
+
+/**
+ * What radar saw over the site, from stored [RadarFrameRow]s — one rule for the daily labels, the
+ * hourly rain graph and the logs, on both platforms (`plans/261129-radar-observed-rain-history.md`).
+ *
+ * Radar is not a gauge: it says an echo was overhead, never an amount and never "dry". A weak (blue)
+ * echo can be rain that evaporates before it lands (2026-11-15: blue for an hour while KNUQ stayed
+ * dry), so blue alone reads [Kind.LIGHT_ECHO]; it becomes [Kind.SPRINKLES] only when a station within
+ * [CORROBORATION_RADIUS_KM] reported rain near that time. Green or stronger is [Kind.RAIN].
+ */
+object RadarRain {
+    /** One frame kept per 10 min: each wet frame stands for 10 wet minutes. */
+    const val STEP_MS = RadarFrameList.STEP_MS
+    const val STEP_MINUTES = (STEP_MS / 60_000L).toInt()
+
+    /** NOAA's mosaic lists ~2 h of frames (60 measured 2026-11-29); older ones cannot be read again. */
+    const val WINDOW_MS = RadarFrameList.WINDOW_MS
+
+    /** A station this close that reported rain confirms a weak echo. */
+    const val CORROBORATION_RADIUS_KM = 25f
+
+    /** ± around a station report: its `P` group covers the hour before it, `RAB..E..` times sit inside that. */
+    const val CORROBORATION_WINDOW_MS = 60 * 60_000L
+
+    /** Frames this recent are re-checked against station reports, which land up to ~80 min late. */
+    const val CORROBORATION_LOOKBACK_MS = 26 * 60 * 60_000L
+
+    enum class Kind(
+        /** Daily bar label: the day or night window. */
+        val dailyLabel: String,
+        /** Hourly rain graph label, after "Act 0 · " when a gauge measured 0. */
+        val hourlyLabel: String,
+    ) {
+        LIGHT_ECHO("light echo", "radar light echo"),
+        SPRINKLES("sprinkles", "radar sprinkles"),
+        RAIN("rain (radar)", "radar rain"),
+    }
+
+    /**
+     * What radar saw over a span: the strongest [kind] and how many minutes were wet; [firstWetMs] and
+     * [lastWetMs] bound the wet frames (0 where unknown).
+     */
+    data class Summary(val kind: Kind, val wetMinutes: Int, val firstWetMs: Long = 0L, val lastWetMs: Long = 0L)
+
+    /**
+     * A day's two windows, as the daily labels split them: 8am–8pm and the night that follows;
+     * [nightStartMs] is the 8pm split.
+     */
+    data class DayNight(val day: Summary?, val night: Summary?, val nightStartMs: Long = 0L) {
+        /**
+         * Drops a window's radar when a gauge measured rain in the other window within
+         * [CORROBORATION_WINDOW_MS] of the split: one shower whose gauge report filed it across 8pm
+         * (KNUQ's 7:55pm `RA … P0011` landed in the night while radar saw 7:16–7:46pm, and the day
+         * read "rain (radar)" beside a measured night, 2026-11-29).
+         */
+        fun yieldingToGauges(dayMeasuredMm: Float?, nightMeasuredMm: Float?): DayNight = copy(
+            day = day?.takeUnless { (nightMeasuredMm ?: 0f) > 0f && it.lastWetMs >= nightStartMs - CORROBORATION_WINDOW_MS },
+            night = night?.takeUnless { (dayMeasuredMm ?: 0f) > 0f && it.firstWetMs < nightStartMs + CORROBORATION_WINDOW_MS },
+        )
+    }
+
+    /**
+     * [frames] summed into one [Summary], null when none was wet (no frames is unknown, not dry —
+     * callers show nothing either way).
+     */
+    fun summarize(frames: List<RadarFrameRow>): Summary? {
+        val wet = frames.filter { it.isWet }
+        if (wet.isEmpty()) return null
+        val kind = when {
+            wet.any { it.level == RainNow.Level.RAINING || it.level == RainNow.Level.HEAVY } -> Kind.RAIN
+            wet.any { it.stationRain } -> Kind.SPRINKLES
+            else -> Kind.LIGHT_ECHO
+        }
+        return Summary(kind, wet.distinctBy { it.frameTimeMs }.size * STEP_MINUTES, wet.minOf { it.frameTimeMs }, wet.maxOf { it.frameTimeMs })
+    }
+
+    /** [summarize] over frames in `[startMs, endMs)`. */
+    fun window(frames: List<RadarFrameRow>, startMs: Long, endMs: Long): Summary? =
+        summarize(frames.filter { it.frameTimeMs in startMs until endMs })
+
+    /** Each local hour's [Summary]; hours with no wet frame are absent. */
+    fun hourly(frames: List<RadarFrameRow>, zone: ZoneId): Map<LocalDateTime, Summary> =
+        frames.groupBy { LocalDateTime.ofInstant(Instant.ofEpochMilli(it.frameTimeMs), zone).truncatedTo(ChronoUnit.HOURS) }
+            .mapNotNull { (hour, rows) -> summarize(rows)?.let { hour to it } }
+            .toMap()
+
+    /** [date]'s day (8am–8pm) and the night after it (8pm–8am next day), local time. */
+    fun dayNight(frames: List<RadarFrameRow>, date: LocalDate, zone: ZoneId): DayNight {
+        fun ms(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
+        val dayStart = ms(date.atTime(DayNightHours.DAY_START_HOUR, 0))
+        val dayEnd = ms(date.atTime(DayNightHours.DAY_END_HOUR, 0))
+        val nightEnd = ms(date.plusDays(1).atTime(DayNightHours.DAY_START_HOUR, 0))
+        return DayNight(window(frames, dayStart, dayEnd), window(frames, dayEnd, nightEnd), nightStartMs = dayEnd)
+    }
+
+    /** [dayNight] for each of [dates], dropping dates radar saw nothing on. */
+    fun dayNightByDate(frames: List<RadarFrameRow>, dates: Collection<LocalDate>, zone: ZoneId): Map<LocalDate, DayNight> =
+        dates.associateWith { dayNight(frames, it, zone) }.filterValues { it.day != null || it.night != null }
+
+    /**
+     * A gauge's report of rain near the site: an NWS station (METARs, mesonets — never a provider's
+     * `_MAIN` model rows, which said "Patchy rain nearby" all of 2026-11-29) within
+     * [CORROBORATION_RADIUS_KM] whose report shows rain falling ([RainNow.stationLevel]) or a measured
+     * amount, traces included (KSJC `RAB32E46 … P0000`, no rain in its present weather).
+     */
+    fun stationReportsRain(reading: ObservationReading): Boolean =
+        reading.api == WeatherSource.NWS.id &&
+            !reading.qcFailed &&
+            reading.distanceKm <= CORROBORATION_RADIUS_KM &&
+            ((reading.precipAmountMm ?: 0f) > 0f || RainNow.stationLevel(reading) != null)
+
+    /**
+     * The wet, not yet confirmed [frames] a rain report in [readings] lands within
+     * ±[CORROBORATION_WINDOW_MS] of.
+     */
+    fun corroboratedFrameTimes(frames: List<RadarFrameRow>, readings: List<ObservationReading>): List<Long> {
+        val reportTimes = readings.filter(::stationReportsRain).map { it.timestamp }
+        if (reportTimes.isEmpty()) return emptyList()
+        return frames
+            .filter { it.isWet && !it.stationRain }
+            .filter { f -> reportTimes.any { kotlin.math.abs(it - f.frameTimeMs) <= CORROBORATION_WINDOW_MS } }
+            .map { it.frameTimeMs }
+            .distinct()
+    }
+
+    /**
+     * Which of the mosaic's listed frame times to read: one per [STEP_MS] over the last [WINDOW_MS]
+     * ([RadarFrameList.thin]), keeping only those a full step after [newestStoredMs] so stored frames
+     * stay 10 min apart (each stands for 10 wet minutes). Oldest first.
+     */
+    fun framesToFetch(availableMs: List<Long>, newestStoredMs: Long?): List<Long> {
+        val thinned = RadarFrameList.thin(availableMs)
+        if (newestStoredMs == null) return thinned
+        return thinned.filter { it - newestStoredMs >= STEP_MS - RadarFrameList.STEP_SLACK_MS }
+    }
+
+    /** Muted blue for radar labels on both platforms, so they never read as a gauge "Act" amount. */
+    const val LABEL_ARGB: Long = 0xFF8FB4D4
+
+    /** Tick colours on the hourly rain graph: thin pale blue, solid blue, green. */
+    fun tickArgb(kind: Kind): Long = when (kind) {
+        Kind.LIGHT_ECHO -> 0x998FB4D4
+        Kind.SPRINKLES -> 0xFF5695C1
+        Kind.RAIN -> 0xFF2EB82E
+    }
+}

@@ -65,6 +65,8 @@ fun PrecipitationGraph(
     hourly: List<HourlyForecast>,
     observations: List<ObservationReading> = emptyList(),
     hourlyActuals: List<com.weatherwidget.data.model.HourlyActual> = emptyList(),
+    /** Wet radar frames over the site (`ForecastSnapshot.radarFrames`): ticks and the radar label. */
+    radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
     displaySourceId: String = "NWS",
     latitude: Double = 0.0,
     longitude: Double = 0.0,
@@ -257,7 +259,17 @@ fun PrecipitationGraph(
             ),
             now = now,
             hourlyActuals = hourlyActuals,
+            radarFrames = radarFrames,
         )
+        // Radar ticks along the bottom edge: hours radar saw rain (shared RadarTicks, as Android).
+        for (tick in com.weatherwidget.shared.graph.RadarTicks.build(rainHours, xAt, stepWidth)) {
+            val tickHeight = tick.heightDp.dp.toPx() * scale
+            drawRect(
+                color = Color(tick.argb),
+                topLeft = Offset(tick.left, graphBottom - tickHeight),
+                size = Size((tick.right - tick.left).coerceAtLeast(1f), tickHeight),
+            )
+        }
         val selectedRain = RainPeriodSelection.selectPeriods(
             hours = rainHours,
             mode = RainPeriodSelection.Mode.DAY_NIGHT,
@@ -304,6 +316,24 @@ fun PrecipitationGraph(
         for (p in actualRainPlacements) {
             val textLayout = textMeasurer.measure(p.text, TextStyle(fontSize = (10 * scale).sp, color = COLOR_ACTUAL_RAIN_AMOUNT, fontWeight = androidx.compose.ui.text.font.FontWeight.Bold))
             drawText(textLayout, topLeft = p.bounds.topLeft)
+            drawnLabels.add(p.bounds)
+        }
+        // Radar rain no gauge measured ("Act 0 · radar sprinkles"), placed after Pred/Act.
+        val radarStyle = TextStyle(fontSize = (10 * scale).sp, color = Color(com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB), fontWeight = androidx.compose.ui.text.font.FontWeight.Bold)
+        val radarPlacements = calculateRainAmountPlacements(
+            rainPeriods = selectedRain.radar,
+            widthPx = w,
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            graphHeight = graphHeight,
+            initialCollisionBounds = drawnLabels.toList(),
+            curvePoints = rainCurvePoints,
+            textMeasurer = textMeasurer,
+            textStyle = radarStyle,
+            dpToPx = 1.dp.toPx() * scale
+        )
+        for (p in radarPlacements) {
+            drawText(textMeasurer.measure(p.text, radarStyle), topLeft = p.bounds.topLeft)
             drawnLabels.add(p.bounds)
         }
 
@@ -442,8 +472,10 @@ internal fun buildRainHours(
     /** Epoch millis; matches `HourlyGraphSetup.now`. */
     now: Long,
     hourlyActuals: List<com.weatherwidget.data.model.HourlyActual> = emptyList(),
+    radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
 ): List<RainPeriodSelection.RainHour> {
     val zoneId = ZoneId.systemDefault()
+    val radarByHour = com.weatherwidget.shared.radar.RadarRain.hourly(radarFrames, zoneId)
     val nowLdt = LocalDateTime.ofInstant(Instant.ofEpochMilli(now), zoneId)
     // One amount per hour for the site: stations are combined, not added (ObservedPrecip).
     val actualByHour = com.weatherwidget.data.model.HourlyActualsHistory.merge(
@@ -456,6 +488,7 @@ internal fun buildRainHours(
             dateTime = hour,
             precipAmountMm = forecast.precipAmountMm,
             actualPrecipAmountMm = com.weatherwidget.shared.actuals.ObservedPrecip.elapsedHourAmount(hour, nowLdt, actualByHour),
+            radar = radarByHour[hour],
         )
     }
 }

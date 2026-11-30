@@ -20,8 +20,12 @@ internal object DailyForecastRainLabelRenderer {
     )
 
     /** Every kind shares the rain paint; NIGHT_SCALE and the peak scale arrive in [fontScale]. */
-    internal fun createRainPaint(paints: DailyGraphPaintSet, fontScale: Float): Paint =
-        Paint(paints.rainTextPaint).apply { textSize = paints.rainTextPaint.textSize * fontScale }
+    internal fun createRainPaint(paints: DailyGraphPaintSet, fontScale: Float, radar: Boolean = false): Paint =
+        Paint(paints.rainTextPaint).apply {
+            textSize = paints.rainTextPaint.textSize * fontScale
+            // What radar saw reads in its own muted blue, never as a gauge amount or a forecast (RadarRain).
+            if (radar) color = com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB.toInt()
+        }
 
     /** Measures with [createRainPaint]; checked against desktop by DailyRainLabelHostContract. */
     internal fun rainLabelHost(paints: DailyGraphPaintSet): DailyRainLabelLayout.Host =
@@ -63,7 +67,7 @@ internal object DailyForecastRainLabelRenderer {
     ) {
         val labels = layoutDayLabels(day, centerX, layout, paints) ?: return
         listOfNotNull(labels.rain, labels.peak).forEach { label ->
-            canvas.drawText(label.text, label.centerX, label.baseline, createRainPaint(paints, label.fontScale))
+            canvas.drawText(label.text, label.centerX, label.baseline, createRainPaint(paints, label.fontScale, label.radar))
             onRainLabelDrawn?.invoke(label.toPlacement(day, labels.rawTop))
         }
     }
@@ -121,6 +125,7 @@ internal object DailyForecastRainLabelRenderer {
                 // The peak hour may overlap the header, up to the bitmap top.
                 peakCeiling = 0f,
                 pxPerDp = layout.density * layout.bitmapScale.coerceAtMost(1f),
+                radar = day.rainData.dailyRainLabelIsRadar,
             ),
             PLATFORM,
         )
@@ -167,11 +172,12 @@ internal object DailyForecastRainLabelRenderer {
                 canvasWidth = layout.widthPx.toFloat(),
                 pxPerDp = layout.density,
                 bitmapScale = layout.bitmapScale,
+                radar = day.rainData.nightRainLabelIsRadar,
             )
         }
         val placed = DailyRainLabelLayout.layoutNights(rainLabelHost(paints), inputs.map { it.second }, PLATFORM)
         inputs.zip(placed).forEach { (entry, label) ->
-            canvas.drawText(label.text, label.centerX, label.baseline, createRainPaint(paints, label.fontScale))
+            canvas.drawText(label.text, label.centerX, label.baseline, createRainPaint(paints, label.fontScale, label.radar))
             onRainLabelDrawn?.invoke(label.toPlacement(entry.first, Float.NaN))
         }
     }

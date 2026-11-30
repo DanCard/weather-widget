@@ -323,6 +323,11 @@ object AppModule {
         radarNowSampler = com.weatherwidget.shared.observations.RadarNowSampler(
             httpClient,
             com.weatherwidget.data.repository.AndroidRadarNowStore(context),
+            // Past frames for the radar rain labels (plans/261129-radar-observed-rain-history.md).
+            com.weatherwidget.data.repository.AndroidRadarFrameStore(
+                com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).radarFrameDao(),
+                observationDao,
+            ),
         ),
     )
 

@@ -27,6 +27,9 @@ object HistoryPruneRun {
 
         suspend fun deleteHourlyActualsOlderThan(cutoffMs: Long)
 
+        /** `radar_frames` by frame time ([RetentionPolicy.RADAR_FRAMES_DAYS]). */
+        suspend fun deleteRadarFramesOlderThan(cutoffMs: Long)
+
         suspend fun freelistBytes(): Long
 
         suspend fun vacuum()
@@ -44,6 +47,7 @@ object HistoryPruneRun {
         host.log("hourly_actuals days=${archive.days} rows=${archive.rows} through=${archive.throughMs}")
         host.deleteObservationsOlderThan(archive.throughMs - RetentionPolicy.OBSERVATION_ARCHIVE_MARGIN_DAYS * DAY_MS)
         host.deleteHourlyActualsOlderThan(RetentionPolicy.daysAgo(nowMs, RetentionPolicy.HOURLY_ACTUALS_DAYS))
+        host.deleteRadarFramesOlderThan(RetentionPolicy.daysAgo(nowMs, RetentionPolicy.RADAR_FRAMES_DAYS))
         vacuumIfWorthwhile(host)
         host.recordCompleted(nowMs)
     }

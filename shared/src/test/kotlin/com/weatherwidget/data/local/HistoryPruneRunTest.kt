@@ -47,6 +47,13 @@ class HistoryPruneRunTest {
             actualsCutoff = cutoffMs
         }
 
+        var radarCutoff = 0L
+
+        override suspend fun deleteRadarFramesOlderThan(cutoffMs: Long) {
+            calls += "radar"
+            radarCutoff = cutoffMs
+        }
+
         override suspend fun latestArchivedHour(): Long? = null
 
         override suspend fun oldestObservation(): Long? {
@@ -89,9 +96,10 @@ class HistoryPruneRunTest {
         val host = FakeHost(freeBytes = HistoryPruneSchedule.VACUUM_MIN_FREELIST_BYTES)
         HistoryPruneRun.run(host, now)
 
-        assertEquals(listOf("age", "prune", "archive", "observations", "actuals", "vacuum", "recorded"), host.calls)
+        assertEquals(listOf("age", "prune", "archive", "observations", "actuals", "radar", "vacuum", "recorded"), host.calls)
         assertEquals(RetentionPolicy.daysAgo(now, RetentionPolicy.HOURLY_FORECAST_DAYS), host.ageCutoff)
         assertEquals(RetentionPolicy.daysAgo(now, RetentionPolicy.HOURLY_ACTUALS_DAYS), host.actualsCutoff)
+        assertEquals(RetentionPolicy.daysAgo(now, RetentionPolicy.RADAR_FRAMES_DAYS), host.radarCutoff)
         val rawDays = (now - host.observationCutoff).toDouble() / (24 * 3_600_000L)
         assertTrue("raw kept $rawDays days", rawDays >= RetentionPolicy.HOURLY_ACTUALS_ARCHIVE_DAYS + RetentionPolicy.OBSERVATION_ARCHIVE_MARGIN_DAYS)
         assertEquals(now, host.completedAt)
@@ -103,7 +111,7 @@ class HistoryPruneRunTest {
         val host = FakeHost(freeBytes = HistoryPruneSchedule.VACUUM_MIN_FREELIST_BYTES - 1)
         HistoryPruneRun.run(host, now)
 
-        assertEquals(listOf("age", "prune", "archive", "observations", "actuals", "recorded"), host.calls)
+        assertEquals(listOf("age", "prune", "archive", "observations", "actuals", "radar", "recorded"), host.calls)
     }
 
     @Test

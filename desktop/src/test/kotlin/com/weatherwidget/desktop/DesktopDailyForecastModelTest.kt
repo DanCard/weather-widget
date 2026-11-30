@@ -877,4 +877,28 @@ settings = config.settings.copy(useCelsius = false)),
         val sky = com.weatherwidget.shared.graph.AdaptiveBarStrokes.sky(wed.cloudCoverRatio, wed.iconName, wed.dayPrecipProbability)
         assertEquals("The bar's blue share is the day's rain chance", 0.65f, sky.rain, 1e-6f)
     }
+
+    /**
+     * The snapshot's radar frames reach the daily columns (plans/261129-radar-observed-rain-history.md):
+     * yesterday's 9am blue, confirmed by a station, reads "sprinkles" in the radar colour.
+     */
+    @Test
+    fun `radar frames in the snapshot label yesterday sprinkles`() {
+        val now = LocalDateTime.parse("2026-11-30T10:00:00")
+        val zone = java.time.ZoneId.systemDefault()
+        val sunday = LocalDate.parse("2026-11-29")
+        val frame = com.weatherwidget.shared.radar.RadarFrameRow(
+            37.4220, -122.0841, sunday.atTime(9, 0).atZone(zone).toInstant().toEpochMilli(),
+            86, 149, 193, 255, stationRain = true, fetchedAt = 0L,
+        )
+        val forecast = snapshot(
+            daily = listOf(DailyForecast("2026-11-30", 62f, 50f, "Cloudy")),
+            dailyActuals = mapOf("2026-11-29" to extreme("2026-11-29", 69.5f, 52.2f, "Cloudy").copy(precipDayMm = 0f, precipNightMm = 0f, precipAmountMm = 0f)),
+        ).copy(radarFrames = listOf(frame))
+        val state = buildModel(config.copy(dateOffset = 0), forecast, DesktopDailyForecastModel.dimensions(600, 400), now)
+        val yesterday = state.days.single { it.date == sunday }
+        println("radarSnapshot: day=${yesterday.dailyRainLabelText} radar=${yesterday.dailyRainLabelIsRadar}")
+        assertEquals("sprinkles", yesterday.dailyRainLabelText)
+        assertTrue(yesterday.dailyRainLabelIsRadar)
+    }
 }

@@ -101,9 +101,11 @@ internal fun desktopRainLabelHost(textMeasurer: TextMeasurer, scale: Float): Dai
     }
 
 /** Rain label style at the shared runner's [fontScale] over the kind's base size. */
-private fun rainLabelStyle(kind: DailyRainLabelLayout.Kind, fontScale: Float, scale: Float): TextStyle {
+private fun rainLabelStyle(kind: DailyRainLabelLayout.Kind, fontScale: Float, scale: Float, radar: Boolean = false): TextStyle {
     val base = if (kind == DailyRainLabelLayout.Kind.NIGHT) DESKTOP_LOW_TEMP_LABEL_BASE_SP else DESKTOP_RAIN_LABEL_BASE_SP
-    return TextStyle(fontSize = (base * scale * fontScale).sp, color = COLOR_FORECAST_RAINY)
+    // What radar saw reads in its own muted blue, never as a gauge amount or a forecast (RadarRain).
+    val color = if (radar) androidx.compose.ui.graphics.Color(com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB) else COLOR_FORECAST_RAINY
+    return TextStyle(fontSize = (base * scale * fontScale).sp, color = color)
 }
 
 @Composable
@@ -250,7 +252,7 @@ fun DailyForecastGraph(
         val deferredNightLabels = mutableListOf<() -> DailyRainLabelLayout.NightInput?>()
         val rainHost = desktopRainLabelHost(textMeasurer, scale)
         fun drawRainLabel(label: DailyRainLabelLayout.Placed) {
-            val layout = textMeasurer.measure(label.text, rainLabelStyle(label.kind, label.fontScale, scale))
+            val layout = textMeasurer.measure(label.text, rainLabelStyle(label.kind, label.fontScale, scale, label.radar))
             drawOutlinedText(textMeasurer, layout, Offset(label.left, label.top))
             recordTodayObstacle(label.left, label.top, label.right, label.bottom)
         }
@@ -697,6 +699,7 @@ fun DailyForecastGraph(
                         // The peak hour may overlap the header row, up to its top.
                         peakCeiling = minOf(labelCeiling, headerBottomPx - headerHeightPx),
                         pxPerDp = scale,
+                        radar = day.dailyRainLabelIsRadar,
                     ),
                     PLATFORM,
                 )?.let { labels ->
@@ -736,6 +739,7 @@ fun DailyForecastGraph(
                     floorInkTop = minOf(leftFloor, dayNameInkTops[index + 1] ?: leftFloor),
                     canvasWidth = size.width,
                     pxPerDp = scale,
+                    radar = day.nightRainLabelIsRadar,
                 )
             }
         }

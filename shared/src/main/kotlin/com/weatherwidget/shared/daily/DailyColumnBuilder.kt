@@ -53,8 +53,12 @@ data class DailyColumn(
     /** True when this past day's solid line is a promoted forecast (no actuals) — render as forecast. */
     val solidIsForecastFallback: Boolean,
     val cloudCoverRatio: Float?,
-    /** Daytime rain label drawn on top of the bar (observed amount, forecast amount, or prob%). */
+    /** Daytime rain label drawn on top of the bar (observed amount, radar, forecast amount, or prob%). */
     val dailyRainLabelText: String?,
+    /** [dailyRainLabelText] is what radar saw ("sprinkles"): drawn in [com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB]. */
+    val dailyRainLabelIsRadar: Boolean = false,
+    /** [nightRainLabelText] is what radar saw, as [dailyRainLabelIsRadar]. */
+    val nightRainLabelIsRadar: Boolean = false,
     /** When the daytime chance peaks ("1pm"), drawn above [dailyRainLabelText]; null = none. */
     val dailyRainPeakLabelText: String? = null,
     /** The instant [dailyRainPeakLabelText] names; null whenever that label is. */
@@ -174,7 +178,14 @@ object DailyColumnBuilder {
          * over this window reaches 70 % (plans/261120-today-icon-hourly-rain-override.md).
          */
         rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+        /**
+         * What radar saw over the site on [date] ([com.weatherwidget.shared.radar.RadarRain.dayNight]);
+         * null when it saw nothing or nothing is stored (plans/261129-radar-observed-rain-history.md).
+         */
+        radar: com.weatherwidget.shared.radar.RadarRain.DayNight? = null,
     ): DailyColumn {
+        // Radar yields to a gauge that filed the same shower across the 8pm split.
+        val radar = radar?.yieldingToGauges(actual?.precipDayMm, actual?.precipNightMm)
         val isToday = date == today
         val isPast = date.isBefore(today)
         // The past-day row (shared rule, PastDayForecastOverlay). A one-sided row still supplies the
@@ -420,9 +431,12 @@ object DailyColumnBuilder {
                     nightMm = actual?.precipNightMm,
                     totalMm = actual?.precipAmountMm,
                 ),
+            radar = radar?.day,
         )
+        val dailyRainLabelIsRadar = dailyRainLabelText != null && dailyRainLabelText == radar?.day?.kind?.dailyLabel
         val dailyRainPeakLabelText = com.weatherwidget.shared.util.DailyRainLabels.buildDailyRainPeakLabel(
-            dailyRainLabelText = dailyRainLabelText,
+            // The forecast's peak hour above a radar label would read as when the radar rain fell.
+            dailyRainLabelText = dailyRainLabelText.takeUnless { dailyRainLabelIsRadar },
             dayPrecipProbability = resolvedPrecip.dayPrecip,
             dayPeakAt = resolvedPrecip.dayPeakAt,
             use24HourClock = use24HourClock,
@@ -441,7 +455,9 @@ object DailyColumnBuilder {
                 targetDate = date,
             ),
             nightInProgress = com.weatherwidget.shared.util.DailyRainLabels.isNightInProgress(date, now),
+            radar = radar?.night,
         )
+        val nightRainLabelIsRadar = nightRainLabelText != null && nightRainLabelText == radar?.night?.kind?.dailyLabel
 
         // Source-filtered noon cloud cover (shared with Android) drives both the bar split ratio and
         // the daily icon. The GENERIC_GAP exception applies only to climate-normal future days.
@@ -588,6 +604,8 @@ object DailyColumnBuilder {
             // Null = unknown: the bar falls back to the icon's sky (AdaptiveBarStrokes).
             cloudCoverRatio = measuredNoonCloudPercent?.let { it / 100f },
             dailyRainLabelText = dailyRainLabelText,
+            dailyRainLabelIsRadar = dailyRainLabelIsRadar,
+            nightRainLabelIsRadar = nightRainLabelIsRadar,
             dailyRainPeakLabelText = dailyRainPeakLabelText,
             dailyRainPeakAt = resolvedPrecip.dayPeakAt.takeIf { dailyRainPeakLabelText != null },
             dayPrecipPeakAt = resolvedPrecip.dayPeakAt,

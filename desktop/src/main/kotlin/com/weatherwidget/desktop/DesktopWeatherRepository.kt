@@ -316,6 +316,11 @@ class DesktopWeatherRepository(
             priorDayBandForecast = priorCloudBands,
             retroCloudBands = HourlyActualsHistory.merge(retroCloudResult.bands, HourlyActualsHistory.cloudBands(hourlyActuals)),
             hourlyActuals = hourlyActuals,
+            // Wet frames only, for every day history can show (shared retention).
+            radarFrames = weatherDao.getWetRadarFrames(
+                latitude, longitude,
+                now - com.weatherwidget.data.local.RetentionPolicy.RADAR_FRAMES_DAYS * 86_400_000L, now + 1,
+            ),
             dominantCloudContribution = dominantCloudContribution,
             // The header reserves room for the widest source's rain % (HeaderContent.precipLabels);
             // query the shared near-term window instead of 40 days of history.

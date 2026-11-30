@@ -139,6 +139,9 @@ object DailyForecastGraphRenderer {
         /** When the daytime chance peaks ("1pm"), drawn above [dailyRainLabelText]; null = none. */
         val dailyRainPeakLabelText: String? = null,
         val nightRainLabelText: String? = null,
+        /** The day / night label is what radar saw (DailyColumn): drawn in RadarRain.LABEL_ARGB. */
+        val dailyRainLabelIsRadar: Boolean = false,
+        val nightRainLabelIsRadar: Boolean = false,
     )
 
     data class HeaderRenderData(

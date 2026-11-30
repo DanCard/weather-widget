@@ -40,6 +40,11 @@ object RainPeriodSelection {
         val actualPrecipAmountMm: Float? = null,
         /** Hour label ("12a", "1p") used for window-total period text. Blank where unused. */
         val label: String = "",
+        /**
+         * What radar saw over the site in this hour ([com.weatherwidget.shared.radar.RadarRain.hourly]);
+         * null when it saw nothing or nothing is stored. Frames are past by nature.
+         */
+        val radar: com.weatherwidget.shared.radar.RadarRain.Summary? = null,
     )
 
     data class RainPeriod(
@@ -50,13 +55,59 @@ object RainPeriodSelection {
         val endLabel: String = "",
         /** When set, label placement is biased to sit near this x (px) instead of floating freely. */
         val anchorX: Float? = null,
+        /** Fixed text in place of the formatted amount (the radar series: "Act 0 · radar sprinkles"). */
+        val text: String? = null,
     )
 
     /** The two label series for one window. Never derived independently — see [selectPeriods]. */
     data class RainPeriods(
         val forecast: List<RainPeriod>,
         val actual: List<RainPeriod>,
+        /** Radar rain no gauge measured ([radarPeriods]); drawn in the radar colour. */
+        val radar: List<RainPeriod> = emptyList(),
     )
+
+    /**
+     * Where radar saw rain that no gauge measured: per day (8a–8p) and night run, the one with the
+     * most wet minutes, labelled with its strongest [com.weatherwidget.shared.radar.RadarRain.Kind]
+     * and anchored over its radar hours. A run whose gauges measured rain is left to "Act". When every
+     * radar hour had a gauge reading of 0 the label says so: "Act 0 · radar sprinkles"
+     * (plans/261129-radar-observed-rain-history.md).
+     */
+    fun radarPeriods(hours: List<RainHour>, hourWidth: Float): List<RainPeriod> {
+        data class Candidate(val isDay: Boolean, val wetMinutes: Int, val period: RainPeriod)
+        val candidates = dayNightRuns(hours).mapNotNull { run ->
+            val indices = (run.startIndex..run.endIndex).filter { hours[it].radar != null }
+            if (indices.isEmpty()) return@mapNotNull null
+            // A gauge's report at :55 files the hour's rain one hour on, possibly across the 8 pm
+            // split: an hour either side counts, or "Act 0" sits beside "Act .11in" for one shower
+            // (KNUQ 2026-11-30 02:55Z `RA … P0011` after radar rain 02:16–02:46Z).
+            val near = (maxOf(0, indices.first() - 1)..minOf(hours.lastIndex, indices.last() + 1))
+            val measured = ((run.startIndex..run.endIndex) + near).distinct()
+                .sumOf { (hours[it].actualPrecipAmountMm ?: 0f).toDouble() }
+            if (measured > 0.0) return@mapNotNull null
+            val kind = indices.mapNotNull { hours[it].radar?.kind }.maxBy { it.ordinal }
+            val gaugeSaidZero = indices.all { hours[it].actualPrecipAmountMm == 0f }
+            val first = indices.first()
+            val last = indices.last()
+            Candidate(
+                isDay = run.isDay,
+                wetMinutes = indices.sumOf { hours[it].radar?.wetMinutes ?: 0 },
+                period = RainPeriod(
+                    startIndex = first,
+                    endIndex = last,
+                    totalAmountMm = 0f,
+                    startLabel = hours[first].label,
+                    endLabel = hours[last].label,
+                    anchorX = hourWidth * (first + last) / 2f,
+                    text = (if (gaugeSaidZero) "Act 0 · " else "") + kind.hourlyLabel,
+                ),
+            )
+        }
+        return candidates.groupBy { it.isDay }.values
+            .mapNotNull { group -> group.maxByOrNull { it.wetMinutes }?.period }
+            .sortedBy { it.startIndex }
+    }
 
     /** How rain-amount labels are aggregated across the visible window. */
     enum class Mode {
@@ -122,6 +173,14 @@ object RainPeriodSelection {
         mode: Mode,
         hourWidth: Float,
         windowHours: Int = 0,
+    ): RainPeriods = gaugeAndForecastPeriods(hours, mode, hourWidth, windowHours)
+        .copy(radar = radarPeriods(hours, hourWidth))
+
+    private fun gaugeAndForecastPeriods(
+        hours: List<RainHour>,
+        mode: Mode,
+        hourWidth: Float,
+        windowHours: Int,
     ): RainPeriods = when (mode) {
         Mode.DAY_NIGHT -> {
             // Both series are chosen from the SAME segments, so a region's forecast and actual totals

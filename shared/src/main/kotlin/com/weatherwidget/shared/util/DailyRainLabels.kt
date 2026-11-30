@@ -655,11 +655,19 @@ object DailyRainLabels {
         dayPrecipProbability: Int?,
         allowTodayRainChanceLabel: Boolean,
         observedPrecipAmountMm: Float?,
+        /**
+         * What radar saw over the site in the day window ([com.weatherwidget.shared.radar.RadarRain]);
+         * past days and today show it when no gauge measured rain (plans/261129-radar-observed-rain-history.md).
+         */
+        radar: com.weatherwidget.shared.radar.RadarRain.Summary? = null,
     ): String? {
+        val measured = observedPrecipAmountMm != null && observedPrecipAmountMm > 0f
         if (isPastDate) {
-            if (observedPrecipAmountMm != null && observedPrecipAmountMm > 0f) {
-                return formatObservedPrecipAmount(observedPrecipAmountMm)
+            if (measured) {
+                return formatObservedPrecipAmount(observedPrecipAmountMm!!)
             }
+            // What happened beats what was predicted: radar saw rain no gauge measured.
+            if (radar != null) return radar.kind.dailyLabel
             // No measurable rain fell, but keep the forecasted chance visible in history.
             if (dayPrecipProbability != null && dayPrecipProbability > 0) {
                 return "$dayPrecipProbability%"
@@ -667,6 +675,7 @@ object DailyRainLabels {
             return null
         }
         if (date == today) {
+            if (radar != null && !measured) return radar.kind.dailyLabel
             if (dayPrecipProbability != null && dayPrecipProbability >= 95 && precipAmountMm != null) {
                 return formatPrecipAmount(precipAmountMm)
             }
@@ -726,17 +735,23 @@ object DailyRainLabels {
         observedNightPrecipMm: Float?,
         forecastNightAmountMm: Float? = null,
         nightInProgress: Boolean = false,
+        /** What radar saw over the site in this night window; shown when no gauge measured rain. */
+        radar: com.weatherwidget.shared.radar.RadarRain.Summary? = null,
     ): String? {
         val forecastAmount = forecastNightAmountMm?.takeIf { it > 0f }
+        val measured = observedNightPrecipMm != null && observedNightPrecipMm > 0f
+        // Tonight once it has started: radar saw rain no gauge measured.
+        if (!isPastDate && date == today && radar != null && !measured) return radar.kind.dailyLabel
         if (isPastDate) {
             if (nightInProgress && forecastAmount != null &&
                 nightPrecipProbability != null && nightPrecipProbability >= NIGHT_AMOUNT_MIN_PERCENT_NEAR
             ) {
                 return formatPrecipAmount(forecastAmount)
             }
-            if (observedNightPrecipMm != null && observedNightPrecipMm > 0f) {
-                return formatObservedPrecipAmount(observedNightPrecipMm)
+            if (measured) {
+                return formatObservedPrecipAmount(observedNightPrecipMm!!)
             }
+            if (radar != null) return radar.kind.dailyLabel
             if (observedNightPrecipMm == null && forecastAmount != null &&
                 nightPrecipProbability != null && nightPrecipProbability >= NIGHT_AMOUNT_MIN_PERCENT_NEAR
             ) {

@@ -61,6 +61,8 @@ object PrecipitationGraphRenderer {
         val isDateLabel: Boolean = false,
         val precipAmountMm: Float? = null,
         val actualPrecipAmountMm: Float? = null,
+        /** What radar saw over the site this hour (shared RadarRain.hourly); null = nothing or unknown. */
+        val radar: com.weatherwidget.shared.radar.RadarRain.Summary? = null,
         /** Started hour whose forecast was fetched over 3 h before it: line dimmed (:shared StaleForecastSpans). */
         val isStaleForecast: Boolean = false,
     )
@@ -158,6 +160,10 @@ object PrecipitationGraphRenderer {
         val probabilityPlacements: List<ProbabilityLabelPlacement>,
         val rainAmountPlacements: List<RainAmountPlacement>,
         val actualRainAmountPlacements: List<RainAmountPlacement>,
+        /** Radar rain no gauge measured ("Act 0 · radar sprinkles"; shared RainPeriodSelection.radarPeriods). */
+        val radarRainAmountPlacements: List<RainAmountPlacement> = emptyList(),
+        /** The radar strip along the bottom edge (shared RadarTicks, as desktop). */
+        val radarTicks: List<com.weatherwidget.shared.graph.RadarTicks.Tick> = emptyList(),
         val graphTop: Float,
         val graphBottom: Float,
         val graphHeight: Float,
@@ -345,10 +351,22 @@ object PrecipitationGraphRenderer {
             dpToPx = textMeasurer.dpToPx
         )
 
+        val radarRainPlacements = calculateRainAmountPlacements(
+            rainPeriods = selected.radar,
+            geometry = GraphGeometry(widthPx, heightPx, graphTop, graphBottom, graphHeight),
+            initialCollisionBounds = rainCollisionBounds + rainPlacements.map { it.bounds } + actualRainPlacements.map { it.bounds },
+            curvePoints = points,
+            measureText = textMeasurer.measureActualRainAmountText,
+            getTextBounds = textMeasurer.getActualRainAmountTextBounds,
+            dpToPx = textMeasurer.dpToPx
+        )
+        val radarTicks = com.weatherwidget.shared.graph.RadarTicks.build(rainHours, { hourWidth * it }, hourWidth)
+
         val overlayBounds = (
             probabilityPlacements.map { it.bounds } +
                 rainPlacements.map { it.bounds } +
-                actualRainPlacements.map { it.bounds }
+                actualRainPlacements.map { it.bounds } +
+                radarRainPlacements.map { it.bounds }
             ).toMutableList()
         nowLabelPlacement?.let { overlayBounds.add(it.bounds) }
 
@@ -422,6 +440,8 @@ object PrecipitationGraphRenderer {
             probabilityPlacements = probabilityPlacements,
             rainAmountPlacements = rainPlacements,
             actualRainAmountPlacements = actualRainPlacements,
+            radarRainAmountPlacements = radarRainPlacements,
+            radarTicks = radarTicks,
             graphTop = graphTop,
             graphBottom = graphBottom,
             graphHeight = graphHeight,
@@ -683,10 +703,29 @@ object PrecipitationGraphRenderer {
             onDebugLog?.invoke(logMsg)
         }
 
+        // Radar rain no gauge measured, in the radar colour (shared RadarRain.LABEL_ARGB, as desktop).
+        val radarLabelPaint = android.graphics.Paint(paints.actualRainAmountPaint).apply {
+            color = com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB.toInt()
+        }
+        for (placement in layout.radarRainAmountPlacements) {
+            canvas.drawText(placement.text, placement.x, placement.y, radarLabelPaint)
+            val logMsg = "radarRainPlaced: \"${placement.text}\" at x=${placement.x} y=${placement.y}"
+            Log.v(TAG, logMsg)
+            onDebugLog?.invoke(logMsg)
+        }
+        // Radar ticks along the bottom edge: hours radar saw rain.
+        val tickPaint = android.graphics.Paint().apply { style = android.graphics.Paint.Style.FILL }
+        for (tick in layout.radarTicks) {
+            tickPaint.color = tick.argb.toInt()
+            val tickHeight = dpToPx(context, tick.heightDp) * labelScale
+            canvas.drawRect(tick.left, layout.graphBottom - tickHeight, maxOf(tick.right, tick.left + 1f), layout.graphBottom, tickPaint)
+        }
+
         val drawnLabelBounds = (
             layout.probabilityPlacements.map { it.bounds.toRectF() } +
                 layout.rainAmountPlacements.map { it.bounds.toRectF() } +
-                layout.actualRainAmountPlacements.map { it.bounds.toRectF() }
+                layout.actualRainAmountPlacements.map { it.bounds.toRectF() } +
+                layout.radarRainAmountPlacements.map { it.bounds.toRectF() }
             ).toMutableList()
 
         // Day/night dividers span the full plot height so the day vs night regions read clearly;
@@ -828,6 +867,7 @@ object PrecipitationGraphRenderer {
             precipAmountMm = it.precipAmountMm,
             actualPrecipAmountMm = it.actualPrecipAmountMm,
             label = it.label,
+            radar = it.radar,
         )
     }
 

@@ -377,7 +377,7 @@ object RainAmountLabelPlacer {
         val rainCollisionBounds = initialCollisionBounds.toMutableList()
 
         for (period in rainPeriods) {
-            val amountText = labelPrefix + if (observed) {
+            val amountText = period.text ?: labelPrefix + if (observed) {
                 com.weatherwidget.shared.util.DailyRainLabels.formatObservedPrecipAmount(period.totalAmountMm)
             } else {
                 com.weatherwidget.shared.util.DailyRainLabels.formatPrecipAmount(period.totalAmountMm)

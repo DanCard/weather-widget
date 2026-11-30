@@ -1,7 +1,11 @@
 package com.weatherwidget.shared.observations
 
 import com.weatherwidget.data.local.LocationMatch
+import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.shared.radar.RadarFeed
+import com.weatherwidget.shared.radar.RadarFrameList
+import com.weatherwidget.shared.radar.RadarFrameRow
+import com.weatherwidget.shared.radar.RadarRain
 import com.weatherwidget.shared.util.Log
 import io.ktor.client.HttpClient
 import io.ktor.client.request.get
@@ -9,11 +13,17 @@ import io.ktor.client.request.parameter
 import io.ktor.client.statement.bodyAsText
 import io.ktor.http.isSuccess
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.int
 import kotlinx.serialization.json.jsonArray
 import kotlinx.serialization.json.jsonObject
 import kotlinx.serialization.json.jsonPrimitive
+import java.time.Instant
 
 /**
  * The radar mosaic's pixel at a site when it was sampled ([RainNow]'s radar input).
@@ -75,12 +85,50 @@ data class RadarNowSample(
 class RadarNowSampler(
     private val httpClient: HttpClient,
     private val store: Store,
+    /**
+     * Where past frames are kept ([fillHistory]); null keeps only the rain-now sample. Required so
+     * neither platform forgets it (Android: Room, desktop: its SQLite DAO).
+     */
+    private val frames: FrameStore?,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     /** The last sample; Android keeps it in prefs (the renderer is not the worker), desktop in memory. */
     interface Store {
         fun read(): RadarNowSample?
         fun write(sample: RadarNowSample)
+    }
+
+    /**
+     * `radar_frames` and the station reports that confirm them, per platform. Coordinates passed in
+     * are already [LocationMatch.quantize]d; reads match the site with [LocationMatch.sameSite]'s box.
+     */
+    interface FrameStore {
+        suspend fun newestFrameMs(latitude: Double, longitude: Double): Long?
+
+        /** An existing (site, frame time) is kept: a frame is read once. */
+        suspend fun insertFrames(rows: List<RadarFrameRow>)
+
+        /** Wet frames only (alpha ≥ [RadarNowSample.ECHO_MIN_ALPHA]): every reader needs only those. */
+        suspend fun wetFramesInRange(latitude: Double, longitude: Double, startMs: Long, endMs: Long): List<RadarFrameRow>
+
+        /** Stored station readings for the site in `[startMs, endMs)`, every api ([RadarRain.stationReportsRain] filters). */
+        suspend fun stationReadings(latitude: Double, longitude: Double, startMs: Long, endMs: Long): List<ObservationReading>
+
+        suspend fun markStationRain(latitude: Double, longitude: Double, frameTimesMs: List<Long>)
+    }
+
+    /** One [fillHistory]: frames read and stored, how many were wet, and newly confirmed by a station. */
+    data class HistoryResult(
+        val available: Int,
+        val stored: Int,
+        val wet: Int,
+        val corroborated: Int,
+        val failed: Int,
+        val spanText: String,
+    ) {
+        val noteworthy: Boolean get() = wet > 0 || corroborated > 0 || failed > 0
+        fun describe(reason: String) =
+            "reason=$reason available=$available stored=$stored wet=$wet corroborated=$corroborated failed=$failed span=$spanText"
     }
 
     /** The stored sample when it was taken at this site, else null. */
@@ -92,25 +140,7 @@ class RadarNowSampler(
         val feed = RadarFeed.forLocation(latitude, longitude) as? RadarFeed.Nws ?: return null
         val started = nowMs()
         return try {
-            val response = httpClient.get(feed.owsUrl) {
-                parameter("service", "WMS")
-                parameter("version", "1.3.0")
-                parameter("request", "GetFeatureInfo")
-                parameter("layers", feed.layer)
-                parameter("query_layers", feed.layer)
-                parameter("crs", "EPSG:4326")
-                // WMS 1.3.0 EPSG:4326 axis order is lat,lon.
-                parameter("bbox", bbox(latitude, longitude))
-                parameter("width", "3")
-                parameter("height", "3")
-                parameter("i", "1")
-                parameter("j", "1")
-                parameter("info_format", "application/json")
-                parameter("feature_count", "1")
-            }
-            if (!response.status.isSuccess()) error("HTTP ${response.status.value}")
-            val sample = parse(response.bodyAsText(), latitude, longitude, nowMs())
-                ?: error("no pixel in response")
+            val sample = pixel(feed, latitude, longitude, frameTimeMs = null)
             store.write(sample)
             Log.v(TAG, "reason=$reason feed=${feed.logName} rgba=${sample.rgbaText()} level=${sample.level() ?: "none"} ms=${nowMs() - started}")
             sample
@@ -122,9 +152,114 @@ class RadarNowSampler(
         }
     }
 
+    /**
+     * Reads the mosaic frames since the last stored one (at most [RadarRain.WINDOW_MS] back, one per
+     * [RadarRain.STEP_MS]) into [frames], then marks wet frames of the last
+     * [RadarRain.CORROBORATION_LOOKBACK_MS] that a nearby station's rain report confirms. Null outside
+     * NWS coverage, without a [FrameStore], or when the frame list cannot be read. Never throws
+     * except on cancellation; a frame that fails is skipped (and read on a later run while listed).
+     */
+    suspend fun fillHistory(latitude: Double, longitude: Double, reason: String): HistoryResult? {
+        val frameStore = frames ?: return null
+        val feed = RadarFeed.forLocation(latitude, longitude) as? RadarFeed.Nws ?: return null
+        val lat = LocationMatch.quantize(latitude)
+        val lon = LocationMatch.quantize(longitude)
+        val started = nowMs()
+        return try {
+            val caps = httpClient.get(feed.owsUrl) {
+                parameter("service", "WMS")
+                parameter("version", "1.3.0")
+                parameter("request", "GetCapabilities")
+            }
+            if (!caps.status.isSuccess()) error("capabilities HTTP ${caps.status.value}")
+            val available = RadarFrameList.parseNwsCapabilities(caps.bodyAsText())
+            val wanted = RadarRain.framesToFetch(available, frameStore.newestFrameMs(lat, lon))
+            val failed = java.util.concurrent.atomic.AtomicInteger()
+            val rows = coroutineScope {
+                val gate = Semaphore(PARALLEL)
+                wanted.map { t ->
+                    async {
+                        gate.withPermit {
+                            try {
+                                val p = pixel(feed, lat, lon, frameTimeMs = t)
+                                RadarFrameRow(lat, lon, t, p.red, p.green, p.blue, p.alpha, fetchedAt = nowMs())
+                            } catch (e: CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                failed.incrementAndGet()
+                                Log.w(HISTORY_FAIL_TAG, "reason=$reason frame=${Instant.ofEpochMilli(t)} error=${e.javaClass.simpleName}:${e.message}")
+                                null
+                            }
+                        }
+                    }
+                }.awaitAll().filterNotNull()
+            }
+            if (rows.isNotEmpty()) frameStore.insertFrames(rows)
+            val corroborated = corroborate(frameStore, lat, lon)
+            HistoryResult(
+                available = available.size,
+                stored = rows.size,
+                wet = rows.count { it.isWet },
+                corroborated = corroborated,
+                failed = failed.get(),
+                spanText = if (rows.isEmpty()) "none" else "${Instant.ofEpochMilli(rows.first().frameTimeMs)}..${Instant.ofEpochMilli(rows.last().frameTimeMs)}",
+            ).also { Log.v(HISTORY_TAG, it.describe(reason) + " ms=${nowMs() - started}") }
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(HISTORY_FAIL_TAG, "reason=$reason feed=${feed.logName} error=${e.javaClass.simpleName}:${e.message} ms=${nowMs() - started}")
+            null
+        }
+    }
+
+    /** Marks wet frames a station report confirms; returns how many. */
+    private suspend fun corroborate(frameStore: FrameStore, lat: Double, lon: Double): Int {
+        val now = nowMs()
+        val recent = frameStore.wetFramesInRange(lat, lon, now - RadarRain.CORROBORATION_LOOKBACK_MS, now + 1)
+        val open = recent.filter { it.isWet && !it.stationRain }
+        if (open.isEmpty()) return 0
+        val readings = frameStore.stationReadings(
+            lat, lon,
+            open.minOf { it.frameTimeMs } - RadarRain.CORROBORATION_WINDOW_MS,
+            open.maxOf { it.frameTimeMs } + RadarRain.CORROBORATION_WINDOW_MS + 1,
+        )
+        val confirmed = RadarRain.corroboratedFrameTimes(open, readings)
+        if (confirmed.isNotEmpty()) frameStore.markStationRain(lat, lon, confirmed)
+        return confirmed.size
+    }
+
+    /** One `GetFeatureInfo` at the site: the current frame, or the one at [frameTimeMs]. Throws on failure. */
+    private suspend fun pixel(feed: RadarFeed.Nws, latitude: Double, longitude: Double, frameTimeMs: Long?): RadarNowSample {
+        val response = httpClient.get(feed.owsUrl) {
+            parameter("service", "WMS")
+            parameter("version", "1.3.0")
+            parameter("request", "GetFeatureInfo")
+            parameter("layers", feed.layer)
+            parameter("query_layers", feed.layer)
+            parameter("crs", "EPSG:4326")
+            // WMS 1.3.0 EPSG:4326 axis order is lat,lon.
+            parameter("bbox", bbox(latitude, longitude))
+            parameter("width", "3")
+            parameter("height", "3")
+            parameter("i", "1")
+            parameter("j", "1")
+            parameter("info_format", "application/json")
+            parameter("feature_count", "1")
+            if (frameTimeMs != null) parameter("time", Instant.ofEpochMilli(frameTimeMs).toString())
+        }
+        if (!response.status.isSuccess()) error("HTTP ${response.status.value}")
+        return parse(response.bodyAsText(), latitude, longitude, nowMs())
+            ?: error("no pixel in response")
+    }
+
     companion object {
         const val TAG = "RADAR_NOW"
         const val FAIL_TAG = "RADAR_NOW_FAIL"
+        const val HISTORY_TAG = "RADAR_HISTORY"
+        const val HISTORY_FAIL_TAG = "RADAR_HISTORY_FAIL"
+
+        /** Frame reads at once, as the Radar view's downloads. */
+        private const val PARALLEL = 3
 
         /** ±0.01° ≈ ±1.1 km: the 3×3 box's centre pixel is about the site's own ~1 km radar cell. */
         const val HALF_BOX_DEG = 0.01

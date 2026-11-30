@@ -25,7 +25,9 @@ platform capabilities.
 Examples include:
 
 - `ForecastPersistRun`: ordered hourly, elapsed-backfill, and daily-row persistence.
-- `CurrentConditionsRun` and `CurrentTempRun`: observation/current-temperature behavior.
+- `CurrentConditionsRun` and `CurrentTempRun`: observation/current-temperature behavior. The run also
+  fills `radar_frames` through `RadarNowSampler.fillHistory` (Host `RadarNowSampler.FrameStore`: Android
+  `AndroidRadarFrameStore`, desktop `DesktopRadarFrameStore`; contract `RadarFrameStoreContract`).
 - `ObservationWriteRun`: every `observations` write — own `fetchedAt`, station-type re-tag on every api,
   personal stations thinned to one row per 10 minutes over the stored window (plus each station's
   newest), the Tomorrow.io fetch line, and retired-product cleanup per api written.
@@ -300,6 +302,20 @@ take Space as a click (`DesktopPopupViewKeysTest`; `plans/261129-desktop-space-k
 Home does what the header's home button does: `WidgetHeader` builds one `homeClick` for both and
 registers it with the window (`onRegisterHomeKeyHandler`); with no home action the key is not consumed
 (`DesktopHomeKeyTest`).
+
+Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-rain-history.md`): wet
+`radar_frames` summarize per hour and per day (8am–8pm) / night window. A blue echo alone is "light
+echo", a blue echo a nearby station confirmed is "sprinkles", green or stronger is "rain (radar)". Radar
+never gives an amount and never means "dry", and it never enters `daily_history`'s measured columns. The
+daily rain labels order a measured amount, then radar, then the forecast chance %. Today and tonight show
+radar once it is seen, and a radar label drops the forecast peak hour. `DailyColumn.dailyRainLabelIsRadar`
+and `nightRainLabelIsRadar` carry the flag so both platforms draw it in `RadarRain.LABEL_ARGB`. The hourly
+rain graph draws `RadarTicks` along its bottom edge (pale and thin for a light echo, solid otherwise, as
+long as the hour's wet minutes) and one label per day/night run that no gauge measured
+(`RainPeriodSelection.radarPeriods`: "Act 0 · radar sprinkles" when every gauge hour read 0). Radar
+yields to gauge rain within an hour of it, across the 8pm split too: a METAR at :55 files the hour's rain
+one hour on, so one shower can fall either side of the split (`RadarRain.DayNight.yieldingToGauges`, the
+neighbour hours in `radarPeriods`; KNUQ 2026-11-29). The months view draws no rain.
 
 The header's rain percentage scans forward by `DisplaySettings.headerRainLookaheadHours` (1–8 h,
 default 1 h, 6 h before 2026-11-20; installs that never moved the slider follow the default; Settings → **Header** on both platforms) from `now` in every view: panning or switching

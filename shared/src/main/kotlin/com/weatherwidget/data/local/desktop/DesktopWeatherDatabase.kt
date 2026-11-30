@@ -145,6 +145,8 @@ class DesktopWeatherDatabase(
 
                 // Network usage — persistent record of network data usage (request + response bytes)
                 stmt.execute(HOURLY_ACTUALS_DDL)
+                // Radar over the site every 10 min (v45, Room MIGRATION_92_93).
+                stmt.execute(com.weatherwidget.data.local.RadarFrameSql.DDL)
                 stmt.execute("""
                     CREATE TABLE IF NOT EXISTS network_usage (
                         id INTEGER PRIMARY KEY AUTOINCREMENT,
@@ -691,6 +693,12 @@ class DesktopWeatherDatabase(
             if (from < 44) {
                 addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_CONFIRMED_AT_COLUMN, "INTEGER")
             }
+            // v45: radar_frames, the radar pixel over the site every 10 min. initialize() creates it
+            // before migrate() runs, as hourly_actuals; this keeps the step explicit. Room MIGRATION_92_93.
+            // plans/261129-radar-observed-rain-history.md
+            if (from < 45) {
+                stmt.execute(com.weatherwidget.data.local.RadarFrameSql.DDL)
+            }
             stmt.execute("PRAGMA user_version = $to")
         }
     }
@@ -856,7 +864,7 @@ class DesktopWeatherDatabase(
          * the v24 bump, even though that test is about the v22 cloud columns and not about the
          * version number at all.
          */
-        const val SCHEMA_VERSION = 44
+        const val SCHEMA_VERSION = 45
         private const val HOURLY_TABLE_MERGE_VERSION = 36
 
         /** Room's `HourlyActualEntity` declares the same columns (MIGRATION_84_85). */

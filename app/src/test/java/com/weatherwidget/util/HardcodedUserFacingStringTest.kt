@@ -112,6 +112,10 @@ class HardcodedUserFacingStringTest {
                     "BugReportFormat.SUBJECT_PREFIX: fixed so the developer's inbox search finds every report, whatever the locale",
                 "epoch_ms\\tlocal_time\\tpart\\tlevel\\ttag\\tmessage" to
                     "BugReportLogs.TSV_HEADER: machine-read column names of the attached logs.tsv",
+                "light echo" to "RadarRain.Kind label: the rain labels' shared English vocabulary like PrecipTrace \"trace\", \"Act \", \"Pred \" (plans/261129-radar-observed-rain-history.md)",
+                "radar light echo" to "RadarRain.Kind hourly label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
+                "radar sprinkles" to "RadarRain.Kind hourly label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
+                "radar rain" to "RadarRain.Kind hourly label, same vocabulary as \"Act \"/\"Pred \" (plans/261129-radar-observed-rain-history.md)",
                 "Dust Whirls" to "MetarConditionFormatter canonical English observation condition stored in observations.condition (matching NWS textDescription)",
                 "Few Clouds" to "MetarConditionFormatter canonical English observation condition stored in observations.condition (matching NWS textDescription)",
                 "Funnel Cloud" to "MetarConditionFormatter canonical English observation condition stored in observations.condition (matching NWS textDescription)",

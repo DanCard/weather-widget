@@ -12,6 +12,7 @@ import android.widget.RemoteViews
 import com.weatherwidget.R
 import com.weatherwidget.data.local.HourlyForecastEntity
 import com.weatherwidget.data.local.toHourlyActual
+import com.weatherwidget.data.local.toRow
 import com.weatherwidget.data.local.toHourlyForecast
 import com.weatherwidget.shared.util.HeaderButtons
 import com.weatherwidget.shared.util.HeaderContent
@@ -559,6 +560,7 @@ object PrecipViewHandler {
             zoom = zoom,
             displaySource = displaySource,
         )
+        val radarByHour = loadRadarByHourForGraph(context, lat, lon, centerTime, zoom)
         val hours = buildPrecipHourDataList(
             hourlyForecasts = hourlyForecasts,
             centerTime = centerTime,
@@ -566,6 +568,7 @@ object PrecipViewHandler {
             displaySource = displaySource,
             zoom = zoom,
             actualPrecipByHour = actualPrecipByHour,
+            radarByHour = radarByHour,
         )
         val buildHoursMs = SystemClock.elapsedRealtime() - buildHoursStartMs
         val graphHoursCount = hours.size
@@ -710,6 +713,8 @@ object PrecipViewHandler {
         zoom: com.weatherwidget.widget.ZoomWindow = com.weatherwidget.widget.ZoomStage.WIDE.window(),
         actualPrecipByHour: Map<LocalDateTime, Float> = emptyMap(),
         now: LocalDateTime = LocalDateTime.now(),
+        /** What radar saw per hour (shared RadarRain.hourly), as desktop's buildRainHours. */
+        radarByHour: Map<LocalDateTime, com.weatherwidget.shared.radar.RadarRain.Summary> = emptyMap(),
     ): List<PrecipitationGraphRenderer.PrecipHourData> {
         val hours = mutableListOf<PrecipitationGraphRenderer.PrecipHourData>()
         // NaN, never a hardcoded coordinate: derived from the rows about to be drawn, so it only
@@ -779,6 +784,7 @@ object PrecipViewHandler {
                         actualPrecipAmountMm = com.weatherwidget.shared.actuals.ObservedPrecip.elapsedHourAmount(
                             currentHour, now, actualPrecipByHour,
                         ),
+                        radar = radarByHour[currentHour],
                         isStaleForecast = com.weatherwidget.shared.graph.StaleForecastSpans.isStale(
                             // The rain's own fetch: it may predate the row's (plans/261113-rain-no-hindcast-any-prior.md).
                             hourMs, forecast.rainCurrentAt, now.atZone(zoneId).toInstant().toEpochMilli(),
@@ -856,6 +862,27 @@ object PrecipViewHandler {
             )
         }
         return actualPrecipByHour
+    }
+
+    /** Wet radar frames over the graph window, per local hour (shared RadarRain.hourly). */
+    private suspend fun loadRadarByHourForGraph(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        centerTime: LocalDateTime,
+        zoom: com.weatherwidget.widget.ZoomWindow,
+    ): Map<LocalDateTime, com.weatherwidget.shared.radar.RadarRain.Summary> {
+        if (lat.isNaN() || lon.isNaN()) return emptyMap()
+        val (startHour, endHour) = computePrecipGraphWindow(centerTime, zoom)
+        val zoneId = ZoneId.systemDefault()
+        val frames = WeatherDatabase.getDatabase(context).radarFrameDao().getWetInRange(
+            lat, lon,
+            startHour.atZone(zoneId).toInstant().toEpochMilli(),
+            endHour.plusHours(1).atZone(zoneId).toInstant().toEpochMilli(),
+        ).map { it.toRow() }
+        return com.weatherwidget.shared.radar.RadarRain.hourly(frames, zoneId).also {
+            if (it.isNotEmpty()) Log.v(TAG, "loadRadarByHourForGraph: window=$startHour..$endHour radarHours=${it.size}")
+        }
     }
 
     @androidx.annotation.VisibleForTesting

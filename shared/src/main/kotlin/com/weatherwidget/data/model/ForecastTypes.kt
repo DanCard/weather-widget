@@ -377,6 +377,11 @@ data class ForecastSnapshot(
     val allSourcesHourly: List<HourlyForecast> = emptyList(),
     /** Archived hours of this source behind the raw observations ([HourlyActualsHistory]). */
     val hourlyActuals: List<HourlyActual> = emptyList(),
+    /**
+     * Wet radar frames over the site for the stored history (`radar_frames`), read by the daily
+     * radar labels and the rain graph's ticks (plans/261129-radar-observed-rain-history.md).
+     */
+    val radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
 )
 
 sealed class DataStatus {

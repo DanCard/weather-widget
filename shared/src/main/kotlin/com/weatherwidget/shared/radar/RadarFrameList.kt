@@ -22,7 +22,7 @@ object RadarFrameList {
     const val STEP_MS = 10 * 60 * 1000L
 
     /** NWS frames are ~2 min apart but irregular; a frame this close to a 10-min step counts. */
-    private const val STEP_SLACK_MS = 60 * 1000L
+    const val STEP_SLACK_MS = 60 * 1000L
 
     private val TIME_DIMENSION = Regex("""<Dimension\s+name="time"[^>]*>([^<]*)</Dimension>""")
 

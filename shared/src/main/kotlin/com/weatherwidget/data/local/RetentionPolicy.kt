@@ -19,6 +19,12 @@ object RetentionPolicy {
     const val HOURLY_ACTUALS_DAYS = DAILY_HISTORY_DAYS
 
     /**
+     * radar_frames: past days' radar labels read them, so they last as long as the daily record
+     * (plans/261129-radar-observed-rain-history.md).
+     */
+    const val RADAR_FRAMES_DAYS = DAILY_HISTORY_DAYS
+
+    /**
      * An hour is archived to hourly_actuals at this age. Past
      * `DailyBlendRecomputeRun.MAX_DAYS_BACK` (9) plus its 24 h of context and a partial calendar day,
      * so no recompute still needs the hour's raw rows, and late station reports have landed.

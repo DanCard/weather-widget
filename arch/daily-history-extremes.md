@@ -57,6 +57,10 @@ forecast chance. `ActualsFeedPolicy.rainFeedFor` makes the fetch side ask for th
 (`requiresFeed`, `currentTempFeeds`, `borrowers`, `SourceFetchGate.actualsFeeds`); the recompute's
 skip signature includes the rain providers (`plans/261120-rain-actuals-from-gauges-for-rainless-feeds.md`).
 
+Radar is not a measurement and never enters these columns. What radar saw over the site is kept in
+`radar_frames` (same 18-month retention) and only labels a day or night no gauge measured rain on
+([Rendering and interaction](ARCHITECTURE.md#rendering-and-interaction)).
+
 Android's startup paint runs in two passes (`WidgetStartupCoordinator`). The first paints from
 `DailyActualsAssembler.assembleStored`: stored rows through today, no blend. A source's stored today
 row, as the last recompute left it, is painted with no freshness check (user decision 2026-11-18): a

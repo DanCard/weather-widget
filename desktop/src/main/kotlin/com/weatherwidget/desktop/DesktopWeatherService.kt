@@ -76,9 +76,16 @@ class DesktopWeatherService(
         isLenient = true
     }
 
-    /** The header's rain-now radar sampler on this service's client; the repository's run calls it. */
+    /**
+     * The header's rain-now radar sampler on this service's client; the repository's run calls it.
+     * It also keeps past frames in `radar_frames` (plans/261129-radar-observed-rain-history.md).
+     */
     val radarNowSampler: com.weatherwidget.shared.observations.RadarNowSampler? by lazy {
-        radarNowStore?.let { com.weatherwidget.shared.observations.RadarNowSampler(httpClient, it) }
+        radarNowStore?.let {
+            com.weatherwidget.shared.observations.RadarNowSampler(
+                httpClient, it, weatherDao?.let { dao -> com.weatherwidget.data.local.desktop.DesktopRadarFrameStore(dao) },
+            )
+        }
     }
 
     private val httpClient: HttpClient = injectedHttpClient

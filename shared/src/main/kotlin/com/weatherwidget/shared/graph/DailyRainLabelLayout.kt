@@ -54,6 +54,8 @@ object DailyRainLabelLayout {
         val placement: String,
         /** What the label hangs from: the high label's top, the chance label's top, or the night tuck line. */
         val anchorY: Float,
+        /** What radar saw, not a gauge or forecast: drawn in [com.weatherwidget.shared.radar.RadarRain.LABEL_ARGB]. */
+        val radar: Boolean = false,
     ) {
         val left: Float get() = centerX - width / 2f
         val right: Float get() = centerX + width / 2f
@@ -95,6 +97,8 @@ object DailyRainLabelLayout {
         val peakCeiling: Float = ceiling,
         /** dp→px for the gaps. */
         val pxPerDp: Float,
+        /** [rainText] is what radar saw ([com.weatherwidget.shared.daily.DailyColumn.dailyRainLabelIsRadar]). */
+        val radar: Boolean = false,
     )
 
     /**
@@ -119,7 +123,7 @@ object DailyRainLabelLayout {
         val rawTop = DailyRainLabelPlanner.resolveRainAboveAnchorTop(rawAnchorTop, size.height, gapPx)
         val rain = Placed(
             Kind.DAY, input.rainText, fontScale, input.centerX, top, size.width, size.height,
-            top + size.baseline, "ABOVE_HIGH", anchorTop,
+            top + size.baseline, "ABOVE_HIGH", anchorTop, radar = input.radar,
         )
         if (top > unclampedTop) {
             Log.d(
@@ -196,6 +200,8 @@ object DailyRainLabelLayout {
          * the edge (2026-11-18). Desktop draws at full size: 1.
          */
         val bitmapScale: Float = 1f,
+        /** [text] is what radar saw ([com.weatherwidget.shared.daily.DailyColumn.nightRainLabelIsRadar]). */
+        val radar: Boolean = false,
     )
 
     /**
@@ -295,7 +301,7 @@ object DailyRainLabelLayout {
         val size = chosen.size
         val label = Placed(
             Kind.NIGHT, input.text, chosen.scale, best.centerX, best.top, size.width, size.height,
-            best.top + size.baseline, chosen.placement, chosen.anchorInkBottom,
+            best.top + size.baseline, chosen.placement, chosen.anchorInkBottom, radar = input.radar,
         )
         val labelInk = DailyRainLabelPlanner.Box(
             label.left + chosen.ink.left, label.top + chosen.ink.top, label.left + chosen.ink.right, label.top + chosen.ink.bottom,

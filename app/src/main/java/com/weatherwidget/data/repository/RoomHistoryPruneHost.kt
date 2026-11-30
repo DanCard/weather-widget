@@ -38,6 +38,8 @@ internal class RoomHistoryPruneHost(
 
     override suspend fun deleteHourlyActualsOlderThan(cutoffMs: Long) = db.hourlyActualDao().deleteOlderThan(cutoffMs)
 
+    override suspend fun deleteRadarFramesOlderThan(cutoffMs: Long) = db.radarFrameDao().deleteOlderThan(cutoffMs)
+
     override suspend fun latestArchivedHour(): Long? = db.hourlyActualDao().latestHour()
 
     override suspend fun oldestObservation(): Long? = db.observationDao().oldestTimestamp()

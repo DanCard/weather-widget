@@ -133,6 +133,7 @@ object DailyViewLogic {
         allowTodayRainChanceLabel: Boolean,
         showFuturePriorBar: Boolean = false,
         rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+        radar: com.weatherwidget.shared.radar.RadarRain.DayNight? = null,
     ): Pair<com.weatherwidget.shared.daily.DailyColumn, com.weatherwidget.data.model.DailyForecast?> {
         val shown = if (date.isBefore(today)) null else {
             shownRows[date]
@@ -163,6 +164,7 @@ object DailyViewLogic {
             allowTodayRainChanceLabel = allowTodayRainChanceLabel,
             showFuturePriorBar = showFuturePriorBar,
             rainLookaheadHours = rainLookaheadHours,
+            radar = radar,
         )
         Log.d(TAG, "$caller: date=$date shown=${shown != null} older=${olderRows.size} icon=${column.iconName}")
         return column to shown
@@ -414,6 +416,7 @@ object DailyViewLogic {
         todayLabel: String,
         centerLat: Double? = null,
         centerLon: Double? = null,
+        radarByDate: Map<LocalDate, com.weatherwidget.shared.radar.RadarRain.DayNight> = emptyMap(),
     ): List<PreparedGraphDay> =
         prepareGraphDayInputs(
             GraphDayRequest(
@@ -441,6 +444,7 @@ object DailyViewLogic {
                 todayLabel = todayLabel,
                 centerLat = centerLat,
                 centerLon = centerLon,
+                radarByDate = radarByDate,
             )
         )
 
@@ -489,6 +493,7 @@ object DailyViewLogic {
                 allowTodayRainChanceLabel = request.allowTodayRainChanceLabel,
                 showFuturePriorBar = request.showFuturePriorBar,
                 rainLookaheadHours = request.rainLookaheadHours,
+                radar = request.radarByDate[date],
             )
             // Permanent diagnostics, read by DailyCloudCoverSiteParityRoboTest.
             Log.v(
@@ -560,6 +565,8 @@ object DailyViewLogic {
                             dailyRainLabelText = column.dailyRainLabelText,
                             dailyRainPeakLabelText = column.dailyRainPeakLabelText,
                             nightRainLabelText = column.nightRainLabelText,
+                            dailyRainLabelIsRadar = column.dailyRainLabelIsRadar,
+                            nightRainLabelIsRadar = column.nightRainLabelIsRadar,
                         ),
                         columnIndex = days.size,
                         isTodayForecastFallback = isToday && column.solidHigh == null && !todayHasActualLow &&
