@@ -7,6 +7,7 @@ import com.weatherwidget.data.remote.WeatherCodeMapper
 import com.weatherwidget.shared.actuals.ObservedPrecip
 import com.weatherwidget.shared.actuals.TomorrowIoActuals
 import com.weatherwidget.shared.util.Log
+import com.weatherwidget.shared.util.PrecipTrace
 
 /**
  * Is it raining here now? Drives the header's rain-now dots (`plans/261115-header-rain-now-dots.md`;
@@ -14,7 +15,8 @@ import com.weatherwidget.shared.util.Log
  * should only turn it on if we are viewing tomorrow api or source is tomorrow.io").
  *
  * Three inputs, the strongest wins, any one turns the dots on:
- *  1. **Station**: the nearest official station's newest report ([stationLevel]).
+ *  1. **Station**: the nearest official station's newest report ([stationLevel]): rain falling, or
+ *     a measured last-hour amount without it (sprinkling).
  *  2. **Radar**: the NOAA mosaic pixel at the site ([RadarNowSample], sampled by [RadarNowSampler]).
  *  3. **Tomorrow.io**: its 5-minute history, only while Tomorrow.io is the displayed source.
  *
@@ -108,10 +110,28 @@ object RainNow {
         return speaking.filter { it.stationId == nearest }.maxByOrNull { it.timestamp }
     }
 
-    /** One report's rain: its raw METAR when it has one (KPAO 17:57 said `VCSH` with condition " Rain"), else its words. */
+    /**
+     * One report's rain: its raw METAR when it has one (KPAO 17:57 said `VCSH` with condition " Rain"), else its words.
+     * Without rain falling, a measured last-hour amount ([measuredHourMm]) reads [Level.SPRINKLING]:
+     * 2026-11-29 KNUQ 19:55 `P0002` with no present weather while radar showed nothing
+     * (plans/261129-rain-now-station-hourly-amount.md). The station's next report without rain or an
+     * amount turns it off again.
+     */
     fun stationLevel(reading: ObservationReading): Level? {
         val report = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
-        return if (report != null) metarLevel(report.presentWeather) else conditionLevel(reading.condition)
+        val falling = if (report != null) metarLevel(report.presentWeather) else conditionLevel(reading.condition)
+        if (falling != null) return falling
+        return if (measuredHourMm(reading, report) != null) Level.SPRINKLING else null
+    }
+
+    /**
+     * The report's measured last-hour rain in mm, null when none or only a trace: the stored amount
+     * (METAR `Pxxxx` or NWS `precipitationLastHour`), else the METAR's own `P` group.
+     */
+    internal fun measuredHourMm(reading: ObservationReading, report: MetarDecoder.MetarReport? = null): Float? {
+        val decoded = report ?: reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
+        val mm = reading.precipAmountMm ?: decoded?.remarks?.hourlyPrecipMm
+        return mm?.takeIf { it > PrecipTrace.MAX_MM }
     }
 
     /** `+RA` heavy, `-RA`/`RA`/`SHRA`/`FZRA`/`UP` raining, `DZ` sprinkling; `VC*` and snow say nothing. */
@@ -166,8 +186,11 @@ object RainNow {
     fun tomorrowLevel(condition: String): Level? = TOMORROW_LEVELS[condition.trim()]
 
     private fun decisiveText(reading: ObservationReading): String {
-        val wx = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)?.presentWeather
-        return if (wx != null) wx.joinToString(" ").ifEmpty { "none" } else "'${reading.condition.trim()}'"
+        val report = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
+        val wx = report?.presentWeather
+        val words = if (wx != null) wx.joinToString(" ").ifEmpty { "none" } else "'${reading.condition.trim()}'"
+        val amount = measuredHourMm(reading, report)?.let { " hourMm=${"%.2f".format(it)}" } ?: ""
+        return words + amount
     }
 
     @Volatile private var lastLogged: Level? = null

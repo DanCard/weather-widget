@@ -281,7 +281,9 @@ falling now: then it is blue dots only, no cloud, sized by intensity (`ic_weathe
 `RainNow` rule takes the strongest of three inputs:
 
 - the nearest official station's newest report (NWS or METAR rows only, ≤ 25 km, ≤ 75 min;
-  raw METAR present weather, `VC*` ignored);
+  raw METAR present weather, `VC*` ignored; without rain falling, a measured last-hour amount above
+  trace — METAR `Pxxxx` or NWS `precipitationLastHour` — reads sprinkling until the station's next
+  report without one; `plans/261129-rain-now-station-hourly-amount.md`);
 - the NOAA radar mosaic pixel at the site (`RadarNowSampler`, NWS coverage only, ≤ 25 min old), read
   by colour family: blue → sprinkling, green → raining, red ≥ 150 → heavy;
 - Tomorrow.io's 5-minute history (≤ 30 min), only while Tomorrow.io is the displayed source.

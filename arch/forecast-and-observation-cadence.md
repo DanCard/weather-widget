@@ -165,7 +165,9 @@ the site for the header's rain-now dots (`RadarNowSampler`: one WMS `GetFeatureI
 `opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). It follows the run's
 cadence and adds no run of its own; a changed rain level bumps `StoredDataVersion` and logs `RADAR_NOW`,
 a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes, the 20-minute screen-on battery interval
-plus slack.
+plus slack. Every run that stamps the gate samples: desktop's `DesktopWeatherRepository` defaults to its
+`DesktopWeatherService`'s sampler, so the daemon's non-primary side runs cannot consume the gate and
+skip the next run's sample (`plans/261129-rain-now-station-hourly-amount.md`).
 
 The same run then fills `radar_frames` (`RadarNowSampler.fillHistory`): one `GetCapabilities` lists
 NOAA's frames (about two hours, every ~2 minutes), and one `GetFeatureInfo` with `time=` reads each frame

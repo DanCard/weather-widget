@@ -53,7 +53,8 @@ class DesktopApiActualsMergeTest {
         db = DesktopWeatherDatabase(tempDbPath).apply { initialize() }
         dao = DesktopWeatherDao(db)
         weatherService = mockk()
-        repository = DesktopWeatherRepository(weatherService, dao, lat, lon, source)
+        // A strict DesktopWeatherService mock: no radar here, so no sampler to ask it for.
+        repository = DesktopWeatherRepository(weatherService, dao, lat, lon, source, radarNowSampler = null)
     }
 
     @After

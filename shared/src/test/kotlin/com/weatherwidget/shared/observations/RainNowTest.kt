@@ -29,10 +29,11 @@ class RainNowTest {
         api: String = WeatherSource.NWS.id,
         type: StationType = StationType.OFFICIAL,
         qcFailed: Boolean = false,
+        precipMm: Float? = null,
     ) = ObservationReading(
         stationId = station, stationName = station, timestamp = at, temperature = 55f, condition = condition,
         locationLat = 37.417, locationLon = -122.089, distanceKm = km, stationType = type, api = api,
-        rawMetar = raw, isMetar = raw != null, qcFailed = qcFailed,
+        rawMetar = raw, isMetar = raw != null, qcFailed = qcFailed, precipAmountMm = precipMm,
     )
 
     private fun tomorrow(at: Long, condition: String) = ObservationReading(
@@ -161,5 +162,50 @@ class RainNowTest {
         assertEquals(Level.RAINING, at(17, 26, source = WeatherSource.TOMORROW_IO.id))
         assertEquals(Level.RAINING, at(17, 56))
         assertEquals(Level.RAINING, at(18, 16, radar(ms(18, 10), 14, 214, 20)))
+    }
+
+    // plans/261129-rain-now-station-hourly-amount.md: a measured last-hour amount without rain falling.
+    private fun ms29(h: Int, m: Int) = LocalDateTime.of(2026, 11, 29, h, m).atZone(zone).toInstant().toEpochMilli()
+
+    @Test
+    fun `a measured hourly amount without rain falling reads sprinkling - from the P group or the stored amount`() {
+        val raw = "KNUQ 300355Z AUTO 00000KT 10SM FEW013 SCT029 BKN039 17/16 A2982 RMK AO2 P0002"
+        assertEquals(Level.SPRINKLING, RainNow.stationLevel(metar("KNUQ", now, raw)))
+        assertEquals(Level.SPRINKLING, RainNow.stationLevel(metar("KNUQ", now, raw, precipMm = 0.5f)))
+        // An NWS API row without METAR text: its precipitationLastHour.
+        assertEquals(Level.SPRINKLING, RainNow.stationLevel(metar("KSJC", now, null, condition = "Mostly Cloudy", precipMm = 0.3f)))
+    }
+
+    @Test
+    fun `a trace or no amount says nothing, and rain falling beats the amount`() {
+        val trace = "KSJC 300453Z 14003KT 10SM FEW012 SCT022 SCT040 17/16 A2983 RMK AO2 RAB06E35 SLP099 P0000 T01720161"
+        assertNull(RainNow.stationLevel(metar("KSJC", now, trace)))
+        assertNull(RainNow.stationLevel(metar("KSJC", now, trace, precipMm = 0.001f)))
+        assertNull(RainNow.stationLevel(metar("KNUQ", now, "KNUQ 300415Z AUTO 00000KT 10SM FEW023 16/16 A2982 RMK AO2")))
+        val heavy = "KNUQ 300255Z AUTO 00000KT 2SM +RA BR OVC030 17/16 A2981 RMK AO2 P0011"
+        assertEquals(Level.HEAVY, RainNow.stationLevel(metar("KNUQ", now, heavy, precipMm = 2.8f)))
+    }
+
+    /** 2026-11-29 KNUQ as stored on the desktop; radar was dry at the site 19:56–21:37. */
+    @Test
+    fun `2026-11-29 replay - the hourly amount lights the dots until the next report says none`() {
+        val rows = listOf(
+            metar("KNUQ", ms29(19, 35), "KNUQ 300335Z AUTO 34004KT 10SM FEW013 SCT022 BKN028 17/16 A2982 RMK AO2"),
+            metar("KNUQ", ms29(19, 55), "KNUQ 300355Z AUTO 00000KT 10SM FEW013 SCT029 BKN039 17/16 A2982 RMK AO2 P0002", precipMm = 0.5f),
+            metar("KNUQ", ms29(20, 15), "KNUQ 300415Z AUTO 00000KT 10SM FEW023 SCT031 BKN042 16/16 A2982 RMK AO2"),
+            metar("KNUQ", ms29(20, 35), "KNUQ 300435Z AUTO 00000KT 5SM -RA BR FEW009 SCT022 BKN033 16/16 A2982 RMK AO2"),
+            metar("KNUQ", ms29(20, 55), "KNUQ 300455Z AUTO 00000KT 10SM SCT021 BKN033 OVC055 16/16 A2982 RMK AO2 P0001", precipMm = 0.3f),
+            metar("KNUQ", ms29(21, 15), "KNUQ 300515Z AUTO 00000KT 10SM SCT013 BKN031 OVC040 16/16 A2982 RMK AO2"),
+            metar("KSJC", ms29(20, 53), "KSJC 300453Z 14003KT 10SM FEW012 SCT022 SCT040 17/16 A2983 RMK AO2 RAB06E35 SLP099 P0000 T01720161", km = 15.9f),
+        )
+        val dry = radar(0, 0, 0, 0, 0)
+        fun at(h: Int, m: Int) = level(rows.filter { it.timestamp <= ms29(h, m) }, dry.copy(sampledAtMs = ms29(h, m)), at = ms29(h, m))
+
+        assertNull(at(19, 50))
+        assertEquals(Level.SPRINKLING, at(20, 5))
+        assertNull(at(20, 20))
+        assertEquals(Level.RAINING, at(20, 40))
+        assertEquals(Level.SPRINKLING, at(21, 0))
+        assertNull(at(21, 20))
     }
 }

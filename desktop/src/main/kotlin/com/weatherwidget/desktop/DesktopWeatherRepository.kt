@@ -97,10 +97,14 @@ class DesktopWeatherRepository(
     private val isCharging: () -> Boolean = { PowerDetector.getPowerState().isCharging },
     /**
      * The header's rain-now radar input, sampled once per current-conditions run
-     * (plans/261115-header-rain-now-dots.md). Production passes [DesktopWeatherService.radarNowSampler];
-     * not on [WeatherApiClient], whose strict test mocks would each need an answer for it.
+     * (plans/261115-header-rain-now-dots.md). Defaults to the [DesktopWeatherService]'s own sampler, so
+     * every production repository samples in each run that stamps the site's freshness gate: the
+     * daemon's side runs built without it consumed the gate and skipped the charging loop's sample
+     * (2026-11-29 21:55, plans/261129-rain-now-station-hourly-amount.md). Not on [WeatherApiClient],
+     * whose strict test mocks would each need an answer for it; those get null.
      */
-    private val radarNowSampler: com.weatherwidget.shared.observations.RadarNowSampler? = null,
+    private val radarNowSampler: com.weatherwidget.shared.observations.RadarNowSampler? =
+        (weatherService as? DesktopWeatherService)?.radarNowSampler,
     /** Which boot last reconciled NWS rows with METARs, beside the database (plans/261117-metar-reconcile-once-per-device-boot.md). */
     private val metarReconcileBootStore: com.weatherwidget.shared.observations.MetarReconcileBootStore =
         DesktopMetarReconcileBootStore({ DesktopMetarReconcileBootStore.markerFor(weatherDao.databasePath) }),
