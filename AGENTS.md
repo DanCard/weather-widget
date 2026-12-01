@@ -14,9 +14,9 @@ limits a task to one platform.
    code inspection; add targeted logging before choosing a fix.
 2. **Plan significant changes; just describe small ones.**
    - **Significant** (plan file in `plans/`, present evidence/root cause/fix, wait for approval):
-     new features or UI, schema/migration changes, new or restructured shared runners/Hosts,
-     changes to a rule's logic or ordering, fixes whose root cause is still uncertain, or work
-     spanning more than a few files beyond tests and docs.
+     new features or UI, graph label placement or collision rules, schema/migration changes,
+     new or restructured shared runners/Hosts, changes to a rule's logic or ordering, fixes whose
+     root cause is still uncertain, or work spanning more than a few files beyond tests and docs.
    - **Small** (no plan file): tuning a constant or list (timeouts, retry delays, cadences,
      thresholds, font sizes), adding or adjusting logging, a localized fix with a verified root
      cause, and test-only or doc-only changes. Give the evidence and the one-line change in chat.

@@ -622,6 +622,30 @@ object CloudCoverGraphRenderer {
             }
         }
 
+        // In 4-hour (or narrower) view, fill in readings at each hour where there is room
+        // and no nearby label already occupies the space.
+        com.weatherwidget.shared.graph.CloudFourHourFillLabels.select(
+            spanHours = (hours.size - 1).coerceAtLeast(0),
+            points = graphPoints,
+            values = smoothedValues.map { it.roundToInt() },
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            widthPx = widthPx.toFloat(),
+            marginPx = dpToPx(context, 2f),
+            padPx = dpToPx(context, 4f),
+            labelHeightPx = cloudLabelDescent - cloudLabelAscent,
+            hourWidthPx = hourWidth,
+            measureText = { paints.percentLabelPaint.measureText(it) },
+            existingObstacles = (drawnLabelBounds + drawnIconBounds).map {
+                GraphRect(it.left, it.top, it.right, it.bottom)
+            },
+            existingLabelCentersX = drawnLabelBounds.map { it.centerX() },
+        ).forEach { p ->
+            val rect = RectF(p.box.left, p.box.top, p.box.right, p.box.bottom)
+            canvas.drawText(p.text, rect.centerX(), rect.top - cloudLabelAscent, paints.percentLabelPaint)
+            drawnLabelBounds.add(rect)
+        }
+
         if (dominantStationLabel != null) {
             CloudCoverGraphAnnotations.drawDominantStationLabel(
                 context = context,

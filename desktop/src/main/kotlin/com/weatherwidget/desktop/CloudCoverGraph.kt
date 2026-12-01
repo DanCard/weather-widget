@@ -2,10 +2,18 @@ package com.weatherwidget.desktop
 
 import androidx.compose.foundation.Canvas
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Path
@@ -31,6 +39,9 @@ import com.weatherwidget.shared.graph.CloudLayerGlyphPlacer
 import com.weatherwidget.shared.graph.CloudSeriesBuilder
 import com.weatherwidget.shared.graph.LayerVertex
 import com.weatherwidget.shared.observations.ActualsProviderResolver
+import java.time.Instant
+import java.time.ZoneId
+import kotlin.math.abs
 import kotlin.math.roundToInt
 
 // Shared palette (CloudCoverGraphPalette) — the Android renderer draws the identical ARGBs. The
@@ -103,9 +114,12 @@ fun CloudCoverGraph(
     val smoothIterations = setup.smoothIterations
 
     val watermarkPainter = painterResource("drawable/ic_weather_mostly_cloudy.xml")
+    var hoverPos by remember { mutableStateOf<Offset?>(null) }
 
     Canvas(
-        modifier = modifier.hourlyGraphTapInput(
+        modifier = modifier
+            .cloudHoverInput { hoverPos = it }
+            .hourlyGraphTapInput(
             start = start,
             cutoff = cutoff,
             nowMs = now,
@@ -409,6 +423,29 @@ fun CloudCoverGraph(
             }
         }
 
+        // In 4-hour (or narrower) view, fill in readings at each hour where there is room
+        // and no nearby label already occupies the space.
+        val fillHourWidth = if (coords.size >= 2) abs(coords[1].x - coords[0].x) else w
+        CloudFourHourFillLabels.select(
+            spanHours = totalSpanHours,
+            points = coords.map { ValueLabelEngine.GraphPoint(it.x, it.y) },
+            values = smoothedClouds.map { it.roundToInt() },
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            widthPx = w,
+            marginPx = 2.dp.toPx(),
+            padPx = 4.dp.toPx() * scale,
+            labelHeightPx = labelHeight,
+            hourWidthPx = fillHourWidth,
+            measureText = { textMeasurer.measure(it, labelStyle).size.width.toFloat() },
+            existingObstacles = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+            existingLabelCentersX = drawnLabels.map { (it.left + it.right) / 2f },
+        ).forEach { p ->
+            val r = Rect(p.box.left, p.box.top, p.box.right, p.box.bottom)
+            drawText(textMeasurer.measure(p.text, labelStyle), topLeft = r.topLeft)
+            drawnLabels.add(r)
+        }
+
         // Actuals source API label for alternative actuals (e.g. Silurian, or Open-Meteo with alternative provider)
         // Only shown when the visible window actually contains observed cloud data; future-only
         // views (no actual points) suppress the annotation.
@@ -581,8 +618,54 @@ fun CloudCoverGraph(
             drawnLabels = drawnLabels,
             xAt = xAt,
         )
+
+        val currentHover = hoverPos
+        if (currentHover != null && coords.isNotEmpty() && currentHover.y in graphTop..graphBottom) {
+            val closestIdx = coords.indices.minByOrNull { abs(coords[it].x - currentHover.x) } ?: 0
+            val ptX = coords[closestIdx].x
+            val ptY = coords[closestIdx].y
+            val coverPct = smoothedClouds[closestIdx].roundToInt().coerceIn(0, 100)
+            val hour = Instant.ofEpochMilli(points[closestIdx].dateTime).atZone(ZoneId.systemDefault()).hour
+            val hourLabel = DesktopGraphUtils.formatHourLabel(hour)
+            val hoverText = "$hourLabel · $coverPct%"
+
+            drawLine(
+                color = COLOR_CLOUD_CURVE.copy(alpha = 0.35f),
+                start = Offset(ptX, graphTop),
+                end = Offset(ptX, graphBottom),
+                strokeWidth = 1.dp.toPx(),
+            )
+            drawCircle(
+                color = COLOR_CLOUD_CURVE,
+                radius = 4.dp.toPx() * scale,
+                center = Offset(ptX, ptY),
+            )
+
+            val hoverStyle = TextStyle(fontSize = (11 * scale).sp, color = Color.White)
+            val measured = textMeasurer.measure(hoverText, hoverStyle)
+            val padX = 6.dp.toPx() * scale
+            val padY = 3.dp.toPx() * scale
+            val boxW = measured.size.width + padX * 2f
+            val boxH = measured.size.height + padY * 2f
+            val boxLeft = (ptX - boxW / 2f).coerceIn(2.dp.toPx(), (w - boxW - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
+            val aboveY = ptY - boxH - 8.dp.toPx() * scale
+            val boxTop = if (aboveY >= graphTop) aboveY else (ptY + 8.dp.toPx() * scale).coerceAtMost(graphBottom - boxH)
+            drawRoundRect(
+                color = Color(0xCC0F172A),
+                topLeft = Offset(boxLeft, boxTop),
+                size = Size(boxW, boxH),
+                cornerRadius = CornerRadius(4.dp.toPx() * scale, 4.dp.toPx() * scale),
+            )
+            drawText(measured, topLeft = Offset(boxLeft + padX, boxTop + padY))
+        }
     }
 }
+
+@OptIn(ExperimentalComposeUiApi::class)
+private fun Modifier.cloudHoverInput(onHover: (Offset?) -> Unit): Modifier = this
+    .onPointerEvent(PointerEventType.Enter) { onHover(it.changes.first().position) }
+    .onPointerEvent(PointerEventType.Move) { onHover(it.changes.first().position) }
+    .onPointerEvent(PointerEventType.Exit) { onHover(null) }
 
 private fun computeTangents(coords: List<Offset>): List<Offset> = DesktopGraphUtils.computeTangents(coords)
 
