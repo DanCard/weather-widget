@@ -40,3 +40,18 @@ apt clients see the new version on their next `apt update`.
   (`./weather-widget-desktop_<ver>_amd64.deb`) explicitly, so apt never assumes structure.
 - Old-version debs stay downloadable as assets but drop out of `Packages`, so apt only offers
   the latest.
+
+## Usage signals
+
+`scripts/github-usage.sh` prints a four-line summary of GitHub usage signals. Add `-v` for the full
+breakdown: download counts for each release asset, plus daily repository traffic (clones, views,
+referrers, popular pages) for the last 14 days.
+
+- **`.deb` downloads** are real apt installs and upgrades. Each version is a new asset name, so its
+  count adds up over the life of that version.
+- **`InRelease` / `Packages.gz`** count `apt update` fetches (or crawlers) since the last publish.
+  `--clobber` re-uploads them, which resets their counters to zero.
+- **Clones** come mostly from bots. Traffic data needs push access, and GitHub keeps only 14 days of it.
+
+`--record` appends a snapshot to `~/.local/share/weather-widget/github-usage.tsv` (override with
+`GITHUB_USAGE_LOG`). Record before publishing if you want to keep the index counts and older traffic.
