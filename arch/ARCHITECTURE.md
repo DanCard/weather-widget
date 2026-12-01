@@ -85,7 +85,7 @@ Examples include:
   down: whole-degree lows, then no Total, then both (`FitStep`; `DAY_SOURCE_LAYOUT` at VERBOSE).
   Desktop lays out on every width change and Android on each render (rotation recreates the
   activity), so Now comes and goes with the width. A two-level header puts "Rain" over the shown
-  rain columns, Now through Total (`Layout.rainGroupBounds`).
+  rain columns, Now through Night, Total beside Day (`Layout.rainGroupBounds`).
   plans/261120-all-sources-header-rain-column.md
   Clicking a column header sorts by it (`Sort.tapped`: same column flips, a new column starts
   descending except Source A–Z, Peak earliest-first and Age freshest-first); blanks stay last and ties keep the source

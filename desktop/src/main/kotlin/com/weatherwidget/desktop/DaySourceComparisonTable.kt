@@ -234,8 +234,8 @@ internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(
     DaySourceComparison.SortColumn.AGE to "time since the source last confirmed this forecast; grey after 24 h",
 )
 
-/** Column headers in [DaySourceComparison.SortColumn] order; Now…Total sit under [RAIN_GROUP]. */
-internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Peak", "Night", "Total", "Cloud", "Bias", "Age")
+/** Column headers in [DaySourceComparison.SortColumn] order; Now…Night sit under [RAIN_GROUP]. */
+internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Bias", "Age")
 
 /** One table row: [values] are the [layout]'s shown columns; cell tags and [onCellClick] use the shared column index. */
 @Composable

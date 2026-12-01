@@ -112,7 +112,7 @@ object DaySourceComparison {
     ) {
         /** The cells in column order ([SortColumn]), blanks as "—". */
         fun values(): List<String> =
-            listOf(source, high, low, headerRain, dayRain, peak, nightRain, amount, cloud, bias, age).map { it.ifEmpty { "—" } }
+            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, cloud, bias, age).map { it.ifEmpty { "—" } }
     }
 
     interface Host {
@@ -228,8 +228,8 @@ object DaySourceComparison {
         /** Direction of the first tap on this column. */
         val firstDescending: Boolean,
     ) {
-        SOURCE(false), HIGH(true), LOW(true), HEADER_RAIN(true), DAY_RAIN(true), PEAK(false), NIGHT_RAIN(true),
-        AMOUNT(true), CLOUD(true), BIAS(true), AGE(false),
+        SOURCE(false), HIGH(true), LOW(true), HEADER_RAIN(true), DAY_RAIN(true), AMOUNT(true), PEAK(false),
+        NIGHT_RAIN(true), CLOUD(true), BIAS(true), AGE(false),
         ;
 
         /** Under the "Rain" group label ([Layout.rainGroupSpan]); contiguous in this order. */
@@ -237,7 +237,7 @@ object DaySourceComparison {
     }
 
     private val RAIN_COLUMNS = setOf(
-        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN, SortColumn.AMOUNT,
+        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
     )
 
     data class Sort(val column: SortColumn, val descending: Boolean) {
@@ -623,7 +623,7 @@ object DaySourceComparison {
         LEGEND_COLUMNS.filter { (showAmount || it != SortColumn.AMOUNT) && (showHeaderRain || it != SortColumn.HEADER_RAIN) }
 
     private val LEGEND_COLUMNS = listOf(
-        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN, SortColumn.AMOUNT,
+        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
         SortColumn.CLOUD, SortColumn.BIAS, SortColumn.AGE,
     )
 

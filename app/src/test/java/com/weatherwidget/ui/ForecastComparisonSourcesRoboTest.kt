@@ -339,11 +339,11 @@ class ForecastComparisonSourcesRoboTest {
 
             val header = cells(0).map { it.text.toString() }
             assertEquals("all ten columns", 10, header.size)
-            assertEquals("Total", header[6])
+            assertEquals("Total", header[4])
             val owm = cells((1 until table.childCount).first { cells(it)[0].text == "OWM" }).map { it.text.toString() }
             assertEquals("48.2°", owm[2]) // decimals kept: rounding is only a fallback
             val meteo = cells((1 until table.childCount).first { cells(it)[0].text == "Meteo" }).map { it.text.toString() }
-            assertTrue("Open-Meteo amount ${meteo[6]}", meteo[6] != "—")
+            assertTrue("Open-Meteo amount ${meteo[4]}", meteo[4] != "—")
             // Every cell's text fits its width (no clipping), and the row fits the table.
             val tablePx = activity.resources.displayMetrics.widthPixels - (48 * activity.resources.displayMetrics.density).toInt()
             (0 until table.childCount).forEach { row ->

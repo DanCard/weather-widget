@@ -240,7 +240,7 @@ class DaySourceComparisonTest {
         assertEquals("49°", c.low)
         assertEquals("30%", c.dayRain)
         assertEquals("1pm", c.peak)
-        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "1pm", "20%", "—", "45%", "—", "30m"), c.values())
+        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "45%", "—", "30m"), c.values())
         assertEquals("20%", c.nightRain)
         assertEquals("45%", c.cloud)
         assertEquals("", c.amount)
@@ -278,7 +278,7 @@ class DaySourceComparisonTest {
 
     /** Every character 7 units wide, bold 8: the widths below are easy to count. */
     private val fakeMeasure: (String, Boolean) -> Float = { text, bold -> text.length * if (bold) 8f else 7f }
-    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Peak", "Night", "Total", "Cloud", "Bias", "Age")
+    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Bias", "Age")
 
     private fun layoutCells(amount: String = "0.25\"") = listOf(
         DaySourceComparison.Cells("Google", "55.8°", "48.2°", "100%", "9am", "75%", amount, "99%", "−0.4°", "0m", false, lowWhole = "48°"),
@@ -528,7 +528,7 @@ class DaySourceComparisonTest {
         assertEquals("Rain ▴", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort.tapped(SortColumn.DAY_RAIN)))
         assertEquals("High", DaySourceComparison.headerLabel("High", SortColumn.HIGH, sort))
         assertEquals(11, SortColumn.entries.size)
-        assertEquals(7, DaySourceComparison.AMOUNT_COLUMN)
+        assertEquals(5, DaySourceComparison.AMOUNT_COLUMN)
         assertEquals(3, DaySourceComparison.HEADER_RAIN_COLUMN)
         assertEquals(DaySourceComparison.AMOUNT_COLUMN, SortColumn.AMOUNT.ordinal)
     }
@@ -539,7 +539,7 @@ class DaySourceComparisonTest {
         println("DaySourceComparisonTest legend: $all")
         assertEquals(
             listOf(
-                SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN, SortColumn.AMOUNT,
+                SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
                 SortColumn.CLOUD, SortColumn.BIAS, SortColumn.AGE,
             ),
             all,
@@ -663,7 +663,7 @@ class DaySourceComparisonTest {
         val wide = DaySourceComparison.layout(800f, 6f, layoutHeaders, cells, fakeMeasure)
         assertTrue(wide.showHeaderRain)
         assertEquals(DaySourceComparison.FitStep.NO_AMOUNT, wide.step)
-        assertEquals((0 until 11).toList() - 7, wide.columns)
+        assertEquals((0 until 11).toList() - DaySourceComparison.AMOUNT_COLUMN, wide.columns)
     }
 
     @Test

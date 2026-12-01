@@ -957,8 +957,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val secondary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
         val names = listOf(
             R.string.source_compare_col_source, R.string.source_compare_col_high, R.string.source_compare_col_low,
-            R.string.source_compare_col_now, R.string.source_compare_col_rain, R.string.source_compare_col_peak, R.string.source_compare_col_night,
-            R.string.source_compare_col_amount,
+            R.string.source_compare_col_now, R.string.source_compare_col_rain, R.string.source_compare_col_amount,
+            R.string.source_compare_col_peak, R.string.source_compare_col_night,
             R.string.source_compare_col_cloud, R.string.source_compare_col_bias, R.string.source_compare_col_age,
         ).map { getString(it) }
         val header = names.mapIndexed { i, name -> DaySourceComparison.headerLabel(name, DaySourceComparison.SortColumn.entries[i], sort) }
