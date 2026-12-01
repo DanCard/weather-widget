@@ -26,7 +26,7 @@
 2026-10-23 priorHigh=68.5
 2026-10-23 priorLow=50.0
 2026-10-23 ghost=-
-2026-10-23 icon=ic_weather_rain
+2026-10-23 icon=ic_weather_cloudy_chance_rain
 2026-10-23 priorIcon=ic_weather_clear
 2026-10-23 noonCloud=95
 2026-10-23 dayRain=70

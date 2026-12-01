@@ -248,8 +248,11 @@ source-comparison popup and the frozen `daily_history` chance all read the resol
 view is unchanged (`plans/261117-google-combined-daily-rain-chance.md`).
 
 A daily column's icon comes from `:shared` `DailyIconName.resolve` inside `DailyColumnBuilder`: the
-provider's native token (else its condition text), turned into a cloud icon when a rain icon's day and
-night chances both fall below the thresholds, then the partly-cloudy floor from noon cloud %. Today's
+provider's native token (else its condition text), with rain-icon tiers sized from `max(day, night)`
+chances when known (so 00:00–07:00 overnight rain belonging to the previous night does not inflate
+the next day's icon; falls back to the row's `precipProbability` when neither is known), turned into
+a cloud icon when a rain icon's day and night chances both fall below the thresholds, then the
+partly-cloudy floor from noon cloud %. Today's
 column then lets the hourly forecast win a clear conflict (`DailyIconName.todayCurrentHourOverride`):
 a daily icon without precipitation turns rainy when the header's rain % — the same
 `PrecipProbabilityCalculator` call over the same header rain lookahead setting — is at least 70 %,

@@ -38,14 +38,21 @@ object DailyIconName {
         val isNight = targetDate == now.toLocalDate() && SunPositionUtils.getSunInfoOrUnknown(now, latitude, longitude).isNight
         val daysFromToday = ChronoUnit.DAYS.between(now.toLocalDate(), targetDate).toInt()
 
+        // Size the rain-icon tier (rain / chance / slight / cloud) from the day's own 8am–8pm and
+        // 8pm–8am windows when known, not the provider's midnight-to-midnight daily max — overnight
+        // rain between 00:00 and 07:00 belongs to the previous night, not this day (Silurian
+        // 2026-12-01: 85% at midnight beside a 5% daytime / 0% night showed the 3-drop rain icon).
+        val effectivePrecipProbability =
+            listOfNotNull(dayPrecipProbability, nightPrecipProbability).maxOrNull() ?: precipProbability
+
         val token = nativeToken?.trim().orEmpty()
         val icon = token.takeIf { it.isNotEmpty() }
-            ?.let { nativeTokenIcon(WeatherSource.fromId(sourceId), it, isNight, precipProbability, cloudCover) }
+            ?.let { nativeTokenIcon(WeatherSource.fromId(sourceId), it, isNight, effectivePrecipProbability, cloudCover) }
             ?: R.resolveIconName(
                 condition = condition,
                 isNight = isNight,
                 cloudCover = cloudCover,
-                precipProbability = precipProbability,
+                precipProbability = effectivePrecipProbability,
             )
         if (shouldSuppressRainIcon(icon, daysFromToday, dayPrecipProbability, nightPrecipProbability)) {
             return R.getCloudCoverIcon(isNight, cloudCover)
