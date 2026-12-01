@@ -8,6 +8,7 @@ import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import java.util.Locale
+import kotlin.math.log10
 import kotlin.math.log2
 
 /**
@@ -52,24 +53,23 @@ object DailyRainLabels {
     const val TRACE_FONT_SCALE = 0.75f
 
     /**
-     * Daily radar label font scale range (relative to day base size), driven by weighted radar
-     * echo intensity + detection count ([com.weatherwidget.shared.radar.RadarRain.Summary.weightedScore])
-     * rather than forecast % rain chance (`plans/261130-radar-label-size-by-intensity-and-count.md`).
-     * A single blue frame (score 1) starts at [RADAR_FONT_SCALE_MIN] (0.50); sustained or heavy
-     * rain (score ≥ [RADAR_SCORE_MAX], e.g. 80 min green or 40 min heavy) reaches [RADAR_FONT_SCALE_MAX] (1.00).
+     * Font scale of a label that stands for an amount of rain that fell: a gauge's measured amount
+     * (".13in") or radar's estimate ([com.weatherwidget.shared.radar.RadarRain.Summary.estimatedMm]).
+     * Sized by the amount, never by the forecast % (user, 2026-11-30: "Should not be based on
+     * precipitation probability, but on amount of rain"; plans/261130-rain-label-size-by-amount.md).
+     * A log curve from [AMOUNT_FONT_SCALE_MIN] at ≤ [AMOUNT_MIN_MM] (0.01 in) to
+     * [AMOUNT_FONT_SCALE_MAX] at ≥ [AMOUNT_MAX_MM] (1 in; 0.75 since user, 2026-11-30: "Reduce max size to
+     * 0.75"). Callers multiply by
+     * [DAY_AMOUNT_FONT_SCALE] (day) or [NIGHT_SCALE] (night).
      */
-    const val RADAR_FONT_SCALE_MIN = 0.50f
-    const val RADAR_FONT_SCALE_MAX = 1.00f
-    const val RADAR_SCORE_MAX = 16f
+    const val AMOUNT_FONT_SCALE_MIN = 0.45f
+    const val AMOUNT_FONT_SCALE_MAX = 0.75f
+    const val AMOUNT_MIN_MM = 0.25f
+    const val AMOUNT_MAX_MM = 25f
 
-    /**
-     * Font scale for a daily/night radar label from its weighted intensity + count [score].
-     * Independent of forecast precip probability and days from today.
-     */
-    fun radarFontScale(score: Int): Float {
-        val clamped = score.coerceAtLeast(1).toFloat()
-        val t = (log2(clamped) / log2(RADAR_SCORE_MAX)).coerceIn(0f, 1f)
-        return RADAR_FONT_SCALE_MIN + (RADAR_FONT_SCALE_MAX - RADAR_FONT_SCALE_MIN) * t
+    fun amountFontScale(mm: Float): Float {
+        val t = (log10(mm.coerceAtLeast(AMOUNT_MIN_MM) / AMOUNT_MIN_MM) / log10(AMOUNT_MAX_MM / AMOUNT_MIN_MM)).coerceIn(0f, 1f)
+        return AMOUNT_FONT_SCALE_MIN + (AMOUNT_FONT_SCALE_MAX - AMOUNT_FONT_SCALE_MIN) * t
     }
 
     /**

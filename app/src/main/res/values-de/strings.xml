@@ -188,6 +188,7 @@
     <string name="gallery_icon_slight_rain">Geringe Regenchance</string>
     <string name="gallery_icon_snow">Schnee</string>
     <string name="gallery_icon_storm">Gewitter</string>
+    <string name="gallery_icon_rain_now_trace">Radarecho gerade</string>
     <string name="gallery_icon_rain_now_light">Nieselt gerade</string>
     <string name="gallery_icon_rain_now">Regnet gerade</string>
     <string name="gallery_icon_rain_now_heavy">Starkregen jetzt</string>

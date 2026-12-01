@@ -142,14 +142,14 @@ class DailyColumnRadarTest {
 
     /**
      * 2026-11-30 desktop: builder → shared layout runner. The stack reads, bottom up, "68%" at full
-     * size, the peak hour, then "rain radar" in the radar colour sized by weighted intensity + count
+     * size, the peak hour, then "rain radar" in the radar colour sized by radar's estimated amount
      * (independent of the 68% chance).
      */
     @Test
     fun `chance, peak hour and rain radar stack bottom up through the shared layout`() {
         val summary = RadarRain.Summary(RadarRain.Kind.RAIN, 30)
         val col = column(RadarRain.DayNight(day = summary, night = null))
-        assertEquals(summary.weightedScore(), col.dailyRainRadarScore)
+        assertEquals(summary.estimatedMm(), col.dailyRainRadarMm, 1e-5f)
         val host = com.weatherwidget.shared.graph.DailyRainLabelLayout.Host { text, _, fontScale ->
             com.weatherwidget.shared.graph.DailyRainLabelLayout.TextSize(text.length * 10f * fontScale, 14f * fontScale, 11f * fontScale)
         }
@@ -160,13 +160,13 @@ class DailyColumnRadarTest {
                 probability = col.dayPrecipProbability, isPast = true, daysFromToday = -1, centerX = 50f,
                 highLabelTop = 200f, snapshotBarTop = null, rawHighLabelTop = 200f, ceiling = 0f, pxPerDp = 1f,
                 radar = col.dailyRainLabelIsRadar, radarText = col.dailyRainRadarLabelText,
-                radarScore = col.dailyRainRadarScore,
+                radarMm = col.dailyRainRadarMm,
             ),
             "test",
         )!!
         val peak = labels.peak!!
         val radar = labels.radar!!
-        println("DailyColumnRadarTest stack rain=${labels.rain.text}@${labels.rain.top} peak=${peak.text}@${peak.top} radar=${radar.text}@${radar.top} scale=${radar.fontScale} score=${col.dailyRainRadarScore} rawTop=${labels.rawTop}")
+        println("DailyColumnRadarTest stack rain=${labels.rain.text}@${labels.rain.top} peak=${peak.text}@${peak.top} radar=${radar.text}@${radar.top} scale=${radar.fontScale} radarMm=${col.dailyRainRadarMm} rawTop=${labels.rawTop}")
         assertEquals("68%", labels.rain.text)
         assertFalse(labels.rain.radar)
         assertEquals("rain radar", radar.text)
@@ -174,7 +174,74 @@ class DailyColumnRadarTest {
         assertTrue(peak.top < labels.rain.top)
         assertTrue(radar.bottom <= peak.top + 3f)
         assertTrue(radar.top < peak.top)
-        assertEquals(com.weatherwidget.shared.util.DailyRainLabels.radarFontScale(col.dailyRainRadarScore), radar.fontScale, 1e-4f)
+        assertEquals(
+            com.weatherwidget.shared.util.DailyRainLabels.amountFontScale(col.dailyRainRadarMm) *
+                com.weatherwidget.shared.util.DailyRainLabels.DAY_AMOUNT_FONT_SCALE,
+            radar.fontScale, 1e-4f,
+        )
         assertTrue(labels.rawTop <= radar.top)
+    }
+
+    private val boxHost = com.weatherwidget.shared.graph.DailyRainLabelLayout.Host { text, _, fontScale ->
+        com.weatherwidget.shared.graph.DailyRainLabelLayout.TextSize(text.length * 10f * fontScale, 14f * fontScale, 11f * fontScale)
+    }
+
+    private fun layout(col: DailyColumn) = com.weatherwidget.shared.graph.DailyRainLabelLayout.layoutDay(
+        boxHost,
+        com.weatherwidget.shared.graph.DailyRainLabelLayout.DayInput(
+            date = col.date.toString(), rainText = col.dailyRainLabelText!!, peakText = col.dailyRainPeakLabelText,
+            probability = col.dayPrecipProbability, isPast = col.isPast, daysFromToday = col.daysFromToday, centerX = 50f,
+            highLabelTop = 200f, snapshotBarTop = null, rawHighLabelTop = 200f, ceiling = 0f, pxPerDp = 1f,
+            radar = col.dailyRainLabelIsRadar, radarText = col.dailyRainRadarLabelText,
+            radarMm = col.dailyRainRadarMm, measuredMm = col.dailyRainMeasuredMm,
+        ),
+        "test",
+    )!!
+
+    /**
+     * 2026-11-30 desktop (plans/261130-rain-label-size-by-amount.md): the day window held 19 blue,
+     * 3 green and 2 heavy 10-min frames. The old frame-count score (33) drew "rain radar" at the full
+     * day size (35 px beside a 25 px "22%"); radar_frames → [RadarRain.dayNight] → builder → shared
+     * layout now gives the estimate 5.6 mm and the day amount scale for 5.6 mm (≈ 0.70).
+     */
+    @Test
+    fun `2026-11-30 radar frames size rain radar by estimated amount through the builder and layout`() {
+        val blue = (0 until 19).map { RadarFrameRow(lat, lon, at(sunday, 9) + it * 600_000L, 73, 99, 161, 255, fetchedAt = 0L) }
+        val green = (0 until 3).map { RadarFrameRow(lat, lon, at(sunday, 13) + it * 600_000L, 34, 214, 63, 255, fetchedAt = 0L) }
+        val heavy = (0 until 2).map { RadarFrameRow(lat, lon, at(sunday, 14) + it * 600_000L, 230, 30, 30, 255, fetchedAt = 0L) }
+        val col = column(RadarRain.dayNight(blue + green + heavy, sunday, zone))
+        val labels = layout(col)
+        val radar = labels.radar!!
+        println("DailyColumnRadarTest 2026-11-30 radarMm=${col.dailyRainRadarMm} radar=${radar.text} scale=${radar.fontScale} chance=${labels.rain.text} scale=${labels.rain.fontScale}")
+        assertEquals("rain radar", col.dailyRainRadarLabelText)
+        assertEquals(5.633f, col.dailyRainRadarMm, 1e-3f)
+        assertEquals(0.555f, radar.fontScale, 1e-3f)
+        assertTrue("radar stays below its old full size", radar.fontScale < 1f)
+    }
+
+    /** A measured day label carries its gauge amount, so it is sized by that, not the 68% forecast. */
+    @Test
+    fun `a measured day amount is sized by the amount through the builder and layout`() {
+        fun measured(chance: Int): Pair<DailyColumn, Float> {
+            val col = DailyColumnBuilder.build(
+                date = sunday, label = "Sun", today = monday, now = monday.atTime(10, 0), forecast = null,
+                actual = actual.copy(precipDayMm = 3.3f, precipAmountMm = 3.3f, forecastDayPrecipChance = chance),
+                snapshots = listOf(snapshot.copy(daytimePrecipProbability = chance)), hourly = emptyList(), currentTemp = null,
+                displaySourceId = "NWS", centerLat = lat, centerLon = lon, use24HourClock = false, radar = null,
+            )
+            return col to layout(col).rain.fontScale
+        }
+        val (low, lowScale) = measured(4)
+        val (_, highScale) = measured(100)
+        println("DailyColumnRadarTest measured label=${low.dailyRainLabelText} mm=${low.dailyRainMeasuredMm} scale@4%=$lowScale scale@100%=$highScale")
+        assertEquals(3.3f, low.dailyRainMeasuredMm!!, 1e-5f)
+        assertEquals(lowScale, highScale, 1e-5f)
+        assertEquals(
+            com.weatherwidget.shared.util.DailyRainLabels.amountFontScale(3.3f) *
+                com.weatherwidget.shared.util.DailyRainLabels.DAY_AMOUNT_FONT_SCALE,
+            lowScale, 1e-5f,
+        )
+        // A chance label carries no measured amount.
+        assertNull(column(null).dailyRainMeasuredMm)
     }
 }

@@ -25,6 +25,7 @@ object WeatherConditionResolver {
     const val IC_STORM = "ic_weather_storm"
 
     /** Rain falling now: blue dots only, no cloud (plans/261115-header-rain-now-dots.md, option E). */
+    const val IC_RAIN_NOW_TRACE = "ic_weather_rain_now_trace"
     const val IC_RAIN_NOW_LIGHT = "ic_weather_rain_now_light"
     const val IC_RAIN_NOW = "ic_weather_rain_now"
     const val IC_RAIN_NOW_HEAVY = "ic_weather_rain_now_heavy"

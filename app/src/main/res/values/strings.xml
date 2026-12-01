@@ -194,6 +194,7 @@
     <string name="gallery_icon_slight_rain">Slight Chance Rain</string>
     <string name="gallery_icon_snow">Snow</string>
     <string name="gallery_icon_storm">Storm</string>
+    <string name="gallery_icon_rain_now_trace">Radar Echo Now</string>
     <string name="gallery_icon_rain_now_light">Sprinkling Now</string>
     <string name="gallery_icon_rain_now">Raining Now</string>
     <string name="gallery_icon_rain_now_heavy">Heavy Rain Now</string>

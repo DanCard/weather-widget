@@ -122,7 +122,9 @@ class RainNowTest {
 
     @Test
     fun `radar colour family sets the level and a stale sample says nothing`() {
-        assertEquals(Level.SPRINKLING, level(emptyList(), radar(now - 60_000, 86, 149, 193)))
+        // Blue alone is a trace (one teardrop); the sample's own colour level stays SPRINKLING.
+        assertEquals(Level.RADAR_TRACE, level(emptyList(), radar(now - 60_000, 86, 149, 193)))
+        assertEquals(Level.SPRINKLING, radar(now - 60_000, 86, 149, 193).level())
         assertEquals(Level.RAINING, level(emptyList(), radar(now - 60_000, 14, 214, 20)))
         assertEquals(Level.HEAVY, level(emptyList(), radar(now - 60_000, 230, 0, 0)))
         assertEquals(Level.HEAVY, level(emptyList(), radar(now - 60_000, 250, 240, 0)))
@@ -137,6 +139,38 @@ class RainNowTest {
         val rain = metar("KNUQ", now - 5 * 60_000, knuq("-RA"))
         assertEquals(Level.HEAVY, level(listOf(rain), radar(now - 60_000, 230, 0, 0)))
         assertEquals(Level.RAINING, level(listOf(rain), radar(now - 60_000, 86, 149, 193)))
+    }
+
+    @Test
+    fun `radar blue alone is a trace, and any station or Tomorrow io sprinkling outranks it`() {
+        val blue = radar(now - 60_000, 73, 99, 161)
+        val drizzle = metar("KNUQ", now - 5 * 60_000, knuq("-DZ"))
+        val measured = metar("KNUQ", now - 5 * 60_000, "KNUQ 160455Z AUTO 00000KT 10SM BKN060 15/12 A2974 RMK AO2 P0002")
+        assertEquals(Level.RADAR_TRACE, level(emptyList(), blue))
+        assertEquals(Level.SPRINKLING, level(listOf(drizzle), blue))
+        assertEquals(Level.SPRINKLING, level(listOf(measured), blue))
+        assertEquals(
+            Level.SPRINKLING,
+            level(listOf(tomorrow(now - 5 * 60_000, "Drizzle")), blue, source = WeatherSource.TOMORROW_IO.id),
+        )
+        // The verdict keeps the radar's own colour level for the RAIN_NOW log.
+        val verdict = RainNow.resolve(emptyList(), blue, "NWS", now)
+        assertEquals(Level.SPRINKLING, verdict.radar)
+        assertEquals(Level.RADAR_TRACE, verdict.level)
+    }
+
+    /**
+     * 2026-11-30 18:43 at the site: radar `73,99,161` 1 km away, KNUQ 18:35 `BKN060 BKN110` dry
+     * (plans/261130-rain-now-radar-trace-drop.md).
+     */
+    @Test
+    fun `2026-11-30 replay - virga-like blue with a dry KNUQ is a trace, not sprinkling`() {
+        val t = LocalDateTime.of(2026, 11, 30, 18, 44).atZone(zone).toInstant().toEpochMilli()
+        val knuq = metar("KNUQ", t - 9 * 60_000, "KNUQ 010235Z AUTO 00000KT 10SM BKN060 BKN110 15/12 A2974 RMK AO2")
+        val verdict = RainNow.resolve(listOf(knuq), radar(t - 60_000, 73, 99, 161), "NWS", t)
+        println("RainNow 2026-11-30 ${verdict.describe(t)}")
+        assertNull(verdict.station)
+        assertEquals(Level.RADAR_TRACE, verdict.level)
     }
 
     /** 2026-11-15 at the 37.417, −122.089 site: KNUQ 3.8 km, KPAO 4.4 km, radar per the plan's evidence. */
@@ -157,7 +191,7 @@ class RainNowTest {
             level(rows.filter { it.timestamp <= ms(h, m) }, radar, source, ms(h, m))
 
         assertNull(at(16, 56))
-        assertEquals(Level.SPRINKLING, at(17, 5, radar(ms(17, 4), 86, 149, 193)))
+        assertEquals(Level.RADAR_TRACE, at(17, 5, radar(ms(17, 4), 86, 149, 193)))
         assertNull(at(17, 26))
         assertEquals(Level.RAINING, at(17, 26, source = WeatherSource.TOMORROW_IO.id))
         assertEquals(Level.RAINING, at(17, 56))

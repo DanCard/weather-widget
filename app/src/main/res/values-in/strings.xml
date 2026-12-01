@@ -188,6 +188,7 @@
     <string name="gallery_icon_slight_rain">Sedikit kemungkinan hujan</string>
     <string name="gallery_icon_snow">Salju</string>
     <string name="gallery_icon_storm">Badai</string>
+    <string name="gallery_icon_rain_now_trace">Gema radar sekarang</string>
     <string name="gallery_icon_rain_now_light">Gerimis sekarang</string>
     <string name="gallery_icon_rain_now">Hujan sekarang</string>
     <string name="gallery_icon_rain_now_heavy">Hujan lebat sekarang</string>

@@ -188,6 +188,7 @@
     <string name="gallery_icon_slight_rain">わずかな雨の可能性</string>
     <string name="gallery_icon_snow">雪</string>
     <string name="gallery_icon_storm">雷雨</string>
+    <string name="gallery_icon_rain_now_trace">いまレーダーエコー</string>
     <string name="gallery_icon_rain_now_light">いま霧雨</string>
     <string name="gallery_icon_rain_now">いま雨</string>
     <string name="gallery_icon_rain_now_heavy">いま大雨</string>

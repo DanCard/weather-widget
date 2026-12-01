@@ -78,12 +78,34 @@ class DesktopRainNowTest {
 
         // Written by one store (the daemon), read by another (the UI process).
         store(dir).write(RadarNowSample(lat, lon, nowMs - 3 * 60_000, 86, 149, 193, 255))
-        assertEquals(RainNow.Level.SPRINKLING, desktopRainNow(dry, lat, lon, nowMs, store(dir)))
+        // Blue alone is a trace: one teardrop (plans/261130-rain-now-radar-trace-drop.md).
+        assertEquals(RainNow.Level.RADAR_TRACE, desktopRainNow(dry, lat, lon, nowMs, store(dir)))
+    }
+
+    /** Radar file + snapshot rows → [desktopRainNow] → [desktopHeaderContent]: teardrop, then five dots on station drizzle. */
+    @Test
+    fun `radar blue with a dry KNUQ shows the teardrop, KNUQ drizzle the five dots`() {
+        val dir = Files.createTempDirectory("radar-now").toFile()
+        store(dir).write(RadarNowSample(lat, lon, nowMs - 60_000, 73, 99, 161, 255))
+        fun icon(snap: ForecastSnapshot): String? {
+            val level = desktopRainNow(snap, lat, lon, nowMs, store(dir))
+            val content = desktopHeaderContent(
+                forecast = snap, displaySourceId = "NWS", viewMode = ViewMode.DAILY, currentTemp = 54f, deltaFromYesterday = null,
+                now = now, centerTime = now, lat = lat, lon = lon, useCelsius = false, widthDp = 900, rainNow = level,
+            )
+            println("HEADER level=$level icon=${content.iconName}")
+            return content.iconName
+        }
+        val dry = snapshot(listOf(knuq("KNUQ 160455Z AUTO 00000KT 10SM BKN060 BKN110 15/12 A2974 RMK AO2", 9)))
+        assertEquals(WeatherConditionResolver.IC_RAIN_NOW_TRACE, icon(dry))
+        val drizzle = snapshot(listOf(knuq("KNUQ 160455Z AUTO 00000KT 6SM -DZ BKN060 15/12 A2974 RMK AO2", 9)))
+        assertEquals(WeatherConditionResolver.IC_RAIN_NOW_LIGHT, icon(drizzle))
     }
 
     @Test
-    fun `the three rain-now drawables load as Compose vectors`() {
+    fun `the rain-now drawables load as Compose vectors`() {
         val names = listOf(
+            WeatherConditionResolver.IC_RAIN_NOW_TRACE,
             WeatherConditionResolver.IC_RAIN_NOW_LIGHT,
             WeatherConditionResolver.IC_RAIN_NOW,
             WeatherConditionResolver.IC_RAIN_NOW_HEAVY,

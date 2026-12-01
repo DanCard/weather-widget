@@ -28,6 +28,7 @@ object WeatherIconMapper {
         WeatherConditionResolver.IC_CLOUDY to R.drawable.ic_weather_cloudy,
         WeatherConditionResolver.IC_RAIN to R.drawable.ic_weather_rain,
         WeatherConditionResolver.IC_STORM to R.drawable.ic_weather_storm,
+        WeatherConditionResolver.IC_RAIN_NOW_TRACE to R.drawable.ic_weather_rain_now_trace,
         WeatherConditionResolver.IC_RAIN_NOW_LIGHT to R.drawable.ic_weather_rain_now_light,
         WeatherConditionResolver.IC_RAIN_NOW to R.drawable.ic_weather_rain_now,
         WeatherConditionResolver.IC_RAIN_NOW_HEAVY to R.drawable.ic_weather_rain_now_heavy,

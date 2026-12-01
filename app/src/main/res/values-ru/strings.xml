@@ -188,6 +188,7 @@
     <string name="gallery_icon_slight_rain">Небольшая вероятность дождя</string>
     <string name="gallery_icon_snow">Снег</string>
     <string name="gallery_icon_storm">Гроза</string>
+    <string name="gallery_icon_rain_now_trace">Сейчас радиоэхо</string>
     <string name="gallery_icon_rain_now_light">Сейчас морось</string>
     <string name="gallery_icon_rain_now">Сейчас дождь</string>
     <string name="gallery_icon_rain_now_heavy">Сейчас ливень</string>

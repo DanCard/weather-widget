@@ -227,6 +227,7 @@ object HeaderContent {
     /** The rain-now dots for [level]; null when it is not raining now (the forecast icon applies). */
     fun rainNowIcon(level: RainNow.Level?): String? = when (level) {
         null -> null
+        RainNow.Level.RADAR_TRACE -> WeatherConditionResolver.IC_RAIN_NOW_TRACE
         RainNow.Level.SPRINKLING -> WeatherConditionResolver.IC_RAIN_NOW_LIGHT
         RainNow.Level.RAINING -> WeatherConditionResolver.IC_RAIN_NOW
         RainNow.Level.HEAVY -> WeatherConditionResolver.IC_RAIN_NOW_HEAVY

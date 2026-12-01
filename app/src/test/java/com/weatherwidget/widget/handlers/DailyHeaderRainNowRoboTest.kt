@@ -119,6 +119,22 @@ class DailyHeaderRainNowRoboTest {
         assertEquals(R.drawable.ic_weather_rain_now, iconRes(now))
     }
 
+    /** Stored blue radar + stored dry KNUQ → teardrop; a stored KNUQ -DZ report → five dots (plans/261130-rain-now-radar-trace-drop.md). */
+    @Test
+    fun `a stored blue radar sample with KNUQ dry paints the teardrop, KNUQ drizzle the five dots`() {
+        val now = LocalDateTime.now().withSecond(0).withNano(0)
+        val dao = WeatherDatabase.getDatabase(context).observationDao()
+        runBlocking {
+            dao.insertAll(listOf(knuq(epochMs(now.minusMinutes(20)), "KNUQ 160455Z AUTO 00000KT 10SM BKN060 BKN110 15/12 A2974 RMK AO2")))
+        }
+        AndroidRadarNowStore(context).write(RadarNowSample(lat, lon, epochMs(now.minusMinutes(1)), 73, 99, 161, 255))
+        assertEquals(R.drawable.ic_weather_rain_now_trace, iconRes(now))
+        runBlocking {
+            dao.insertAll(listOf(knuq(epochMs(now.minusMinutes(5)), "KNUQ 160455Z AUTO 00000KT 6SM -DZ BKN060 15/12 A2974 RMK AO2")))
+        }
+        assertEquals(R.drawable.ic_weather_rain_now_light, iconRes(now))
+    }
+
     @Test
     fun `Tomorrow io rain paints the dots only while Tomorrow io is displayed`() = runBlocking {
         val now = LocalDateTime.now().withSecond(0).withNano(0)

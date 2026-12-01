@@ -1,0 +1,12 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Radar echo now: one teardrop. Weak (blue) radar echo with no station agreeing, often rain aloft;
+     outranked by the five-dot sprinkling icon (plans/261130-rain-now-radar-trace-drop.md). -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#2E9BF0"
+        android:pathData="M12,8.5Q12.85,10.45 13.98,12.18A2.25,2.25 0 1,1 10.02,12.18Q11.15,10.45 12,8.5z"/>
+</vector>

@@ -188,6 +188,7 @@
     <string name="gallery_icon_slight_rain">Khả năng mưa thấp</string>
     <string name="gallery_icon_snow">Tuyết</string>
     <string name="gallery_icon_storm">Dông</string>
+    <string name="gallery_icon_rain_now_trace">Đang có tín hiệu radar</string>
     <string name="gallery_icon_rain_now_light">Đang mưa phùn</string>
     <string name="gallery_icon_rain_now">Đang mưa</string>
     <string name="gallery_icon_rain_now_heavy">Đang mưa to</string>

@@ -146,9 +146,11 @@ object DailyForecastGraphRenderer {
         /** The day / night label is what radar saw (DailyColumn): drawn in RadarRain.LABEL_ARGB. */
         val dailyRainLabelIsRadar: Boolean = false,
         val nightRainLabelIsRadar: Boolean = false,
-        /** Weighted radar intensity + count score driving radar label size (DailyColumn). */
-        val dailyRainRadarScore: Int = 0,
-        val nightRainRadarScore: Int = 0,
+        /** Radar's estimated amount and the gauge amount the labels read: they size by amount (DailyColumn). */
+        val dailyRainRadarMm: Float = 0f,
+        val nightRainRadarMm: Float = 0f,
+        val dailyRainMeasuredMm: Float? = null,
+        val nightRainMeasuredMm: Float? = null,
     )
 
     data class HeaderRenderData(

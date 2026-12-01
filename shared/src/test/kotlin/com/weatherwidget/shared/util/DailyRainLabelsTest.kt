@@ -813,28 +813,38 @@ class DailyRainLabelsTest {
     }
 
     @Test
-    fun `radarFontScale scales from 0_50 to 1_00 by weighted intensity and count`() {
-        assertEquals(0.50f, DailyRainLabels.radarFontScale(0), 1e-5f)
-        assertEquals(0.50f, DailyRainLabels.radarFontScale(1), 1e-5f)
-        assertEquals(0.625f, DailyRainLabels.radarFontScale(2), 1e-5f)
-        assertEquals(0.75f, DailyRainLabels.radarFontScale(4), 1e-5f)
-        assertEquals(0.875f, DailyRainLabels.radarFontScale(8), 1e-5f)
-        assertEquals(1.00f, DailyRainLabels.radarFontScale(16), 1e-5f)
-        assertEquals(1.00f, DailyRainLabels.radarFontScale(64), 1e-5f)
+    fun `amountFontScale grows on a log curve from 0_45 at a hundredth of an inch to 0_75 at an inch`() {
+        assertEquals(0.45f, DailyRainLabels.amountFontScale(0f), 1e-5f)
+        assertEquals(0.45f, DailyRainLabels.amountFontScale(0.25f), 1e-5f)
+        assertEquals(0.60f, DailyRainLabels.amountFontScale(2.5f), 1e-4f)
+        assertEquals(0.75f, DailyRainLabels.amountFontScale(25f), 1e-5f)
+        assertEquals(0.75f, DailyRainLabels.amountFontScale(250f), 1e-5f)
+        val steps = listOf(0.3f, 0.6f, 1.2f, 5f, 12f, 24f).map(DailyRainLabels::amountFontScale)
+        println("amountFontScale steps=$steps")
+        assertEquals(steps.sorted(), steps)
+        assertEquals(steps.size, steps.toSet().size)
+    }
 
+    /** Rate × 10-min step per frame colour; 2026-11-30's day window: 19 blue, 3 green, 2 heavy → 5.6 mm. */
+    @Test
+    fun `radar estimated amount sums each frame's colour rate over its 10-minute step`() {
         fun frame(r: Int, g: Int, b: Int, min: Long) = com.weatherwidget.shared.radar.RadarFrameRow(
             37.417, -122.089, min * 60_000L, r, g, b, 255, fetchedAt = 0L,
         )
-        val blue = com.weatherwidget.shared.radar.RadarRain.summarize(listOf(frame(86, 149, 193, 10)))!!
-        val green = com.weatherwidget.shared.radar.RadarRain.summarize(listOf(frame(34, 214, 63, 10)))!!
-        val heavy = com.weatherwidget.shared.radar.RadarRain.summarize(listOf(frame(230, 30, 30, 10)))!!
-        val mixed = com.weatherwidget.shared.radar.RadarRain.summarize(
-            listOf(frame(86, 149, 193, 10), frame(34, 214, 63, 20), frame(230, 30, 30, 30)),
-        )!!
-        assertEquals(1, blue.weightedScore())
-        assertEquals(2, green.weightedScore())
-        assertEquals(4, heavy.weightedScore())
-        assertEquals(7, mixed.weightedScore())
+        val sum = { frames: List<com.weatherwidget.shared.radar.RadarFrameRow> ->
+            com.weatherwidget.shared.radar.RadarRain.summarize(frames)!!.estimatedMm()
+        }
+        assertEquals(0.2f / 6, sum(listOf(frame(86, 149, 193, 10))), 1e-5f)
+        assertEquals(2f / 6, sum(listOf(frame(34, 214, 63, 10))), 1e-5f)
+        assertEquals(12f / 6, sum(listOf(frame(230, 30, 30, 10))), 1e-5f)
+        val today = (0 until 19).map { frame(73, 99, 161, 10L * it) } +
+            (19 until 22).map { frame(34, 214, 63, 10L * it) } +
+            (22 until 24).map { frame(230, 30, 30, 10L * it) }
+        val mm = sum(today)
+        println("radar estimatedMm 2026-11-30 mix=$mm scale=${DailyRainLabels.amountFontScale(mm)}")
+        assertEquals(5.633f, mm, 1e-3f)
+        // Synthetic summary without frames: wet minutes at the kind's rate.
+        assertEquals(1f, com.weatherwidget.shared.radar.RadarRain.Summary(com.weatherwidget.shared.radar.RadarRain.Kind.RAIN, 30).estimatedMm(), 1e-5f)
     }
 
     @Test

@@ -74,12 +74,18 @@ data class DailyColumn(
      */
     val nightRainRadarLabelText: String? = null,
     /**
-     * Weighted intensity + count score ([com.weatherwidget.shared.radar.RadarRain.Summary.weightedScore])
-     * for the day / night radar label when shown (main slot or stacked); drives radar label font size
-     * independently of forecast % chance. 0 when no radar label is shown.
+     * Radar's estimated amount ([com.weatherwidget.shared.radar.RadarRain.Summary.estimatedMm]) for
+     * the day / night radar label when shown (main slot or stacked): sizes it by amount, never by the
+     * forecast % (plans/261130-rain-label-size-by-amount.md). 0 when no radar label is shown.
      */
-    val dailyRainRadarScore: Int = 0,
-    val nightRainRadarScore: Int = 0,
+    val dailyRainRadarMm: Float = 0f,
+    val nightRainRadarMm: Float = 0f,
+    /**
+     * The gauge amount [dailyRainLabelText] / [nightRainLabelText] reads (".13in"); null when that
+     * label is a chance, a forecast amount or radar. Measured labels are sized by this amount.
+     */
+    val dailyRainMeasuredMm: Float? = null,
+    val nightRainMeasuredMm: Float? = null,
     /** The instant [dailyRainPeakLabelText] names; null whenever that label is. */
     val dailyRainPeakAt: Long? = null,
     /**
@@ -437,6 +443,11 @@ object DailyColumnBuilder {
             centerLon = centerLon,
             targetDate = date,
         )
+        val observedDayMm = com.weatherwidget.shared.util.DailyRainLabels.resolveObservedDayPrecip(
+            dayMm = actual?.precipDayMm,
+            nightMm = actual?.precipNightMm,
+            totalMm = actual?.precipAmountMm,
+        )
         fun dayLabel(radarSummary: com.weatherwidget.shared.radar.RadarRain.Summary?) =
             com.weatherwidget.shared.util.DailyRainLabels.buildDailyRainLabel(
                 date = date,
@@ -445,12 +456,7 @@ object DailyColumnBuilder {
                 precipAmountMm = forecastAmountMm,
                 dayPrecipProbability = resolvedPrecip.dayPrecip,
                 allowTodayRainChanceLabel = allowTodayRainChanceLabel,
-                observedPrecipAmountMm = com.weatherwidget.shared.util.DailyRainLabels
-                    .resolveObservedDayPrecip(
-                        dayMm = actual?.precipDayMm,
-                        nightMm = actual?.precipNightMm,
-                        totalMm = actual?.precipAmountMm,
-                    ),
+                observedPrecipAmountMm = observedDayMm,
                 radar = radarSummary,
             )
         val withRadar = dayLabel(radar?.day)
@@ -644,8 +650,10 @@ object DailyColumnBuilder {
             dailyRainPeakLabelText = dailyRainPeakLabelText,
             dailyRainRadarLabelText = dailyRainRadarLabelText,
             nightRainRadarLabelText = nightRainRadarLabelText,
-            dailyRainRadarScore = if (radarWon) radar.day.weightedScore() else 0,
-            nightRainRadarScore = if (nightRadarWon) radar.night.weightedScore() else 0,
+            dailyRainRadarMm = if (radarWon) radar.day.estimatedMm() else 0f,
+            nightRainRadarMm = if (nightRadarWon) radar.night.estimatedMm() else 0f,
+            dailyRainMeasuredMm = measuredMmFor(dailyRainLabelText, observedDayMm),
+            nightRainMeasuredMm = measuredMmFor(nightRainLabelText, actual?.precipNightMm),
             dailyRainPeakAt = resolvedPrecip.dayPeakAt.takeIf { dailyRainPeakLabelText != null },
             dayPrecipPeakAt = resolvedPrecip.dayPeakAt,
             nightRainLabelText = nightRainLabelText,
@@ -705,6 +713,10 @@ object DailyColumnBuilder {
     }
 
     private const val TAG = "DailyColumnBuilder"
+
+    /** [mm] when [label] is exactly its measured reading (".13in", "trace"); else null. */
+    internal fun measuredMmFor(label: String?, mm: Float?): Float? =
+        mm?.takeIf { it > 0f && label != null && label == com.weatherwidget.shared.util.DailyRainLabels.formatObservedPrecipAmount(it) }
 }
 
 /** The fields of a daily forecast row the shared daily icon rule reads. */

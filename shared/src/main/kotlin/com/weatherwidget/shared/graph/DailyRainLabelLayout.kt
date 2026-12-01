@@ -115,11 +115,25 @@ object DailyRainLabelLayout {
          */
         val radarText: String? = null,
         /**
-         * Weighted intensity + count score ([com.weatherwidget.shared.radar.RadarRain.Summary.weightedScore])
-         * driving radar label font size independently of [probability] and [daysFromToday].
+         * Radar's estimated amount ([com.weatherwidget.shared.radar.RadarRain.Summary.estimatedMm]):
+         * sizes the radar label by [DailyRainLabels.amountFontScale], never by [probability].
          */
-        val radarScore: Int = 1,
+        val radarMm: Float = 0f,
+        /**
+         * The gauge amount [rainText] reads (".13in"), null when it is a chance, a forecast amount or
+         * radar: a measured label is sized by this amount, not by [probability].
+         */
+        val measuredMm: Float? = null,
     )
+
+    /** A day label's scale: radar and measured amounts by amount, forecasts by chance and distance. */
+    private fun dayFontScale(input: DayInput): Float = when {
+        input.radar -> DailyRainLabels.amountFontScale(input.radarMm) * DailyRainLabels.DAY_AMOUNT_FONT_SCALE
+        input.measuredMm != null && input.rainText != com.weatherwidget.shared.util.PrecipTrace.LABEL ->
+            DailyRainLabels.amountFontScale(input.measuredMm) * DailyRainLabels.DAY_AMOUNT_FONT_SCALE
+        else -> DailyRainLabels.rainLabelFontScale(input.isPast, input.probability, input.daysFromToday) *
+            DailyRainLabels.dayLabelKindFontScale(input.rainText)
+    }
 
     /**
      * The day chance sits on the high label (bottom = high top − [DailyRainLabels.RAIN_HIGH_TEMP_GAP_DP],
@@ -133,12 +147,7 @@ object DailyRainLabelLayout {
             Log.d(TAG, "dayRainLabel skipped: platform=$platform date=${input.date} reason=no_high_label")
             return null
         }
-        val fontScale = if (input.radar) {
-            DailyRainLabels.radarFontScale(input.radarScore)
-        } else {
-            DailyRainLabels.rainLabelFontScale(input.isPast, input.probability, input.daysFromToday) *
-                DailyRainLabels.dayLabelKindFontScale(input.rainText)
-        }
+        val fontScale = dayFontScale(input)
         val size = host.measure(input.rainText, Kind.DAY, fontScale)
         val gapPx = DailyRainLabels.RAIN_HIGH_TEMP_GAP_DP * input.pxPerDp
         val unclampedTop = DailyRainLabelPlanner.resolveRainAboveAnchorTop(anchorTop, size.height, gapPx)
@@ -179,11 +188,11 @@ object DailyRainLabelLayout {
                 )
             }
         }
-        // Radar above the peak hour (or the chance), sized by weighted radar intensity + count
-        // (independent of forecast %); like the peak it may rise into the header and is dropped
-        // only past [DayInput.peakCeiling].
+        // Radar above the peak hour (or the chance), sized by radar's estimated amount (never the
+        // forecast %); like the peak it may rise into the header and is dropped only past
+        // [DayInput.peakCeiling].
         val radarLine = input.radarText?.let { radarText ->
-            val radarScale = DailyRainLabels.radarFontScale(input.radarScore)
+            val radarScale = DailyRainLabels.amountFontScale(input.radarMm) * DailyRainLabels.DAY_AMOUNT_FONT_SCALE
             val radarSize = host.measure(radarText, Kind.PEAK, radarScale)
             val gap = DailyRainLabels.RAIN_PEAK_GAP_DP * input.pxPerDp
             val below = peak ?: rain
@@ -206,10 +215,11 @@ object DailyRainLabelLayout {
         Log.v(
             TAG,
             "dayRainLabel placement: platform=$platform date=${input.date} text=\"${input.rainText}\"" +
+                " scale=${"%.2f".format(fontScale)} measuredMm=${input.measuredMm?.r()} radarMm=${input.radarMm.r()}" +
                 " anchorTop=${anchorTop.r()} highTop=${input.highLabelTop?.r()} snapshotTop=${input.snapshotBarTop?.r()}" +
                 " top=${top.r()} bottom=${rain.bottom.r()} rawTop=${rawTop.r()} ceiling=${input.ceiling.r()}" +
                 " peak=${peak?.let { "\"${it.text}\"@${it.top.r()}" }}" +
-                " radar=${radarLine?.let { "\"${it.text}\"@${it.top.r()}" }}",
+                " radar=${radarLine?.let { "\"${it.text}\"@${it.top.r()} scale=${"%.2f".format(it.fontScale)}" }}",
         )
         return DayLabels(rain, peak, stackRawTop, radarLine)
     }
@@ -257,11 +267,10 @@ object DailyRainLabelLayout {
          * as if the word were not there; the word shows only where it has clear room below it.
          */
         val radarText: String? = null,
-        /**
-         * Weighted intensity + count score ([com.weatherwidget.shared.radar.RadarRain.Summary.weightedScore])
-         * driving night radar label font size independently of [probability] and [daysFromToday].
-         */
-        val radarScore: Int = 1,
+        /** Radar's estimated night amount: sizes the radar label and word by amount, as [DayInput.radarMm]. */
+        val radarMm: Float = 0f,
+        /** The gauge amount [text] reads, as [DayInput.measuredMm]. */
+        val measuredMm: Float? = null,
         /** Canvas bottom: the radar word's ink never reaches past it. */
         val canvasHeight: Float = Float.MAX_VALUE,
     )
@@ -304,7 +313,9 @@ object DailyRainLabelLayout {
         val p = input.pxPerDp
         val edge = DailyRainLabels.RAIN_LABEL_EDGE_MARGIN_DP * p * input.bitmapScale.coerceIn(0f, 1f)
         val baseScale = if (input.radar) {
-            DailyRainLabels.radarFontScale(input.radarScore) * DailyRainLabels.NIGHT_SCALE
+            DailyRainLabels.amountFontScale(input.radarMm) * DailyRainLabels.NIGHT_SCALE
+        } else if (input.measuredMm != null && input.text != com.weatherwidget.shared.util.PrecipTrace.LABEL) {
+            DailyRainLabels.amountFontScale(input.measuredMm) * DailyRainLabels.NIGHT_SCALE
         } else {
             DailyRainLabels.rainLabelFontScale(input.isPast, input.probability, input.daysFromToday) *
                 DailyRainLabels.NIGHT_SCALE * DailyRainLabels.traceFontScale(input.text)
@@ -407,8 +418,8 @@ object DailyRainLabelLayout {
     )
 
     /**
-     * The tiny radar word under a placed night chance: sized by weighted radar intensity + count
-     * (`radarFontScale(score) * NIGHT_SCALE * NIGHT_RADAR_STACK_SCALE`, independent of forecast %),
+     * The tiny radar word under a placed night chance: sized by radar's estimated amount
+     * (`amountFontScale(radarMm) * NIGHT_SCALE * NIGHT_RADAR_STACK_SCALE`, independent of forecast %),
      * shrunk further so it is never wider than the chance, its ink [NIGHT_RADAR_WORD_GAP_DP] under
      * the chance's ink. Null (logged) when it would touch any obstacle or earlier label, or pass
      * the canvas bottom: no room, no word (user, 2026-11-30).
@@ -424,7 +435,7 @@ object DailyRainLabelLayout {
         platform: String,
     ): Pair<Placed, DailyRainLabelPlanner.Box>? {
         val p = input.pxPerDp
-        var scale = DailyRainLabels.radarFontScale(input.radarScore) *
+        var scale = DailyRainLabels.amountFontScale(input.radarMm) *
             DailyRainLabels.NIGHT_SCALE * DailyRainLabels.NIGHT_RADAR_STACK_SCALE
         var size = host.measure(word, Kind.NIGHT, scale)
         if (size.width > chance.width && size.width > 0f) {

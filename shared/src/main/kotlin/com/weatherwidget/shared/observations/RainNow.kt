@@ -17,7 +17,8 @@ import com.weatherwidget.shared.util.PrecipTrace
  * Three inputs, the strongest wins, any one turns the dots on:
  *  1. **Station**: the nearest official station's newest report ([stationLevel]): rain falling, or
  *     a measured last-hour amount without it (sprinkling).
- *  2. **Radar**: the NOAA mosaic pixel at the site ([RadarNowSample], sampled by [RadarNowSampler]).
+ *  2. **Radar**: the NOAA mosaic pixel at the site ([RadarNowSample], sampled by [RadarNowSampler]);
+ *     its blue (weak echo) counts only as [Level.RADAR_TRACE].
  *  3. **Tomorrow.io**: its 5-minute history, only while Tomorrow.io is the displayed source.
  *
  * Model "Rain" labels are never an input: on 2026-11-15 OWM said `Rain` at 14:10 while every gauge
@@ -26,7 +27,14 @@ import com.weatherwidget.shared.util.PrecipTrace
 object RainNow {
     const val LOG_TAG = "RAIN_NOW"
 
-    enum class Level { SPRINKLING, RAINING, HEAVY }
+    /**
+     * Weakest first: [resolve] keeps the strongest input. [RADAR_TRACE] is the radar's blue echo
+     * with no other input agreeing, one teardrop instead of five dots: 2026-11-30 18:43 `73,99,161`
+     * 1 km from the site while KNUQ read `BKN060 BKN110` dry (plans/261130-rain-now-radar-trace-drop.md).
+     * Only [resolve] produces it; the radar's own colour rule ([RadarNowSample.levelOf]) stays
+     * [SPRINKLING] for `radar_frames` and the daily radar labels.
+     */
+    enum class Level { RADAR_TRACE, SPRINKLING, RAINING, HEAVY }
 
     /** A station report older than this says nothing: hourly METAR plus one late report. */
     const val STATION_MAX_AGE_MS = 75 * 60_000L
@@ -85,9 +93,11 @@ object RainNow {
         val station = stationReading?.let(::stationLevel)
         val freshRadar = radar?.takeIf { nowMs - it.sampledAtMs in -FUTURE_SKEW_MS..RADAR_MAX_AGE_MS }
         val radarLevel = freshRadar?.level()
+        // Blue alone is the weakest evidence (often rain aloft): a trace, outranked by any other input.
+        val radarInput = if (radarLevel == Level.SPRINKLING) Level.RADAR_TRACE else radarLevel
         val tomorrowReading = if (displaySourceId == WeatherSource.TOMORROW_IO.id) tomorrowRow(readings, nowMs) else null
         val tomorrow = tomorrowReading?.let { tomorrowLevel(it.condition) }
-        val level = listOfNotNull(station, radarLevel, tomorrow).maxOrNull()
+        val level = listOfNotNull(station, radarInput, tomorrow).maxOrNull()
         return Verdict(level, station, radarLevel, tomorrow, stationReading, freshRadar, tomorrowReading)
     }
 

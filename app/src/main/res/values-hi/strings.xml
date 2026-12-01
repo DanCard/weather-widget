@@ -188,6 +188,7 @@
     <string name="gallery_icon_slight_rain">वर्षा की हल्की संभावना</string>
     <string name="gallery_icon_snow">हिमपात</string>
     <string name="gallery_icon_storm">आँधी-तूफ़ान</string>
+    <string name="gallery_icon_rain_now_trace">अभी रडार प्रतिध्वनि</string>
     <string name="gallery_icon_rain_now_light">अभी बूँदाबाँदी</string>
     <string name="gallery_icon_rain_now">अभी बारिश</string>
     <string name="gallery_icon_rain_now_heavy">अभी भारी बारिश</string>

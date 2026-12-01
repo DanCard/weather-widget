@@ -205,7 +205,7 @@ class DailyRainLabelLayoutTest {
             assertTrue(below.top > label.top)
             assertTrue(below.width <= label.width + 0.01f)
             assertEquals(label.centerX, below.centerX, 0.01f)
-            assertTrue(below.fontScale <= DailyRainLabels.radarFontScale(1) * DailyRainLabels.NIGHT_SCALE * DailyRainLabels.NIGHT_RADAR_STACK_SCALE + 1e-4f)
+            assertTrue(below.fontScale <= DailyRainLabels.amountFontScale(0f) * DailyRainLabels.NIGHT_SCALE * DailyRainLabels.NIGHT_RADAR_STACK_SCALE + 1e-4f)
         }
         // No room under the %: the canvas ends, or a day name sits there. The word is dropped, the % stays.
         val atBottom = DailyRainLabelLayout.layoutNights(host, listOf(input("40%", "rain", 150f, canvasHeight = plain.bottom + 1f)), "test").single()
@@ -218,52 +218,73 @@ class DailyRainLabelLayoutTest {
     }
 
     @Test
-    fun `radar label size depends on weighted radar score, never on forecast percent`() {
-        fun dayMain(prob: Int?, score: Int) = DailyRainLabelLayout.layoutDay(
+    fun `radar and measured labels are sized by amount, never by forecast percent`() {
+        fun dayMain(prob: Int?, mm: Float) = DailyRainLabelLayout.layoutDay(
             host,
             DailyRainLabelLayout.DayInput(
                 date = "d", rainText = "rain radar", peakText = null, probability = prob, isPast = false,
                 daysFromToday = 0, centerX = 50f, highLabelTop = 100f, snapshotBarTop = null,
-                ceiling = 0f, pxPerDp = 1f, radar = true, radarScore = score,
+                ceiling = 0f, pxPerDp = 1f, radar = true, radarMm = mm,
             ),
             "test",
         )!!.rain.fontScale
 
-        fun dayStack(prob: Int, score: Int) = DailyRainLabelLayout.layoutDay(
+        fun dayStack(prob: Int, mm: Float) = DailyRainLabelLayout.layoutDay(
             host,
             DailyRainLabelLayout.DayInput(
                 date = "d", rainText = "$prob%", peakText = null, probability = prob, isPast = false,
                 daysFromToday = 0, centerX = 50f, highLabelTop = 100f, snapshotBarTop = null,
-                ceiling = 0f, pxPerDp = 1f, radarText = "rain radar", radarScore = score,
+                ceiling = 0f, pxPerDp = 1f, radarText = "rain radar", radarMm = mm,
             ),
             "test",
         )!!.radar!!.fontScale
 
         val lowInk = DailyRainLabelPlanner.Box(80f, 200f, 120f, 220f)
-        fun nightMain(prob: Int?, score: Int) = DailyRainLabelLayout.layoutNights(
+        fun nightMain(prob: Int?, mm: Float) = DailyRainLabelLayout.layoutNights(
             host,
             listOf(
                 DailyRainLabelLayout.NightInput(
                     date = "d", text = "rain radar", probability = prob, isPast = false, daysFromToday = 0,
                     columnCenterX = 100f, gapCenterX = 150f, columnWidth = 100f,
                     leftLowInk = lowInk, rightLowInk = null, obstacles = listOf(lowInk),
-                    floorInkTop = 400f, canvasWidth = 600f, pxPerDp = 1f, radar = true, radarScore = score,
+                    floorInkTop = 400f, canvasWidth = 600f, pxPerDp = 1f, radar = true, radarMm = mm,
                 ),
             ),
             "test",
         ).single().fontScale
 
         // Invariant to forecast % (0% vs 100% produce identical radar fontScale).
-        assertEquals(dayMain(0, 4), dayMain(100, 4), 1e-5f)
-        assertEquals(dayMain(null, 4), dayMain(90, 4), 1e-5f)
-        assertEquals(dayStack(5, 4), dayStack(95, 4), 1e-5f)
-        assertEquals(nightMain(0, 4), nightMain(100, 4), 1e-5f)
+        assertEquals(dayMain(0, 2f), dayMain(100, 2f), 1e-5f)
+        assertEquals(dayMain(null, 2f), dayMain(90, 2f), 1e-5f)
+        assertEquals(dayStack(5, 2f), dayStack(95, 2f), 1e-5f)
+        assertEquals(nightMain(0, 2f), nightMain(100, 2f), 1e-5f)
 
-        // Strictly grows with weighted radar score from 0.50 (score 1) to 1.00 (score 16+).
-        assertEquals(0.50f, dayMain(0, 1), 1e-5f)
-        assertEquals(0.75f, dayMain(0, 4), 1e-5f)
-        assertEquals(1.00f, dayMain(0, 16), 1e-5f)
-        assertTrue(dayStack(50, 8) > dayStack(50, 2))
-        assertTrue(nightMain(0, 8) > nightMain(0, 1))
+        // Grows with the estimated amount, on the day amount scale.
+        val amount = DailyRainLabels.DAY_AMOUNT_FONT_SCALE
+        assertEquals(0.45f * amount, dayMain(0, 0.03f), 1e-5f)
+        assertEquals(0.60f * amount, dayMain(0, 2.5f), 1e-4f)
+        assertEquals(0.75f * amount, dayMain(0, 25f), 1e-5f)
+        assertEquals(DailyRainLabels.amountFontScale(5.633f) * amount, dayStack(22, 5.633f), 1e-5f)
+        assertTrue(dayStack(50, 8f) > dayStack(50, 0.5f))
+        assertTrue(nightMain(0, 8f) > nightMain(0, 0.5f))
+
+        // A measured ".13in" (3.3 mm) is sized by its amount, the same at a 4% and a 100% forecast.
+        fun measured(prob: Int, mm: Float, text: String = ".13in") = DailyRainLabelLayout.layoutDay(
+            host,
+            DailyRainLabelLayout.DayInput(
+                date = "d", rainText = text, peakText = null, probability = prob, isPast = true,
+                daysFromToday = -1, centerX = 50f, highLabelTop = 100f, snapshotBarTop = null,
+                ceiling = 0f, pxPerDp = 1f, measuredMm = mm,
+            ),
+            "test",
+        )!!.rain.fontScale
+        println("measured .13in scale at 4%=${measured(4, 3.3f)} at 100%=${measured(100, 3.3f)} 1in=${measured(4, 25.4f, "1.0in")}")
+        assertEquals(measured(4, 3.3f), measured(100, 3.3f), 1e-5f)
+        assertEquals(DailyRainLabels.amountFontScale(3.3f) * amount, measured(4, 3.3f), 1e-5f)
+        assertTrue(measured(4, 25.4f, "1.0in") > measured(4, 3.3f))
+        // Today's radar estimate is never bigger than a measured inch.
+        assertTrue(dayStack(22, 5.633f) <= measured(4, 25.4f, "1.0in"))
+        // "trace" keeps its own small size.
+        assertEquals(DailyRainLabels.rainLabelFontScale(true, 4, -1) * DailyRainLabels.TRACE_FONT_SCALE, measured(4, 0.1f, "trace"), 1e-5f)
     }
 }

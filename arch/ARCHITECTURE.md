@@ -282,8 +282,9 @@ in `NightRainLabelPlacer.Weights`; `nightRainLabel position` (tag `DailyRainLabe
 chosen spot, each score term, the runner-up, and every obstacle box.
 
 The header icon is the displayed source's forecast hour (`HeaderConditionIcon`), except while rain is
-falling now: then it is blue dots only, no cloud, sized by intensity (`ic_weather_rain_now_light` /
-`ic_weather_rain_now` / `ic_weather_rain_now_heavy`; `plans/261115-header-rain-now-dots.md`). The shared
+falling now: then it is blue dots only, no cloud, sized by intensity (`ic_weather_rain_now_trace` one
+teardrop / `ic_weather_rain_now_light` / `ic_weather_rain_now` / `ic_weather_rain_now_heavy`;
+`plans/261115-header-rain-now-dots.md`). The shared
 `RainNow` rule takes the strongest of three inputs:
 
 - the nearest official station's newest report (NWS or METAR rows only, ≤ 25 km, ≤ 75 min;
@@ -291,7 +292,10 @@ falling now: then it is blue dots only, no cloud, sized by intensity (`ic_weathe
   trace — METAR `Pxxxx` or NWS `precipitationLastHour` — reads sprinkling until the station's next
   report without one; `plans/261129-rain-now-station-hourly-amount.md`);
 - the NOAA radar mosaic pixel at the site (`RadarNowSampler`, NWS coverage only, ≤ 25 min old), read
-  by colour family: blue → sprinkling, green → raining, red ≥ 150 → heavy;
+  by colour family: blue → sprinkling, green → raining, red ≥ 150 → heavy. Blue counts in `RainNow` only
+  as `RADAR_TRACE` (one teardrop, often rain aloft), so any station or Tomorrow.io sprinkling outranks it;
+  `radar_frames` and the daily radar labels keep reading blue as sprinkling
+  (`plans/261130-rain-now-radar-trace-drop.md`);
 - Tomorrow.io's 5-minute history (≤ 30 min), only while Tomorrow.io is the displayed source.
 
 `HeaderContent.build` takes the level as a required `rainNow`; Android resolves it per render in
@@ -316,10 +320,15 @@ Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-
 `plans/261130-rain-now-misses-real-rain.md`). Wet
 `radar_frames` summarize per hour and per day (8am–8pm) / night window. A blue echo alone is "light
 echo", a blue echo a nearby station confirmed is "sprinkles", green or stronger is "rain radar". Radar
-label font size does not depend on forecast % rain chance; `DailyRainLabels.radarFontScale` scales from
-`RADAR_FONT_SCALE_MIN` (0.50) to `RADAR_FONT_SCALE_MAX` (1.00) on a log curve over
-`RadarRain.Summary.weightedScore()` (sum of 10-min wet frames weighted 1 blue / 2 green / 4 heavy,
-saturating at 16; `plans/261130-radar-label-size-by-intensity-and-count.md`). Radar
+labels and measured gauge amounts are sized by **amount of rain**, never by the forecast % rain chance
+(`plans/261130-rain-label-size-by-amount.md`): `DailyRainLabels.amountFontScale(mm)` is a log curve from
+`AMOUNT_FONT_SCALE_MIN` at `AMOUNT_MIN_MM` (0.01 in) to `AMOUNT_FONT_SCALE_MAX` at `AMOUNT_MAX_MM` (1 in),
+times `DAY_AMOUNT_FONT_SCALE` on day labels or `NIGHT_SCALE` on night ones. Radar's amount is
+`RadarRain.Summary.estimatedMm()`: each wet 10-min frame at its colour's rate (`RadarRain.rateMmPerHour`:
+blue / green / heavy). `DailyColumn.dailyRainRadarMm` / `nightRainRadarMm` carry the estimate and
+`dailyRainMeasuredMm` / `nightRainMeasuredMm` the gauge amount a label reads; "trace" keeps
+`TRACE_FONT_SCALE`, and forecast % and forecast amounts are still sized by chance and days ahead
+(`rainLabelFontScale`). Radar
 never gives an amount and never means "dry", and it never enters `daily_history`'s measured columns. The
 daily rain labels order a measured amount, then radar, then the forecast chance %. Today and tonight show
 radar once it is seen. On the day label radar never hides the chance: the % (or forecast amount) and its
@@ -327,7 +336,7 @@ peak hour stay, and `DailyColumn.dailyRainRadarLabelText` stacks above them
 (`DailyRainLabelLayout.DayLabels.radar`; `plans/261130-daily-radar-label-above-chance.md`). Radar takes
 the day's main slot, without a peak hour, only when no other label exists. The night label works the same
 way: its % stays and `DailyColumn.nightRainRadarLabelText` (`RadarRain.Kind.nightStackLabel`, "rain" for a
-green echo) goes tiny under it at `radarFontScale * NIGHT_SCALE * NIGHT_RADAR_STACK_SCALE`, shrunk further so it is
+green echo) goes tiny under it at `amountFontScale(radarMm) * NIGHT_SCALE * NIGHT_RADAR_STACK_SCALE`, shrunk further so it is
 never wider than the %. The % is placed as if the word were absent; the word shows only where its ink is
 clear of every obstacle and earlier label and inside the canvas, else it is dropped
 (`DailyRainLabelLayout.Placed.below`, `nightRadarWord skipped` at VERBOSE). `DailyColumn.dailyRainLabelIsRadar`
