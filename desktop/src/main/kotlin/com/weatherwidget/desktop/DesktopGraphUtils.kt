@@ -578,7 +578,7 @@ internal fun DrawScope.drawHourlyFooterStrip(
 
             // Clamp the whole label+icon group to the left edge together so the icon is derived from
             // the same clamped x as the text (otherwise they collide at the edge).
-            val startX = (x - totalW / 2f).coerceAtLeast(4f * scale)
+            val startX = (x - totalW / 2f).coerceAtLeast(2f * scale)
             drawText(textLayout, topLeft = Offset(startX, textY))
 
             val iconLeft = startX + textW + gap

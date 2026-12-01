@@ -50,8 +50,9 @@ object HourlyFooterLabels {
             local.indices
                 .filter { i ->
                     val sinceAnchor = pointTimesMs[i] - anchorMs
-                    local[i].minute == 0 && local[i].second == 0 && sinceAnchor >= 0 &&
-                        sinceAnchor % HOUR_MS == 0L && (sinceAnchor / HOUR_MS) % step == 0L
+                    val nearLeftEdge = step == 1 && sinceAnchor == -HOUR_MS
+                    local[i].minute == 0 && local[i].second == 0 &&
+                        (nearLeftEdge || (sinceAnchor >= 0 && sinceAnchor % HOUR_MS == 0L && (sinceAnchor / HOUR_MS) % step == 0L))
                 }
                 .map { Label(it, HourLabelFormatter.hourLabel(local[it].hour), isDate = false) }
         }
