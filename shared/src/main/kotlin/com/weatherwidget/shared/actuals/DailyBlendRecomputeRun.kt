@@ -6,6 +6,7 @@ import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.graph.DayNightHours
+import com.weatherwidget.shared.util.StoredDataVersion
 import com.weatherwidget.shared.util.WeatherSourceOrdering
 import java.time.Instant
 import java.time.LocalDate
@@ -202,13 +203,21 @@ object DailyBlendRecomputeRun {
             dayReadings = dayObs,
             zone = zone,
         )
+        var updated = 0
         plan.updates.forEach { update ->
             if (host.updateBlendIfUnchanged(update.merged, update.newUpdatedAt, update.expectedUpdatedAt) == 0) {
                 DailyBlendWrite.raceLine(update, date).let { host.log(it.tag, it.message, it.level) }
+            } else {
+                updated++
             }
         }
         plan.logs.forEach { host.log(it.tag, it.message, it.level) }
         if (plan.inserts.isNotEmpty()) host.insert(plan.inserts)
+        // An open screen reloads on it: Forecast Comparison's today high line rises with the stored high
+        // (plans/261130-comparison-today-high-line-from-2pm.md).
+        if (updated + plan.inserts.size > 0) {
+            StoredDataVersion.process.bump("daily_blend date=$date rows=${updated + plan.inserts.size}")
+        }
 
         // Recorded only once the day is written, so a failure part way leaves it open.
         if (key != null && signature != null) {

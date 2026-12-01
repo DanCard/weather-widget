@@ -49,6 +49,8 @@ import com.weatherwidget.shared.graph.ForecastEvolutionCutoff
 import com.weatherwidget.shared.sourceview.SourceViewTrigger
 import java.time.ZoneId
 import java.time.LocalDateTime
+import java.time.Duration
+import kotlinx.coroutines.delay
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.ErrorSample
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.EvolutionPoint
@@ -246,7 +248,16 @@ internal fun ForecastComparisonContent(
     // result in place; "Loading…" is only for a different date, source, or location.
     var loadedView by remember { mutableStateOf<ForecastComparisonReload.View?>(null) }
 
-    LaunchedEffect(targetDate, source, config.lat, config.lon, dataUpdateCount, config.settings.headerRainLookaheadHours) {
+    // Today's high line is decided on load (2pm line, 5pm trim): reload when the next boundary passes.
+    var todayBoundaryReloads by remember { mutableStateOf(0) }
+    LaunchedEffect(targetDate, todayBoundaryReloads) {
+        val boundary = ForecastComparisonViewLogic.nextTodayHighBoundary(targetDate, LocalDateTime.now()) ?: return@LaunchedEffect
+        delay(Duration.between(LocalDateTime.now(), boundary).toMillis().coerceAtLeast(0L) + 1_000L)
+        ForecastComparisonViewLogic.logTodayBoundaryReload(boundary)
+        todayBoundaryReloads++
+    }
+
+    LaunchedEffect(targetDate, source, config.lat, config.lon, dataUpdateCount, todayBoundaryReloads, config.settings.headerRainLookaheadHours) {
         val view = ForecastComparisonReload.View(targetDate, source, config.lat, config.lon)
         if (ForecastComparisonReload.showsLoading(loadedView, view)) loading = true
         data = withContext(Dispatchers.IO) {

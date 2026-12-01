@@ -7,6 +7,7 @@ import com.weatherwidget.data.model.StationType
 import com.weatherwidget.shared.actuals.DailyBlendRecomputeRun
 import com.weatherwidget.shared.actuals.TomorrowIoActuals
 import com.weatherwidget.shared.observations.ActualsProviderResolver
+import com.weatherwidget.shared.util.StoredDataVersion
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
@@ -198,6 +199,49 @@ abstract class DailyBlendRecomputeHostContract {
         println("contract routine minute: day=${nws.precipDayMm} night=${nws.precipNightMm}")
         assertEquals(2.794f, nws.precipDayMm!!, 0.001f)
         assertEquals(0.508f, nws.precipNightMm!!, 0.001f)
+    }
+
+    /**
+     * Forecast Comparison's today high line rises with the stored high (user, 2026-11-30): each write
+     * of today's blend bumps [StoredDataVersion] so an open screen reloads; an unchanged recompute
+     * doesn't (plans/261130-comparison-today-high-line-from-2pm.md).
+     */
+    @Test
+    fun `recompute - today's rising high bumps the stored-data version, an unchanged one does not`() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day = LocalDate.of(2026, 11, 30)
+        fun at(h: Int, m: Int) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        fun metar(h: Int, temp: Float) = obs("KNUQ", at(h, 55), "NWS", temp = temp).copy(
+            isMetar = true,
+            rawMetar = "KNUQ 30${"%02d".format(h)}55Z AUTO 00000KT 10SM OVC030 15/12 A2990 RMK AO2",
+        )
+        for (h in 0..13) seed.observation(metar(h, 50f + h * 0.8f)) // 13:55 → 60.4°
+        val version = StoredDataVersion.process
+        fun recompute(nowMs: Long): Long {
+            val before = version.current()
+            ActualsProviderResolver.installLocationSource { LAT to LON }
+            try {
+                runBlocking { DailyBlendRecomputeRun.day(host, day, nowMs, zone, force = true) }
+            } finally {
+                ActualsProviderResolver.resetLocationSource()
+            }
+            return version.current() - before
+        }
+        fun storedHigh() = runBlocking { host.dailyHistoryAt(day.toEpochDay() * DAY).single { it.source == "NWS" }.computedHighTemp }
+
+        val first = recompute(at(14, 10))
+        val high1 = storedHigh()
+        seed.observation(metar(14, 63f))
+        val rise = recompute(at(15, 10))
+        val high2 = storedHigh()
+        val same = recompute(at(15, 20))
+        println("contract today rising high: $high1 (bumps=$first) -> $high2 (bumps=$rise), unchanged bumps=$same")
+
+        assertEquals(1L, first)
+        assertEquals(63f, high2!!, 0.5f)
+        assertNotEquals(high1, high2)
+        assertEquals(1L, rise)
+        assertEquals(0L, same)
     }
 
     companion object {

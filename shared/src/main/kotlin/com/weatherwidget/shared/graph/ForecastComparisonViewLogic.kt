@@ -21,6 +21,14 @@ object ForecastComparisonViewLogic {
 
     const val MAX_HISTORY_DAYS_BACK = 395L // 13 months
 
+    /**
+     * Local hour from which today's high line is drawn (user, 2026-11-30: "red bar draws after 2 pm and
+     * changes if the temperature rises"). Only this screen: the widget's today label keeps
+     * [DailyDayValueResolver.ACTUAL_HIGH_CUTOFF_HOUR]. Until that later hour the line is the high so far
+     * and trims no forecast points. plans/261130-comparison-today-high-line-from-2pm.md
+     */
+    const val TODAY_HIGH_LINE_HOUR = 14
+
     enum class GraphMode { EVOLUTION, ERROR }
 
     enum class ButtonMode { EVOLUTION, ERROR, TEMPERATURE }
@@ -110,9 +118,11 @@ object ForecastComparisonViewLogic {
      * Today, the source's row supplies each side once it settles, so its line appears when the
      * widget's today column stops printing the forecast (user, 2026-10-13 and 2026-10-31):
      * - **Low:** once [TodayLowSettle] settles it.
-     * - **High:** from [DailyDayValueResolver.isHighSettled] (5pm).
+     * - **High:** from [TODAY_HIGH_LINE_HOUR] (2pm), the stored high so far, so the line rises with it.
      *
-     * A settled extreme's time is final, so it also drops later hindcasts, as on a past day.
+     * A settled extreme's time is final, so it also drops later hindcasts, as on a past day. The high
+     * counts as settled only from [DailyDayValueResolver.isHighSettled] (5pm): before that a later
+     * forecast may still be right about a higher high, so [LocationActuals.highReachedAt] stays null.
      *
      * Another source's row is never used: rows far behind belong to inactive sources, and this
      * screen only shows visible ones. See plans/261031-history-of-forecasts-today-high-line.md.
@@ -141,12 +151,30 @@ object ForecastComparisonViewLogic {
             .minByOrNull { TempUtils.distanceSq(it.locationLat, it.locationLon, lat, lon) }
         if (date.isBefore(today)) return LocationActuals(own?.high, own?.low, own?.highAt, own?.lowAt)
 
-        val highRow = own?.takeIf { it.high != null && DailyDayValueResolver.isHighSettled(now.hour) }
+        val highRow = own?.takeIf { it.high != null && now.hour >= TODAY_HIGH_LINE_HOUR }
+        val highTrims = DailyDayValueResolver.isHighSettled(now.hour)
         val lowRow = own?.takeIf {
             it.low != null && TodayLowSettle.decide(now, lat, lon, zone, it.low, todayHourly, epochMs, temperature).settled
         }
-        logTodayOnChange(today, sourceId, highRow, lowRow)
-        return LocationActuals(highRow?.high, lowRow?.low, highRow?.highAt, lowRow?.lowAt)
+        logTodayOnChange(today, sourceId, highRow, lowRow, highTrims)
+        return LocationActuals(highRow?.high, lowRow?.low, highRow?.highAt?.takeIf { highTrims }, lowRow?.lowAt)
+    }
+
+    /**
+     * Today's next local time at which [locationActuals]' high decision changes — [TODAY_HIGH_LINE_HOUR]
+     * (line appears), then [DailyDayValueResolver.ACTUAL_HIGH_CUTOFF_HOUR] (trimming starts) — or null
+     * when neither is still ahead or [date] isn't today. The screen reloads then: it decides only on load.
+     */
+    fun nextTodayHighBoundary(date: LocalDate, now: LocalDateTime): LocalDateTime? {
+        if (date != now.toLocalDate()) return null
+        return listOf(TODAY_HIGH_LINE_HOUR, DailyDayValueResolver.ACTUAL_HIGH_CUTOFF_HOUR)
+            .map { date.atTime(it, 0) }
+            .firstOrNull { it.isAfter(now) }
+    }
+
+    /** Both platforms, when a screen reloads at [nextTodayHighBoundary]'s time. */
+    fun logTodayBoundaryReload(boundary: LocalDateTime) {
+        Log.i(TAG, "HISTORY_TODAY_BOUNDARY_RELOAD at=${boundary.toLocalTime()}")
     }
 
     @Volatile private var lastTodayLog: String? = null
@@ -157,9 +185,10 @@ object ForecastComparisonViewLogic {
         sourceId: String?,
         highRow: LocationActualRow?,
         lowRow: LocationActualRow?,
+        highTrims: Boolean,
     ) {
         val line = "HISTORY_TODAY_ACTUALS date=$today source=$sourceId high=${highRow?.high} " +
-            "highAt=${highRow?.highAt} low=${lowRow?.low} lowAt=${lowRow?.lowAt}"
+            "highAt=${highRow?.highAt} trim=$highTrims low=${lowRow?.low} lowAt=${lowRow?.lowAt}"
         if (line == lastTodayLog) return
         lastTodayLog = line
         Log.i(TAG, line)

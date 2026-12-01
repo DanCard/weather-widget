@@ -8,8 +8,8 @@ import kotlinx.coroutines.flow.updateAndGet
 /**
  * Counts stored-data writes in this process, so an in-memory read of stored rows can tell it is stale.
  *
- * The shared write runners bump it — [ForecastPersistRun], `CurrentConditionsRun` and `NwsGapFillRun`
- * — so every fetch that lands rows does, on both platforms, whichever screen or worker asked. A cache
+ * The shared write runners bump it — [ForecastPersistRun], `CurrentConditionsRun`, `NwsGapFillRun` and
+ * `DailyBlendRecomputeRun` (a written `daily_history` blend) — so every fetch that lands rows does, on both platforms, whichever screen or worker asked. A cache
  * records [current] before it loads and treats any later bump as a miss ([VersionedTtlCache]).
  *
  * Process-local on purpose: desktop's daemon writes in another process, and its UI already reloads on

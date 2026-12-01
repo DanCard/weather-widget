@@ -86,7 +86,12 @@ actuals.
 
 Forecast Comparison draws today's Location actual from the selected source's row by one shared rule
 (`ForecastComparisonViewLogic.locationActuals`): the low once `TodayLowSettle` settles it, and the high
-from 5pm (`DailyDayValueResolver.isHighSettled`, the today column's rule). Another source's row is
+from 2pm (`TODAY_HIGH_LINE_HOUR`) as the stored high so far, rising as the blend rewrites it. Forecast
+points after the high's time are trimmed only from 5pm (`DailyDayValueResolver.isHighSettled`, the
+widget today label's own cutoff, unchanged), since before then the high can still climb. The screen
+decides on load, so it reloads at the next 2pm/5pm boundary (`nextTodayHighBoundary`) and whenever
+`DailyBlendRecomputeRun` writes a row (it bumps `StoredDataVersion`; desktop's UI reloads on the
+daemon's post-sync repaint notify). plans/261130-comparison-today-high-line-from-2pm.md. Another source's row is
 never used. Rows can differ between sources: an inactive source's row stops advancing during the day,
 but the screen only shows visible sources. The footer card and error graph stay past-only
 (`actualsDisplay`).

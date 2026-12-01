@@ -12,7 +12,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 
-/** Which "Location actual" lines Forecast Comparison draws: past both, today each once settled. */
+/** Which "Location actual" lines Forecast Comparison draws: past both; today the low once settled, the high from 2pm. */
 @Category(ShortDuration::class)
 class ForecastComparisonLocationActualsTest {
 
@@ -65,9 +65,38 @@ class ForecastComparisonLocationActualsTest {
     }
 
     @Test
-    fun `today high line starts at five pm with its time`() {
-        assertEquals(null, resolve(oct13, oct13.atTime(16, 59)).high)
+    fun `today high line starts at two pm without trimming`() {
+        assertEquals(null, resolve(oct13, oct13.atTime(13, 59)).high)
+        val r = resolve(oct13, oct13.atTime(14, 0))
+        println("ForecastComparisonLocationActualsTest 14:00 -> $r")
+        assertEquals(LocationActuals(71f, 52f, null, lowAt), r)
+        assertEquals(null, resolve(oct13, oct13.atTime(16, 59)).highReachedAt)
+    }
+
+    @Test
+    fun `today high trims later forecasts from five pm`() {
         assertEquals(LocationActuals(71f, 52f, highAt, lowAt), resolve(oct13, oct13.atTime(17, 0)))
+    }
+
+    @Test
+    fun `today high line follows the stored high as it rises`() {
+        val at3 = resolve(oct13, oct13.atTime(15, 0), rows = listOf(row(NWS, high = 62f)))
+        val at4 = resolve(oct13, oct13.atTime(16, 0), rows = listOf(row(NWS, high = 63.4f)))
+        println("ForecastComparisonLocationActualsTest rising: 15:00 ${at3.high} -> 16:00 ${at4.high}")
+        assertEquals(62f, at3.high)
+        assertEquals(63.4f, at4.high)
+    }
+
+    @Test
+    fun `next boundary is two pm then five pm, today only`() {
+        fun next(h: Int, m: Int = 0, date: LocalDate = oct13) =
+            ForecastComparisonViewLogic.nextTodayHighBoundary(date, oct13.atTime(h, m))
+        assertEquals(oct13.atTime(14, 0), next(9))
+        assertEquals(oct13.atTime(17, 0), next(14))
+        assertEquals(oct13.atTime(17, 0), next(16, 59))
+        assertEquals(null, next(17))
+        assertEquals(null, next(9, date = oct13.minusDays(1)))
+        assertEquals(null, next(9, date = oct13.plusDays(1)))
     }
 
     @Test

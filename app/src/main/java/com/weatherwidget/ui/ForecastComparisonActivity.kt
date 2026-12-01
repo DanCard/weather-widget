@@ -24,6 +24,7 @@ import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.repeatOnLifecycle
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -59,6 +60,7 @@ import com.weatherwidget.widget.WidgetStateManager
 import com.weatherwidget.widget.handlers.DayClickHelper
 import com.weatherwidget.widget.handlers.WidgetIntentRouter
 import java.time.LocalDate
+import java.time.Duration
 import java.time.LocalDateTime
 import javax.inject.Inject
 
@@ -214,6 +216,9 @@ class ForecastComparisonActivity : AppCompatActivity() {
      * an older, slower load must not paint over a newer one.
      */
     private var dataJob: Job? = null
+
+    /** When [loadData] last ran: today's high line is decided then, so a later 2pm/5pm boundary reloads. */
+    private var loadedAt: LocalDateTime = LocalDateTime.now()
     private var comparisonJob: Job? = null
     private var accuracyJob: Job? = null
 
@@ -335,6 +340,28 @@ class ForecastComparisonActivity : AppCompatActivity() {
                 }
             }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { reloadAtTodayHighBoundaries() }
+        }
+    }
+
+    /**
+     * Today's high line is decided on load (2pm line, 5pm trim; [ForecastComparisonViewLogic.nextTodayHighBoundary]).
+     * Waits for each boundary after the last load and reloads if today is still shown. Counting from
+     * [loadedAt] rather than now makes a boundary that passed while paused reload at once on resume.
+     */
+    private suspend fun reloadAtTodayHighBoundaries() {
+        var checkedThrough = loadedAt
+        while (true) {
+            val from = maxOf(checkedThrough, loadedAt)
+            val boundary = ForecastComparisonViewLogic.nextTodayHighBoundary(from.toLocalDate(), from) ?: return
+            delay(Duration.between(LocalDateTime.now(), boundary).toMillis().coerceAtLeast(0L) + 1_000L)
+            checkedThrough = boundary
+            if (loadedAt < boundary && targetLocalDate == boundary.toLocalDate()) {
+                ForecastComparisonViewLogic.logTodayBoundaryReload(boundary)
+                loadData(targetDate, targetLat, targetLon, targetLocalDate, cachedRequestedSource)
+            }
+        }
     }
 
     private fun navigateToDay(newDate: LocalDate) {
@@ -374,6 +401,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
     ) {
         val targetDateEpoch = date.toEpochDay() * WidgetConstants.MS_IN_A_DAY
         dataSeen.markLoaded() // before any read: a write landing mid-load must still read as a change
+        loadedAt = LocalDateTime.now()
         loadSourceComparison(date, lat, lon)
         dataJob?.cancel()
         dataJob = lifecycleScope.launch(Dispatchers.IO) {
