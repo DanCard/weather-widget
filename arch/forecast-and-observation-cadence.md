@@ -166,8 +166,10 @@ around the site for the header's rain-now dots (`RadarNowSampler.refresh`; one W
 over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by `RadarArea`:
 the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
 image. `radar_frames` stores the same site value, so the dots and the daily radar labels agree. After
-the read, the stronger of it and the wet `radar_frames` rows of the last 25 minutes is the stored input,
-keeping the frame's own time (the "now" read can land on a later, dry frame). It follows the run's
+the read, the newest `radar_frames` row of the last 25 minutes outranks it when that row is wet and
+stronger, keeping the frame's own time (the "now" read can land on a later frame not yet stored); a
+newer dry frame means the shower has passed and nothing is promoted
+(`plans/261130-rain-now-stale-frame-outranks-dry.md`). The refresh stores its result once. It follows the run's
 cadence; a changed rain level bumps `StoredDataVersion` and logs `RADAR_NOW` (`fromFrame=true` when a
 stored frame outranked the read), a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes, the
 20-minute screen-on battery interval plus slack. Every run that stamps the gate samples: desktop's

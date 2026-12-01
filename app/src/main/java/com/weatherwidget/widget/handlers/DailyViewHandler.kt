@@ -177,6 +177,35 @@ object DailyViewHandler : WidgetViewHandler {
      * suspend function is the shape whose dex ART rejected in CloudCoverViewHandler
      * (plans/261119-split-oversized-android-suspend-functions.md).
      */
+    /** The location the daily view renders for: configured widget location, else the fetched data's; NaN, never a default. */
+    internal fun widgetLocation(
+        stateManager: WidgetStateManager,
+        appWidgetId: Int,
+        weatherList: List<ForecastEntity>,
+    ): Pair<Double, Double> {
+        val configured = stateManager.getWidgetLocation(appWidgetId)
+        val lat = configured?.first ?: weatherList.firstOrNull()?.locationLat ?: Double.NaN
+        val lon = configured?.second ?: weatherList.firstOrNull()?.locationLon ?: Double.NaN
+        return lat to lon
+    }
+
+    /**
+     * The header's rain-now level for [appWidgetId] as [updateWidget] would draw it now: the
+     * dispatcher compares it with the painted one so a UI-only tick repaints when the dots change
+     * (a radar sample ageing out; plans/261130-rain-now-stale-frame-outranks-dry.md).
+     */
+    internal suspend fun rainNowLevel(
+        context: Context,
+        stateManager: WidgetStateManager,
+        appWidgetId: Int,
+        weatherList: List<ForecastEntity>,
+        displaySource: WeatherSource,
+        nowMs: Long,
+    ): com.weatherwidget.shared.observations.RainNow.Level? {
+        val (lat, lon) = widgetLocation(stateManager, appWidgetId, weatherList)
+        return com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "daily", nowMs = nowMs)
+    }
+
     private suspend fun resolveHeaderPhase(
         context: Context,
         views: RemoteViews,
@@ -415,13 +444,7 @@ object DailyViewHandler : WidgetViewHandler {
         // NaN, never a hardcoded coordinate. Used for the cached climate-normals lookup below and for
         // sun position; a NaN key simply misses the cache, which leaves PARTIAL future rows partial
         // rather than completing them from another city's normals.
-        val configuredLocation = stateManager.getWidgetLocation(appWidgetId)
-        val lat = configuredLocation?.first
-            ?: weatherList.firstOrNull()?.locationLat
-            ?: Double.NaN
-        val lon = configuredLocation?.second
-            ?: weatherList.firstOrNull()?.locationLon
-            ?: Double.NaN
+        val (lat, lon) = widgetLocation(stateManager, appWidgetId, weatherList)
         // Cache-only read. The repository's getHistoricalNormalsByMonthDay does an HTTP fetch on a
         // cache miss, which has no business on a widget render path; ClimateNormalsRepository
         // .warmBestEffort already warms this cache on every network fetch. Used solely to complete a

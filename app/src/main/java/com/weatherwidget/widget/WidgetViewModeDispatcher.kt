@@ -52,6 +52,8 @@ object WidgetViewModeDispatcher {
         val dataWatermarkMs: Long?,
         val paintOwed: Boolean,
         val dailyPaintedForDate: MutableMap<Int, java.time.LocalDate>,
+        /** [WidgetRenderer.rainNowKey] of each widget's last DAILY paint. */
+        val dailyPaintedRainNow: MutableMap<Int, String> = mutableMapOf(),
     )
 
     suspend fun dispatch(params: DispatchParams) {
@@ -139,7 +141,17 @@ object WidgetViewModeDispatcher {
                         .let { if (it.show) it.bannerSinceMs else null },
                     nowMs = System.currentTimeMillis(),
                 )
-                if (WidgetRenderer.shouldSkipDailyUiOnlyRepaint(params.uiOnly, paintedForDate, today) &&
+                // The rain-now dots expire with time (a radar sample ages out), not with new data.
+                val rainNowKey = WidgetRenderer.rainNowKey(
+                    DailyViewHandler.rainNowLevel(
+                        params.context, params.stateManager, params.appWidgetId, params.weatherList,
+                        params.stateManager.getCurrentDisplaySource(params.appWidgetId),
+                        now.atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+                    ),
+                )
+                val paintedRainNow = params.dailyPaintedRainNow[params.appWidgetId]
+                val rainNowChanged = paintedRainNow != null && paintedRainNow != rainNowKey
+                if (WidgetRenderer.shouldSkipDailyUiOnlyRepaint(params.uiOnly, paintedForDate, today, rainNowChanged) &&
                     !transientPending && !bannerStagePending
                 ) {
                     WeatherDatabase.getDatabase(params.context).appLogDao().log(
@@ -147,6 +159,13 @@ object WidgetViewModeDispatcher {
                         "widget=${params.appWidgetId} caller=DAILY origin=${params.origin.name} state=skipped_ui_only thread=${Thread.currentThread().name}",
                     )
                     return
+                }
+                if (params.uiOnly && rainNowChanged && paintedForDate == today) {
+                    WeatherDatabase.getDatabase(params.context).appLogDao().log(
+                        com.weatherwidget.widget.WidgetPerfLogger.TAG_WIDGET_PAINT,
+                        "widget=${params.appWidgetId} caller=DAILY origin=${params.origin.name} state=rain_now_changed " +
+                            "painted=$paintedRainNow now=$rainNowKey thread=${Thread.currentThread().name}",
+                    )
                 }
                 if (params.uiOnly && paintedForDate != null && paintedForDate != today) {
                     WeatherDatabase.getDatabase(params.context).appLogDao().log(
@@ -181,6 +200,7 @@ object WidgetViewModeDispatcher {
                     origin = params.origin,
                 )
                 params.dailyPaintedForDate[params.appWidgetId] = today
+                params.dailyPaintedRainNow[params.appWidgetId] = rainNowKey
             }
         }
     }

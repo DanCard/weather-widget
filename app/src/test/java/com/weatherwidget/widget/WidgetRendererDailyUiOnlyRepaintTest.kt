@@ -155,6 +155,51 @@ class WidgetRendererDailyUiOnlyRepaintTest {
         assertEquals(LocalDate.now(), WidgetRenderer.dailyPaintedDateForTest(id))
     }
 
+    @Test
+    fun `ui-only daily repaint skip yields when the rain-now level changed`() {
+        val today = LocalDate.parse("2026-11-30")
+        assertTrue(WidgetRenderer.shouldSkipDailyUiOnlyRepaint(uiOnly = true, paintedForDate = today, today = today, rainNowChanged = false))
+        assertFalse(WidgetRenderer.shouldSkipDailyUiOnlyRepaint(uiOnly = true, paintedForDate = today, today = today, rainNowChanged = true))
+    }
+
+    /**
+     * Fold 4, 2026-11-30: the rain-now dots came from a radar frame that aged out at 20:57, but the
+     * 20:58 and 21:00 UI ticks logged `skipped_ui_only` and the dots stayed
+     * (plans/261130-rain-now-stale-frame-outranks-dry.md). Real render path + the real prefs radar
+     * store + Room-backed AndroidRainNow.
+     */
+    @Test
+    fun `ui-only daily repaint clears the rain-now dots once the radar sample ages out`() = runBlocking {
+        val id = 9204
+        prepareDailyWidget(id)
+        val weather = sampleWeather()
+        val site = weather.first()
+        val radar = com.weatherwidget.data.repository.AndroidRadarNowStore(context)
+        val green = { sampledAt: Long ->
+            com.weatherwidget.shared.observations.RadarNowSample(site.locationLat, site.locationLon, sampledAt, 83, 210, 167, 255)
+        }
+        radar.write(green(System.currentTimeMillis() - 60_000L))
+
+        val (manager1, slot1) = mockAppWidgetManager(widgetId = id, widthDp = 300, heightDp = 200)
+        WidgetRenderer.updateWidgetWithData(context, manager1, id, weatherList = weather, uiOnly = true)
+        println("rain-now first paint: captured=${slot1.isCaptured} recorded=${WidgetRenderer.dailyPaintedRainNowForTest(id)}")
+        assertTrue(slot1.isCaptured)
+        assertEquals("RAINING", WidgetRenderer.dailyPaintedRainNowForTest(id))
+
+        // Same level: the opportunistic tick still skips.
+        val (manager2, slot2) = mockAppWidgetManager(widgetId = id, widthDp = 300, heightDp = 200)
+        WidgetRenderer.updateWidgetWithData(context, manager2, id, weatherList = weather, uiOnly = true)
+        assertFalse("unchanged rain-now keeps the skip", slot2.isCaptured)
+
+        // The sample ages out: the tick must repaint so the dots go away.
+        radar.write(green(System.currentTimeMillis() - com.weatherwidget.shared.observations.RainNow.RADAR_MAX_AGE_MS - 60_000L))
+        val (manager3, slot3) = mockAppWidgetManager(widgetId = id, widthDp = 300, heightDp = 200)
+        WidgetRenderer.updateWidgetWithData(context, manager3, id, weatherList = weather, uiOnly = true)
+        println("rain-now aged out: captured=${slot3.isCaptured} recorded=${WidgetRenderer.dailyPaintedRainNowForTest(id)}")
+        assertTrue("aged-out dots must repaint on a UI-only tick", slot3.isCaptured)
+        assertEquals("off", WidgetRenderer.dailyPaintedRainNowForTest(id))
+    }
+
     // ── Helpers ────────────────────────────────────────────────────────────────────────────────
 
     private fun prepareDailyWidget(id: Int) {

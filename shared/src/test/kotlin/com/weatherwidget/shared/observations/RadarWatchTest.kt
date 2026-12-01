@@ -73,24 +73,33 @@ class RadarWatchTest {
         override fun write(sample: RadarNowSample) { this.sample = sample }
     }
 
+    private class RecordingNow : RadarNowSampler.Store {
+        val writes = mutableListOf<RadarNowSample>()
+        val sample: RadarNowSample? get() = writes.lastOrNull()
+        override fun read() = sample
+        override fun write(sample: RadarNowSample) { writes += sample }
+    }
+
     private fun rainNow(sample: RadarNowSample?, now: Long) =
         RainNow.resolve(readings = emptyList(), radar = sample, displaySourceId = "NWS", nowMs = now).level
 
     /**
      * 2026-11-29 18:23: the 18:16 frame was green at the site, the "now" read landed on a later dry
-     * frame, and the dots stayed off while KNUQ measured 2.8 mm that hour. The stored frame outranks it.
+     * frame, and the dots stayed off while KNUQ measured 2.8 mm that hour. The 18:16 frame is the
+     * newest stored one (the next is not a full step newer yet), so it outranks the read.
      */
     @Test
     fun `a wet frame the read missed lights the dots, aging from the frame's own time`() = runBlocking {
         val now = Instant.parse("2026-11-30T02:23:30Z").toEpochMilli()
-        // History keeps one frame per 10 min back from the newest: 02:23:30, 02:13:30, …
-        val wetFrame = Instant.parse("2026-11-30T02:13:30Z").toEpochMilli()
-        val mock = Mock(now) { t -> if (t != null && t in wetFrame - 60_000..wetFrame + 60_000) RadarPngTestImages.withPixels(mapOf((10 to 10) to green)) else RadarPngTestImages.withPixels(emptyMap()) }
+        val wetFrame = Instant.parse("2026-11-30T02:16:30Z").toEpochMilli()
+        val mock = Mock(now) { RadarPngTestImages.withPixels(emptyMap()) }
         val store = MemoryNow()
         val frames = MemoryFrames()
+        frames.rows[wetFrame] = RadarFrameRow(lat, lon, wetFrame, 55, 214, 105, 255, fetchedAt = wetFrame)
         val sampler = RadarNowSampler(mock.client, store, frames) { now }
         val refresh = sampler.refresh(lat, lon, "test")
-        println("RadarWatchTest frame: after=${refresh.after} fromFrame=${refresh.fromFrame} history=${refresh.history?.describe("test")}")
+        println("RadarWatchTest frame: after=${refresh.after} fromFrame=${refresh.fromFrame} history=${refresh.history?.describe("test")} stored=${frames.rows.keys}")
+        assertEquals("nothing a full step newer to store", 0, refresh.history?.stored)
         assertTrue(refresh.fromFrame)
         assertEquals(RainNow.Level.RAINING, refresh.after?.level())
         assertEquals(wetFrame, refresh.after?.sampledAtMs)
@@ -98,6 +107,53 @@ class RadarWatchTest {
         assertEquals(RainNow.Level.RAINING, rainNow(store.sample, now))
         // It ages out as a read would: RADAR_MAX_AGE_MS after the frame, not after the read.
         assertNull(rainNow(store.sample, wetFrame + RainNow.RADAR_MAX_AGE_MS + 1))
+    }
+
+    /**
+     * Fold 4, 2026-11-30 20:54 PST (04:54Z): frames 20:22 green, 20:31 green-teal, 20:42 blue, 20:51
+     * dry, and the read dry. The strongest-frame rule promoted 20:31 and the dots stayed on in the dry
+     * (plans/261130-rain-now-stale-frame-outranks-dry.md). The newest frame is dry: the shower passed.
+     */
+    @Test
+    fun `a newer dry frame ends the shower - an older wet frame does not outrank a dry read`() = runBlocking {
+        val now = Instant.parse("2026-12-01T04:54:18Z").toEpochMilli()
+        val site = 10 to 10
+        val byFrame = mapOf(
+            Instant.parse("2026-12-01T04:24:18Z").toEpochMilli() to RadarPngTestImages.argb(34, 214, 63, 255),
+            Instant.parse("2026-12-01T04:34:18Z").toEpochMilli() to RadarPngTestImages.argb(83, 210, 167, 255),
+            Instant.parse("2026-12-01T04:44:18Z").toEpochMilli() to RadarPngTestImages.argb(73, 99, 161, 255),
+        )
+        val mock = Mock(now) { t ->
+            val pixel = t?.let { time -> byFrame.entries.firstOrNull { kotlin.math.abs(it.key - time) < 60_000L }?.value }
+            RadarPngTestImages.withPixels(if (pixel != null) mapOf(site to pixel) else emptyMap())
+        }
+        val store = RecordingNow()
+        val frames = MemoryFrames()
+        val refresh = RadarNowSampler(mock.client, store, frames) { now }.refresh(lat, lon, "radar_watch")
+        println(
+            "RadarWatchTest passed: after=${refresh.after} fromFrame=${refresh.fromFrame} " +
+                "frames=${frames.rows.values.map { "${Instant.ofEpochMilli(it.frameTimeMs)}=${it.rgbaText()}" }} writes=${store.writes}",
+        )
+        assertEquals("three wet frames stored", 3, frames.rows.values.count { it.isWet })
+        assertTrue("newest stored frame is dry", frames.rows.values.maxBy { it.frameTimeMs }.isWet.not())
+        assertFalse(refresh.fromFrame)
+        assertNull(refresh.after?.level())
+        assertNull(rainNow(store.sample, now))
+        assertEquals("the read is stored once, never a frame first", 1, store.writes.size)
+    }
+
+    /** One write per refresh: a render between two writes flashed off then on (Fold 4, 20:54:23). */
+    @Test
+    fun `a promoted frame is the only write - the dry read never reaches the store`() = runBlocking {
+        val now = Instant.parse("2026-11-30T02:23:30Z").toEpochMilli()
+        val wetFrame = Instant.parse("2026-11-30T02:16:30Z").toEpochMilli()
+        val mock = Mock(now) { RadarPngTestImages.withPixels(emptyMap()) }
+        val store = RecordingNow()
+        val frames = MemoryFrames()
+        frames.rows[wetFrame] = RadarFrameRow(lat, lon, wetFrame, 55, 214, 105, 255, fetchedAt = wetFrame)
+        RadarNowSampler(mock.client, store, frames) { now }.refresh(lat, lon, "test")
+        println("RadarWatchTest single write: writes=${store.writes}")
+        assertEquals(listOf(wetFrame), store.writes.map { it.sampledAtMs })
     }
 
     /** 2026-11-30 08:52–09:02: the site's own pixel dry, green one pixel over; the old read saw nothing. */

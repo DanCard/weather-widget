@@ -301,6 +301,9 @@ teardrop / `ic_weather_rain_now_light` / `ic_weather_rain_now` / `ic_weather_rai
 `HeaderContent.build` takes the level as a required `rainNow`; Android resolves it per render in
 `AndroidRainNow` (Room rows plus the radar sample in prefs), desktop in `desktopRainNow` (the snapshot's
 rows plus the daemon's `~/.cache/weather-widget/radar-now.txt`). `RAIN_NOW` logs each change of level.
+A level can change with no new data (a radar sample ages out), so Android's daily view does not skip
+a same-day UI-only repaint when the level resolved now differs from the painted one
+(`WIDGET_PAINT state=rain_now_changed`); desktop re-reads it every minute.
 Left-cluster header tap routing is shared in `HeaderTapRouting`: temperature/delta toggles `DAILY ↔ TEMPERATURE`,
 rain `%` toggles `PRECIPITATION ↔ DAILY`, and the weather icon follows rain `%` while `HeaderContent.Content.isRainingNow`
 is true or temperature/delta otherwise.

@@ -153,7 +153,11 @@ class RadarNowSampler(
         RadarNowSample.atSite(store.read(), latitude, longitude)
 
     /** Fetch and store a sample; null outside NWS coverage or on failure. Never throws except on cancellation. */
-    suspend fun sample(latitude: Double, longitude: Double, reason: String): RadarNowSample? {
+    suspend fun sample(latitude: Double, longitude: Double, reason: String): RadarNowSample? =
+        read(latitude, longitude, reason)?.also(store::write)
+
+    /** [sample] without storing it: [refresh] stores once, after deciding between the read and a frame. */
+    private suspend fun read(latitude: Double, longitude: Double, reason: String): RadarNowSample? {
         val feed = RadarFeed.forLocation(latitude, longitude) as? RadarFeed.Nws ?: return null
         val started = nowMs()
         return try {
@@ -164,7 +168,6 @@ class RadarNowSampler(
                 LocationMatch.quantize(latitude), LocationMatch.quantize(longitude), nowMs(),
                 read.red, read.green, read.blue, read.alpha, areaEcho = read.areaEcho,
             )
-            store.write(sample)
             Log.v(
                 TAG,
                 "reason=$reason feed=${feed.logName} rgba=${sample.rgbaText()} level=${sample.level() ?: "none"}" +
@@ -191,22 +194,29 @@ class RadarNowSampler(
     )
 
     /**
-     * A read ([sample]), the frames since the last one ([fillHistory]), then the radar input [RainNow]
-     * reads: the stronger of the read and the wet frames of the last [RainNow.RADAR_MAX_AGE_MS]. The
-     * "now" read lands on whichever 2-minute frame is newest, so a wet frame `fillHistory` just read
-     * can be missing from it (2026-11-29 18:23: read dry, 18:16 frame green;
-     * plans/261130-rain-now-misses-real-rain.md). The frame keeps its own time, so it ages out as a
-     * read would. Never throws except on cancellation.
+     * A read, the frames since the last one ([fillHistory]), then the radar input [RainNow] reads,
+     * stored once. The "now" read lands on whichever 2-minute frame is newest, so a wet frame
+     * `fillHistory` just read can be missing from it (2026-11-29 18:23: read dry, 18:16 frame green;
+     * plans/261130-rain-now-misses-real-rain.md): the **newest** stored frame of the last
+     * [RainNow.RADAR_MAX_AGE_MS] outranks the read when it is wet and stronger. A newer dry frame
+     * means the shower has passed, so nothing is promoted: 2026-11-30 the 20:31 green frame beat the
+     * 20:42 blue, 20:51 dry frames and the 20:54 dry read, and the dots stayed on in the dry
+     * (plans/261130-rain-now-stale-frame-outranks-dry.md). The frame keeps its own time, so it ages
+     * out as a read would. One write, so a render between the read and the promotion cannot flash
+     * the other value. Never throws except on cancellation.
      */
     suspend fun refresh(latitude: Double, longitude: Double, reason: String): Refresh {
         val before = current(latitude, longitude)?.level()
-        val read = sample(latitude, longitude, reason)
+        val read = read(latitude, longitude, reason)
         val history = fillHistory(latitude, longitude, reason)
         val base = read ?: current(latitude, longitude)
-        val frame = strongestRecentFrame(latitude, longitude)
+        val frame = newestRecentWetFrame(latitude, longitude, reason)
         val frameRank = frame?.level?.let { it.ordinal + 1 } ?: 0
         val baseRank = base?.level()?.let { it.ordinal + 1 } ?: 0
-        if (frame == null || frameRank <= baseRank) return Refresh(before, base, history, fromFrame = false)
+        if (frame == null || frameRank <= baseRank) {
+            read?.let(store::write)
+            return Refresh(before, base, history, fromFrame = false)
+        }
         val promoted = RadarNowSample(
             frame.locationLat, frame.locationLon, frame.frameTimeMs, frame.red, frame.green, frame.blue, frame.alpha,
             areaEcho = true,
@@ -221,14 +231,31 @@ class RadarNowSampler(
         return Refresh(before, promoted, history, fromFrame = true)
     }
 
-    private suspend fun strongestRecentFrame(latitude: Double, longitude: Double): RadarFrameRow? {
+    /**
+     * The newest wet frame of the last [RainNow.RADAR_MAX_AGE_MS], or null when none or when a newer
+     * stored frame is dry ([FrameStore.newestFrameMs] counts dry frames; [FrameStore.wetFramesInRange]
+     * returns wet ones only).
+     */
+    private suspend fun newestRecentWetFrame(latitude: Double, longitude: Double, reason: String): RadarFrameRow? {
         val frameStore = frames ?: return null
         val now = nowMs()
+        val lat = LocationMatch.quantize(latitude)
+        val lon = LocationMatch.quantize(longitude)
         return try {
-            frameStore.wetFramesInRange(
-                LocationMatch.quantize(latitude), LocationMatch.quantize(longitude), now - RainNow.RADAR_MAX_AGE_MS, now + 1,
-            ).filter { it.isWet }
-                .maxWithOrNull(compareBy<RadarFrameRow>({ it.level?.ordinal ?: -1 }, { it.frameTimeMs }))
+            val wet = frameStore.wetFramesInRange(lat, lon, now - RainNow.RADAR_MAX_AGE_MS, now + 1)
+                .filter { it.isWet }
+                .maxByOrNull { it.frameTimeMs } ?: return null
+            val newest = frameStore.newestFrameMs(lat, lon)
+            if (newest != null && newest > wet.frameTimeMs) {
+                Log.v(
+                    TAG,
+                    "reason=$reason newer dry frame ends it: wet=${Instant.ofEpochMilli(wet.frameTimeMs)} " +
+                        "rgba=${wet.rgbaText()} newest=${Instant.ofEpochMilli(newest)}",
+                )
+                null
+            } else {
+                wet
+            }
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {

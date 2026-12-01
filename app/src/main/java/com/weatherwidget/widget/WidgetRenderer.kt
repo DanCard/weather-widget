@@ -49,9 +49,19 @@ object WidgetRenderer {
     private val dailyPaintedForDate: MutableMap<Int, LocalDate> =
         java.util.concurrent.ConcurrentHashMap()
 
+    /**
+     * The rain-now level (`RainNow.Level` name, or `off`) each widget's last DAILY paint drew. A
+     * UI-only repaint that would skip still paints when the level resolved now differs: the dots
+     * otherwise outlived a radar sample that aged out (Fold 4, 2026-11-30 20:58/21:00 ticks
+     * `skipped_ui_only`; plans/261130-rain-now-stale-frame-outranks-dry.md).
+     */
+    private val dailyPaintedRainNow: MutableMap<Int, String> =
+        java.util.concurrent.ConcurrentHashMap()
+
     /** Force the next UI-only DAILY repaint to rebuild rather than skipping on same-day cache. */
     internal fun invalidateDailyPaintCache() {
         dailyPaintedForDate.clear()
+        dailyPaintedRainNow.clear()
     }
 
     /**
@@ -65,8 +75,15 @@ object WidgetRenderer {
      * unit-testable without a Context/AppWidgetManager.
      */
     @androidx.annotation.VisibleForTesting
-    internal fun shouldSkipDailyUiOnlyRepaint(uiOnly: Boolean, paintedForDate: LocalDate?, today: LocalDate): Boolean =
-        uiOnly && paintedForDate == today
+    internal fun shouldSkipDailyUiOnlyRepaint(
+        uiOnly: Boolean,
+        paintedForDate: LocalDate?,
+        today: LocalDate,
+        rainNowChanged: Boolean = false,
+    ): Boolean = uiOnly && paintedForDate == today && !rainNowChanged
+
+    /** The [dailyPaintedRainNow] key for a level. */
+    internal fun rainNowKey(level: com.weatherwidget.shared.observations.RainNow.Level?): String = level?.name ?: "off"
 
     /** Views that render from `sourceFilteredHourly`, so a missing display source empties them. */
     private val HOURLY_SOURCED_VIEW_MODES =
@@ -120,7 +137,10 @@ object WidgetRenderer {
 
     /** Test hook: reset the process-scoped paint tracker between cases. */
     @androidx.annotation.VisibleForTesting
-    internal fun resetPaintTrackingForTest() = dailyPaintedForDate.clear()
+    internal fun resetPaintTrackingForTest() = invalidateDailyPaintCache()
+
+    @androidx.annotation.VisibleForTesting
+    internal fun dailyPaintedRainNowForTest(appWidgetId: Int): String? = dailyPaintedRainNow[appWidgetId]
 
     @androidx.annotation.VisibleForTesting
     internal fun markDailyPaintedForTest(appWidgetId: Int, date: LocalDate = LocalDate.now()) {
@@ -573,6 +593,7 @@ object WidgetRenderer {
                 dataWatermarkMs = dataWatermarkMs,
                 paintOwed = paintOwed,
                 dailyPaintedForDate = dailyPaintedForDate,
+                dailyPaintedRainNow = dailyPaintedRainNow,
             )
         )
 
