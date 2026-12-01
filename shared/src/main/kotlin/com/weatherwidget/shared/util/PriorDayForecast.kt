@@ -97,8 +97,11 @@ object PriorDayForecast {
 
     /**
      * A future day's left bar ("forecast 24 h ago", opt-in setting): for each side, the forecast
-     * current at [futureCutoffMs] — the newest row first seen before it, last confirmed no more than
-     * [MAX_PICK_AGE_HOURS] before it. Today's fixed anchors (06:00 / 16:00 on D−1) are still ahead
+     * current at [futureCutoffMs] — the newest row first seen before it, however long ago it was last
+     * confirmed. A device that fetched nothing for days (emulator 2026-11-27 16:02 → 11-30 07:51) shows
+     * its last older forecast, dashed by [isFuturePickStale], rather than nothing (user, 2026-11-30;
+     * plans/261130-future-prior-bar-no-max-age.md). [MAX_PICK_AGE_HOURS] guards what is frozen into
+     * history, and this bar is drawn live, never frozen. Today's fixed anchors (06:00 / 16:00 on D−1) are still ahead
      * for days after tomorrow, so the anchor slides with now; at midnight tomorrow becomes today and
      * switches to [select]'s anchors.
      *
@@ -116,8 +119,8 @@ object PriorDayForecast {
         val usable = usable(candidates, high, low)
         val cutoffMs = futureCutoffMs(nowMs)
         return Pick(
-            highRow = side(usable, cutoffMs, fetchedAt, high, lastConfirmedAt, fallbackToEarliest = false),
-            lowRow = side(usable, cutoffMs, fetchedAt, low, lastConfirmedAt, fallbackToEarliest = false),
+            highRow = side(usable, cutoffMs, fetchedAt, high, lastConfirmedAt, fallbackToEarliest = false, anyAge = true),
+            lowRow = side(usable, cutoffMs, fetchedAt, low, lastConfirmedAt, fallbackToEarliest = false, anyAge = true),
         )
     }
 
@@ -143,10 +146,12 @@ object PriorDayForecast {
         valueOf: (T) -> Float?,
         lastConfirmedAt: (T) -> Long,
         fallbackToEarliest: Boolean,
+        /** [selectAsOf]: no [MAX_PICK_AGE_HOURS] limit. */
+        anyAge: Boolean = false,
     ): T? {
         val withValue = usable.filter { valueOf(it) != null }
         val firstSeenBefore = withValue.filter { fetchedAt(it) < cutoffMs }
-        return firstSeenBefore.filter { !isTooOld(minOf(lastConfirmedAt(it), cutoffMs), cutoffMs) }
+        return firstSeenBefore.filter { anyAge || !isTooOld(minOf(lastConfirmedAt(it), cutoffMs), cutoffMs) }
             .maxByOrNull(fetchedAt)
             ?: if (fallbackToEarliest) {
                 withValue.filter { fetchedAt(it) >= cutoffMs }.minByOrNull(fetchedAt)

@@ -279,7 +279,29 @@ class PriorDayForecastTest {
         assertEquals(70f, old.highRow!!.high)
         assertTrue(PriorDayForecast.isFuturePickStale(old, now) { it.confirmedAt })
 
-        // Over 48 h before the cutoff never qualifies.
-        assertTrue(asOf(listOf(Seen(now - 73 * hour, 70f, 50f))).isEmpty)
+        // Over 48 h before the cutoff still qualifies, dashed: drawn live, never frozen into history.
+        val veryOld = asOf(listOf(Seen(now - 73 * hour, 70f, 50f)))
+        assertEquals(70f, veryOld.highRow!!.high)
+        assertTrue(PriorDayForecast.isFuturePickStale(veryOld, now) { it.confirmedAt })
+    }
+
+    @Test
+    fun `future pick after a multi-day gap is the last fetch before it, not an earlier outlier`() {
+        // Emulator 2026-11-30 17:20, Tomorrow.io for Dec 1: nothing fetched from Nov 27 16:02 to Nov 30
+        // 07:51. Cutoff (now − 24 h) is Nov 29 17:20; the last pre-gap fetch was 49 h before it. Its
+        // 75.7/56.3 three minutes earlier is an outlier the pick must not take.
+        val emuNow = LocalDate.of(2026, 11, 30).atTime(17, 20).atZone(zone).toInstant().toEpochMilli()
+        fun at(d: Int, h: Int, m: Int) = LocalDate.of(2026, 11, d).atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val rows = listOf(
+            Seen(at(27, 15, 58), 75.7f, 56.3f),
+            Seen(at(27, 16, 1), 59.0f, 49.3f, confirmedAt = at(27, 16, 2)),
+            Seen(at(30, 7, 51), 58.3f, 48.5f),
+            Seen(at(30, 17, 18), 58.1f, 47.0f),
+        )
+        val pick = PriorDayForecast.selectAsOf(rows, emuNow, { it.fetchedAt }, { it.high }, { it.low }, { it.confirmedAt })
+        println("PriorDayForecastTest gap pick: high=${pick.highRow?.high} low=${pick.lowRow?.low}")
+        assertEquals(59.0f, pick.highRow!!.high)
+        assertEquals(49.3f, pick.lowRow!!.low)
+        assertTrue(PriorDayForecast.isFuturePickStale(pick, emuNow) { it.confirmedAt })
     }
 }

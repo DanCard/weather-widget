@@ -80,6 +80,25 @@ class FuturePriorBarTest {
         assertEquals(74f, axis.max())
     }
 
+    /**
+     * Emulator 2026-11-30: no fetch for ~2.6 days, every source's last pre-gap forecast 49 h before the
+     * cutoff, so no column drew a bar. Now the last pre-gap forecast stands, dashed
+     * (plans/261130-future-prior-bar-no-max-age.md).
+     */
+    @Test
+    fun `after days without a fetch the last older forecast draws dashed`() {
+        write(73, 59f, 49f)
+        write(2, 58f, 47f)
+
+        val c = column(show = true)
+        println("FuturePriorBarTest gap: drawn=${c.futurePriorBarDrawn} ${c.snapshotHigh}/${c.snapshotLow} stale=${c.snapshotIsStale}")
+
+        assertTrue(c.futurePriorBarDrawn)
+        assertEquals(59f, c.snapshotHigh)
+        assertEquals(49f, c.snapshotLow)
+        assertTrue(c.snapshotIsStale)
+    }
+
     @Test
     fun `setting off draws no future left bar`() {
         write(30, 74f, 59f)

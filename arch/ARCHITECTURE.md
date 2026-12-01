@@ -179,9 +179,10 @@ A daily column's left slot is the forecast from a day earlier (`:shared` `PriorD
 - today: the newest fetch before 06:00 (low) and 16:00 (high) on D−1;
 - past days: the values frozen into `daily_history`;
 - future columns: only with Settings → "Show forecast from 24 h ago on future days" (default off,
-  both platforms). They use the newest row first seen before now − 24 h, judged per side, with no
-  fallback (`PriorDayForecast.selectAsOf`). The bar is drawn at the past-day width and touches the
-  unmoved forecast bar. It is dashed when that row was last confirmed over 24 h before the cutoff.
+  both platforms). They use the newest row first seen before now − 24 h, judged per side, however old
+  (no 48 h limit: drawn live, never frozen), and no fallback to a later row (`PriorDayForecast.selectAsOf`).
+  The bar is drawn at the past-day width and touches the unmoved forecast bar. It is dashed when that
+  row was last confirmed over 24 h before the cutoff, e.g. after days without a fetch.
 
 The y-axis (`DailyAxisTemps`) and the rain-label cap read the same `PriorBarSlot.drawn` rule.
 
