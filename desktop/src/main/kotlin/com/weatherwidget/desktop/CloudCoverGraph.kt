@@ -377,6 +377,9 @@ fun CloudCoverGraph(
             drawText(textMeasurer.measure(p.text, labelStyle), topLeft = r.topLeft)
             drawnLabels.add(r)
         }
+        // Only forecast percentage labels mark an hour as "already labeled" for the 4-hour fill-in
+        // pass; actual-curve labels show a different series and stay obstacles only.
+        val forecastLabelCentersX = drawnLabels.map { (it.left + it.right) / 2f }
 
         // Second pass for the actual curve. Without it the most informative number on the graph —
         // the depth of the burn-off dip — is the one value nobody can read. The already-placed
@@ -439,7 +442,7 @@ fun CloudCoverGraph(
             hourWidthPx = fillHourWidth,
             measureText = { textMeasurer.measure(it, labelStyle).size.width.toFloat() },
             existingObstacles = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
-            existingLabelCentersX = drawnLabels.map { (it.left + it.right) / 2f },
+            existingLabelCentersX = forecastLabelCentersX,
         ).forEach { p ->
             val r = Rect(p.box.left, p.box.top, p.box.right, p.box.bottom)
             drawText(textMeasurer.measure(p.text, labelStyle), topLeft = r.topLeft)

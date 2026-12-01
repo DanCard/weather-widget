@@ -78,6 +78,29 @@ class CloudFourHourFillLabelsTest {
     }
 
     @Test
+    fun `labels an hour when a nearby other-series label is only an obstacle and does not overlap`() {
+        // Mirrors the actual-curve label sitting just left of an hour, well above the forecast
+        // point: it is passed as an obstacle (not a labeled-hour center) and must not block x=350.
+        val actualLabel = GraphRect(320f, 20f, 350f, 34f)
+        val placed = CloudFourHourFillLabels.select(
+            spanHours = 4,
+            points = points,
+            values = values,
+            graphTop = 0f,
+            graphBottom = 200f,
+            widthPx = 500f,
+            marginPx = 2f,
+            padPx = 4f,
+            labelHeightPx = 14f,
+            hourWidthPx = 100f,
+            measureText = { 30f },
+            existingObstacles = listOf(actualLabel),
+            existingLabelCentersX = emptyList(),
+        )
+        assertTrue(3 in placed.map { it.index })
+    }
+
+    @Test
     fun `returns empty when spanHours is greater than 4`() {
         val placed = CloudFourHourFillLabels.select(
             spanHours = 6,

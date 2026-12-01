@@ -535,6 +535,9 @@ object CloudCoverGraphRenderer {
             dpToPx = { dpToPx(context, it) },
             onLabelPlaced = onLabelPlaced,
         )
+        // Only forecast percentage labels mark an hour as "already labeled" for the 4-hour fill-in
+        // pass; day labels, the watermark and actual-curve labels stay obstacles only.
+        val forecastLabelCentersX = drawnLabelBounds.map { it.centerX() }
 
         // --- Day labels ---
         CloudCoverGraphLabels.drawDayLabels(
@@ -639,7 +642,7 @@ object CloudCoverGraphRenderer {
             existingObstacles = (drawnLabelBounds + drawnIconBounds).map {
                 GraphRect(it.left, it.top, it.right, it.bottom)
             },
-            existingLabelCentersX = drawnLabelBounds.map { it.centerX() },
+            existingLabelCentersX = forecastLabelCentersX,
         ).forEach { p ->
             val rect = RectF(p.box.left, p.box.top, p.box.right, p.box.bottom)
             canvas.drawText(p.text, rect.centerX(), rect.top - cloudLabelAscent, paints.percentLabelPaint)
