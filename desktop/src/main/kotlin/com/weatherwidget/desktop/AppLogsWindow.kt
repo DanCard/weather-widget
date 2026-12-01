@@ -16,6 +16,7 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
+import androidx.compose.ui.graphics.painter.Painter
 import com.weatherwidget.data.local.desktop.DesktopLogEntity
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.desktop.theme.WeatherDarkColorScheme
@@ -25,6 +26,8 @@ import kotlinx.coroutines.withContext
 
 @Composable
 internal fun AppLogsWindow(
+    /** This window's panel/taskbar icon ([rememberWindowGlyphIcon]). */
+    icon: Painter?,
     weatherDao: DesktopWeatherDao,
     showRequestId: Int = 0,
     onClose: () -> Unit
@@ -43,6 +46,7 @@ internal fun AppLogsWindow(
         onCloseRequest = onClose,
         state = state,
         title = "App Logs",
+        icon = icon,
         onKeyEvent = { keyEvent ->
             if (keyEvent.type == KeyEventType.KeyDown && keyEvent.key == Key.Escape) {
                 onClose()

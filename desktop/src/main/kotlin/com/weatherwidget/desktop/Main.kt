@@ -43,6 +43,7 @@ fun main(args: Array<String>) {
         if (args.contains("--show")) {
             System.setProperty("weatherwidget.desktop.show", "true")
         }
+        applyLinuxWmClass()
         runDesktopUiApplication()
     } else {
         runDaemon(reopenUi = args.contains(REOPEN_UI_ARG))

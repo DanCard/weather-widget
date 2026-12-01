@@ -26,6 +26,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.graphics.painter.Painter
 import com.weatherwidget.desktop.theme.WeatherDarkColorScheme
 import com.weatherwidget.desktop.theme.WeatherTypography
 import com.weatherwidget.data.remote.weathernext.*
@@ -50,6 +51,8 @@ private val WEATHER_NEXT_JSON = kotlinx.serialization.json.Json { ignoreUnknownK
 
 @Composable
 internal fun RainForecastWindow(
+    /** This window's panel/taskbar icon ([rememberWindowGlyphIcon]). */
+    icon: Painter?,
     config: DesktopConfig,
     httpClient: HttpClient,
     onClose: () -> Unit,
@@ -65,6 +68,7 @@ internal fun RainForecastWindow(
         onCloseRequest = onClose,
         state = state,
         title = "WeatherNext 3 · Rain & Storm Forecast Viewer",
+        icon = icon,
     ) {
         MaterialTheme(colorScheme = WeatherDarkColorScheme, typography = WeatherTypography) {
             Surface(

@@ -2,7 +2,6 @@ package com.weatherwidget.desktop
 
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
-import androidx.compose.ui.graphics.BlendMode
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.lerp
@@ -12,12 +11,16 @@ import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.drawText
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
-import java.util.Locale
 import kotlin.math.roundToInt
 
 /**
- * Renders the current temperature as a system tray and window icon.
- * Prioritizes legibility and data over aesthetics.
+ * The main window's icon (panel/taskbar): the current temperature as a whole number on the dark
+ * window-icon tile ([drawWindowIconTile]), so it reads at the ~20 px a panel button gives it and on
+ * any panel or active-button colour. Other windows show a glyph instead ([WindowGlyphIconPainter]).
+ *
+ * Every size is a fraction of the canvas the window toolkit asks for (Compose rasterises this at
+ * 96×96 on a 4K panel), never a fixed sp — fixed sizes left "56.9" filling a quarter of the icon.
+ * Measured with [createTrayTextMeasurer]'s density-1 measurer, so sp == px here.
  */
 class TemperatureTrayPainter(
     private val temperature: Float?,
@@ -27,52 +30,41 @@ class TemperatureTrayPainter(
     override val intrinsicSize: Size = Size(24f, 24f)
 
     override fun DrawScope.onDraw() {
-        drawRect(color = Color.Transparent, size = size, blendMode = BlendMode.Clear)
+        drawWindowIconTile()
 
         val tempText = temperature?.let { formatTrayTemperature(it, useCelsius) } ?: "--"
+        // Lifted toward white: the deep cold blue alone is too dim on a dark tile at icon size.
+        val textColor = lerp(trayTempToColor(temperature ?: 70f), Color.White, TEXT_LIGHTEN)
+        val style = TextStyle(color = textColor, fontWeight = FontWeight.Bold)
 
-        val textColor = trayTempToColor(temperature ?: 70f)
-        val textWeight = FontWeight.Bold
+        // Scale from one probe measurement so the digits fill the tile's width, capped by height.
+        val probePx = 100f
+        val probe = textMeasurer.measure(tempText, style.copy(fontSize = probePx.sp))
+        val byWidth = probePx * (size.width * TEXT_WIDTH_FRACTION) / probe.size.width.coerceAtLeast(1)
+        val byHeight = probePx * (size.height * TEXT_HEIGHT_FRACTION) / (probePx * DIGIT_CAP_FRACTION)
+        val fontPx = minOf(byWidth, byHeight)
+        val textLayout = textMeasurer.measure(tempText, style.copy(fontSize = fontPx.sp))
 
-        val fontSize = resolveFontSize(tempText, textColor)
-        val textLayout = textMeasurer.measure(
-            text = tempText,
-            style = TextStyle(
-                color = textColor,
-                fontSize = fontSize,
-                fontWeight = textWeight,
-            )
-        )
-
+        // Centre the digits' ink (baseline up to cap height), not the line box, which carries
+        // ascent/descent padding that would push the numbers low.
+        val inkCentreFromTop = textLayout.firstBaseline - fontPx * DIGIT_CAP_FRACTION / 2f
         drawText(
             textLayoutResult = textLayout,
             topLeft = Offset(
                 x = center.x - textLayout.size.width / 2f,
-                y = center.y - textLayout.size.height / 2f
-            )
+                y = center.y - inkCentreFromTop,
+            ),
         )
     }
 
-    private fun DrawScope.resolveFontSize(text: String, color: Color): androidx.compose.ui.unit.TextUnit {
-        val maxWidth = size.width * 0.9f
-        val maxHeight = size.height * 0.9f
-        val candidates = listOf(22, 20, 18, 16, 14, 12, 10, 8)
-        for (candidate in candidates) {
-            val layout = textMeasurer.measure(
-                text = text,
-                style = TextStyle(
-                    color = color,
-                    fontSize = candidate.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-            )
-            if (layout.size.width <= maxWidth && layout.size.height <= maxHeight) {
-                return candidate.sp
-            }
-        }
-        return candidates.last().sp
-    }
+    private companion object {
+        const val TEXT_LIGHTEN = 0.3f
+        const val TEXT_WIDTH_FRACTION = 0.92f
+        const val TEXT_HEIGHT_FRACTION = 0.62f
 
+        /** Bold sans digit height as a fraction of font size (≈ cap height). */
+        const val DIGIT_CAP_FRACTION = 0.72f
+    }
 }
 
 /** Temp→color tuned for text legibility on dark backgrounds (tray icon, observations list). */
@@ -89,7 +81,8 @@ internal fun trayTempToColor(temp: Float): Color {
     }
 }
 
+/** Whole degrees: a tenth is unreadable at panel-icon size (the genmon panel text keeps it). */
 internal fun formatTrayTemperature(temperature: Float, useCelsius: Boolean): String {
     val displayVal = com.weatherwidget.shared.util.TempUtils.display(temperature, useCelsius)
-    return String.format(Locale.US, "%.1f", displayVal)
+    return displayVal.roundToInt().toString()
 }

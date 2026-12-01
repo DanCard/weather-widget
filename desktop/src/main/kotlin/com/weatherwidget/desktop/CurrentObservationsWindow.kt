@@ -39,6 +39,7 @@ import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.graphics.painter.Painter
 import com.weatherwidget.data.local.desktop.DesktopLogEntity
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.local.desktop.toReading
@@ -211,6 +212,8 @@ private const val TAG = "CurrentObservationsWindow"
 
 @Composable
 internal fun CurrentObservationsWindow(
+    /** This window's panel/taskbar icon ([rememberWindowGlyphIcon]). */
+    icon: Painter?,
     weatherDao: DesktopWeatherDao,
     config: DesktopConfig,
     showRequestId: Int = 0,
@@ -254,6 +257,7 @@ internal fun CurrentObservationsWindow(
         onCloseRequest = onClose,
         state = state,
         title = "Current Observations",
+        icon = icon,
         onPreviewKeyEvent = { keyEvent ->
             handleSourceWindowKeyEvent(
                 key = keyEvent.key,

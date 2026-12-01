@@ -106,7 +106,7 @@ currentCondition = "Sunny"),
         }
 
         fun assertBoth(temp: Float) {
-            composeTestRule.onNodeWithText(formatTrayTemperature(temp, false) + "°").assertExists()
+            composeTestRule.onNodeWithText(String.format(java.util.Locale.US, "%.1f°", temp)).assertExists()
             composeTestRule.onNode(SemanticsMatcher.expectValue(TodayColumnSolidHigh, temp)).assertExists()
         }
         assertBoth(73.4f)
@@ -923,9 +923,10 @@ currentCondition = "Sunny"),
     }
 
     @Test
-    fun testFormatTrayTemperatureUsesOneDecimal() {
-        assertEquals("72.6", formatTrayTemperature(72.6f, useCelsius = false))
-        assertEquals("72.0", formatTrayTemperature(72f, useCelsius = false))
+    fun testFormatTrayTemperatureUsesWholeDegrees() {
+        assertEquals("73", formatTrayTemperature(72.6f, useCelsius = false))
+        assertEquals("72", formatTrayTemperature(72f, useCelsius = false))
+        assertEquals("-3", formatTrayTemperature(-3.4f, useCelsius = false))
     }
 
     @Test

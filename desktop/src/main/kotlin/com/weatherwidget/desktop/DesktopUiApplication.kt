@@ -1,5 +1,13 @@
 package com.weatherwidget.desktop
 
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.DataUsage
+import androidx.compose.material.icons.filled.Description
+import androidx.compose.material.icons.filled.GridView
+import androidx.compose.material.icons.filled.Place
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.filled.Thunderstorm
+import androidx.compose.material.icons.filled.WaterDrop
 import com.weatherwidget.data.local.desktop.SwitchRefreshLog
 import com.weatherwidget.data.remote.weathernext.WeatherNextDomain
 import com.weatherwidget.shared.rainmap.WeatherNextLoop
@@ -906,7 +914,7 @@ internal fun runDesktopUiApplication() = application {
         val resolvedCurrentTemp = effectiveDisplayValues.currentTemp
         val resolvedDeltaFromYesterday = effectiveDisplayValues.deltaFromYesterday
 
-        // Dynamic icon showing the current temperature.
+        // Main window's icon: the current temperature. Other windows show a glyph (WindowIcons.kt).
         val textMeasurer = remember { createTrayTextMeasurer() }
         val appIcon = remember(resolvedCurrentTemp, currentConfig?.settings?.useCelsius) {
             val useCelsius = currentConfig?.settings?.useCelsius
@@ -1296,6 +1304,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (statsVisible && currentConfig != null) {
             StatisticsWindow(
+                icon = rememberWindowGlyphIcon(Icons.Default.BarChart),
                 weatherDao = weatherDao,
                 config = currentConfig,
                 showRequestId = statsShowRequestId,
@@ -1305,6 +1314,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (comparisonVisible && currentConfig != null) {
             CompositionLocalProvider(LocalRefreshNotice provides refreshNotice) { ForecastComparisonWindow(
+                icon = rememberWindowGlyphIcon("drawable/ic_forecast_comparison_line.xml"),
                 weatherDao = weatherDao,
                 config = currentConfig,
                 showRequestId = comparisonShowRequestId,
@@ -1323,6 +1333,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (currentObservationsVisible && currentConfig != null && repository != null) {
             CompositionLocalProvider(LocalRefreshNotice provides refreshNotice) { CurrentObservationsWindow(
+                icon = rememberWindowGlyphIcon("drawable/ic_thermometer.xml"),
                 weatherDao = weatherDao,
                 config = currentConfig,
                 showRequestId = currentObservationsShowRequestId,
@@ -1338,7 +1349,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (iconGalleryVisible) {
             IconGalleryWindowHost(
-                icon = appIcon,
+                icon = rememberWindowGlyphIcon(Icons.Default.GridView),
                 showRequestId = iconGalleryShowRequestId,
                 onClose = { iconGalleryVisible = false },
             )
@@ -1346,7 +1357,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (usageStatsVisible) {
             UsageStatsWindowHost(
-                icon = appIcon,
+                icon = rememberWindowGlyphIcon(Icons.Default.DataUsage),
                 weatherDao = weatherDao,
                 showRequestId = usageStatsShowRequestId,
                 onClose = { usageStatsVisible = false },
@@ -1355,6 +1366,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (appLogsVisible) {
             AppLogsWindow(
+                icon = rememberWindowGlyphIcon(Icons.Default.Description),
                 weatherDao = weatherDao,
                 showRequestId = appLogsShowRequestId,
                 onClose = { appLogsVisible = false },
@@ -1367,7 +1379,7 @@ internal fun runDesktopUiApplication() = application {
                 isFirstLaunch = config == null,
                 recentLocations = config?.recentLocations ?: emptyList(),
                 current = config?.let(DesktopLocationToggle::currentSetting),
-                icon = appIcon,
+                icon = rememberWindowGlyphIcon(Icons.Default.Place),
                 showRequestId = pickerShowRequestId,
                 onClose = { pickerVisible = false },
                 onResolved = { saved ->
@@ -1382,7 +1394,7 @@ internal fun runDesktopUiApplication() = application {
         if (settingsVisible && config != null) {
             CompositionLocalProvider(LocalRefreshNotice provides refreshNotice) { SettingsWindowHost(
                 config = config!!,
-                icon = appIcon,
+                icon = rememberWindowGlyphIcon("drawable/ic_settings_gear.xml"),
                 isRefreshing = refreshInFlight,
                 weatherDao = weatherDao,
                 locationResolver = sharedLocationResolver,
@@ -1482,6 +1494,7 @@ internal fun runDesktopUiApplication() = application {
 
         if (radarVisible && currentConfig != null) {
             RadarWindow(
+                icon = rememberWindowGlyphIcon(Icons.Default.Radar),
                 config = currentConfig,
                 httpClient = desktopClients.httpClient,
                 onClose = { radarVisible = false },
@@ -1495,6 +1508,7 @@ internal fun runDesktopUiApplication() = application {
             }
             if (simLoopOpensOpenMeteo(currentConfig.displaySource, simLoopForceOpenMeteo)) {
                 OpenMeteoRainLoopWindow(
+                    icon = rememberWindowGlyphIcon(Icons.Default.WaterDrop),
                     config = currentConfig,
                     httpClient = desktopClients.httpClient,
                     onClose = closeSimLoop,
@@ -1506,6 +1520,7 @@ internal fun runDesktopUiApplication() = application {
                 )
             } else {
                 RainForecastWindow(
+                    icon = rememberWindowGlyphIcon(Icons.Default.Thunderstorm),
                     config = currentConfig,
                     httpClient = desktopClients.httpClient,
                     onClose = closeSimLoop,

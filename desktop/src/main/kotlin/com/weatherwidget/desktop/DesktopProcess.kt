@@ -411,6 +411,7 @@ fun launchUiProcess(): Process {
         val javaCmd = ProcessHandle.current().info().command().orElse("java")
         val cp = System.getProperty("java.class.path") ?: ""
         command.add(javaCmd)
+        command.add(AWT_X11_ADD_OPENS)
         command.add("-cp")
         command.add(cp)
         command.add("com.weatherwidget.desktop.MainKt")

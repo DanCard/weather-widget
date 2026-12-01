@@ -41,6 +41,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.compose.ui.window.Window
 import androidx.compose.ui.window.rememberWindowState
+import androidx.compose.ui.graphics.painter.Painter
 import com.weatherwidget.desktop.theme.WeatherDarkColorScheme
 import com.weatherwidget.desktop.theme.WeatherTypography
 import com.weatherwidget.shared.radar.ArgbImage
@@ -72,6 +73,8 @@ import kotlin.math.roundToInt
  */
 @Composable
 internal fun RadarWindow(
+    /** This window's panel/taskbar icon ([rememberWindowGlyphIcon]). */
+    icon: Painter?,
     config: DesktopConfig,
     httpClient: HttpClient,
     onClose: () -> Unit,
@@ -80,6 +83,7 @@ internal fun RadarWindow(
         onCloseRequest = onClose,
         state = rememberWindowState(width = 760.dp, height = 860.dp),
         title = "Radar",
+        icon = icon,
     ) {
         MaterialTheme(colorScheme = WeatherDarkColorScheme, typography = WeatherTypography) {
             Surface(modifier = Modifier.fillMaxSize(), color = Color(0xFF0F172A)) {

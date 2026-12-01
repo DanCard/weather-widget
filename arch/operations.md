@@ -395,6 +395,18 @@ autostart runs outside systemd and was never affected. Last-launch-wins uses `.q
 `~/.local/share/weather-widget/`: a new launch removes old tokens and writes its own, and older
 instances detect it through file watching with polling fallback. Brief tray overlap is expected.
 
+Every UI window passes an `icon`; a `Window` without one falls back to Java's Duke image. The main
+Weather Widget window shows the live temperature (`TemperatureTrayPainter`, whole degrees). Every other
+window shows a grey glyph for what it is (`WindowIcons.kt`): the header button's own drawable where one
+exists (comparison line, thermometer, gear), a Material icon otherwise. The mapping is at the call sites
+in `DesktopUiApplication.kt`. All icons share one dark rounded tile and are sized as fractions of the
+canvas the toolkit asks for (96×96 on the 4K XFCE panel). The UI process sets its X11
+`WM_CLASS` to `weather-widget-desktop` (`LinuxWmClass.kt`) instead of the default
+`com-weatherwidget-desktop-MainKt`. That needs `--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED` on every
+UI launch path (compose `jvmArgs`, `runUi`, and the dev-mode spawn in `launchUiProcess`). Without it, the
+console log shows `LinuxWmClass: Could not set WM_CLASS`; `WM_CLASS set to …` confirms it. Check with
+`wmctrl -lx` or `xprop -id <win> WM_CLASS _NET_WM_ICON`.
+
 Desktop configuration is at `${XDG_CONFIG_HOME:-$HOME/.config}/weather-widget/config.json`; weather
 and trigger/socket data are under `${XDG_DATA_HOME:-$HOME/.local/share}/weather-widget/`. The genmon
 client is `genmon/genmon-weather-bin`, built with `make -C genmon`; it reads cached Pango markup from

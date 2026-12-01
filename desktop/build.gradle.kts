@@ -130,6 +130,8 @@ compose.desktop {
             "-XX:GuaranteedSafepointInterval=0",
             "-XX:GuaranteedAsyncDeflationInterval=0",
             "-XX:AsyncDeflationInterval=0",
+            // Lets the UI set its X11 WM_CLASS (LinuxWmClass.kt); keep in sync with AWT_X11_ADD_OPENS.
+            "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED",
         )
 
         // jpackage/jlink need a full JDK; Gradle here runs on Android Studio's JBR which omits
@@ -203,7 +205,8 @@ tasks.register<JavaExec>("runUi") {
         "-XX:+UnlockDiagnosticVMOptions",
         "-XX:GuaranteedSafepointInterval=0",
         "-XX:GuaranteedAsyncDeflationInterval=0",
-        "-XX:AsyncDeflationInterval=0"
+        "-XX:AsyncDeflationInterval=0",
+        "--add-opens=java.desktop/sun.awt.X11=ALL-UNNAMED"
     )
 }
 
