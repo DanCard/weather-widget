@@ -55,6 +55,9 @@ object DailyLayoutConstants {
     /** Per-row height assumption (dp). */
     const val CELL_HEIGHT_DP = 90
 
+    /** Font-size scale for past-day temperature labels relative to today/future labels. */
+    const val PAST_TEMP_LABEL_SCALE = 0.85f
+
     /**
      * Bias added to the width before dividing by [cellWidthDp] (55dp below 436dp, 61dp to 608dp, 67dp from
      * there).

@@ -69,7 +69,6 @@ internal class DailyGraphPaintSet(
 /** Thread-safe bounded cache for immutable daily graph paint templates. */
 internal object DailyGraphPaintCache {
     private const val CACHE_SIZE = 3
-    private const val PAST_TEMP_SCALE = 0.9f
     private const val LABEL_SHADOW_RADIUS_DP = 2.5f
     private const val LABEL_SHADOW_DY_DP = 1f
     private val COLOR_LABEL_GRAY = 0xFFAAAAAA.toInt()
@@ -163,7 +162,7 @@ internal object DailyGraphPaintCache {
                 pastTempTextPaint =
                     createTextPaint(
                         DailyBarRenderer.COLOR_OBSERVED_RED,
-                        layout.tempLabelHeight * PAST_TEMP_SCALE,
+                        layout.tempLabelHeight * com.weatherwidget.shared.graph.DailyLayoutConstants.PAST_TEMP_LABEL_SCALE,
                     ),
                 todayTempTextPaint = createTextPaint(COLOR_TODAY_TEXT, layout.tempLabelHeight),
                 rainTextPaint =

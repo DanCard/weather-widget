@@ -425,7 +425,8 @@ fun DailyForecastGraph(
             // Matching Android: both highs take the 2% two-label shrink; the forecast — the
             // secondary number — shrinks further ONLY when the two labels would collide at full
             // size (DualHighLabel.forecastFontScale), decided inside the room-test block below.
-            val dualBase = DESKTOP_TEMP_LABEL_BASE_SP * scale * DualHighLabel.TWO_LABEL_FONT_SCALE
+            val pastScale = if (day.isPast) com.weatherwidget.shared.graph.DailyLayoutConstants.PAST_TEMP_LABEL_SCALE else 1f
+            val dualBase = DESKTOP_TEMP_LABEL_BASE_SP * scale * DualHighLabel.TWO_LABEL_FONT_SCALE * pastScale
             var dualForecastScale = 1f
             // Extra raise for the higher-valued label when the pair falls just short of the room
             // test, decided in the room-test block and reused verbatim by the draw below so both
@@ -536,7 +537,7 @@ fun DailyForecastGraph(
                 else day.solidHigh ?: day.forecastHigh ?: day.snapshotHigh ?: day.ghostHigh
                 if (singleHigh != null) {
                     val highLabelText = formatHighTemp(singleHigh, day, useCelsius)
-                    val highSize = tempFontSize(highLabelText, DESKTOP_TEMP_LABEL_BASE_SP * scale)
+                    val highSize = tempFontSize(highLabelText, DESKTOP_TEMP_LABEL_BASE_SP * scale * pastScale)
                     // Thermostat (observed) color whenever the printed number IS today's observed
                     // high — before 5pm too, when the day already ran hotter than forecast (shared
                     // rule, matches Android). The dual label above stays on the 5pm gate.
@@ -588,7 +589,7 @@ fun DailyForecastGraph(
             }
             if (lowForLabel != null) {
                 val lowLabelText = formatTemp(lowForLabel, day)
-                val lowSize = tempFontSize(lowLabelText, DESKTOP_LOW_TEMP_LABEL_BASE_SP * scale)
+                val lowSize = tempFontSize(lowLabelText, DESKTOP_LOW_TEMP_LABEL_BASE_SP * scale * pastScale)
                 // Thermostat (observed) color whenever the printed number IS the actual: a past day's
                 // observed low, and today's once the observed low is what prints (the shared rule —
                 // before the low settles too, when the night already went colder than forecast). A forecast
