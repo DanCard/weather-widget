@@ -570,14 +570,12 @@ class DesktopWeatherService(
     }
 
     /**
-     * A model feed through the shared fetcher (WeatherAPI gained a path here; it had none). Only the
-     * forecast-carried currents (OpenWeatherMap, WeatherAPI) name a provider current, as OWM did
-     * before the move: Open-Meteo's header resolves from its forecast timeline, Tomorrow.io's from
-     * its rows.
+     * A model feed through the shared fetcher, returning both its observation rows and its
+     * provider current reading (matching Android's `CurrentTempRepository.fetchCurrentConditions`).
      */
     private suspend fun fetchCurrentConditions(feed: WeatherSource): RawFetch {
         val result = currentConditions.fetch(feed, latitude, longitude) ?: return RawFetch()
-        val current = result.current?.takeIf { feed == WeatherSource.OPEN_WEATHER_MAP || feed == WeatherSource.WEATHER_API }
+        val current = result.current
         return RawFetch(
             rawObservations = result.readings,
             providerCurrentTemp = current?.temperature,
