@@ -46,10 +46,15 @@ class ForecastComparisonSourceSyncRoboTest {
     @org.junit.After
     fun closeOpenedActivities() {
         opened.forEach { runCatching { it.pause().stop().destroy() }.onFailure { e -> println("teardown: ${e.message}") } }
+        com.weatherwidget.data.local.WeatherDatabase.resetInstanceForTesting()
     }
 
     @Before
     fun setup() {
+        // The app's WeatherDatabase singleton is JVM-wide: an earlier class's Forecast Comparison
+        // switch (ForecastComparisonReloadOnReturnRoboTest) was counted here as a second switch once
+        // the Long shards put it first in the same JVM. Start from this test's own empty database.
+        com.weatherwidget.data.local.WeatherDatabase.resetInstanceForTesting()
         context = ApplicationProvider.getApplicationContext<Context>()
         stateManager = WidgetStateManager(context)
     }

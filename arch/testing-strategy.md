@@ -73,6 +73,15 @@ Useful Gradle tasks when not using the scripts:
 
 `:shared` is almost entirely Short; its few Medium and Long classes are desktop SQLite tests and liveness tests. Whole-module `:shared:test` and `:desktop:test` also run category validation.
 
+### App Long bucket: work stealing
+
+`:app:testLongDebugUnitTest[Fresh]` does not hand classes to its forks. It runs only `LongWorkStealingSuite1..4` (`app/src/test/java/com/weatherwidget/test/LongWorkStealingSuite.kt`), one per fork, and each suite claims and runs `LongDuration` classes until none are left, so every fork ends within about a second of the others. Claims are files in `app/build/long-test-claims/<task>/`, emptied at the start of every run. Classes are claimed longest first, using the durations the previous run saved in `app/build/long-test-durations/`; Gradle does not track those, so they never invalidate a cached run. Evidence and timings: `performance/261201-long-unit-test-shard-balancing.md`.
+
+- Gradle reports each class under its own name (one XML per class) and prefixes log lines with the suite: `LongWorkStealingSuite3 > SomeTest > case PASSED`.
+- `--tests` on the Long task matches only the suites, so it runs nothing. Run one class with `./gradlew :app:testDebugUnitTest --tests '*SomeTest'`.
+- The class order changes from run to run, so state one class leaves in the JVM (statics, singletons, stray coroutines) can fail a different class each time. Reset that state in the class that owns or reads it; don't rely on the order.
+- To diagnose a Long failure that passes alone, rebuild its fork's class sequence from the unit log (the `LongWorkStealingSuiteN >` lines before it) and replay those classes in order in one JVM, for example from a temporary test that calls `JUnitCore().run(...)` for each one. A `kotlinx.coroutines.test.UncaughtExceptionsBeforeTest` carries the stray exception as a suppressed exception. A failure that a replay can't reproduce usually comes from background work (a coroutine or provider job) that outlived its test.
+
 ## Canonical test commands
 
 Run the full gate from the repository root:

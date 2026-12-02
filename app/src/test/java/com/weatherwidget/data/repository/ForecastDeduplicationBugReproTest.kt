@@ -75,17 +75,22 @@ class ForecastDeduplicationBugReproTest {
         // comparison after a regression — so the key assertion is that the newest row carries the good
         // (non-null) high temp.
 
+        // Each batch is a distinct fetch: fetchedAt (= nowMs) is part of the forecasts primary key, so two
+        // saves in the same millisecond replaced each other and left 2 rows (seen 2026-12-01 once the
+        // Long work-stealing order ran this class in a warm, fast JVM).
+        val t0 = System.currentTimeMillis()
+
         // 1. Save a good forecast (Batch 1)
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = tomorrow, source = "NWS", highTemp = 80f, lowTemp = 54f)),
-            LAT, LON, "NWS", lastConfirmedAt = 1000L
+            LAT, LON, "NWS", lastConfirmedAt = 1000L, nowMs = t0
         )
         assertEquals(1, db.forecastDao().getCount())
 
         // 2. Save a regressed forecast (missing high) (Batch 2) — different, so it is a new row.
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = tomorrow, source = "NWS", highTemp = null, lowTemp = 54f)),
-            LAT, LON, "NWS", lastConfirmedAt = 2000L
+            LAT, LON, "NWS", lastConfirmedAt = 2000L, nowMs = t0 + 1
         )
         assertEquals(2, db.forecastDao().getCount())
 
@@ -93,7 +98,7 @@ class ForecastDeduplicationBugReproTest {
         // dedup must NOT skip it.
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = tomorrow, source = "NWS", highTemp = 80f, lowTemp = 54f)),
-            LAT, LON, "NWS", lastConfirmedAt = 3000L
+            LAT, LON, "NWS", lastConfirmedAt = 3000L, nowMs = t0 + 2
         )
 
         val count = db.forecastDao().getCount()

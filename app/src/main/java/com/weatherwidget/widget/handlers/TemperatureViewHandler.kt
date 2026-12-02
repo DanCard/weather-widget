@@ -25,6 +25,8 @@ import com.weatherwidget.widget.WidgetStateManager
 import com.weatherwidget.widget.WidgetTimedRepaintGate
 import java.time.LocalDateTime
 import java.util.concurrent.ConcurrentHashMap
+import kotlinx.coroutines.CoroutineExceptionHandler
+import kotlinx.coroutines.CoroutineName
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.SupervisorJob
@@ -36,7 +38,14 @@ object TemperatureViewHandler {
     private const val TAG = "TemperatureViewHandler"
     private const val CURRENT_TEMP_FOLLOW_UP_EPSILON = 0.05f
     private const val STARTUP_FULL_GRAPH_REFRESH_DELAY_MS = 200L
-    private val asyncScope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
+    // Follow-ups (current-temp refinement, startup full-graph repaint) are best effort: one that
+    // throws is logged, not left to crash the process. In unit tests a startup follow-up outlived its
+    // test's Robolectric sandbox and its uncaught exception failed the next test in that JVM (2026-12-01).
+    private val asyncScope = CoroutineScope(
+        SupervisorJob() + Dispatchers.Default + CoroutineExceptionHandler { context, e ->
+            Log.e(TAG, "Async follow-up failed: ${context[CoroutineName]?.name ?: "unnamed"}", e)
+        },
+    )
     private val refinementJobs = ConcurrentHashMap<Int, Job>()
     private val fullGraphRefreshJobs = ConcurrentHashMap<Int, Job>()
 
@@ -370,7 +379,7 @@ object TemperatureViewHandler {
     ) {
         val appContext = params.context.applicationContext
         refinementJobs[params.appWidgetId]?.cancel()
-        refinementJobs[params.appWidgetId] = asyncScope.launch {
+        refinementJobs[params.appWidgetId] = asyncScope.launch(CoroutineName("currentTempRefinement widget=${params.appWidgetId}")) {
             val refined =
                 CurrentTempResolutionHelper.header(
                     now = params.now,
@@ -438,7 +447,7 @@ object TemperatureViewHandler {
     ) {
         val appContext = context.applicationContext
         fullGraphRefreshJobs[appWidgetId]?.cancel()
-        fullGraphRefreshJobs[appWidgetId] = asyncScope.launch {
+        fullGraphRefreshJobs[appWidgetId] = asyncScope.launch(CoroutineName("startupFullGraphRefresh widget=$appWidgetId")) {
             val appLogDao = WeatherDatabase.getDatabase(appContext).appLogDao()
             try {
                 delay(STARTUP_FULL_GRAPH_REFRESH_DELAY_MS)

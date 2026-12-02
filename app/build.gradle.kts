@@ -416,8 +416,32 @@ afterEvaluate {
             if (forceExecution) {
                 outputs.upToDateWhen { false }
             }
-            useJUnit {
-                includeCategories(categoryClassName)
+            if (bucketName == "Long") {
+                // Work stealing (com.weatherwidget.test.LongWorkStealingSuite; see
+                // performance/261201-long-unit-test-shard-balancing.md): run only the four suites,
+                // one per fork. Each claims and runs LongDuration classes until none are left, so
+                // no fork idles while another still has a queue. The suites check the category
+                // themselves: a category filter here would drop them (they carry none).
+                include("com/weatherwidget/test/LongWorkStealingSuite*.class")
+                val claimDir = layout.buildDirectory.dir("long-test-claims/$name").get().asFile
+                systemProperty("weatherwidget.longTests.claimDir", claimDir.absolutePath)
+                // Lazy: the dirs include ASM-transform outputs that exist only at execution time.
+                val classDirs = baseTask.testClassesDirs
+                jvmArgumentProviders.add(
+                    CommandLineArgumentProvider { listOf("-Dweatherwidget.longTests.classDirs=${classDirs.asPath}") },
+                )
+                // Measured per-class seconds for the claim order. Deliberately not a task input.
+                systemProperty(
+                    "weatherwidget.longTests.durationsDir",
+                    layout.buildDirectory.dir("long-test-durations").get().asFile.absolutePath,
+                )
+                // A claim left from an earlier run would skip that class; start every run empty.
+                doFirst { claimDir.deleteRecursively() }
+                useJUnit()
+            } else {
+                useJUnit {
+                    includeCategories(categoryClassName)
+                }
             }
         }
     }

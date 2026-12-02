@@ -14,6 +14,7 @@ import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.test.category.LongDuration
 import com.weatherwidget.testutil.TestDatabase
 import kotlinx.coroutines.runBlocking
+import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
@@ -40,15 +41,27 @@ class UiTickSchedulingTest {
     private val alarmManager get() = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
     private val powerManager get() = context.getSystemService(Context.POWER_SERVICE) as PowerManager
 
+    private lateinit var db: WeatherDatabase
+
     @Before
     fun setup() {
-        WeatherDatabase.setDatabaseForTesting(TestDatabase.create())
+        db = TestDatabase.create()
+        WeatherDatabase.setDatabaseForTesting(db)
         WorkManagerTestInitHelper.initializeTestWorkManager(
             context,
             Configuration.Builder()
                 .setExecutor(SynchronousExecutor())
                 .build(),
         )
+    }
+
+    @After
+    fun tearDown() {
+        db.close()
+        // Also clears the process-wide isTesting flag setDatabaseForTesting turned on. Without it
+        // the next class in this JVM saw "_test"-suffixed work names (WorkTestModeTaint) and
+        // WeatherWidgetProviderEnqueuePolicyTest failed once Long shards changed class order.
+        WeatherDatabase.setIsTesting(false)
     }
 
     private fun tickInfos(): List<WorkInfo> =

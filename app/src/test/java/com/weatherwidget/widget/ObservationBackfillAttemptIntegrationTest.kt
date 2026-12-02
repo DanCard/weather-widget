@@ -63,6 +63,9 @@ class ObservationBackfillAttemptIntegrationTest {
         stateManager = WidgetStateManager(context)
         // Long past any startup cooldown, so the worker runs the backfill handler.
         WeatherWidgetWorker.startupCooldownProvider = { StartupCooldown(processStartElapsedMs = -3_600_000L) }
+        // The repaint gate is process-wide: a tap another class recorded moments earlier made the worker
+        // defer the backfill ("busy_at_start") and return success (2026-12-01, Long work stealing).
+        com.weatherwidget.widget.WidgetTimedRepaintGate.gate.resetForTesting()
     }
 
     @After

@@ -51,6 +51,9 @@ class BugReportActivityRobolectricTest {
         androidx.core.content.FileProvider::class.java.getDeclaredField("sCache").apply { isAccessible = true }
             .let { (it.get(null) as MutableMap<*, *>).clear() }
         com.weatherwidget.widget.WidgetViewsHistory.resetForTest()
+        // Process-wide like WidgetViewsHistory: a header an earlier class rendered for widget #1
+        // read as this test's widget once the Long work-stealing order put that class first.
+        com.weatherwidget.widget.handlers.HeaderFitPersistLog.resetLatestForTest()
         WidgetStateManager.setPrefsNameOverrideForTesting(null)
         clearTestPrefs("weather_widget_prefs")
         clearTestPrefs("widget_state_prefs")
@@ -65,6 +68,21 @@ class BugReportActivityRobolectricTest {
         clearTestPrefs("weather_widget_prefs")
         clearTestPrefs("widget_state_prefs")
         clearTestPrefs("weather_prefs")
+    }
+
+    /**
+     * A widget bound to the provider without running it. createWidget() also runs the provider, whose
+     * async resize render outlived its test and raced the next test's display setup (ThreadedRenderer
+     * "lightZ must be a finite positive, given=Infinity", 2026-12-01). These tests push or record what
+     * the report reads themselves.
+     */
+    private fun boundWidget(appWidgetManager: android.appwidget.AppWidgetManager): Int {
+        val widgetId = android.appwidget.AppWidgetHost(context, 1).allocateAppWidgetId()
+        shadowOf(appWidgetManager).bindAppWidgetId(
+            widgetId,
+            android.content.ComponentName(context, com.weatherwidget.widget.WeatherWidgetProvider::class.java),
+        )
+        return widgetId
     }
 
     private fun clearTestPrefs(name: String) {
@@ -115,9 +133,8 @@ class BugReportActivityRobolectricTest {
     @Test
     fun `diagnostics preview reports each widget's launcher-given size and view`() {
         val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
-        val shadowManager = shadowOf(appWidgetManager)
         val provider = android.content.ComponentName(context, com.weatherwidget.widget.WeatherWidgetProvider::class.java)
-        val widgetId = shadowManager.createWidget(com.weatherwidget.widget.WeatherWidgetProvider::class.java, R.layout.widget_weather)
+        val widgetId = boundWidget(appWidgetManager)
         appWidgetManager.updateAppWidgetOptions(
             widgetId,
             android.os.Bundle().apply {
@@ -237,7 +254,7 @@ class BugReportActivityRobolectricTest {
         }
         // A widget the app has actually pushed, so the report can draw it.
         val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
-        val widgetId = shadowOf(appWidgetManager).createWidget(com.weatherwidget.widget.WeatherWidgetProvider::class.java, R.layout.widget_weather)
+        val widgetId = boundWidget(appWidgetManager) // bind only; see boundWidget
         appWidgetManager.updateAppWidgetOptions(
             widgetId,
             android.os.Bundle().apply {
@@ -326,7 +343,7 @@ class BugReportActivityRobolectricTest {
     @Test
     fun `diagnostics preview reports each widget's latest header decision`() {
         val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
-        val widgetId = shadowOf(appWidgetManager).createWidget(com.weatherwidget.widget.WeatherWidgetProvider::class.java, R.layout.widget_weather)
+        val widgetId = boundWidget(appWidgetManager) // bind only; see boundWidget
         val measured = com.weatherwidget.shared.util.HeaderFit.Measured(width = 420f, rightCluster = 150f, gap = 12f, baseButtons = 3, buttonWidth = 100f)
         val hidden = com.weatherwidget.shared.util.HeaderFit.Plan(placement = com.weatherwidget.shared.util.HeaderFit.ButtonPlacement.HIDDEN)
         com.weatherwidget.widget.handlers.HeaderFitPersistLog.record(context, widgetId, "daily", 140f, 1f, hidden, measured)

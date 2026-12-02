@@ -38,6 +38,10 @@ internal object HeaderFitPersistLog {
     fun latestShortLines(appWidgetId: Int): Map<String, String> =
         latest[appWidgetId]?.toSortedMap()?.mapValues { it.value.short }.orEmpty()
 
+    /** Unit tests share one JVM per fork, and Robolectric reuses widget ids from 1 in every test. */
+    @androidx.annotation.VisibleForTesting
+    internal fun resetLatestForTest() = latest.clear()
+
     fun record(
         context: Context,
         appWidgetId: Int,
