@@ -134,7 +134,9 @@ When changing documented behavior, update the relevant living document in the sa
   existing plan.
 - Dated plans, summaries, notes, and session logs are historical records, not current documentation.
   Link to them for evidence without treating their old behavior as authoritative.
-- Session logs include user prompts and prefer numbered lists for long sequences.
+- Plans and session logs include the user's prompts verbatim in a `## User Prompts` section near the
+  top (a numbered list, one entry per prompt), updated as later prompts in the session refine the plan.
+  Prefer numbered lists for long sequences.
 - Commit messages use an imperative summary under 72 characters and a succinct bulleted or numbered
   body. Include related docs/tests and reference associated plan paths. Do not imitate older prose-heavy
   commit history.
