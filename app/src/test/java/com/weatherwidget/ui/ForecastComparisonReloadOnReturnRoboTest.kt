@@ -163,6 +163,51 @@ class ForecastComparisonReloadOnReturnRoboTest {
         assertEquals(2, loadsSoFar())
     }
 
+    /**
+     * Settings removes or adds a source while History is underneath. A removal writes nothing, so the
+     * stored-data reload never fired and "All sources" kept the removed row; now the return reloads once,
+     * and a removed viewed source falls to the first enabled one.
+     */
+    @Test
+    fun `returning after Settings changed the sources reloads once, and a removed viewed source moves on`() {
+        val controller = openComparison()
+        assertEquals(0, settledReloadLines(expected = 0))
+        assertEquals(1, loadsSoFar())
+        fun sourcesReloads() = org.robolectric.shadows.ShadowLog.getLogsForTag("ForecastComparisonViewLogic")
+            .count { it.msg.startsWith("HISTORY_SOURCES_CHANGED_RELOAD") }
+        fun settle() {
+            repeat(10) { org.robolectric.shadows.ShadowLooper.idleMainLooper(); Thread.sleep(20) }
+        }
+
+        // Unchanged return: nothing.
+        controller.pause().resume()
+        settle()
+        assertEquals(0, sourcesReloads())
+        assertEquals(1, loadsSoFar())
+
+        // Settings removes NWS, the viewed source, and nothing is written to the DB.
+        controller.pause()
+        WidgetStateManager(context).setVisibleSourcesOrder(listOf(WeatherSource.OPEN_METEO))
+        controller.resume()
+        settle()
+        println("sources reload lines: ${org.robolectric.shadows.ShadowLog.getLogsForTag("ForecastComparisonViewLogic").map { it.msg }}")
+        assertEquals("one reload for the removal", 1, sourcesReloads())
+        assertEquals(2, loadsSoFar())
+        assertEquals(
+            WeatherSource.OPEN_METEO.shortDisplayName,
+            controller.get().findViewById<android.widget.TextView>(com.weatherwidget.R.id.api_source_button).text.toString(),
+        )
+
+        // Settings adds NWS back: one more reload; the viewed source stays.
+        controller.pause()
+        WidgetStateManager(context).setVisibleSourcesOrder(listOf(WeatherSource.OPEN_METEO, WeatherSource.NWS))
+        controller.resume()
+        settle()
+        assertEquals("one reload for the addition", 2, sourcesReloads())
+        assertEquals(3, loadsSoFar())
+        assertEquals("no stored-data reload involved", 0, settledReloadLines(expected = 0))
+    }
+
     @Test
     fun `a newer load cancels the slower one before it paints`() {
         val controller = openComparison()

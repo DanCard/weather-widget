@@ -217,6 +217,9 @@ class ForecastComparisonActivity : AppCompatActivity() {
      */
     private var dataJob: Job? = null
 
+    /** The enabled sources [loadData] last loaded with: a Settings add/remove/reorder reloads on return. */
+    private var loadedSources: List<WeatherSource>? = null
+
     /** When [loadData] last ran: today's high line is decided then, so a later 2pm/5pm boundary reloads. */
     private var loadedAt: LocalDateTime = LocalDateTime.now()
     private var comparisonJob: Job? = null
@@ -343,6 +346,25 @@ class ForecastComparisonActivity : AppCompatActivity() {
         lifecycleScope.launch {
             repeatOnLifecycle(Lifecycle.State.RESUMED) { reloadAtTodayHighBoundaries() }
         }
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) { reloadIfSourcesChanged() }
+        }
+    }
+
+    /**
+     * Back from Settings with sources added, removed or reordered: reload so "All sources" and the
+     * accuracy summary list the new set. A removal writes nothing, so [watchStoredData]'s stored-data
+     * reload never fires for it. A removed viewed source falls to the first enabled one.
+     */
+    private fun reloadIfSourcesChanged() {
+        val current = effectiveVisibleSources()
+        val loaded = loadedSources
+        if (!ForecastComparisonViewLogic.sourcesChangedSinceLoad(loaded, current)) return
+        ForecastComparisonViewLogic.logSourcesChangedReload(checkNotNull(loaded), current)
+        cachedRequestedSource = ForecastComparisonViewLogic.sourceForList(cachedRequestedSource, current)
+        updateApiSourceButton()
+        loadData(targetDate, targetLat, targetLon, targetLocalDate, cachedRequestedSource)
+        loadAccuracySummary(targetLat, targetLon)
     }
 
     /**
@@ -402,6 +424,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val targetDateEpoch = date.toEpochDay() * WidgetConstants.MS_IN_A_DAY
         dataSeen.markLoaded() // before any read: a write landing mid-load must still read as a change
         loadedAt = LocalDateTime.now()
+        loadedSources = effectiveVisibleSources()
         loadSourceComparison(date, lat, lon)
         dataJob?.cancel()
         dataJob = lifecycleScope.launch(Dispatchers.IO) {

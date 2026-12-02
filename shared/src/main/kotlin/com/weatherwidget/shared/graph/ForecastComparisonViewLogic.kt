@@ -232,6 +232,27 @@ object ForecastComparisonViewLogic {
         WeatherSource.fromDisplaySourceOrNull(rawSource)
 
     /**
+     * Whether the screen must reload because Settings added, removed or reordered sources since its
+     * last load. A removed source writes nothing, so the stored-data reloads never fire for it, and an
+     * added one fires only once its first fetch lands. Null [loaded] = no load yet (the screen runs its own).
+     */
+    fun sourcesChangedSinceLoad(loaded: List<WeatherSource>?, current: List<WeatherSource>): Boolean =
+        loaded != null && loaded != current
+
+    /** The source to keep viewing once the enabled list is [visible]: [current] while still enabled, else the first. */
+    fun sourceForList(current: WeatherSource?, visible: List<WeatherSource>): WeatherSource? =
+        current?.takeIf { it in visible } ?: visible.firstOrNull()
+
+    /** Both platforms, one sparse line when [sourcesChangedSinceLoad] reloads the screen. */
+    fun logSourcesChangedReload(loaded: List<WeatherSource>, current: List<WeatherSource>) {
+        Log.i(
+            TAG,
+            "HISTORY_SOURCES_CHANGED_RELOAD from=${loaded.joinToString(",") { it.id }} " +
+                "to=${current.joinToString(",") { it.id }}",
+        )
+    }
+
+    /**
      * Format a directional bias for the accuracy summary (warmer actual → forecast ran "low").
      *
      * @param formatSuffix called with the formatted bias value (e.g. "1.2°") and whether the

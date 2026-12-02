@@ -261,13 +261,24 @@ internal fun ForecastComparisonContent(
         todayBoundaryReloads++
     }
 
-    LaunchedEffect(targetDate, source, config.lat, config.lon, dataUpdateCount, todayBoundaryReloads, config.settings.headerRainLookaheadHours) {
+    // The source list the current [data] was loaded with. Adding or removing a source in Settings
+    // changes only config (a removal writes nothing, so dataUpdateCount never bumps for it): reload on
+    // the list itself, in place, so "All sources" and the accuracy summary follow Settings at once.
+    var loadedSources by remember { mutableStateOf<List<WeatherSource>?>(null) }
+
+    LaunchedEffect(targetDate, source, visibleSources, config.lat, config.lon, dataUpdateCount, todayBoundaryReloads, config.settings.headerRainLookaheadHours) {
         val view = ForecastComparisonReload.View(targetDate, source, config.lat, config.lon)
         if (ForecastComparisonReload.showsLoading(loadedView, view)) loading = true
+        loadedSources?.let { loaded ->
+            if (ForecastComparisonViewLogic.sourcesChangedSinceLoad(loaded, visibleSources)) {
+                ForecastComparisonViewLogic.logSourcesChangedReload(loaded, visibleSources)
+            }
+        }
         data = withContext(Dispatchers.IO) {
             loadComparison(weatherDao, config, targetDate, source, visibleSources)
         }
         loadedView = view
+        loadedSources = visibleSources
         loading = false
     }
 

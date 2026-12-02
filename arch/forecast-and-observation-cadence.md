@@ -511,6 +511,12 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
   `SCREEN_RELOAD screen=history reason=stored_data_changed trigger=<resume|live>` at INFO. Source Error Details
   rebuilds itself (`recreate()`) and so reloads on return only. Weather Observations re-collects its Room flows
   when it returns to STARTED, and desktop windows reload on the daemon's data-updated signal.
+- **Forecast Comparison also reloads when Settings changes the source list.** A removed source writes
+  nothing, so the stored-data reload never fires for it (and an added one only once its first fetch lands).
+  Each load records the enabled list; Android compares it on every resume, desktop keys its load on the live
+  config's list. Add, remove or reorder reloads once in place (no "Loading…"), and a removed viewed source falls
+  to the first enabled one (`ForecastComparisonViewLogic.sourcesChangedSinceLoad` / `sourceForList`). Logs
+  `HISTORY_SOURCES_CHANGED_RELOAD from=<ids> to=<ids>` at INFO.
 - **Passive events are exempt**:
   - Background periodic worker ticks, power connect/disconnect events, screen unlock repaints
     (`EXTRA_PASSIVE = true`), and UI-only ticks do not check, update, or get blocked by this throttle.

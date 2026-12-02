@@ -251,6 +251,37 @@ class DesktopForecastComparisonSourcesTest {
         composeTestRule.onNodeWithTag("source_compare_apply_order").assertIsNotEnabled()
     }
 
+    /**
+     * Settings adds or removes a source while the window stays open: "All sources" follows at once.
+     * A removal writes nothing to the DB, so no dataUpdateCount bump reloads it; the old window kept
+     * the removed row until something else reloaded it.
+     */
+    @Test
+    fun `removing and adding a source in Settings updates the open window without a data write`() {
+        seed("NWS", 70f, 50f, ageMs = 3_600_000L)
+        seed("OPEN_METEO", 68f, 52f, ageMs = 2 * 3_600_000L)
+        val tomorrow = LocalDate.now().plusDays(1)
+        var liveConfig by mutableStateOf(config)
+        composeTestRule.setContent {
+            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = liveConfig, initialDate = tomorrow, onClose = {})
+        }
+        fun shown(text: String) = composeTestRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
+        composeTestRule.waitUntil(timeoutMillis = 10_000) { shown("Silur") }
+        assertTrue(shown("Meteo"))
+
+        // Settings removes Silurian; the window stays composed with the same dataUpdateCount.
+        liveConfig = liveConfig.copy(settings = liveConfig.settings.copy(visibleSources = listOf("NWS", "OPEN_METEO")))
+        composeTestRule.waitUntil(timeoutMillis = 10_000) { !shown("Silur") }
+        println("DesktopForecastComparisonSourcesTest after remove: Silur=${shown("Silur")} Meteo=${shown("Meteo")}")
+        assertTrue("remaining sources still listed", shown("Meteo"))
+
+        // Settings adds Silurian back (no fetch has landed yet): its blank row appears.
+        liveConfig = liveConfig.copy(settings = liveConfig.settings.copy(visibleSources = listOf("NWS", "OPEN_METEO", "SILURIAN")))
+        composeTestRule.waitUntil(timeoutMillis = 10_000) { shown("Silur") }
+        println("DesktopForecastComparisonSourcesTest after add: Silur=${shown("Silur")}")
+        composeTestRule.onNodeWithText("Loading…").assertDoesNotExist()
+    }
+
     @Test
     fun `graph mode toggle is hidden on today and shown on past days near the graphs`() {
         seed("NWS", 70f, 50f, ageMs = 3_600_000L, dayOffset = 0)
