@@ -317,4 +317,19 @@ class DailyHourlySummariesTest {
         val now = at(start, 9) + 24 * 60_000L
         assertEquals(at(start, 9) + 72 * 3_600_000L, DailyHourlySummaries.keepUntilMs(now, 72))
     }
+
+    @Test
+    fun `forDate reads cloud cover at the configured cloudCoverHour`() {
+        val rows = series(at(start, 0), at(start.plusDays(1), 12), cloud = { ms ->
+            when (ms) {
+                at(start, 12) -> 20
+                at(start, 15) -> 85
+                at(start, 22) -> 5
+                else -> 50
+            }
+        })
+        assertEquals(20, DailyHourlySummaries.forDate(rows, start, source, zone).noonCloudPercent)
+        assertEquals(85, DailyHourlySummaries.forDate(rows, start, source, zone, cloudCoverHour = 15).noonCloudPercent)
+        assertEquals(5, DailyHourlySummaries.forDate(rows, start, source, zone, cloudCoverHour = 22).noonCloudPercent)
+    }
 }

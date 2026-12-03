@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">प्रति घंटे सबसे अधिक संभावना, 20–8</string>
     <string name="source_compare_legend_amount">पूर्वानुमान कुल, 8–20</string>
     <string name="source_compare_legend_cloud">दोपहर 12 बजे बादल</string>
+    <string name="source_compare_legend_cloud_at">%1$s पर बादल का आवरण</string>
     <string name="source_compare_legend_bias">औसत पूर्वानुमानित अधिकतम घटा वास्तविक, पिछले 30 दिन (+ = अधिक गर्म)</string>
     <string name="source_compare_legend_age">स्रोत द्वारा इस पूर्वानुमान की अंतिम पुष्टि से; 24 घंटे बाद धूसर</string>
     <string name="source_compare_legend_star">स्रोत अब आज का डेटा नहीं भेजता (उसके दिन UTC पर चलते हैं); आयु उसके आख़िरी ऐसे पूर्वानुमान से है जिसमें आज था।</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">मासिक दृश्य खोलने के लिए दैनिक पूर्वानुमान हेडर में एक बटन दिखाएं</string>
     <string name="future_prior_forecast_label">आने वाले दिनों पर 24 घंटे पहले का पूर्वानुमान दिखाएं</string>
     <string name="future_prior_forecast_description">हर आने वाले दिन के पास एक पतली पट्टी जोड़ता है जो एक दिन पहले का पूर्वानुमान दिखाती है</string>
+    <string name="cloud_cover_hour_label">बादल आवरण मापने का घंटा</string>
+    <string name="cloud_cover_hour_description">दैनिक बार, आइकन और स्रोत तुलना तालिका के लिए बादल आवरण मापने हेतु दिन का घंटा। डिफ़ॉल्ट दोपहर है।</string>
+    <string name="cloud_cover_hour_noon">%1$s (दोपहर)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (मध्यरात्रि)</string>
+    <string name="cloud_cover_hour_current_button">वर्तमान घंटे पर सेट करें (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">डिफ़ॉल्ट पर सेट करें (दोपहर)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">भाषा</string>

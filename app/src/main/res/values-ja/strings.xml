@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">1時間ごとの最高確率、20〜8時</string>
     <string name="source_compare_legend_amount">予報合計、8〜20時</string>
     <string name="source_compare_legend_cloud">正午の雲量</string>
+    <string name="source_compare_legend_cloud_at">%1$sの雲量</string>
     <string name="source_compare_legend_bias">予報最高気温の平均から実測を引いた値、過去30日（+ = 高め）</string>
     <string name="source_compare_legend_age">提供元がこの予報を最後に確認してからの時間。24時間超は灰色</string>
     <string name="source_compare_legend_star">このソースは今日の分を送らなくなりました（日付が UTC 基準）。経過時間は今日を含んだ最後の予報からです。</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">日別予報のヘッダーに月表示を開くボタンを表示します</string>
     <string name="future_prior_forecast_label">今後の日に24時間前の予報を表示</string>
     <string name="future_prior_forecast_description">今後の各日の横に、1日前の予報を示す細いバーを追加します</string>
+    <string name="cloud_cover_hour_label">雲量の計測時刻</string>
+    <string name="cloud_cover_hour_description">日別バー、アイコン、およびデータソース比較表の雲量を計測する時刻。デフォルトは正午です。</string>
+    <string name="cloud_cover_hour_noon">%1$s（正午）</string>
+    <string name="cloud_cover_hour_midnight">%1$s（深夜0時）</string>
+    <string name="cloud_cover_hour_current_button">現在時刻付近に設定（%1$s）</string>
+    <string name="cloud_cover_hour_default_button">デフォルトに設定（正午）</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">言語</string>

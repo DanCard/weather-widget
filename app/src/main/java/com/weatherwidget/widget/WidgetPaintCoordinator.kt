@@ -277,9 +277,13 @@ internal class WidgetPaintCoordinator(
         //
         // Fire-and-forget on purpose. A move applies and enqueues its own refresh, which repaints;
         // blocking this paint on a Play services read would trade a visible delay for nothing.
-        launch {
-            runCatching { gpsResampler.maybeResample(context, trigger = "paint") }
-                .onFailure { Log.w(TAG, "Paint-time resample failed", it) }
+        // Skipped in instrumented test mode so an async GPS resample from one test cannot write
+        // the emulator's default GPS fix into a subsequent test's prefs (NoLocationWidgetIntegrationTest).
+        if (!com.weatherwidget.data.local.WeatherDatabase.isTestingMode()) {
+            launch {
+                runCatching { gpsResampler.maybeResample(context, trigger = "paint") }
+                    .onFailure { Log.w(TAG, "Paint-time resample failed", it) }
+            }
         }
 
         val paintOwed = widgetStateManager.isPaintOwed()

@@ -20,10 +20,12 @@ class DailyNoonCloudColumnTest {
     ) = DailyNoonCloudCover.forColumn(isPast, frozen, row, displaySource, climateNormal) { hourly }
 
     @Test
-    fun pastDayTakesTheFrozenValueThenHourly() {
-        assertEquals(40, column(isPast = true, frozen = 40, row = 90, hourly = 10))
-        // A past day never reads the forecast row.
-        assertEquals(10, column(isPast = true, frozen = null, row = 90, hourly = 10))
+    fun pastDayTakesHourlyThenTheFrozenValue() {
+        // Hourly wins when loaded so changing the cloud-cover measurement hour updates recent past days immediately.
+        assertEquals(10, column(isPast = true, frozen = 40, row = 90, hourly = 10))
+        // Past days without loaded hourly fall back to the frozen daily_history value (never the forecast row).
+        assertEquals(40, column(isPast = true, frozen = 40, row = 90, hourly = null))
+        assertNull(column(isPast = true, frozen = null, row = 90, hourly = null))
     }
 
     @Test

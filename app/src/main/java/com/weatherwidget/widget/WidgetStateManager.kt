@@ -118,6 +118,13 @@ class WidgetStateManager internal constructor(
         displayPreferences.setHeaderRainLookaheadHours(hours)
     }
 
+    /** Daily cloud-cover measurement hour (0..23, default 12 / noon; Settings slider spans 8am–8pm). */
+    fun getCloudCoverHour(): Int = displayPreferences.cloudCoverHour()
+
+    fun setCloudCoverHour(hour: Int) {
+        displayPreferences.setCloudCoverHour(hour)
+    }
+
     /** Shared cross-platform snapshot of all display settings. */
     fun getDisplaySettings(): com.weatherwidget.shared.settings.DisplaySettings =
         displayPreferences.snapshot()

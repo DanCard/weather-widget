@@ -72,6 +72,19 @@ internal class WeatherDisplayPreferences(
         ).apply()
     }
 
+    /** Daily cloud-cover measurement hour (0..23, default 12 / noon; Settings slider spans 8am–8pm). */
+    fun cloudCoverHour(): Int =
+        DisplaySettings.clampCloudCoverHour(
+            prefs.getInt(KEY_CLOUD_COVER_HOUR, DisplaySettings.DEFAULT_CLOUD_COVER_HOUR),
+        )
+
+    fun setCloudCoverHour(hour: Int) {
+        prefs.edit().putInt(
+            KEY_CLOUD_COVER_HOUR,
+            DisplaySettings.clampCloudCoverHour(hour),
+        ).apply()
+    }
+
     /** Configured span of the tight (NARROW) hourly view, in hours. Always within 4..8. */
     fun hourlyNarrowSpanHours(): Int =
         DisplaySettings.NARROW_ZOOM_SPAN.clamp(
@@ -133,6 +146,7 @@ internal class WeatherDisplayPreferences(
         personalStationDiscount = personalStationDiscountPercent(),
         hindcastMaxPriorAgeHours = hindcastMaxPriorAgeHours(),
         headerRainLookaheadHours = headerRainLookaheadHours(),
+        cloudCoverHour = cloudCoverHour(),
         useCelsius = useCelsius(),
         todayOverlayDelta = showTodayOverlayDelta(),
         todayOverlayDominantTemp = showTodayOverlayDominantTemp(),
@@ -153,6 +167,7 @@ internal class WeatherDisplayPreferences(
         const val KEY_PERSONAL_STATION_DISCOUNT = "personal_station_discount"
         const val KEY_HINDCAST_MAX_PRIOR_AGE_HOURS = "hindcast_max_prior_age_hours"
         const val KEY_HEADER_RAIN_LOOKAHEAD_HOURS = "header_rain_lookahead_hours"
+        const val KEY_CLOUD_COVER_HOUR = "cloud_cover_hour"
         const val KEY_HOURLY_NARROW_SPAN = "hourly_narrow_span_hours"
         const val KEY_MULTI_DAY_ZOOM = "hourly_multi_day_zoom_enabled"
         const val KEY_SHOW_TODAY_OVERLAY_DELTA = "show_today_overlay_delta"

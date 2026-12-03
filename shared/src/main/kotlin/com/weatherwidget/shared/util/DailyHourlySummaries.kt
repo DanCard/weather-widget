@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.util
 
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.shared.settings.DisplaySettings
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -61,6 +62,7 @@ object DailyHourlySummaries {
         // The site, for the fog's sunrise (MorningFog.predawn); null leaves fog full size.
         lat: Double? = null,
         lon: Double? = null,
+        cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): Summary {
         val dayStart = date.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
         val dayEnd = date.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
@@ -75,6 +77,7 @@ object DailyHourlySummaries {
                 displaySourceId = sourceId,
                 rowSourceId = sourceId,
                 zone = zoneId,
+                hour = cloudCoverHour,
             ),
             dayPrecipMax = maxima.dayMax.takeIf { dayCovered },
             dayPrecipPeakAt = maxima.dayPeakAt.takeIf { dayCovered },
@@ -95,9 +98,10 @@ object DailyHourlySummaries {
         date: LocalDate,
         sourceId: String,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): Summary = carryForward(
-        incoming = forDate(primary, date, sourceId, zoneId),
-        prior = if (secondary.isEmpty()) null else forDate(secondary, date, sourceId, zoneId),
+        incoming = forDate(primary, date, sourceId, zoneId, cloudCoverHour = cloudCoverHour),
+        prior = if (secondary.isEmpty()) null else forDate(secondary, date, sourceId, zoneId, cloudCoverHour = cloudCoverHour),
     )
 
     /**

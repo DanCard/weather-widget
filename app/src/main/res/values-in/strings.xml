@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">peluang per jam tertinggi, 20–08</string>
     <string name="source_compare_legend_amount">total prakiraan, 08–20</string>
     <string name="source_compare_legend_cloud">tutupan awan pukul 12 siang</string>
+    <string name="source_compare_legend_cloud_at">tutupan awan pukul %1$s</string>
     <string name="source_compare_legend_bias">rata-rata prakiraan maks dikurangi aktual, 30 hari terakhir (+ = lebih hangat)</string>
     <string name="source_compare_legend_age">sejak sumber terakhir mengonfirmasi prakiraan ini; abu-abu setelah 24 jam</string>
     <string name="source_compare_legend_star">Sumber tidak lagi mengirim hari ini (harinya mengikuti UTC); usia dihitung dari prakiraan terakhir yang memuatnya.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">Tampilkan tombol di header prakiraan harian untuk membuka tampilan bulanan</string>
     <string name="future_prior_forecast_label">Tampilkan prakiraan 24 jam lalu untuk hari mendatang</string>
     <string name="future_prior_forecast_description">Menambahkan bilah sempit di samping setiap hari mendatang yang menunjukkan prakiraan sehari sebelumnya</string>
+    <string name="cloud_cover_hour_label">Jam pengukuran tutupan awan</string>
+    <string name="cloud_cover_hour_description">Jam dalam sehari yang digunakan untuk mengukur tutupan awan bagi batang harian, ikon, dan tabel perbandingan sumber. Bawaannya tengah hari.</string>
+    <string name="cloud_cover_hour_noon">%1$s (tengah hari)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (tengah malam)</string>
+    <string name="cloud_cover_hour_current_button">Atur ke jam saat ini (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Atur ke bawaan (tengah hari)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Bahasa</string>

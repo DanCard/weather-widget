@@ -46,6 +46,8 @@ data class DesktopSettings(
     val hindcastMaxPriorAgeHours: Int = DisplaySettings.HINDCAST_MAX_PRIOR_AGE.default,
     // Forward window (1..8h, default 1) scanned for the header's rain % in daily & hourly views.
     val headerRainLookaheadHours: Int = DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+    // Daily cloud-cover measurement hour (0..23, default 12 / noon; Settings slider spans 8am–8pm).
+    val cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     // Locale-derived for a legacy/first-run config, then materialized by DesktopConfigStore on
     // every save so the daemon and UI cannot derive different defaults from their environments.
     val useCelsius: Boolean = desktopDefaultUseCelsius(),
@@ -73,6 +75,7 @@ data class DesktopSettings(
         personalStationDiscount = personalStationDiscount,
         hindcastMaxPriorAgeHours = hindcastMaxPriorAgeHours,
         headerRainLookaheadHours = headerRainLookaheadHours,
+        cloudCoverHour = cloudCoverHour,
         useCelsius = useCelsius,
         todayOverlayDelta = todayOverlayDelta,
         todayOverlayDominantTemp = todayOverlayDominantTemp,

@@ -208,6 +208,11 @@ object DailyColumnBuilder {
          * null when it saw nothing or nothing is stored (plans/261129-radar-observed-rain-history.md).
          */
         radar: com.weatherwidget.shared.radar.RadarRain.DayNight? = null,
+        /**
+         * Settings → Daily cloud cover measurement hour (0..23, default 12 / noon;
+         * plans/261203-cloud-cover-measurement-hour-setting.md).
+         */
+        cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): DailyColumn {
         // Radar yields to a gauge that filed the same shower across the 8pm split.
         val radar = radar?.yieldingToGauges(actual?.precipDayMm, actual?.precipNightMm)
@@ -522,6 +527,8 @@ object DailyColumnBuilder {
                 date = date,
                 displaySourceId = displaySourceId,
                 rowSourceId = rowSourceId,
+                zone = zone,
+                hour = cloudCoverHour,
             )
         }
         val rawCondition = forecast?.condition ?: actual?.condition ?: displaySnapshot?.condition

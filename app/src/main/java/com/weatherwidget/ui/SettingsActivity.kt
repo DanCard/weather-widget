@@ -148,6 +148,9 @@ class SettingsActivity : AppCompatActivity() {
         // Hourly graph zoom span slider
         setupHourlyZoomSpan()
 
+        // Daily View: cloud cover measurement hour slider + current-hour button
+        setupCloudCoverHour()
+
         // Personal weather station discount slider
         setupPersonalStationDiscount()
 
@@ -740,6 +743,87 @@ class SettingsActivity : AppCompatActivity() {
         }
     }
 
+    /** Overridable clock for Robolectric tests of the "Set to current hour" button. */
+    internal var cloudCoverNowProvider: () -> java.time.LocalDateTime = { java.time.LocalDateTime.now() }
+
+    /** Daily cloud-cover measurement hour: slider 8am–8pm, current-hour button may set any 0..23 hour; desktop: `CloudCoverHourSetting`. */
+    private fun setupCloudCoverHour() {
+        val spec = com.weatherwidget.shared.settings.DisplaySettings.CLOUD_COVER_HOUR_SLIDER
+        val seekBar = findViewById<SeekBar>(R.id.cloud_cover_hour_seekbar)
+        val valueLabel = findViewById<TextView>(R.id.cloud_cover_hour_value)
+        val minLabel = findViewById<TextView>(R.id.cloud_cover_hour_min)
+        val maxLabel = findViewById<TextView>(R.id.cloud_cover_hour_max)
+        val currentButton = findViewById<Button>(R.id.cloud_cover_hour_current_button)
+        val defaultButton = findViewById<Button>(R.id.cloud_cover_hour_default_button)
+
+        val use24h = android.text.format.DateFormat.is24HourFormat(this)
+        minLabel.text = com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(spec.min, use24h)
+        maxLabel.text = com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(spec.max, use24h)
+
+        val initialHour = widgetStateManager.getCloudCoverHour()
+        seekBar.max = spec.seekBarMax
+        seekBar.progress = spec.toSeekBarProgress(initialHour)
+        valueLabel.text = formatCloudCoverHourLabel(initialHour, use24h)
+
+        seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+            override fun onProgressChanged(sb: SeekBar?, progress: Int, fromUser: Boolean) {
+                if (!fromUser) return
+                val hour = spec.fromSeekBarProgress(progress)
+                valueLabel.text = formatCloudCoverHourLabel(hour, android.text.format.DateFormat.is24HourFormat(this@SettingsActivity))
+            }
+
+            override fun onStartTrackingTouch(sb: SeekBar?) {}
+
+            override fun onStopTrackingTouch(sb: SeekBar?) {
+                val progress = sb?.progress ?: return
+                val hour = spec.fromSeekBarProgress(progress)
+                widgetStateManager.setCloudCoverHour(hour)
+                valueLabel.text = formatCloudCoverHourLabel(hour, android.text.format.DateFormat.is24HourFormat(this@SettingsActivity))
+                Log.d("SETTINGS", "Daily cloud cover hour set to $hour")
+                repaintWidgets()
+            }
+        })
+
+        currentButton.setOnClickListener {
+            val hour = com.weatherwidget.shared.settings.DisplaySettings.approximateCurrentHour(cloudCoverNowProvider())
+            widgetStateManager.setCloudCoverHour(hour)
+            seekBar.progress = spec.toSeekBarProgress(hour)
+            valueLabel.text = formatCloudCoverHourLabel(hour, android.text.format.DateFormat.is24HourFormat(this))
+            refreshCloudCoverCurrentButton()
+            Log.d("SETTINGS", "Daily cloud cover hour set to $hour (current-hour button)")
+            repaintWidgets()
+        }
+        defaultButton.setOnClickListener {
+            val hour = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR
+            widgetStateManager.setCloudCoverHour(hour)
+            seekBar.progress = spec.toSeekBarProgress(hour)
+            valueLabel.text = formatCloudCoverHourLabel(hour, android.text.format.DateFormat.is24HourFormat(this))
+            Log.d("SETTINGS", "Daily cloud cover hour set to $hour (default-noon button)")
+            repaintWidgets()
+        }
+        refreshCloudCoverCurrentButton()
+    }
+
+    internal fun refreshCloudCoverCurrentButton() {
+        val currentButton = findViewById<Button>(R.id.cloud_cover_hour_current_button) ?: return
+        val use24h = android.text.format.DateFormat.is24HourFormat(this)
+        val approxHour = com.weatherwidget.shared.settings.DisplaySettings.approximateCurrentHour(cloudCoverNowProvider())
+        currentButton.text = getString(
+            R.string.cloud_cover_hour_current_button,
+            com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(approxHour, use24h),
+        )
+    }
+
+    private fun formatCloudCoverHourLabel(hour: Int, use24h: Boolean): String {
+        val clamped = com.weatherwidget.shared.settings.DisplaySettings.clampCloudCoverHour(hour)
+        val formatted = com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(clamped, use24h)
+        return when (clamped) {
+            12 -> getString(R.string.cloud_cover_hour_noon, formatted)
+            0 -> getString(R.string.cloud_cover_hour_midnight, formatted)
+            else -> formatted
+        }
+    }
+
     private fun setupPersonalStationDiscount() {
         bindSlider(
             seekBarId = R.id.personal_station_discount_seekbar,
@@ -810,6 +894,7 @@ class SettingsActivity : AppCompatActivity() {
         // and the rows built in onCreate would otherwise keep showing it ticked.
         refreshLocationLabel()
         refreshPreviousLocationButton()
+        refreshCloudCoverCurrentButton()
         rebuildSourceRows()
         widgetStateManager.registerPreferenceListener(watchPrefsListener)
         // Catch a fire that landed while this screen was in the background — the listener only

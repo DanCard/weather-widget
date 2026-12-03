@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">plus forte probabilité horaire, 20 h–8 h</string>
     <string name="source_compare_legend_amount">total prévu, 8 h–20 h</string>
     <string name="source_compare_legend_cloud">couverture nuageuse à midi</string>
+    <string name="source_compare_legend_cloud_at">couverture nuageuse à %1$s</string>
     <string name="source_compare_legend_bias">max prévu moyen moins le réel, 30 derniers jours (+ = trop chaud)</string>
     <string name="source_compare_legend_age">depuis la dernière confirmation de cette prévision par la source ; gris après 24 h</string>
     <string name="source_compare_legend_star">La source n\'envoie plus aujourd\'hui (ses jours suivent l\'UTC) ; l\'âge est celui de sa dernière prévision qui l\'incluait.</string>
@@ -282,6 +283,12 @@
     <string name="daily_zoom_out_header_description">Afficher un bouton dans l’en-tête des prévisions quotidiennes pour ouvrir la vue par mois</string>
     <string name="future_prior_forecast_label">Afficher la prévision d\'il y a 24 h pour les jours à venir</string>
     <string name="future_prior_forecast_description">Ajoute une barre étroite à côté de chaque jour à venir indiquant la prévision de la veille</string>
+    <string name="cloud_cover_hour_label">Heure de mesure de la nébulosité</string>
+    <string name="cloud_cover_hour_description">Heure de la journée utilisée pour mesurer la couverture nuageuse des barres quotidiennes, des icônes et du tableau comparatif. Par défaut : midi.</string>
+    <string name="cloud_cover_hour_noon">%1$s (midi)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (minuit)</string>
+    <string name="cloud_cover_hour_current_button">Régler sur l\'heure actuelle (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Rétablir par défaut (midi)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Langue</string>

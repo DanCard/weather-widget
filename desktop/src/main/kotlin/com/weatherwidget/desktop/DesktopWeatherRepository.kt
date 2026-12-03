@@ -87,6 +87,8 @@ class DesktopWeatherRepository(
     private val weatherSource: String,
     private val personalStationWeight: Double = 1.0,
     private val currentTimeMillis: () -> Long = System::currentTimeMillis,
+    /** Live daily cloud-cover measurement hour (0..23, default 12 / noon). */
+    private val cloudCoverHour: () -> Int = { com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
     /**
      * Whether nobody is using the machine, for housekeeping (user, 2026-10-09; Android's
      * `HistoryPruneWorker` waits for charging + device idle). An undetectable screen state counts as
@@ -844,7 +846,7 @@ class DesktopWeatherRepository(
         // Tomorrow's Timeline response also contains a revised six-hour lookback; that slice belongs
         // only in observations and never reaches the forecast tables (it is `subHourly`, not `hourly`).
         val persisted = ForecastPersistRun(
-            DesktopForecastPersistHost(weatherDao, weatherSource, latitude, longitude),
+            DesktopForecastPersistHost(weatherDao, weatherSource, latitude, longitude, cloudCoverHour = cloudCoverHour()),
         ).persist(
             ForecastPersistRun.Fetch(
                 hourly = result.hourly,
@@ -1168,7 +1170,7 @@ class DesktopWeatherRepository(
     internal suspend fun settlePastForecastOverlays(now: Long) =
         dailyHistoryRun.settlePastForecastOverlays(latitude, longitude, now)
 
-    private val dailyHistoryRun = DailyHistoryRun(DesktopDailyHistoryHost(weatherDao))
+    private val dailyHistoryRun = DailyHistoryRun(DesktopDailyHistoryHost(weatherDao, cloudCoverHour))
 
     /**
      * One-time scrub of app_logs rows that still embed API credentials (Ktor exception text

@@ -414,7 +414,14 @@ internal class ForecastFetchCoordinator(
         recordProductQuotas(source, result)
         if (source != WeatherSource.NWS) saveProviderActuals(source, result, latitude, longitude)
         ForecastPersistRun(
-            hourlyStore.forecastPersistHost(snapshotStore.forecastDao, appLogDao, source.id, latitude, longitude),
+            hourlyStore.forecastPersistHost(
+                snapshotStore.forecastDao,
+                appLogDao,
+                source.id,
+                latitude,
+                longitude,
+                cloudCoverHour = WidgetStateManager(context).getCloudCoverHour(),
+            ),
         ).persist(
             ForecastPersistRun.Fetch(
                 hourly = result.hourly,

@@ -42,6 +42,8 @@ limits a task to one platform.
 9. **Keep living documentation current.** Whenever behavior, cadences, timeouts, retries, schemas,
    or workflows change, check `arch/` (including `arch/ARCHITECTURE.md` and the relevant topic doc)
    and update it in the same change.
+10. **Always fix test flakes.** Never dismiss or simply re-run past a flaky test failure, even if
+    it looks unrelated to the current change. Investigate its root cause from logs/code and fix it.
 
 ### Definition of Done (before reporting completion)
 

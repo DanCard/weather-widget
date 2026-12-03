@@ -88,6 +88,8 @@ internal fun DaySourceComparisonTable(
     onApplyOrder: (List<DaySourceComparison.Row>) -> Unit = {},
     /** The header's lookahead, named in the Now legend line. */
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+    /** Settings → Daily cloud-cover measurement hour, named in the Cloud legend line. */
+    cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
 ) {
     val dayName = date.dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.getDefault())
     val monthName = date.month.getDisplayName(TextStyle.SHORT, Locale.getDefault())
@@ -155,7 +157,7 @@ internal fun DaySourceComparisonTable(
                     )
                 }
                 Text(
-                    legendText(layout.showAmount, DaySourceComparison.showStarNote(cells), layout.showHeaderRain, rainLookaheadHours),
+                    legendText(layout.showAmount, DaySourceComparison.showStarNote(cells), layout.showHeaderRain, rainLookaheadHours, cloudCoverHour),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
                     fontSize = 12.sp,
@@ -190,12 +192,20 @@ internal fun legendText(
     showStar: Boolean,
     showHeaderRain: Boolean = false,
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+    cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
+    use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
 ): AnnotatedString = buildAnnotatedString {
     DaySourceComparison.legendColumns(showAmount, showHeaderRain).forEachIndexed { i, column ->
         if (i > 0) append("\n")
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(HEADERS[column.ordinal]) }
         append(" ")
-        append(if (column == DaySourceComparison.SortColumn.HEADER_RAIN) nowLegend(rainLookaheadHours) else LEGEND_TEXT.getValue(column))
+        append(
+            when (column) {
+                DaySourceComparison.SortColumn.HEADER_RAIN -> nowLegend(rainLookaheadHours)
+                DaySourceComparison.SortColumn.CLOUD -> cloudLegend(cloudCoverHour, use24HourClock)
+                else -> LEGEND_TEXT.getValue(column)
+            },
+        )
     }
     // Only while some Age carries the star (DaySourceComparison.Row.noLongerSent).
     if (showStar) {
@@ -222,6 +232,19 @@ internal const val STAR_NOTE = "The source no longer sends today (its days run o
 
 /** The Now column's note, naming the header's lookahead (Android: `source_compare_legend_now`). */
 internal fun nowLegend(hours: Int): String = "highest hourly chance in the next $hours h, as the widget header shows"
+
+/** The Cloud column's note, naming the configured measurement hour (Android: `source_compare_legend_cloud` / `_at`). */
+internal fun cloudLegend(
+    cloudCoverHour: Int,
+    use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+): String {
+    val clamped = com.weatherwidget.shared.settings.DisplaySettings.clampCloudCoverHour(cloudCoverHour)
+    return if (clamped == com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR) {
+        "cloud cover at noon"
+    } else {
+        "cloud cover at ${com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(clamped, use24HourClock)}"
+    }
+}
 
 /** Desktop legend wording; Android carries the same in its `source_compare_legend_*` strings. */
 internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(

@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">โอกาสรายชั่วโมงสูงสุด 20–08 น.</string>
     <string name="source_compare_legend_amount">ยอดรวมพยากรณ์ 08–20 น.</string>
     <string name="source_compare_legend_cloud">เมฆปกคลุมตอนเที่ยง</string>
+    <string name="source_compare_legend_cloud_at">เมฆปกคลุมเวลา %1$s</string>
     <string name="source_compare_legend_bias">ค่าเฉลี่ยสูงสุดที่พยากรณ์ลบค่าจริง 30 วันล่าสุด (+ = อุ่นกว่า)</string>
     <string name="source_compare_legend_age">นับจากแหล่งข้อมูลยืนยันพยากรณ์นี้ครั้งล่าสุด เป็นสีเทาหลัง 24 ชม.</string>
     <string name="source_compare_legend_star">แหล่งข้อมูลไม่ส่งข้อมูลของวันนี้แล้ว (วันของแหล่งนี้อิงตาม UTC) อายุนับจากพยากรณ์ล่าสุดที่ยังมีวันนี้</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">แสดงปุ่มในส่วนหัวของพยากรณ์รายวันเพื่อเปิดมุมมองรายเดือน</string>
     <string name="future_prior_forecast_label">แสดงพยากรณ์เมื่อ 24 ชม. ก่อนสำหรับวันข้างหน้า</string>
     <string name="future_prior_forecast_description">เพิ่มแถบแคบข้างวันข้างหน้าแต่ละวัน แสดงพยากรณ์เมื่อหนึ่งวันก่อน</string>
+    <string name="cloud_cover_hour_label">ชั่วโมงวัดปริมาณเมฆ</string>
+    <string name="cloud_cover_hour_description">ชั่วโมงของวันที่ใช้วัดปริมาณเมฆสำหรับแท่งรายวัน ไอคอน และตารางเปรียบเทียบแหล่งข้อมูล ค่าเริ่มต้นคือเที่ยงวัน</string>
+    <string name="cloud_cover_hour_noon">%1$s (เที่ยงวัน)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (เที่ยงคืน)</string>
+    <string name="cloud_cover_hour_current_button">ตั้งเป็นชั่วโมงปัจจุบัน (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">ตั้งเป็นค่าเริ่มต้น (เที่ยงวัน)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">ภาษา</string>

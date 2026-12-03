@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">أعلى احتمال لكل ساعة، 20–8</string>
     <string name="source_compare_legend_amount">إجمالي التوقع، 8–20</string>
     <string name="source_compare_legend_cloud">الغطاء السحابي عند الظهر</string>
+    <string name="source_compare_legend_cloud_at">الغطاء السحابي عند الساعة %1$s</string>
     <string name="source_compare_legend_bias">متوسط العظمى المتوقعة ناقص الفعلية، آخر 30 يومًا (+ = أدفأ)</string>
     <string name="source_compare_legend_age">منذ آخر تأكيد للمصدر لهذا التوقع؛ رمادي بعد 24 ساعة</string>
     <string name="source_compare_legend_star">لم يعد المصدر يرسل اليوم (أيامه بتوقيت UTC)؛ العمر من آخر توقع له تضمّن اليوم.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">إظهار زر في رأس التوقعات اليومية لفتح عرض الأشهر</string>
     <string name="future_prior_forecast_label">عرض توقعات ما قبل 24 ساعة للأيام القادمة</string>
     <string name="future_prior_forecast_description">يضيف شريطًا ضيقًا بجانب كل يوم قادم يوضح ما كان متوقعًا قبل يوم</string>
+    <string name="cloud_cover_hour_label">ساعة قياس الغطاء السحابي</string>
+    <string name="cloud_cover_hour_description">ساعة اليوم المستخدمة لقياس الغطاء السحابي للأعمدة اليومية والأيقونات وجدول مقارنة المصادر. الافتراضي هو الظهر.</string>
+    <string name="cloud_cover_hour_noon">%1$s (الظهر)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (منتصف الليل)</string>
+    <string name="cloud_cover_hour_current_button">تعيين إلى الساعة الحالية (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">تعيين إلى الافتراضي (الظهر)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">اللغة</string>

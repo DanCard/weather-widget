@@ -199,6 +199,12 @@ class GpsResampler(
             // is to stand in for a fix that never arrives on an emulator, so falling back to the real
             // read when the override is armed would defeat it.
             DebugLocationOverride.get(context)?.let { return it }
+            // Never read Play Services' live FusedLocationProvider during instrumented tests: a
+            // fire-and-forget paint-time resample from an earlier test reads the emulator's default
+            // GPS fix (37.775, -122.419), reverse-geocodes it over the network, and writes it into
+            // prefs right as NoLocationWidgetIntegrationTest asserts no location exists.
+            // Unit tests of GpsResampler inject their own locationProvider and bypass this method.
+            if (com.weatherwidget.data.local.WeatherDatabase.isTestingMode()) return null
             return realLastLocation(context)
         }
 

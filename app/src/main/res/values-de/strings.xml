@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">höchste stündliche Wahrscheinlichkeit, 20–8 Uhr</string>
     <string name="source_compare_legend_amount">Prognosesumme, 8–20 Uhr</string>
     <string name="source_compare_legend_cloud">Bewölkung um 12 Uhr</string>
+    <string name="source_compare_legend_cloud_at">Bewölkung um %1$s</string>
     <string name="source_compare_legend_bias">mittleres Prognose-Hoch minus Ist-Wert, letzte 30 Tage (+ = zu warm)</string>
     <string name="source_compare_legend_age">seit die Quelle diese Prognose zuletzt bestätigt hat; grau nach 24 h</string>
     <string name="source_compare_legend_star">Die Quelle sendet heute nicht mehr (ihre Tage laufen nach UTC); das Alter stammt von ihrer letzten Vorhersage, die heute enthielt.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">Schaltfläche in der Kopfzeile der Tagesvorhersage anzeigen, um die Monatsansicht zu öffnen</string>
     <string name="future_prior_forecast_label">Vorhersage von vor 24 Std. für kommende Tage anzeigen</string>
     <string name="future_prior_forecast_description">Fügt neben jedem kommenden Tag einen schmalen Balken mit der Vorhersage vom Vortag hinzu</string>
+    <string name="cloud_cover_hour_label">Messstunde für Bewölkung</string>
+    <string name="cloud_cover_hour_description">Tagesstunde zur Messung der Bewölkung für Tagesbalken, Symbole und die Quellenvergleichstabelle. Standard ist Mittag.</string>
+    <string name="cloud_cover_hour_noon">%1$s (Mittag)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (Mitternacht)</string>
+    <string name="cloud_cover_hour_current_button">Auf aktuelle Stunde setzen (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Auf Standard setzen (Mittag)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Sprache</string>

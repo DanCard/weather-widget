@@ -5,6 +5,7 @@ import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.HourlyForecastStitcher
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.settings.DisplaySettings
 import com.weatherwidget.shared.util.DailyHistoryFreeze
 import com.weatherwidget.shared.util.DailyNoonCloudCover
 import com.weatherwidget.shared.util.DailyRainLabels
@@ -138,6 +139,7 @@ object DailyHistoryMaintenance {
         centerLon: Double,
         nowMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): SnapshotPlan {
         if (dailyRows.isEmpty() || existing.isEmpty()) {
             return SnapshotPlan(emptyList(), emptyList(), emptyList())
@@ -191,6 +193,8 @@ object DailyHistoryMaintenance {
                         displaySourceId = row.source,
                         centerLat = centerLat,
                         centerLon = centerLon,
+                        zone = zoneId,
+                        hour = cloudCoverHour,
                     )
                 fragments.forEach { existingRow ->
                     val newDay = if (dayWindowOpen) {
@@ -417,6 +421,7 @@ object DailyHistoryMaintenance {
         centerLon: Double,
         nowMs: Long,
         zoneId: ZoneId = ZoneId.systemDefault(),
+        cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): List<DailyHistory> {
         if (rowsNeedingBackfill.isEmpty()) return emptyList()
         val snapshotsByDateSource = snapshots.groupBy { it.dateMs to it.source }
@@ -447,6 +452,7 @@ object DailyHistoryMaintenance {
                     date = date,
                     displaySourceId = row.source,
                     zone = zoneId,
+                    hour = cloudCoverHour,
                 )
             }
             val updated = row.copy(

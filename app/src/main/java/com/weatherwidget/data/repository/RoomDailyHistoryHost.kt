@@ -30,6 +30,12 @@ internal class RoomDailyHistoryHost(
     private val prefs by lazy {
         SharedPreferencesUtil.getPrefs(context, "weather_prefs")
     }
+    private val stateManager by lazy {
+        com.weatherwidget.widget.WidgetStateManager(context)
+    }
+
+    override val cloudCoverHour: Int
+        get() = stateManager.getCloudCoverHour()
 
     override suspend fun dailyHistory(startMs: Long, endMs: Long, latitude: Double, longitude: Double) =
         dailyHistoryDao.getExtremesInRange(startMs, endMs, latitude, longitude).map { it.toDailyHistory() }

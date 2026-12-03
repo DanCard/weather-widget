@@ -266,7 +266,7 @@ internal fun ForecastComparisonContent(
     // the list itself, in place, so "All sources" and the accuracy summary follow Settings at once.
     var loadedSources by remember { mutableStateOf<List<WeatherSource>?>(null) }
 
-    LaunchedEffect(targetDate, source, visibleSources, config.lat, config.lon, dataUpdateCount, todayBoundaryReloads, config.settings.headerRainLookaheadHours) {
+    LaunchedEffect(targetDate, source, visibleSources, config.lat, config.lon, dataUpdateCount, todayBoundaryReloads, config.settings.headerRainLookaheadHours, config.settings.cloudCoverHour) {
         val view = ForecastComparisonReload.View(targetDate, source, config.lat, config.lon)
         if (ForecastComparisonReload.showsLoading(loadedView, view)) loading = true
         loadedSources?.let { loaded ->
@@ -307,7 +307,7 @@ internal fun ForecastComparisonContent(
                 loading -> Text("Loading…", color = ObsStyle.textSecondary)
                 d == null -> Text("No data.", color = ObsStyle.textSecondary)
                 else -> Content(
-                    d, graphMode, source, config.settings.useCelsius, config.settings.headerRainLookaheadHours, targetDate, sourceCompareSort,
+                    d, graphMode, source, config.settings.useCelsius, config.settings.headerRainLookaheadHours, config.settings.cloudCoverHour, targetDate, sourceCompareSort,
                     enabledSourceIds = config.settings.visibleSources,
                     onToggleMode = {
                         graphMode = if (graphMode == GraphMode.EVOLUTION) GraphMode.ERROR else GraphMode.EVOLUTION
@@ -395,6 +395,7 @@ private fun Content(
     source: WeatherSource,
     useCelsius: Boolean,
     rainLookaheadHours: Int,
+    cloudCoverHour: Int,
     targetDate: LocalDate,
     sourceCompareSort: DaySourceComparison.Sort,
     enabledSourceIds: List<String>,
@@ -424,6 +425,7 @@ private fun Content(
             canApplyOrder = DaySourceComparison.canApplyOrder(enabledSourceIds, sortedRows),
             onApplyOrder = onApplyOrder,
             rainLookaheadHours = rainLookaheadHours,
+            cloudCoverHour = cloudCoverHour,
         )
         Spacer(Modifier.height(12.dp))
     }
@@ -862,6 +864,7 @@ private suspend fun loadComparison(
         now = LocalDateTime.now(zone),
         zone = zone,
         rainLookaheadHours = config.settings.headerRainLookaheadHours,
+        cloudCoverHour = config.settings.cloudCoverHour,
     )
 
     return ComparisonData(

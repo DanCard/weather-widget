@@ -148,6 +148,8 @@ object DaySourceComparison {
         use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
         /** The header's lookahead (`headerRainLookaheadHours`), for the Now column. */
         rainLookaheadHours: Int = DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+        /** Settings → Daily cloud cover measurement hour (0..23, default 12 / noon). */
+        cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): List<Row> {
         val sources = host.visibleSources().filter { it != WeatherSource.GENERIC_GAP }
         if (sources.isEmpty()) {
@@ -179,10 +181,11 @@ object DaySourceComparison {
         val bias = host.highBias(sources, lat, lon)
         // Today: tomorrow's rows tell a dropped day from a failed refresh ([Row.noLongerSent]).
         val nextDay = if (date == now.toLocalDate()) host.forecastRows(targetEpoch + MS_IN_A_DAY, lat, lon) else emptyList()
-        val rows = build(date, now, lat, lon, sources, stored, history, hourly, bias, use24HourClock, zone, nextDay, rainLookaheadHours)
+        val clampedCloudHour = DisplaySettings.clampCloudCoverHour(cloudCoverHour)
+        val rows = build(date, now, lat, lon, sources, stored, history, hourly, bias, use24HourClock, zone, nextDay, rainLookaheadHours, clampedCloudHour)
         Log.d(
             TAG,
-            "DAY_SOURCE_COMPARE date=$date site=%.4f,%.4f rows=${rows.size} stored=${stored.size} hourly=${hourly.size}/${fetched.size} order=${rows.joinToString(",") { it.source.id }} missing=${rows.filterNot { it.hasForecast }.joinToString(",") { it.source.id }.ifEmpty { "none" }} headerRain=${rows.filter { it.headerRainPercent != null }.joinToString(",") { "${it.source.id}:${it.headerRainPercent}" }.ifEmpty { "none" }}@${rainLookaheadHours}h noLongerSent=${rows.filter { it.noLongerSent }.joinToString(",") { it.source.id }.ifEmpty { "none" }}"
+            "DAY_SOURCE_COMPARE date=$date site=%.4f,%.4f rows=${rows.size} stored=${stored.size} hourly=${hourly.size}/${fetched.size} order=${rows.joinToString(",") { it.source.id }} missing=${rows.filterNot { it.hasForecast }.joinToString(",") { it.source.id }.ifEmpty { "none" }} headerRain=${rows.filter { it.headerRainPercent != null }.joinToString(",") { "${it.source.id}:${it.headerRainPercent}" }.ifEmpty { "none" }}@${rainLookaheadHours}h cloudHour=$clampedCloudHour noLongerSent=${rows.filter { it.noLongerSent }.joinToString(",") { it.source.id }.ifEmpty { "none" }}"
                 .format(Locale.US, lat, lon),
         )
         return rows
@@ -204,13 +207,15 @@ object DaySourceComparison {
         nextDay: List<StoredRow> = emptyList(),
         /** The header's lookahead for [Row.headerRainPercent] (today only). */
         rainLookaheadHours: Int = DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+        /** Settings → Daily cloud cover measurement hour (0..23, default 12 / noon). */
+        cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): List<Row> {
         val today = now.toLocalDate()
         val rows = sources.filter { it != WeatherSource.GENERIC_GAP }.mapIndexed { index, source ->
             // Stored as actual − forecast; the table shows forecast − actual ("+2.1°" = runs warm),
             // the reading the accuracy card's "(2.1° high)" gives.
             val bias = highBias[source.id]?.let { -it }
-            val row = rowFor(source, date, today, now, lat, lon, stored, history, hourly, bias, use24HourClock, zone, rainLookaheadHours)
+            val row = rowFor(source, date, today, now, lat, lon, stored, history, hourly, bias, use24HourClock, zone, rainLookaheadHours, cloudCoverHour)
             val todayConfirmed = row.lastConfirmedAt
             val nextConfirmed = if (date == today) lastConfirmed(sitedRows(source, nextDay, lat, lon)) else null
             row.copy(
@@ -336,6 +341,7 @@ object DaySourceComparison {
         use24HourClock: Boolean,
         zone: ZoneId,
         rainLookaheadHours: Int,
+        cloudCoverHour: Int,
     ): Row {
         val isPast = date.isBefore(today)
         val mine = ownRows(source, stored)
@@ -368,6 +374,7 @@ object DaySourceComparison {
             centerLat = lat,
             centerLon = lon,
             use24HourClock = use24HourClock,
+            cloudCoverHour = cloudCoverHour,
         )
         val isFuture = date.isAfter(today)
         // The forecast, never the observed line: future days' bar, today's and past days' forecast bar.

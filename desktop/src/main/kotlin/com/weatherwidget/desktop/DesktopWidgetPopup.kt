@@ -548,6 +548,7 @@ internal fun WidgetPopup(
                                 config.settings.todayOverlayDelta,
                                 config.settings.todayOverlayDominantTemp,
                                 config.settings.personalStationDiscount,
+                                config.settings.cloudCoverHour,
                             ) {
                                 DesktopDailyForecastModel.build(
                                     config = config,

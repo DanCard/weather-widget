@@ -408,6 +408,17 @@ internal fun SettingsWindow(
                                 checked = currentConfig.settings.showFuturePriorForecast,
                                 testTag = "future_prior_forecast_switch",
                             ) { updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(showFuturePriorForecast = it))) }
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
+                            )
+                            CloudCoverHourSetting(
+                                hour = currentConfig.settings.cloudCoverHour,
+                                nowMsProvider = nowMsProvider,
+                                onChanged = { newHour ->
+                                    updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(cloudCoverHour = newHour)))
+                                },
+                            )
                         }
 
                         // Personal Weather Stations
@@ -742,6 +753,72 @@ private fun HourlyZoomSpan(
                 modifier = Modifier.testTag("hourly_zoom_two_day_switch"),
             )
         }
+    }
+}
+
+/** Daily cloud-cover measurement hour (slider 8am–8pm, button sets any 0..23 current hour); Android: `setupCloudCoverHour`. */
+@Composable
+private fun CloudCoverHourSetting(
+    hour: Int,
+    nowMsProvider: () -> Long,
+    onChanged: (Int) -> Unit,
+) {
+    val use24h = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock()
+    val clamped = DisplaySettings.clampCloudCoverHour(hour)
+    val approxNow = DisplaySettings.approximateCurrentHour(
+        java.time.Instant.ofEpochMilli(nowMsProvider()).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime(),
+    )
+    Column(modifier = Modifier.fillMaxWidth()) {
+        Text(
+            text = "Cloud cover measurement hour",
+            style = MaterialTheme.typography.bodyLarge,
+        )
+        Spacer(Modifier.height(2.dp))
+        IntSliderSetting(
+            description = "Hour of the day used to measure cloud cover for daily bars, icons, and the source comparison table. Default is noon.",
+            spec = DisplaySettings.CLOUD_COVER_HOUR_SLIDER,
+            value = clamped,
+            valueLabel = formatDesktopCloudCoverHour(clamped, use24h),
+            sliderTestTag = "cloud_cover_hour_slider",
+            valueTestTag = "cloud_cover_hour_value",
+            onChanged = onChanged,
+            minLabel = com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(DisplaySettings.CLOUD_COVER_HOUR_SLIDER.min, use24h),
+            maxLabel = com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(DisplaySettings.CLOUD_COVER_HOUR_SLIDER.max, use24h),
+        )
+        Spacer(Modifier.height(10.dp))
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            SecondaryActionButton(
+                text = "Set to current hour (${com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(approxNow, use24h)})",
+                onClick = {
+                    val targetHour = DisplaySettings.approximateCurrentHour(
+                        java.time.Instant.ofEpochMilli(nowMsProvider()).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime(),
+                    )
+                    onChanged(targetHour)
+                },
+                modifier = Modifier.weight(1f).testTag("cloud_cover_hour_current_btn"),
+            )
+            WeatherOutlinedButton(
+                text = "Set to default (noon)",
+                onClick = { onChanged(DisplaySettings.DEFAULT_CLOUD_COVER_HOUR) },
+                modifier = Modifier.weight(1f).testTag("cloud_cover_hour_default_btn"),
+            )
+        }
+    }
+}
+
+internal fun formatDesktopCloudCoverHour(
+    hour: Int,
+    use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+): String {
+    val clamped = DisplaySettings.clampCloudCoverHour(hour)
+    val formatted = com.weatherwidget.shared.util.DailyRainLabels.formatPeakHour(clamped, use24HourClock)
+    return when (clamped) {
+        12 -> "$formatted (noon)"
+        0 -> "$formatted (midnight)"
+        else -> formatted
     }
 }
 

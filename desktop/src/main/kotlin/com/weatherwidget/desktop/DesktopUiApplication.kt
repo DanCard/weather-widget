@@ -280,11 +280,15 @@ internal fun runDesktopUiApplication() = application {
                 DesktopWeatherService(it.lat, it.lon, it.displaySource, it.settings.apiKeys, weatherDao, isForeground = true, nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store, personalStationWeight = it.personalStationWeight())
             }
         }
-        val repository = remember(weatherService, currentConfig?.lat, currentConfig?.lon, currentConfig?.settings?.weatherSource, currentConfig?.settings?.personalStationDiscount) {
+        val repository = remember(weatherService, currentConfig?.lat, currentConfig?.lon, currentConfig?.settings?.weatherSource, currentConfig?.settings?.personalStationDiscount, currentConfig?.settings?.cloudCoverHour) {
             val service = weatherService
             currentConfig?.let { cfg ->
                 service?.let {
-                    DesktopWeatherRepository(it, weatherDao, cfg.lat, cfg.lon, cfg.displaySource, cfg.personalStationWeight(), radarNowSampler = it.radarNowSampler)
+                    DesktopWeatherRepository(
+                        it, weatherDao, cfg.lat, cfg.lon, cfg.displaySource, cfg.personalStationWeight(),
+                        cloudCoverHour = { cfg.settings.cloudCoverHour },
+                        radarNowSampler = it.radarNowSampler,
+                    )
                 }
             }
         }
@@ -712,6 +716,7 @@ internal fun runDesktopUiApplication() = application {
                         cfg.lon,
                         srcId,
                         cfg.personalStationWeight(),
+                        cloudCoverHour = { cfg.settings.cloudCoverHour },
                         radarNowSampler = service.radarNowSampler,
                     )
                     val loaded = prewarmRepo.loadCached()

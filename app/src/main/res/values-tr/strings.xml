@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">en yüksek saatlik olasılık, 20–08</string>
     <string name="source_compare_legend_amount">tahmini toplam, 08–20</string>
     <string name="source_compare_legend_cloud">öğlen bulut örtüsü</string>
+    <string name="source_compare_legend_cloud_at">%1$s saatinde bulutluluk</string>
     <string name="source_compare_legend_bias">ortalama tahmini yüksek eksi gerçek, son 30 gün (+ = sıcak)</string>
     <string name="source_compare_legend_age">kaynağın bu tahmini son onaylamasından beri; 24 sa sonra gri</string>
     <string name="source_compare_legend_star">Kaynak artık bugünü göndermiyor (günleri UTC\'ye göre); yaş, bugünü içeren son tahmininden.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">Aylık görünümü açmak için günlük tahmin başlığında bir düğme göster</string>
     <string name="future_prior_forecast_label">Gelecek günlerde 24 saat önceki tahmini göster</string>
     <string name="future_prior_forecast_description">Her gelecek günün yanına bir gün önceki tahmini gösteren dar bir çubuk ekler</string>
+    <string name="cloud_cover_hour_label">Bulutluluk ölçüm saati</string>
+    <string name="cloud_cover_hour_description">Günlük çubuklar, simgeler ve kaynak karşılaştırma tablosu için bulutluluğun ölçüldüğü gün saati. Varsayılan öğledir.</string>
+    <string name="cloud_cover_hour_noon">%1$s (öğle)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (gece yarısı)</string>
+    <string name="cloud_cover_hour_current_button">Geçerli saate ayarla (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Varsayılana ayarla (öğle)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Dil</string>

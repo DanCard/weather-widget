@@ -30,6 +30,10 @@ class ForecastPersistRun<K>(
         val latitude: Double
         val longitude: Double
 
+        /** Active daily cloud-cover measurement hour (0..23, default 12). */
+        val cloudCoverHour: Int
+            get() = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR
+
         /** This source's live rows in [startMs]..[endMs]. */
         suspend fun storedHourly(startMs: Long, endMs: Long): List<HourlyForecast>
 
@@ -161,11 +165,16 @@ class ForecastPersistRun<K>(
             ),
             DailyPrecipPeriods.readEndMs(dated.maxOf { it.second }, zone),
         )
+        val cloudCoverHour = com.weatherwidget.shared.settings.DisplaySettings.clampCloudCoverHour(host.cloudCoverHour)
         val incoming = dated.map { (day, date) ->
-            val fromPayload = DailyHourlySummaries.forDate(payload, date, source, zone, host.latitude, host.longitude)
+            val fromPayload = DailyHourlySummaries.forDate(
+                payload, date, source, zone, host.latitude, host.longitude, cloudCoverHour = cloudCoverHour,
+            )
             val summary = DailyHourlySummaries.carryForward(
                 DailyHourlySummaries.carryForward(fromPayload, day.hourlySummary),
-                if (stored.isEmpty()) null else DailyHourlySummaries.forDate(stored, date, source, zone, host.latitude, host.longitude),
+                if (stored.isEmpty()) null else DailyHourlySummaries.forDate(
+                    stored, date, source, zone, host.latitude, host.longitude, cloudCoverHour = cloudCoverHour,
+                ),
             )
             DailyForecastWrite.Incoming(
                 date = date,
@@ -185,7 +194,7 @@ class ForecastPersistRun<K>(
         host.log(
             "DAILY_SUMMARY",
             "source=$source site=${LocationMatch.quantize(host.latitude)},${LocationMatch.quantize(host.longitude)} " +
-                "days=${incoming.size} noon=${incoming.count { it.summary.noonCloudPercent != null }} " +
+                "days=${incoming.size} noon=${incoming.count { it.summary.noonCloudPercent != null }}@$cloudCoverHour " +
                 "day=${incoming.count { it.summary.dayPrecipMax != null }} " +
                 "night=${incoming.count { it.summary.nightPrecipMax != null }}",
             "VERBOSE",

@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">khả năng theo giờ cao nhất, 20–8 giờ</string>
     <string name="source_compare_legend_amount">tổng dự báo, 8–20 giờ</string>
     <string name="source_compare_legend_cloud">mây che phủ lúc trưa</string>
+    <string name="source_compare_legend_cloud_at">độ che phủ mây lúc %1$s</string>
     <string name="source_compare_legend_bias">trung bình cao nhất dự báo trừ thực tế, 30 ngày qua (+ = ấm hơn)</string>
     <string name="source_compare_legend_age">kể từ lần nguồn xác nhận dự báo này gần nhất; xám sau 24 giờ</string>
     <string name="source_compare_legend_star">Nguồn không còn gửi hôm nay (ngày của nguồn theo UTC); tuổi tính từ dự báo cuối cùng có hôm nay.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">Hiển thị nút trong thanh tiêu đề dự báo hằng ngày để mở xem theo tháng</string>
     <string name="future_prior_forecast_label">Hiển thị dự báo 24 giờ trước cho các ngày tới</string>
     <string name="future_prior_forecast_description">Thêm một thanh hẹp bên cạnh mỗi ngày tới, cho biết dự báo của một ngày trước đó</string>
+    <string name="cloud_cover_hour_label">Giờ đo độ che phủ mây</string>
+    <string name="cloud_cover_hour_description">Giờ trong ngày dùng để đo độ che phủ mây cho cột ngày, biểu tượng và bảng so sánh nguồn. Mặc định là buổi trưa.</string>
+    <string name="cloud_cover_hour_noon">%1$s (trưa)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (nửa đêm)</string>
+    <string name="cloud_cover_hour_current_button">Đặt về giờ hiện tại (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Đặt về mặc định (trưa)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Ngôn ngữ</string>

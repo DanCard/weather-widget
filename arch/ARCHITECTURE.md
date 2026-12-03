@@ -66,13 +66,13 @@ Examples include:
   plans/261119-sync-data-screen-sources-with-main.md
 - `DaySourceComparison`: the Forecast Comparison screen's "All sources for <day>" table. Each visible
   source's newest forecast for the day at the nearest site, run through `DailyColumnBuilder` with that
-  source as the display source (so the high, rain %, peak hour and noon cloud match the widget's daily
+  source as the display source (so the high, rain %, peak hour and daily cloud cover match the widget's daily
   view), sorted by high by default; a source with no row is listed last. Columns: short name, high, low,
   Now (today only: the widget header's rain % over `headerRainLookaheadHours`, by the header's own
   `HeaderContent.headerRainProbability`, 0 % printed), Day rain %,
   peak hour (every day chance's peak, with no threshold; the daily view's
   `PEAK_HOUR_MIN_EXCLUSIVE_PERCENT` floor does not apply here), night rain, Total (8am–8pm hourly sum as on the widget; only when some row has one),
-  noon cloud, 30-day
+  cloud cover (at `DisplaySettings.cloudCoverHour`, default noon), 30-day
   high bias, and age since `lastConfirmedAt` (dimmed past 24 h). Hosts return every stored fetch and
   the runner stitches them (`HourlyForecastStitcher.stitchBySource`), the header's read, so a started
   hour keeps its pre-hour rain forecast in both (`DesktopHeaderRainParityTest`,
@@ -252,7 +252,7 @@ provider's native token (else its condition text), with rain-icon tiers sized fr
 chances when known (so 00:00–07:00 overnight rain belonging to the previous night does not inflate
 the next day's icon; falls back to the row's `precipProbability` when neither is known), turned into
 a cloud icon when a rain icon's day and night chances both fall below the thresholds, then the
-partly-cloudy floor from noon cloud %. Today's
+partly-cloudy floor from the daily cloud % (measured at `DisplaySettings.cloudCoverHour`). Today's
 column then lets the hourly forecast win a clear conflict (`DailyIconName.todayCurrentHourOverride`):
 a daily icon without precipitation turns rainy when the header's rain % — the same
 `PrecipProbabilityCalculator` call over the same header rain lookahead setting — is at least 70 %,
@@ -387,6 +387,19 @@ reads its full forecast. `DayClickResolver.TODAY_LOOKAHEAD_HOURS` stays fixed at
 `ZoomStage.WIDE`. Shared display defaults, integer slider bounds (`IntSliderSpec`), clamping, and diffs
 live in `DisplaySettings` (`:shared`) and are mirrored into Android's `WeatherDisplayPreferences` and
 Desktop's `DesktopSettings` (`plans/261118-header-rain-lookahead-slider.md`).
+
+Daily cloud cover (driving the daily bar's sky split, daily icon partly-cloudy floor, and
+`DaySourceComparison`'s Cloud column and legend) is measured at `DisplaySettings.cloudCoverHour`
+(valid `0..23`, default `12` / noon; Settings → **Daily View — Today Column** on both platforms). The
+Settings slider spans 8am–8pm (`DisplaySettings.CLOUD_COVER_HOUR_SLIDER`), while its companion
+**"Set to current hour"** button uses `DisplaySettings.approximateCurrentHour(now)` (rounded half-up
+at `:30`, unclamped `0..23`) and may set early-morning or late-night hours outside the slider; a
+**"Set to default (noon)"** button resets it back to `12`.
+`DailyNoonCloudCover.forColumn` reads stitched `hourly` at the configured hour first across past,
+today, and future days (so changing the setting updates every day within loaded hourly immediately),
+falling back to `daily_history.noonCloudPercent` / `forecasts.noonCloudPercent` when hourly is absent.
+Both `ForecastPersistRun` (`DailyHourlySummaries`) and `DailyHistoryRun` (`DailyHistoryMaintenance`)
+write the active `cloudCoverHour` into those existing columns (`plans/261203-cloud-cover-measurement-hour-setting.md`).
 
 The daily view's morning fog is a see-through ellipse over each bar's cold end, wider than the bar and
 under the labels (`plans/261111-daily-bar-morning-fog.md`). `DailyColumnBuilder` resolves it through

@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">প্রতি ঘণ্টার সর্বোচ্চ সম্ভাবনা, 20–8</string>
     <string name="source_compare_legend_amount">পূর্বাভাসের মোট, 8–20</string>
     <string name="source_compare_legend_cloud">দুপুর 12টায় মেঘের আবরণ</string>
+    <string name="source_compare_legend_cloud_at">%1$s-এ মেঘাচ্ছন্নতা</string>
     <string name="source_compare_legend_bias">গড় পূর্বাভাসিত সর্বোচ্চ বিয়োগ প্রকৃত, গত 30 দিন (+ = বেশি উষ্ণ)</string>
     <string name="source_compare_legend_age">উৎস শেষবার এই পূর্বাভাস নিশ্চিত করার পর থেকে; 24 ঘণ্টা পরে ধূসর</string>
     <string name="source_compare_legend_star">উৎসটি আর আজকের তথ্য পাঠায় না (এর দিন UTC অনুযায়ী); বয়স হলো আজ থাকা তার শেষ পূর্বাভাস থেকে।</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">মাসিক দৃশ্য খুলতে দৈনিক পূর্বাভাস হেডারে একটি বোতাম দেখান</string>
     <string name="future_prior_forecast_label">ভবিষ্যতের দিনগুলিতে ২৪ ঘণ্টা আগের পূর্বাভাস দেখান</string>
     <string name="future_prior_forecast_description">প্রতিটি ভবিষ্যৎ দিনের পাশে একটি সরু বার যোগ করে, যা এক দিন আগের পূর্বাভাস দেখায়</string>
+    <string name="cloud_cover_hour_label">মেঘাচ্ছন্নতা পরিমাপের ঘণ্টা</string>
+    <string name="cloud_cover_hour_description">দৈনিক বার, আইকন এবং উৎস তুলনা টেবিলের জন্য মেঘাচ্ছন্নতা পরিমাপ করতে দিনের কোন ঘণ্টা ব্যবহৃত হবে। ডিফল্ট দুপুর।</string>
+    <string name="cloud_cover_hour_noon">%1$s (দুপুর)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (মধ্যরাত)</string>
+    <string name="cloud_cover_hour_current_button">বর্তমান ঘণ্টায় সেট করুন (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">ডিফল্টে সেট করুন (দুপুর)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">ভাষা</string>

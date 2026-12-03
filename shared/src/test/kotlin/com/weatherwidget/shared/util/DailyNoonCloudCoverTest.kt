@@ -223,4 +223,59 @@ class DailyNoonCloudCoverTest {
         )
         assertEquals(0, resolve(hourly, "NWS"))
     }
+
+    @Test
+    fun customHourSelectsExactTargetHourIncludingOffSliderHours() {
+        val hourly = listOf(
+            hour(0, 15, "NWS"),
+            hour(6, 25, "NWS"),
+            hour(8, 35, "NWS"),
+            hour(12, 50, "NWS"),
+            hour(15, 75, "NWS"),
+            hour(22, 90, "NWS"),
+        )
+        assertEquals(15, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 0))
+        assertEquals(25, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 6))
+        assertEquals(35, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 8))
+        assertEquals(50, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 12))
+        assertEquals(75, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 15))
+        assertEquals(90, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 22))
+        assertEquals(null, DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(hourly, date, "NWS", zone = zone, hour = 18))
+    }
+
+    @Test
+    fun customHourUsesSettledPickForTargetHour() {
+        val threePmMs = date.atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
+        val hourly = listOf(
+            hour(15, 20, "NWS").copy(locationLat = 37.4, locationLon = -122.0, fetchedAt = threePmMs - 30 * 60_000L),
+            hour(15, 95, "NWS").copy(locationLat = 37.4, locationLon = -122.0, fetchedAt = threePmMs + 60 * 60_000L),
+        )
+        assertEquals(
+            20,
+            DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(
+                hourly = hourly,
+                date = date,
+                displaySourceId = "NWS",
+                zone = zone,
+                hour = 15,
+            ),
+        )
+        // Site-aware selection picks the nearest display site for the target hour.
+        val multiSite = listOf(
+            hour(15, 25, "NWS").copy(locationLat = 37.37, locationLon = -122.06, fetchedAt = threePmMs - 60_000L),
+            hour(15, 70, "NWS").copy(locationLat = 37.42, locationLon = -122.08, fetchedAt = threePmMs - 60_000L),
+        )
+        assertEquals(
+            70,
+            DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercentAtSite(
+                hourly = multiSite,
+                date = date,
+                displaySourceId = "NWS",
+                centerLat = 37.42,
+                centerLon = -122.08,
+                zone = zone,
+                hour = 15,
+            ),
+        )
+    }
 }

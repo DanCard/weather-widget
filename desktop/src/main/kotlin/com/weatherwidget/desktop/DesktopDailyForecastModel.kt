@@ -163,6 +163,7 @@ object DesktopDailyForecastModel {
                 showFuturePriorBar = config.settings.showFuturePriorForecast,
                 rainLookaheadHours = config.settings.headerRainLookaheadHours,
                 radar = radarByDate[date],
+                cloudCoverHour = config.settings.cloudCoverHour,
             )
         }
         val nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()

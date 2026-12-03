@@ -91,8 +91,9 @@ internal class HourlyForecastStore(
         sourceId: String,
         latitude: Double,
         longitude: Double,
+        cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ) = RoomForecastPersistHost(
-        forecastDao, hourlyForecastDao, hourlyForecastHistoryDao, appLogDao, sourceId, latitude, longitude,
+        forecastDao, hourlyForecastDao, hourlyForecastHistoryDao, appLogDao, sourceId, latitude, longitude, cloudCoverHour,
     )
 
     /**

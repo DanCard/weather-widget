@@ -32,6 +32,7 @@ internal class RoomForecastPersistHost(
     override val sourceId: String,
     override val latitude: Double,
     override val longitude: Double,
+    override val cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
 ) : ForecastPersistRun.Host<ForecastEntity> {
     private val keyLat = LocationMatch.quantize(latitude)
     private val keyLon = LocationMatch.quantize(longitude)

@@ -140,7 +140,11 @@ internal class DaemonRuntime(
                 isForeground = true, nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
                 personalStationWeight = cfg.personalStationWeight(),
             )
-            return service to DesktopWeatherRepository(service, weatherDao, request.lat, request.lon, sourceId, cfg.personalStationWeight(), radarNowSampler = service.radarNowSampler)
+            return service to DesktopWeatherRepository(
+                service, weatherDao, request.lat, request.lon, sourceId, cfg.personalStationWeight(),
+                cloudCoverHour = { currentConfig?.settings?.cloudCoverHour ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
+                radarNowSampler = service.radarNowSampler,
+            )
         }
         fun displayedHere() = currentConfig?.let {
             it.displaySource == request.sourceId && it.lat == request.lat && it.lon == request.lon
@@ -309,6 +313,7 @@ internal class DaemonRuntime(
                             runForecastSync(
                                 DesktopWeatherRepository(
                                     retryService, weatherDao, config.lat, config.lon, retrySource, config.personalStationWeight(),
+                                    cloudCoverHour = { currentConfig?.settings?.cloudCoverHour ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
                                     radarNowSampler = retryService.radarNowSampler,
                                 ),
                                 DesktopSyncRequest.forSourceRetry(retrySource, SourceRetry.REASON),
@@ -1415,7 +1420,11 @@ internal class DaemonRuntime(
             nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
             personalStationWeight = config.personalStationWeight(),
         )
-        val newRepo = DesktopWeatherRepository(svc, weatherDao, config.lat, config.lon, config.displaySource, config.personalStationWeight(), radarNowSampler = svc.radarNowSampler)
+        val newRepo = DesktopWeatherRepository(
+            svc, weatherDao, config.lat, config.lon, config.displaySource, config.personalStationWeight(),
+            cloudCoverHour = { currentConfig?.settings?.cloudCoverHour ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
+            radarNowSampler = svc.radarNowSampler,
+        )
 
         // 1. Startup refresh, outside fetchJob: a source change leaves the previous one running
         // (launchRefreshSurvivesRestart); every other restart cancels it.
@@ -1769,6 +1778,7 @@ internal class DaemonRuntime(
                                 config.lon,
                                 otherSource,
                                 config.personalStationWeight(),
+                                cloudCoverHour = { currentConfig?.settings?.cloudCoverHour ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
                             )
                             runForecastSync(
                                 otherRepo,
@@ -1854,6 +1864,7 @@ internal class DaemonRuntime(
                                 config.lon,
                                 otherSource,
                                 config.personalStationWeight(),
+                                cloudCoverHour = { currentConfig?.settings?.cloudCoverHour ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
                             )
                             otherRepo.refreshObservations()
                             otherService.close()

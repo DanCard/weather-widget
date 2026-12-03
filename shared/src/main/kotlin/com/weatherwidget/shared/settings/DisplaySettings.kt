@@ -2,7 +2,9 @@ package com.weatherwidget.shared.settings
 
 import com.weatherwidget.data.model.HindcastGuard
 import com.weatherwidget.shared.graph.HourlyZoomRules
+import com.weatherwidget.shared.util.WeatherTimeUtils
 import kotlinx.serialization.Serializable
+import java.time.LocalDateTime
 
 /**
  * Shared bounds and control math for an integer Settings slider.
@@ -51,6 +53,7 @@ data class DisplaySettings(
     val personalStationDiscount: Int = PERSONAL_STATION_DISCOUNT.default,
     val hindcastMaxPriorAgeHours: Int = HINDCAST_MAX_PRIOR_AGE.default,
     val headerRainLookaheadHours: Int = HEADER_RAIN_LOOKAHEAD.default,
+    val cloudCoverHour: Int = DEFAULT_CLOUD_COVER_HOUR,
     val useCelsius: Boolean = false,
     val todayOverlayDelta: Boolean = DEFAULT_TODAY_OVERLAY_DELTA,
     val todayOverlayDominantTemp: Boolean = DEFAULT_TODAY_OVERLAY_DOMINANT_TEMP,
@@ -62,6 +65,7 @@ data class DisplaySettings(
         personalStationDiscount = PERSONAL_STATION_DISCOUNT.clamp(personalStationDiscount),
         hindcastMaxPriorAgeHours = HINDCAST_MAX_PRIOR_AGE.clamp(hindcastMaxPriorAgeHours),
         headerRainLookaheadHours = HEADER_RAIN_LOOKAHEAD.clamp(headerRainLookaheadHours),
+        cloudCoverHour = clampCloudCoverHour(cloudCoverHour),
     )
 
     /** 0% discount -> weight 1.0 (no discount); 100% discount -> weight 0.0 (PWS ignored). */
@@ -78,6 +82,7 @@ data class DisplaySettings(
         add("personalStationDiscount", personalStationDiscount, other.personalStationDiscount)
         add("hindcastMaxPriorAgeHours", hindcastMaxPriorAgeHours, other.hindcastMaxPriorAgeHours)
         add("headerRainLookaheadHours", headerRainLookaheadHours, other.headerRainLookaheadHours)
+        add("cloudCoverHour", cloudCoverHour, other.cloudCoverHour)
         add("useCelsius", useCelsius, other.useCelsius)
         add("todayOverlayDelta", todayOverlayDelta, other.todayOverlayDelta)
         add("todayOverlayDominantTemp", todayOverlayDominantTemp, other.todayOverlayDominantTemp)
@@ -108,6 +113,27 @@ data class DisplaySettings(
             max = 8,
             default = 1,
         )
+
+        const val CLOUD_COVER_HOUR_MIN = 0
+        const val CLOUD_COVER_HOUR_MAX = 23
+        const val DEFAULT_CLOUD_COVER_HOUR = 12
+
+        /**
+         * Slider bounds for Settings' daily cloud-cover measurement hour (8am–8pm, default noon).
+         * The stored/valid [cloudCoverHour] spans the full day ([CLOUD_COVER_HOUR_MIN]..[CLOUD_COVER_HOUR_MAX])
+         * so the "Set to current hour" button can set early-morning or late-night hours outside the slider.
+         */
+        val CLOUD_COVER_HOUR_SLIDER = IntSliderSpec(
+            min = 8,
+            max = 20,
+            default = DEFAULT_CLOUD_COVER_HOUR,
+        )
+
+        fun clampCloudCoverHour(hour: Int): Int = hour.coerceIn(CLOUD_COVER_HOUR_MIN, CLOUD_COVER_HOUR_MAX)
+
+        /** Nearest local hour (0..23, rounded half-up at :30) for the "Set to current hour" button. */
+        fun approximateCurrentHour(now: LocalDateTime): Int =
+            WeatherTimeUtils.alignToNearestHourHalfUp(now).hour
 
         const val DEFAULT_MULTI_DAY_ZOOM_ENABLED = false
         const val DEFAULT_TODAY_OVERLAY_DELTA = false

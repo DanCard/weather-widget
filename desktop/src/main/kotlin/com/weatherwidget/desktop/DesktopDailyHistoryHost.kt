@@ -10,7 +10,12 @@ import com.weatherwidget.shared.actuals.DailyHistoryRun
  * Desktop SQLite side of [DailyHistoryRun]; markers are permanent app_logs rows. Its reads and writes
  * are pinned to Android's Room Host by `DailyHistoryHostContract` (`:shared` testFixtures).
  */
-internal class DesktopDailyHistoryHost(private val weatherDao: DesktopWeatherDao) : DailyHistoryRun.Host {
+internal class DesktopDailyHistoryHost(
+    private val weatherDao: DesktopWeatherDao,
+    private val cloudCoverHourProvider: () -> Int = { com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR },
+) : DailyHistoryRun.Host {
+    override val cloudCoverHour: Int
+        get() = cloudCoverHourProvider()
     override suspend fun dailyHistory(startMs: Long, endMs: Long, latitude: Double, longitude: Double) =
         weatherDao.getExtremesInRange(startMs, endMs, latitude, longitude)
 

@@ -119,6 +119,7 @@
     <string name="source_compare_legend_night">highest hourly chance, 8pm–8am</string>
     <string name="source_compare_legend_amount">forecast total, 8am–8pm</string>
     <string name="source_compare_legend_cloud">cloud cover at noon</string>
+    <string name="source_compare_legend_cloud_at">cloud cover at %1$s</string>
     <string name="source_compare_legend_bias">average forecast high minus actual, last 30 days (+ = ran warm)</string>
     <string name="source_compare_legend_age">time since the source last confirmed this forecast; grey after 24 h</string>
     <string name="source_compare_legend_star">The source no longer sends today (its days run on UTC); the age is from its last forecast that did.</string>
@@ -293,6 +294,12 @@
     <string name="daily_zoom_out_header_description">Show a button in the daily forecast header to open Months view</string>
     <string name="future_prior_forecast_label">Show forecast from 24 h ago on future days</string>
     <string name="future_prior_forecast_description">Adds a narrow bar beside each future day showing what was forecast a day earlier</string>
+    <string name="cloud_cover_hour_label">Cloud cover measurement hour</string>
+    <string name="cloud_cover_hour_description">Hour of the day used to measure cloud cover for daily bars, icons, and the source comparison table. Default is noon.</string>
+    <string name="cloud_cover_hour_noon">%1$s (noon)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (midnight)</string>
+    <string name="cloud_cover_hour_current_button">Set to current hour (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Set to default (noon)</string>
 
     <!-- Notifications section: the one-shot dominant-station temperature watch. -->
     <string name="notifications_title">Notifications</string>

@@ -56,6 +56,10 @@ class DailyHistoryRun(
         suspend fun markUpkeep(nowMs: Long)
 
         suspend fun log(tag: String, message: String, level: String)
+
+        /** Active daily cloud-cover measurement hour (0..23, default 12). */
+        val cloudCoverHour: Int
+            get() = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR
     }
 
     enum class Marker { CHANCE_BACKFILL, FROZEN_DISPLAY_BACKFILL }
@@ -150,6 +154,7 @@ class DailyHistoryRun(
             centerLon = longitude,
             nowMs = nowMs,
             zoneId = zone,
+            cloudCoverHour = host.cloudCoverHour,
         )
         plan.traces.forEach { Log.v(TAG, it) }
         plan.chanceChangeLogs.forEach { host.log(FREEZE_RAIN_CHANCE_TAG, it, "DEBUG") }
@@ -221,6 +226,7 @@ class DailyHistoryRun(
                 centerLon = longitude,
                 nowMs = nowMs,
                 zoneId = zoneId(),
+                cloudCoverHour = host.cloudCoverHour,
             )
         }
         if (rows.isNotEmpty()) host.insertDailyHistory(rows)

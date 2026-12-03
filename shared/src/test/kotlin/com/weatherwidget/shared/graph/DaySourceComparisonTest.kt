@@ -748,4 +748,33 @@ class DaySourceComparisonTest {
         assertEquals(enabled, DaySourceComparison.reorderedEnabledIds(enabled, withExtra))
         assertFalse(DaySourceComparison.canApplyOrder(enabled, withExtra))
     }
+
+    @Test
+    fun `Cloud column reads the configured cloudCoverHour instead of hardcoded noon`() = inTestZone {
+        val hourly = listOf(
+            HourlyForecast(
+                today.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), 65f, "Clear",
+                cloudCover = 10, source = WeatherSource.OPEN_METEO.id, fetchedAt = nowMs, locationLat = lat, locationLon = lon,
+            ),
+            HourlyForecast(
+                today.atTime(15, 0).atZone(zone).toInstant().toEpochMilli(), 65f, "Cloudy",
+                cloudCover = 85, source = WeatherSource.OPEN_METEO.id, fetchedAt = nowMs, locationLat = lat, locationLon = lon,
+            ),
+            HourlyForecast(
+                today.atTime(22, 0).atZone(zone).toInstant().toEpochMilli(), 58f, "Partly Cloudy",
+                cloudCover = 40, source = WeatherSource.OPEN_METEO.id, fetchedAt = nowMs, locationLat = lat, locationLon = lon,
+            ),
+        )
+        fun cloudAt(h: Int) = DaySourceComparison.build(
+            date = today, now = now, lat = lat, lon = lon,
+            sources = listOf(WeatherSource.OPEN_METEO),
+            stored = listOf(storedToday(WeatherSource.OPEN_METEO, 68f)),
+            history = emptyList(), hourly = hourly, highBias = emptyMap(),
+            use24HourClock = false, zone = zone, cloudCoverHour = h,
+        ).single().noonCloudPercent
+
+        assertEquals(10, cloudAt(12))
+        assertEquals(85, cloudAt(15))
+        assertEquals(40, cloudAt(22))
+    }
 }

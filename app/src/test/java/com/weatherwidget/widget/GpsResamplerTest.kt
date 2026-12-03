@@ -332,4 +332,15 @@ class GpsResamplerTest : RobolectricTest() {
         assertEquals(listOf("outcome=skipped_no_widgets trigger=worker"), outcomes())
         assertTrue(applied.isEmpty())
     }
+
+    @Test
+    fun `awaitLastLocation returns null in testing mode without reading FusedLocationProvider`() = runTest {
+        val prev = com.weatherwidget.data.local.WeatherDatabase.isTestingMode()
+        com.weatherwidget.data.local.WeatherDatabase.setIsTesting(true)
+        try {
+            org.junit.Assert.assertNull(GpsResampler.awaitLastLocation(context))
+        } finally {
+            com.weatherwidget.data.local.WeatherDatabase.setIsTesting(prev)
+        }
+    }
 }

@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">najwyższe godzinowe prawdopodobieństwo, 20–8</string>
     <string name="source_compare_legend_amount">suma prognozy, 8–20</string>
     <string name="source_compare_legend_cloud">zachmurzenie w południe</string>
+    <string name="source_compare_legend_cloud_at">zachmurzenie o %1$s</string>
     <string name="source_compare_legend_bias">średnia prognozowana maks. minus rzeczywista, ostatnie 30 dni (+ = za ciepło)</string>
     <string name="source_compare_legend_age">od ostatniego potwierdzenia tej prognozy przez źródło; szare po 24 h</string>
     <string name="source_compare_legend_star">Źródło nie wysyła już dzisiejszego dnia (jego doby liczone są w UTC); wiek pochodzi z ostatniej prognozy, która go zawierała.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">Pokaż przycisk w nagłówku prognozy dziennej, aby otworzyć widok miesięcy</string>
     <string name="future_prior_forecast_label">Pokaż prognozę sprzed 24 h dla kolejnych dni</string>
     <string name="future_prior_forecast_description">Dodaje wąski pasek obok każdego przyszłego dnia z prognozą sprzed doby</string>
+    <string name="cloud_cover_hour_label">Godzina pomiaru zachmurzenia</string>
+    <string name="cloud_cover_hour_description">Godzina dnia używana do pomiaru zachmurzenia dla słupków dziennych, ikon i tabeli porównania źródeł. Domyślnie południe.</string>
+    <string name="cloud_cover_hour_noon">%1$s (południe)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (północ)</string>
+    <string name="cloud_cover_hour_current_button">Ustaw na bieżącą godzinę (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">Ustaw domyślną (południe)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Język</string>

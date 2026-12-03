@@ -45,6 +45,9 @@ data class GraphDayRequest(
     /** Settings → Header rain lookahead: today's icon reads the header's rain % over it (DailyColumnBuilder). */
     val rainLookaheadHours: Int = stateManager?.getHeaderRainLookaheadHours()
         ?: com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+    /** Settings → Daily cloud-cover measurement hour (0..23, default 12 / noon). */
+    val cloudCoverHour: Int = stateManager?.getCloudCoverHour()
+        ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     /** What radar saw per date (shared RadarRain.dayNightByDate), as desktop's daily model. */
     val radarByDate: Map<LocalDate, com.weatherwidget.shared.radar.RadarRain.DayNight> = emptyMap(),
 )

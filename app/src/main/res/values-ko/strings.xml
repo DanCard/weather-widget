@@ -118,6 +118,7 @@
     <string name="source_compare_legend_night">시간별 최고 확률, 20–8시</string>
     <string name="source_compare_legend_amount">예보 총량, 8–20시</string>
     <string name="source_compare_legend_cloud">정오 구름량</string>
+    <string name="source_compare_legend_cloud_at">%1$s 구름량</string>
     <string name="source_compare_legend_bias">평균 예보 최고기온 − 실제, 최근 30일 (+ = 높게 예보)</string>
     <string name="source_compare_legend_age">출처가 이 예보를 마지막으로 확인한 후 경과 시간; 24시간 후 회색</string>
     <string name="source_compare_legend_star">이 소스는 더 이상 오늘 데이터를 보내지 않습니다(날짜가 UTC 기준). 경과 시간은 오늘이 포함된 마지막 예보 기준입니다.</string>
@@ -286,6 +287,12 @@
     <string name="daily_zoom_out_header_description">일별 예보 헤더에 월별 보기를 여는 버튼을 표시합니다</string>
     <string name="future_prior_forecast_label">향후 날짜에 24시간 전 예보 표시</string>
     <string name="future_prior_forecast_description">향후 각 날짜 옆에 하루 전 예보를 보여주는 좁은 막대를 추가합니다</string>
+    <string name="cloud_cover_hour_label">구름량 측정 시각</string>
+    <string name="cloud_cover_hour_description">일별 막대, 아이콘 및 출처 비교표의 구름량을 측정할 시각입니다. 기본값은 정오입니다.</string>
+    <string name="cloud_cover_hour_noon">%1$s (정오)</string>
+    <string name="cloud_cover_hour_midnight">%1$s (자정)</string>
+    <string name="cloud_cover_hour_current_button">현재 시각으로 설정 (%1$s)</string>
+    <string name="cloud_cover_hour_default_button">기본값으로 설정 (정오)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">언어</string>

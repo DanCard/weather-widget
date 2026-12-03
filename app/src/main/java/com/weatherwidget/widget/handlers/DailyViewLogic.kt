@@ -133,6 +133,7 @@ object DailyViewLogic {
         allowTodayRainChanceLabel: Boolean,
         showFuturePriorBar: Boolean = false,
         rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+        cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
         radar: com.weatherwidget.shared.radar.RadarRain.DayNight? = null,
     ): Pair<com.weatherwidget.shared.daily.DailyColumn, com.weatherwidget.data.model.DailyForecast?> {
         val shown = if (date.isBefore(today)) null else {
@@ -165,6 +166,7 @@ object DailyViewLogic {
             showFuturePriorBar = showFuturePriorBar,
             rainLookaheadHours = rainLookaheadHours,
             radar = radar,
+            cloudCoverHour = cloudCoverHour,
         )
         Log.d(TAG, "$caller: date=$date shown=${shown != null} older=${olderRows.size} icon=${column.iconName}")
         return column to shown
@@ -289,6 +291,8 @@ object DailyViewLogic {
                 allowTodayRainChanceLabel = true,
                 rainLookaheadHours = stateManager?.getHeaderRainLookaheadHours()
                     ?: com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+                cloudCoverHour = stateManager?.getCloudCoverHour()
+                    ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
             )
             val textHigh = com.weatherwidget.shared.daily.DailyColumnBuilder.textHigh(column)
             val textLow = com.weatherwidget.shared.daily.DailyColumnBuilder.textLow(column)
@@ -493,6 +497,7 @@ object DailyViewLogic {
                 allowTodayRainChanceLabel = request.allowTodayRainChanceLabel,
                 showFuturePriorBar = request.showFuturePriorBar,
                 rainLookaheadHours = request.rainLookaheadHours,
+                cloudCoverHour = request.cloudCoverHour,
                 radar = request.radarByDate[date],
             )
             // Permanent diagnostics, read by DailyCloudCoverSiteParityRoboTest.
@@ -505,7 +510,7 @@ object DailyViewLogic {
                 Log.d(
                     TAG,
                     "resolveNoonCloudCoverRatio: date=$date displaySource=${displaySource.id} " +
-                        "weatherSourceId=${shown?.source} rowNoon=${shown?.noonCloudPercent} ratio=${column.cloudCoverRatio}",
+                        "weatherSourceId=${shown?.source} hour=${request.cloudCoverHour} rowNoon=${shown?.noonCloudPercent} ratio=${column.cloudCoverRatio}",
                 )
             }
 
