@@ -189,7 +189,7 @@
     <string name="gallery_icon_snow">雪</string>
     <string name="gallery_icon_storm">雷暴</string>
     <string name="gallery_icon_rain_now_trace">当前雷达回波</string>
-    <string name="gallery_icon_rain_now_light">正在下毛毛雨</string>
+    <string name="gallery_icon_rain_now_light">正在下小雨</string>
     <string name="gallery_icon_rain_now">正在下雨</string>
     <string name="gallery_icon_rain_now_heavy">正在下大雨</string>
     <string name="gallery_icon_cloudy">阴天</string>

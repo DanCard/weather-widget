@@ -82,7 +82,7 @@ object HeaderContent {
          * Rain falling now ([RainNow.resolve]): the icon becomes the rain-now dots in every view.
          * Required, so a header that forgets it does not compile.
          */
-        rainNow: RainNow.Level?,
+        rainNow: RainNow.Now?,
         /** Rows for the icon when they differ from [hourly] (Android's current-temp series). */
         iconHourly: List<HourlyForecast> = hourly,
         /**
@@ -224,14 +224,8 @@ object HeaderContent {
         )
     }
 
-    /** The rain-now dots for [level]; null when it is not raining now (the forecast icon applies). */
-    fun rainNowIcon(level: RainNow.Level?): String? = when (level) {
-        null -> null
-        RainNow.Level.RADAR_TRACE -> WeatherConditionResolver.IC_RAIN_NOW_TRACE
-        RainNow.Level.SPRINKLING -> WeatherConditionResolver.IC_RAIN_NOW_LIGHT
-        RainNow.Level.RAINING -> WeatherConditionResolver.IC_RAIN_NOW
-        RainNow.Level.HEAVY -> WeatherConditionResolver.IC_RAIN_NOW_HEAVY
-    }
+    /** The rain-now teardrops for [now]'s drop count; null when it is not raining now (the forecast icon applies). */
+    fun rainNowIcon(now: RainNow.Now?): String? = now?.let { WeatherConditionResolver.rainNowIconName(it.drops) }
 
     /** Shown in the daily and temperature headers only; the precip and cloud views have no delta. */
     fun deltaText(view: View, currentTemp: Float?, deltaFromYesterday: Float?, useCelsius: Boolean): String? {

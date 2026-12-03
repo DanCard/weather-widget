@@ -124,7 +124,7 @@ object RadarRain {
         RainNow.Level.HEAVY -> HEAVY_MM_PER_HOUR
         RainNow.Level.RAINING -> RAIN_MM_PER_HOUR
         // Frames never read RADAR_TRACE (only RainNow.resolve makes it); treat it as blue.
-        RainNow.Level.SPRINKLING, RainNow.Level.RADAR_TRACE -> LIGHT_MM_PER_HOUR
+        RainNow.Level.LIGHT, RainNow.Level.RADAR_TRACE -> LIGHT_MM_PER_HOUR
         null -> 0f
     }
 

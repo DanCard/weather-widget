@@ -16,7 +16,7 @@ import com.weatherwidget.shared.util.PrecipTrace
  *
  * Three inputs, the strongest wins, any one turns the dots on:
  *  1. **Station**: the nearest official station's newest report ([stationLevel]): rain falling, or
- *     a measured last-hour amount without it (sprinkling).
+ *     a measured last-hour amount without it (light).
  *  2. **Radar**: the NOAA mosaic pixel at the site ([RadarNowSample], sampled by [RadarNowSampler]);
  *     its blue (weak echo) counts only as [Level.RADAR_TRACE].
  *  3. **Tomorrow.io**: its 5-minute history, only while Tomorrow.io is the displayed source.
@@ -29,12 +29,14 @@ object RainNow {
 
     /**
      * Weakest first: [resolve] keeps the strongest input. [RADAR_TRACE] is the radar's blue echo
-     * with no other input agreeing, one teardrop instead of five dots: 2026-11-30 18:43 `73,99,161`
+     * with no other input agreeing, one teardrop instead of four small ones: 2026-11-30 18:43 `73,99,161`
      * 1 km from the site while KNUQ read `BKN060 BKN110` dry (plans/261130-rain-now-radar-trace-drop.md).
-     * Only [resolve] produces it; the radar's own colour rule ([RadarNowSample.levelOf]) stays
-     * [SPRINKLING] for `radar_frames` and the daily radar labels.
+     * Only [resolve] produces it; the radar's own colour rule ([RadarNowSample.levelOf]) reads blue as
+     * [LIGHT] for `radar_frames` and the daily radar labels. [LIGHT] is light rain or drizzle (it was
+     * `SPRINKLING`): METAR `-RA` lands here, not in [RAINING] (2026-12-03 KNUQ `-RA` drew the 10-dot
+     * icon; plans/261203-light-rain-teardrops.md).
      */
-    enum class Level { RADAR_TRACE, SPRINKLING, RAINING, HEAVY }
+    enum class Level { RADAR_TRACE, LIGHT, RAINING, HEAVY }
 
     /** A station report older than this says nothing: hourly METAR plus one late report. */
     const val STATION_MAX_AGE_MS = 75 * 60_000L
@@ -61,6 +63,12 @@ object RainNow {
     /** Rows from these feeds are station reports; Tomorrow.io's and model currents are not. */
     private val STATION_APIS = setOf(WeatherSource.NWS.id, WeatherSource.METAR.id)
 
+    /**
+     * Rain falling now, as the headers draw it: [drops] picks the teardrop icon (1–14,
+     * [RainNowDrops]); [level] is the coarse family for logs and repaint keys.
+     */
+    data class Now(val level: Level, val drops: Int)
+
     data class Verdict(
         val level: Level?,
         val station: Level?,
@@ -70,16 +78,28 @@ object RainNow {
         val stationReading: ObservationReading?,
         val radarSample: RadarNowSample?,
         val tomorrowReading: ObservationReading?,
+        /** The strongest input's teardrops ([RainNowDrops]); null exactly when [level] is. */
+        val drops: Int? = null,
+        val stationDrops: Int? = null,
+        val radarDrops: Int? = null,
+        val tomorrowDrops: Int? = null,
     ) {
-        /** `level=RAINING station=KNUQ@3.8km 20:55 -RA→RAINING radar=14,214,20,255 age=3m→RAINING tomorrow=off`. */
+        /** What the header draws; null when it is not raining now. */
+        val now: Now? get() = if (level != null && drops != null) Now(level, drops) else null
+
+        /** `level=LIGHT drops=4 station=KNUQ@3.8km age=3m wx=-RA→LIGHT/4 radar=83,210,167,255 age=0m→RAINING/4 tomorrow=off`. */
         fun describe(nowMs: Long): String {
             val s = stationReading?.let { r ->
                 "${r.stationId}@${"%.1f".format(r.distanceKm)}km age=${(nowMs - r.timestamp) / 60_000}m " +
-                    "wx=${decisiveText(r)}→${station ?: "dry"}"
+                    "wx=${decisiveText(r)}→${station?.let { "$it/$stationDrops" } ?: "dry"}"
             } ?: "none"
-            val rad = radarSample?.let { "${it.rgbaText()} age=${(nowMs - it.sampledAtMs) / 60_000}m→${radar ?: "none"}" } ?: "none"
-            val t = tomorrowReading?.let { "'${it.condition.trim()}' age=${(nowMs - it.timestamp) / 60_000}m→${tomorrow ?: "dry"}" } ?: "off"
-            return "level=${level ?: "off"} station=$s radar=$rad tomorrow=$t"
+            val rad = radarSample?.let {
+                "${it.rgbaText()} age=${(nowMs - it.sampledAtMs) / 60_000}m→${radar?.let { l -> "$l/$radarDrops" } ?: "none"}"
+            } ?: "none"
+            val t = tomorrowReading?.let {
+                "'${it.condition.trim()}' age=${(nowMs - it.timestamp) / 60_000}m→${tomorrow?.let { l -> "$l/$tomorrowDrops" } ?: "dry"}"
+            } ?: "off"
+            return "level=${level ?: "off"} drops=${drops ?: 0} station=$s radar=$rad tomorrow=$t"
         }
     }
 
@@ -90,15 +110,23 @@ object RainNow {
         nowMs: Long,
     ): Verdict {
         val stationReading = stationReport(readings, nowMs)
-        val station = stationReading?.let(::stationLevel)
+        val stationDrops = stationReading?.let(::stationDrops)
+        val station = stationDrops?.let(RainNowDrops::level)
         val freshRadar = radar?.takeIf { nowMs - it.sampledAtMs in -FUTURE_SKEW_MS..RADAR_MAX_AGE_MS }
         val radarLevel = freshRadar?.level()
+        val radarDrops = freshRadar?.drops()
         // Blue alone is the weakest evidence (often rain aloft): a trace, outranked by any other input.
-        val radarInput = if (radarLevel == Level.SPRINKLING) Level.RADAR_TRACE else radarLevel
+        val radarInput = if (radarLevel == Level.LIGHT) Level.RADAR_TRACE else radarLevel
         val tomorrowReading = if (displaySourceId == WeatherSource.TOMORROW_IO.id) tomorrowRow(readings, nowMs) else null
-        val tomorrow = tomorrowReading?.let { tomorrowLevel(it.condition) }
+        val tomorrowDrops = tomorrowReading?.let { tomorrowDrops(it.condition) }
+        val tomorrow = tomorrowDrops?.let(RainNowDrops::level)
         val level = listOfNotNull(station, radarInput, tomorrow).maxOrNull()
-        return Verdict(level, station, radarLevel, tomorrow, stationReading, freshRadar, tomorrowReading)
+        // The most teardrops any input asks for (plans/261203-radar-gradient-drop-count.md).
+        val drops = if (level == null) null else listOfNotNull(stationDrops, radarDrops, tomorrowDrops).maxOrNull()
+        return Verdict(
+            level, station, radarLevel, tomorrow, stationReading, freshRadar, tomorrowReading,
+            drops = drops, stationDrops = stationDrops, radarDrops = radarDrops, tomorrowDrops = tomorrowDrops,
+        )
     }
 
     /** A row that can say whether a station sees rain falling. */
@@ -122,16 +150,19 @@ object RainNow {
 
     /**
      * One report's rain: its raw METAR when it has one (KPAO 17:57 said `VCSH` with condition " Rain"), else its words.
-     * Without rain falling, a measured last-hour amount ([measuredHourMm]) reads [Level.SPRINKLING]:
+     * Without rain falling, a measured last-hour amount ([measuredHourMm]) reads [Level.LIGHT]:
      * 2026-11-29 KNUQ 19:55 `P0002` with no present weather while radar showed nothing
      * (plans/261129-rain-now-station-hourly-amount.md). The station's next report without rain or an
      * amount turns it off again.
      */
-    fun stationLevel(reading: ObservationReading): Level? {
+    fun stationLevel(reading: ObservationReading): Level? = stationDrops(reading)?.let(RainNowDrops::level)
+
+    /** [stationLevel]'s teardrops: drizzle or an amount alone 3, `-RA` 4, `RA` 10, heavy 14 ([RainNowDrops]). */
+    fun stationDrops(reading: ObservationReading): Int? {
         val report = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
-        val falling = if (report != null) metarLevel(report.presentWeather) else conditionLevel(reading.condition)
+        val falling = if (report != null) metarDrops(report.presentWeather) else conditionDrops(reading.condition)
         if (falling != null) return falling
-        return if (measuredHourMm(reading, report) != null) Level.SPRINKLING else null
+        return if (measuredHourMm(reading, report) != null) RainNowDrops.DRIZZLE else null
     }
 
     /**
@@ -144,30 +175,42 @@ object RainNow {
         return mm?.takeIf { it > PrecipTrace.MAX_MM }
     }
 
-    /** `+RA` heavy, `-RA`/`RA`/`SHRA`/`FZRA`/`UP` raining, `DZ` sprinkling; `VC*` and snow say nothing. */
-    fun metarLevel(presentWeather: List<String>): Level? =
+    /**
+     * By intensity: `+RA`/`TSRA`/`+DZ` heavy, `RA`/`SHRA`/`FZRA`/`UP` raining, light `-RA`/`-SHRA`/`-FZRA`
+     * and any `DZ` light; `VC*` and snow say nothing. The strongest group wins.
+     */
+    fun metarLevel(presentWeather: List<String>): Level? = metarDrops(presentWeather)?.let(RainNowDrops::level)
+
+    /** [metarLevel]'s teardrops: heavy 14, `RA` 10, `-RA` 4, drizzle 3; the strongest group wins. */
+    fun metarDrops(presentWeather: List<String>): Int? =
         presentWeather.filterNot { it.startsWith("VC") }.mapNotNull { group ->
             val heavy = group.startsWith("+")
+            val light = group.startsWith("-")
             val rain = "RA" in group || "UP" in group
             val drizzle = "DZ" in group
             when {
-                rain && (heavy || group.contains("TS")) -> Level.HEAVY
-                drizzle && heavy -> Level.HEAVY
-                rain -> Level.RAINING
-                drizzle -> Level.SPRINKLING
+                rain && (heavy || group.contains("TS")) -> RainNowDrops.HEAVY
+                drizzle && heavy -> RainNowDrops.HEAVY
+                rain && !light -> RainNowDrops.RAIN
+                rain -> RainNowDrops.LIGHT_RAIN
+                drizzle -> RainNowDrops.DRIZZLE
                 else -> null
             }
         }.maxOrNull()
 
-    /** An NWS text description ("Light Rain and Fog/Mist", "Drizzle", "Showers in Vicinity"). */
-    fun conditionLevel(condition: String): Level? {
+    /** An NWS text description: "Light Rain and Fog/Mist" light, "Rain" raining, "Showers in Vicinity" nothing. */
+    fun conditionLevel(condition: String): Level? = conditionDrops(condition)?.let(RainNowDrops::level)
+
+    /** [conditionLevel]'s teardrops: "Heavy …" 14, "Rain" 10, "Light Rain" 4, "Drizzle" 3. */
+    fun conditionDrops(condition: String): Int? {
         val c = condition.trim().lowercase()
         if (c.isEmpty() || "vicinity" in c || "snow" in c || "ice" in c || "hail" in c) return null
         return when {
-            "heavy" in c && ("rain" in c || "drizzle" in c || "shower" in c) -> Level.HEAVY
-            "thunderstorm" in c && ("rain" in c || "shower" in c) -> Level.HEAVY
-            "rain" in c || "shower" in c -> Level.RAINING
-            "drizzle" in c -> Level.SPRINKLING
+            "heavy" in c && ("rain" in c || "drizzle" in c || "shower" in c) -> RainNowDrops.HEAVY
+            "thunderstorm" in c && ("rain" in c || "shower" in c) -> RainNowDrops.HEAVY
+            "light" in c && ("rain" in c || "shower" in c) -> RainNowDrops.LIGHT_RAIN
+            "rain" in c || "shower" in c -> RainNowDrops.RAIN
+            "drizzle" in c -> RainNowDrops.DRIZZLE
             else -> null
         }
     }
@@ -182,18 +225,20 @@ object RainNow {
 
     /**
      * Tomorrow.io's stored condition, by the weather code it came from ([WeatherCodeMapper]): drizzle
-     * 4000 sprinkling; rain 4001, freezing rain 6001 and thunderstorm 8000 raining; heavy rain 4201
-     * heavy. Keyed through the mapper so the words cannot drift from what is stored.
+     * 4000 light (3 drops); rain 4001, freezing rain 6001 and thunderstorm 8000 raining (10); heavy
+     * rain 4201 heavy (14). Keyed through the mapper so the words cannot drift from what is stored.
      */
-    private val TOMORROW_LEVELS: Map<String, Level> = mapOf(
-        4000 to Level.SPRINKLING,
-        4001 to Level.RAINING,
-        6001 to Level.RAINING,
-        8000 to Level.RAINING,
-        4201 to Level.HEAVY,
+    private val TOMORROW_DROPS: Map<String, Int> = mapOf(
+        4000 to RainNowDrops.DRIZZLE,
+        4001 to RainNowDrops.RAIN,
+        6001 to RainNowDrops.RAIN,
+        8000 to RainNowDrops.RAIN,
+        4201 to RainNowDrops.HEAVY,
     ).mapKeys { WeatherCodeMapper.tomorrowIoCodeToCondition(it.key) }
 
-    fun tomorrowLevel(condition: String): Level? = TOMORROW_LEVELS[condition.trim()]
+    fun tomorrowLevel(condition: String): Level? = tomorrowDrops(condition)?.let(RainNowDrops::level)
+
+    fun tomorrowDrops(condition: String): Int? = TOMORROW_DROPS[condition.trim()]
 
     private fun decisiveText(reading: ObservationReading): String {
         val report = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
@@ -203,14 +248,17 @@ object RainNow {
         return words + amount
     }
 
-    @Volatile private var lastLogged: Level? = null
+    @Volatile private var lastLogged: Now? = null
     @Volatile private var logged = false
 
-    /** [LOG_TAG] once per change of level in this process (off→on, level→level, on→off); every render logs its icon already. */
+    /**
+     * [LOG_TAG] once per change of what the header draws in this process (off→on, a new level or
+     * drop count, on→off); every render logs its icon already.
+     */
     fun logTransition(verdict: Verdict, where: String, nowMs: Long) {
-        if (logged && lastLogged == verdict.level) return
+        if (logged && lastLogged == verdict.now) return
         logged = true
-        lastLogged = verdict.level
+        lastLogged = verdict.now
         Log.d(LOG_TAG, "where=$where ${verdict.describe(nowMs)}")
     }
 }

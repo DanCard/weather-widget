@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.util
 
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.shared.observations.RainNow
 import com.weatherwidget.shared.util.HeaderContent.View
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
@@ -38,7 +39,7 @@ class HeaderContentTest {
         centerTime: LocalDateTime = now,
         fallbackDailyPrecip: Int? = null,
         delta: Float? = 2.9f,
-        rainNow: com.weatherwidget.shared.observations.RainNow.Level? = null,
+        rainNow: RainNow.Now? = null,
         // These cases were written for the 6 h window; the default is 1 h since 2026-11-20.
         rainLookaheadHours: Int = 6,
     ) = HeaderContent.build(
@@ -235,24 +236,32 @@ class HeaderContentTest {
         }
     }
 
-    /** plans/261115-header-rain-now-dots.md: rain falling now draws blue dots in every view, over a clear forecast. */
+    /**
+     * plans/261115-header-rain-now-dots.md: rain falling now draws blue teardrops in every view, over a
+     * clear forecast; the drop count picks the icon (plans/261203-radar-gradient-drop-count.md).
+     */
     @Test
-    fun rainNowDotsReplaceTheForecastIconInEveryView() {
+    fun rainNowTeardropsReplaceTheForecastIconInEveryView() {
         val now = LocalDateTime.of(2026, 6, 1, 13, 0)
         val hourly = (12..20).map { row(now.withHour(it), precip = 0, condition = "Clear", cloud = 0, source = "NWS") }
-        val levels = mapOf(
-            com.weatherwidget.shared.observations.RainNow.Level.SPRINKLING to WeatherConditionResolver.IC_RAIN_NOW_LIGHT,
-            com.weatherwidget.shared.observations.RainNow.Level.RAINING to WeatherConditionResolver.IC_RAIN_NOW,
-            com.weatherwidget.shared.observations.RainNow.Level.HEAVY to WeatherConditionResolver.IC_RAIN_NOW_HEAVY,
+        val rainNows = listOf(
+            RainNow.Now(RainNow.Level.RADAR_TRACE, 1) to "ic_weather_rain_now_1",
+            RainNow.Now(RainNow.Level.LIGHT, 2) to "ic_weather_rain_now_2",
+            RainNow.Now(RainNow.Level.LIGHT, 4) to "ic_weather_rain_now_4",
+            RainNow.Now(RainNow.Level.RAINING, 6) to "ic_weather_rain_now_6",
+            RainNow.Now(RainNow.Level.RAINING, 10) to "ic_weather_rain_now_10",
+            RainNow.Now(RainNow.Level.HEAVY, 14) to "ic_weather_rain_now_14",
         )
         for (view in View.entries) {
             val forecastIcon = build(view, hourly, now).iconName
             println("view=$view forecastIcon=$forecastIcon")
             assertEquals("$view without rain keeps the forecast icon", WeatherConditionResolver.IC_CLEAR, forecastIcon)
-            for ((level, icon) in levels) {
-                assertEquals("$view $level", icon, build(view, hourly, now, rainNow = level).iconName)
+            for ((rainNow, icon) in rainNows) {
+                assertEquals("$view $rainNow", icon, build(view, hourly, now, rainNow = rainNow).iconName)
             }
         }
+        assertEquals(WeatherConditionResolver.RAIN_NOW_ICONS.size, 14)
+        assertEquals("ic_weather_rain_now_14", WeatherConditionResolver.rainNowIconName(20))
     }
 
     @Test
@@ -318,7 +327,7 @@ class HeaderContentTest {
         val dry = build(View.DAILY, hourly, now, rainNow = null)
         assertEquals(false, dry.isRainingNow)
 
-        val wet = build(View.DAILY, hourly, now, rainNow = com.weatherwidget.shared.observations.RainNow.Level.RAINING)
+        val wet = build(View.DAILY, hourly, now, rainNow = RainNow.Now(RainNow.Level.RAINING, 10))
         assertEquals(true, wet.isRainingNow)
 
         for (mode in com.weatherwidget.widget.ViewMode.entries) {

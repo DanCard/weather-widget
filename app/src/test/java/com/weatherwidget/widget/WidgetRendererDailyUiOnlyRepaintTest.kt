@@ -184,7 +184,8 @@ class WidgetRendererDailyUiOnlyRepaintTest {
         WidgetRenderer.updateWidgetWithData(context, manager1, id, weatherList = weather, uiOnly = true)
         println("rain-now first paint: captured=${slot1.isCaptured} recorded=${WidgetRenderer.dailyPaintedRainNowForTest(id)}")
         assertTrue(slot1.isCaptured)
-        assertEquals("RAINING", WidgetRenderer.dailyPaintedRainNowForTest(id))
+        // Key = level/drops: teal 83,210,167 draws 4 teardrops (plans/261203-radar-gradient-drop-count.md).
+        assertEquals("RAINING/4", WidgetRenderer.dailyPaintedRainNowForTest(id))
 
         // Same level: the opportunistic tick still skips.
         val (manager2, slot2) = mockAppWidgetManager(widgetId = id, widthDp = 300, heightDp = 200)

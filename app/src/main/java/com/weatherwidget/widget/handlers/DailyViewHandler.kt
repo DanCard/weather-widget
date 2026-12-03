@@ -201,7 +201,7 @@ object DailyViewHandler : WidgetViewHandler {
         weatherList: List<ForecastEntity>,
         displaySource: WeatherSource,
         nowMs: Long,
-    ): com.weatherwidget.shared.observations.RainNow.Level? {
+    ): com.weatherwidget.shared.observations.RainNow.Now? {
         val (lat, lon) = widgetLocation(stateManager, appWidgetId, weatherList)
         return com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "daily", nowMs = nowMs)
     }

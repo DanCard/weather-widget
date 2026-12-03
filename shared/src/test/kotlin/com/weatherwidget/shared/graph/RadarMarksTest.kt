@@ -76,7 +76,8 @@ class RadarMarksTest {
         // Desktop's default 18 h view on 2026-11-30: 14 px slots at 2.5 px/dp (5.6 dp) draw drops.
         assertTrue(RadarTicks.build(hours(), { it * 84f }, 84f, pxPerDp = 2.5f, zone = zone).all { it.shape == RadarTicks.Shape.DROP })
 
-        val heavy = frame(7, 0, 206, 200, 2)
+        // Red is heavy; yellow is raining since plans/261203-radar-gradient-drop-count.md.
+        val heavy = frame(7, 0, 230, 0, 0)
         val t = day.withHour(7)
         val marks = RadarTicks.build(listOf(RainPeriodSelection.RainHour(t, radar = RadarRain.hourly(listOf(heavy), zone)[t])), { 0f }, 60f, zone = zone)
         assertEquals(RadarRain.HEAVY_ARGB, marks.single().argb)

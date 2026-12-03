@@ -24,11 +24,19 @@ object WeatherConditionResolver {
     const val IC_RAIN = "ic_weather_rain"
     const val IC_STORM = "ic_weather_storm"
 
-    /** Rain falling now: blue dots only, no cloud (plans/261115-header-rain-now-dots.md, option E). */
-    const val IC_RAIN_NOW_TRACE = "ic_weather_rain_now_trace"
-    const val IC_RAIN_NOW_LIGHT = "ic_weather_rain_now_light"
-    const val IC_RAIN_NOW = "ic_weather_rain_now"
-    const val IC_RAIN_NOW_HEAVY = "ic_weather_rain_now_heavy"
+    /**
+     * Rain falling now: blue teardrops only, no cloud, one icon per count 1–14
+     * (plans/261115-header-rain-now-dots.md, plans/261203-radar-gradient-drop-count.md).
+     */
+    const val IC_RAIN_NOW_PREFIX = "ic_weather_rain_now_"
+
+    /** `ic_weather_rain_now_<drops>`, clamped to the drawn range. */
+    fun rainNowIconName(drops: Int): String =
+        IC_RAIN_NOW_PREFIX + drops.coerceIn(com.weatherwidget.shared.observations.RainNowDrops.MIN, com.weatherwidget.shared.observations.RainNowDrops.MAX)
+
+    /** Every rain-now icon name, 1 drop to 14. */
+    val RAIN_NOW_ICONS: List<String> =
+        (com.weatherwidget.shared.observations.RainNowDrops.MIN..com.weatherwidget.shared.observations.RainNowDrops.MAX).map(::rainNowIconName)
     const val IC_SNOW = "ic_weather_snow"
     const val IC_FOG = "ic_weather_fog"
     const val IC_FOG_DENSE = "ic_weather_fog_dense"

@@ -55,14 +55,22 @@ class RainNowTest {
     @Test
     fun `METAR groups classify by the strongest rain`() {
         fun lvl(wx: String) = RainNow.metarLevel(MetarDecoder.decode(knuq(wx))!!.presentWeather)
-        assertEquals(Level.RAINING, lvl("-RA"))
-        assertEquals(Level.RAINING, lvl("-RA BR"))
+        // Intensity decides (plans/261203-light-rain-teardrops.md): light rain is the light level.
+        assertEquals(Level.LIGHT, lvl("-RA"))
+        assertEquals(Level.LIGHT, lvl("-RA BR"))
+        assertEquals(Level.LIGHT, lvl("-SHRA"))
+        assertEquals(Level.RAINING, lvl("RA"))
+        assertEquals(Level.RAINING, lvl("SHRA"))
+        assertEquals(Level.LIGHT, lvl("-RA DZ"))
+        assertEquals(Level.RAINING, lvl("RA -DZ"))
         assertEquals(Level.HEAVY, lvl("+RA"))
+        assertEquals(Level.HEAVY, lvl("-TSRA"))
         assertEquals(Level.HEAVY, lvl("TSRA"))
-        assertEquals(Level.SPRINKLING, lvl("-DZ"))
+        assertEquals(Level.LIGHT, lvl("-DZ"))
         assertEquals(Level.RAINING, lvl("RA DZ"))
         assertEquals(Level.RAINING, lvl("UP"))
-        assertEquals(Level.RAINING, lvl("-FZRA"))
+        assertEquals(Level.LIGHT, lvl("-FZRA"))
+        assertEquals(Level.RAINING, lvl("FZRA"))
         assertNull(lvl("VCSH"))
         assertNull(lvl("-SN"))
         assertNull(lvl("BR"))
@@ -72,9 +80,12 @@ class RainNowTest {
 
     @Test
     fun `condition words read when a row has no METAR`() {
-        assertEquals(Level.RAINING, RainNow.conditionLevel("Light Rain and Fog/Mist"))
+        assertEquals(Level.LIGHT, RainNow.conditionLevel("Light Rain and Fog/Mist"))
+        assertEquals(Level.LIGHT, RainNow.conditionLevel("Light Rain Showers"))
+        assertEquals(Level.RAINING, RainNow.conditionLevel("Rain"))
+        assertEquals(Level.RAINING, RainNow.conditionLevel("Rain Showers"))
         assertEquals(Level.HEAVY, RainNow.conditionLevel("Heavy Rain"))
-        assertEquals(Level.SPRINKLING, RainNow.conditionLevel(" Drizzle"))
+        assertEquals(Level.LIGHT, RainNow.conditionLevel(" Drizzle"))
         assertNull(RainNow.conditionLevel("Showers in Vicinity"))
         assertNull(RainNow.conditionLevel("Light Snow"))
         assertNull(RainNow.conditionLevel("Cloudy"))
@@ -91,7 +102,7 @@ class RainNowTest {
     fun `a blank row is skipped so the older report still decides`() {
         val rain = metar("KNUQ", now - 40 * 60_000, knuq("-RA"))
         val blank = metar("KNUQ", now - 20 * 60_000, raw = null, condition = "")
-        assertEquals(Level.RAINING, level(listOf(rain, blank)))
+        assertEquals(Level.LIGHT, level(listOf(rain, blank)))
     }
 
     @Test
@@ -116,18 +127,19 @@ class RainNowTest {
         assertNull(level(listOf(t)))
         assertNull(level(listOf(knuqDry, t)))
         assertEquals(Level.RAINING, level(listOf(knuqDry, t), source = WeatherSource.TOMORROW_IO.id))
-        assertEquals(Level.SPRINKLING, level(listOf(tomorrow(now - 5 * 60_000, "Drizzle")), source = WeatherSource.TOMORROW_IO.id))
+        assertEquals(Level.LIGHT, level(listOf(tomorrow(now - 5 * 60_000, "Drizzle")), source = WeatherSource.TOMORROW_IO.id))
         assertNull(level(listOf(tomorrow(now - 31 * 60_000, "Rain")), source = WeatherSource.TOMORROW_IO.id))
     }
 
     @Test
     fun `radar colour family sets the level and a stale sample says nothing`() {
-        // Blue alone is a trace (one teardrop); the sample's own colour level stays SPRINKLING.
+        // Blue alone is a trace (one teardrop); the sample's own colour level stays LIGHT.
         assertEquals(Level.RADAR_TRACE, level(emptyList(), radar(now - 60_000, 86, 149, 193)))
-        assertEquals(Level.SPRINKLING, radar(now - 60_000, 86, 149, 193).level())
+        assertEquals(Level.LIGHT, radar(now - 60_000, 86, 149, 193).level())
         assertEquals(Level.RAINING, level(emptyList(), radar(now - 60_000, 14, 214, 20)))
         assertEquals(Level.HEAVY, level(emptyList(), radar(now - 60_000, 230, 0, 0)))
-        assertEquals(Level.HEAVY, level(emptyList(), radar(now - 60_000, 250, 240, 0)))
+        // Yellow is raining, not heavy (plans/261203-radar-gradient-drop-count.md).
+        assertEquals(Level.RAINING, level(emptyList(), radar(now - 60_000, 250, 240, 0)))
         assertNull(level(emptyList(), radar(now - 60_000, 0, 0, 0, 0)))
         // 25 min: the 20-min battery run interval plus slack, so radar-only dots do not blink between runs.
         assertEquals(Level.RAINING, level(emptyList(), radar(now - 24 * 60_000, 14, 214, 20)))
@@ -136,26 +148,29 @@ class RainNowTest {
 
     @Test
     fun `the strongest input wins`() {
-        val rain = metar("KNUQ", now - 5 * 60_000, knuq("-RA"))
-        assertEquals(Level.HEAVY, level(listOf(rain), radar(now - 60_000, 230, 0, 0)))
+        val light = metar("KNUQ", now - 5 * 60_000, knuq("-RA"))
+        val rain = metar("KNUQ", now - 5 * 60_000, knuq("RA"))
+        assertEquals(Level.HEAVY, level(listOf(light), radar(now - 60_000, 230, 0, 0)))
+        assertEquals(Level.RAINING, level(listOf(light), radar(now - 60_000, 14, 214, 20)))
+        assertEquals(Level.LIGHT, level(listOf(light), radar(now - 60_000, 86, 149, 193)))
         assertEquals(Level.RAINING, level(listOf(rain), radar(now - 60_000, 86, 149, 193)))
     }
 
     @Test
-    fun `radar blue alone is a trace, and any station or Tomorrow io sprinkling outranks it`() {
+    fun `radar blue alone is a trace, and any station or Tomorrow io light rain outranks it`() {
         val blue = radar(now - 60_000, 73, 99, 161)
         val drizzle = metar("KNUQ", now - 5 * 60_000, knuq("-DZ"))
         val measured = metar("KNUQ", now - 5 * 60_000, "KNUQ 160455Z AUTO 00000KT 10SM BKN060 15/12 A2974 RMK AO2 P0002")
         assertEquals(Level.RADAR_TRACE, level(emptyList(), blue))
-        assertEquals(Level.SPRINKLING, level(listOf(drizzle), blue))
-        assertEquals(Level.SPRINKLING, level(listOf(measured), blue))
+        assertEquals(Level.LIGHT, level(listOf(drizzle), blue))
+        assertEquals(Level.LIGHT, level(listOf(measured), blue))
         assertEquals(
-            Level.SPRINKLING,
+            Level.LIGHT,
             level(listOf(tomorrow(now - 5 * 60_000, "Drizzle")), blue, source = WeatherSource.TOMORROW_IO.id),
         )
         // The verdict keeps the radar's own colour level for the RAIN_NOW log.
         val verdict = RainNow.resolve(emptyList(), blue, "NWS", now)
-        assertEquals(Level.SPRINKLING, verdict.radar)
+        assertEquals(Level.LIGHT, verdict.radar)
         assertEquals(Level.RADAR_TRACE, verdict.level)
     }
 
@@ -164,7 +179,7 @@ class RainNowTest {
      * (plans/261130-rain-now-radar-trace-drop.md).
      */
     @Test
-    fun `2026-11-30 replay - virga-like blue with a dry KNUQ is a trace, not sprinkling`() {
+    fun `2026-11-30 replay - virga-like blue with a dry KNUQ is a trace, not light rain`() {
         val t = LocalDateTime.of(2026, 11, 30, 18, 44).atZone(zone).toInstant().toEpochMilli()
         val knuq = metar("KNUQ", t - 9 * 60_000, "KNUQ 010235Z AUTO 00000KT 10SM BKN060 BKN110 15/12 A2974 RMK AO2")
         val verdict = RainNow.resolve(listOf(knuq), radar(t - 60_000, 73, 99, 161), "NWS", t)
@@ -194,20 +209,73 @@ class RainNowTest {
         assertEquals(Level.RADAR_TRACE, at(17, 5, radar(ms(17, 4), 86, 149, 193)))
         assertNull(at(17, 26))
         assertEquals(Level.RAINING, at(17, 26, source = WeatherSource.TOMORROW_IO.id))
-        assertEquals(Level.RAINING, at(17, 56))
+        // KNUQ -RA: light rain is the light level until green radar raises it.
+        assertEquals(Level.LIGHT, at(17, 56))
+        assertEquals(Level.LIGHT, at(18, 16))
         assertEquals(Level.RAINING, at(18, 16, radar(ms(18, 10), 14, 214, 20)))
+    }
+
+    /**
+     * 2026-12-03 05:11 at the site: KNUQ 04:55 `-RA` with blue radar `81,134,183` drew the 10-dot icon
+     * (plans/261203-light-rain-teardrops.md). Light rain is the light level.
+     */
+    @Test
+    fun `2026-12-03 replay - KNUQ light rain with blue radar is the light level`() {
+        val t = LocalDateTime.of(2026, 12, 3, 5, 11).atZone(zone).toInstant().toEpochMilli()
+        val knuq = metar("KNUQ", t - 16 * 60_000, "KNUQ 031255Z AUTO 00000KT 8SM -RA BKN024 OVC031 12/10 A2995 RMK AO2")
+        val verdict = RainNow.resolve(listOf(knuq), radar(t, 81, 134, 183), "NWS", t)
+        println("RainNow 2026-12-03 ${verdict.describe(t)}")
+        assertEquals(Level.LIGHT, verdict.station)
+        assertEquals(Level.LIGHT, verdict.level)
+    }
+
+    private fun drops(readings: List<ObservationReading>, radar: RadarNowSample? = null, source: String = "NWS", at: Long = now) =
+        RainNow.resolve(readings, radar, source, at).also { println("RainNow ${it.describe(at)}") }.drops
+
+    /** plans/261203-radar-gradient-drop-count.md: fixed counts for stations and Tomorrow.io, the gradient for radar, the most wins. */
+    @Test
+    fun `stations and Tomorrow io take fixed counts, radar the gradient, and the most drops win`() {
+        fun station(wx: String) = metar("KNUQ", now - 5 * 60_000, knuq(wx))
+        assertEquals(3, drops(listOf(station("-DZ"))))
+        assertEquals(4, drops(listOf(station("-RA"))))
+        assertEquals(10, drops(listOf(station("RA"))))
+        assertEquals(14, drops(listOf(station("+RA"))))
+        val measured = metar("KNUQ", now - 5 * 60_000, "KNUQ 160455Z AUTO 00000KT 10SM BKN060 15/12 A2974 RMK AO2 P0002")
+        assertEquals(3, drops(listOf(measured)))
+        assertEquals(10, drops(listOf(tomorrow(now - 5 * 60_000, "Rain")), source = WeatherSource.TOMORROW_IO.id))
+        assertEquals(3, drops(listOf(tomorrow(now - 5 * 60_000, "Drizzle")), source = WeatherSource.TOMORROW_IO.id))
+        assertNull(drops(emptyList()))
+        // Station -RA with teal radar agree on 4; yellow radar outranks with 10; cyan radar adds nothing.
+        assertEquals(4, drops(listOf(station("-RA")), radar(now - 60_000, 83, 210, 167)))
+        assertEquals(10, drops(listOf(station("-RA")), radar(now - 60_000, 250, 240, 0)))
+        assertEquals(4, drops(listOf(station("-RA")), radar(now - 60_000, 92, 181, 198)))
+        // Level and drops travel together as Now; dry is null.
+        assertEquals(RainNow.Now(Level.LIGHT, 4), RainNow.resolve(listOf(station("-RA")), null, "NWS", now).now)
+        assertNull(RainNow.resolve(emptyList(), null, "NWS", now).now)
+    }
+
+    /**
+     * 2026-12-03 05:29–05:31: KNUQ 05:15 dry; the Fold and Pixel read teal `83,210,167` (old rule: 10
+     * teardrops), the desktop cyan `92,181,198` (old rule: 1). Now 4 and 2.
+     */
+    @Test
+    fun `2026-12-03 replay - teal and cyan radar draw 4 and 2 teardrops, not 10 and 1`() {
+        val t = LocalDateTime.of(2026, 12, 3, 5, 31).atZone(zone).toInstant().toEpochMilli()
+        val knuq = metar("KNUQ", t - 16 * 60_000, "KNUQ 031315Z AUTO 00000KT 9SM BKN025 OVC029 12/10 A2996 RMK AO2")
+        assertEquals(RainNow.Now(Level.RAINING, 4), RainNow.resolve(listOf(knuq), radar(t - 60_000, 83, 210, 167), "NWS", t).now)
+        assertEquals(RainNow.Now(Level.RADAR_TRACE, 2), RainNow.resolve(listOf(knuq), radar(t - 60_000, 92, 181, 198), "NWS", t).now)
     }
 
     // plans/261129-rain-now-station-hourly-amount.md: a measured last-hour amount without rain falling.
     private fun ms29(h: Int, m: Int) = LocalDateTime.of(2026, 11, 29, h, m).atZone(zone).toInstant().toEpochMilli()
 
     @Test
-    fun `a measured hourly amount without rain falling reads sprinkling - from the P group or the stored amount`() {
+    fun `a measured hourly amount without rain falling reads light - from the P group or the stored amount`() {
         val raw = "KNUQ 300355Z AUTO 00000KT 10SM FEW013 SCT029 BKN039 17/16 A2982 RMK AO2 P0002"
-        assertEquals(Level.SPRINKLING, RainNow.stationLevel(metar("KNUQ", now, raw)))
-        assertEquals(Level.SPRINKLING, RainNow.stationLevel(metar("KNUQ", now, raw, precipMm = 0.5f)))
+        assertEquals(Level.LIGHT, RainNow.stationLevel(metar("KNUQ", now, raw)))
+        assertEquals(Level.LIGHT, RainNow.stationLevel(metar("KNUQ", now, raw, precipMm = 0.5f)))
         // An NWS API row without METAR text: its precipitationLastHour.
-        assertEquals(Level.SPRINKLING, RainNow.stationLevel(metar("KSJC", now, null, condition = "Mostly Cloudy", precipMm = 0.3f)))
+        assertEquals(Level.LIGHT, RainNow.stationLevel(metar("KSJC", now, null, condition = "Mostly Cloudy", precipMm = 0.3f)))
     }
 
     @Test
@@ -236,10 +304,10 @@ class RainNowTest {
         fun at(h: Int, m: Int) = level(rows.filter { it.timestamp <= ms29(h, m) }, dry.copy(sampledAtMs = ms29(h, m)), at = ms29(h, m))
 
         assertNull(at(19, 50))
-        assertEquals(Level.SPRINKLING, at(20, 5))
+        assertEquals(Level.LIGHT, at(20, 5))
         assertNull(at(20, 20))
-        assertEquals(Level.RAINING, at(20, 40))
-        assertEquals(Level.SPRINKLING, at(21, 0))
+        assertEquals(Level.LIGHT, at(20, 40))
+        assertEquals(Level.LIGHT, at(21, 0))
         assertNull(at(21, 20))
     }
 }

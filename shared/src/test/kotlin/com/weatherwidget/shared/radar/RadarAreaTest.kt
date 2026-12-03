@@ -54,8 +54,12 @@ class RadarAreaTest {
 
     @Test
     fun `the strongest echo within 2 km wins over a nearer weaker one`() {
+        // Yellow outranks a nearer green: both are raining, but yellow draws more teardrops.
         val r = read(mapOf((10 to 10) to blue, (11 to 11) to yellow, (9 to 10) to green))
-        assertEquals(RainNow.Level.HEAVY, level(r))
+        assertEquals(RainNow.Level.RAINING, level(r))
+        assertEquals(listOf(206, 200, 2), listOf(r.red, r.green, r.blue))
+        val withRed = read(mapOf((11 to 11) to yellow, (9 to 10) to RadarPngTestImages.argb(230, 0, 0, 255)))
+        assertEquals(RainNow.Level.HEAVY, level(withRed))
         // Among equals the nearer one.
         val tie = read(mapOf((12 to 10) to green, (10 to 11) to RadarPngTestImages.argb(14, 214, 20, 255)))
         assertEquals(listOf(14, 214, 20), listOf(tie.red, tie.green, tie.blue))

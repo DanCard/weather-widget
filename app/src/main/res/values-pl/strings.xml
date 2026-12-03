@@ -189,7 +189,7 @@
     <string name="gallery_icon_snow">Śnieg</string>
     <string name="gallery_icon_storm">Burza</string>
     <string name="gallery_icon_rain_now_trace">Teraz echo radarowe</string>
-    <string name="gallery_icon_rain_now_light">Teraz mży</string>
+    <string name="gallery_icon_rain_now_light">Teraz słabo pada</string>
     <string name="gallery_icon_rain_now">Teraz pada</string>
     <string name="gallery_icon_rain_now_heavy">Teraz ulewa</string>
     <string name="gallery_icon_cloudy">Pochmurno</string>

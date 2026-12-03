@@ -25,7 +25,7 @@ internal object TemperatureHeaderStateBuilder {
         precipProbability: Int?,
         useCelsius: Boolean,
         /** Rain falling now ([com.weatherwidget.widget.AndroidRainNow]): the icon becomes blue dots. */
-        rainNow: com.weatherwidget.shared.observations.RainNow.Level?,
+        rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
         rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
         allApiSourceLabels: List<String> = emptyList(),
         /** For the [HeaderContent.LOG_TAG] line only. */

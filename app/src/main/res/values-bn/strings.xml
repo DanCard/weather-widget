@@ -189,7 +189,7 @@
     <string name="gallery_icon_snow">তুষার</string>
     <string name="gallery_icon_storm">ঝড়</string>
     <string name="gallery_icon_rain_now_trace">এখন রাডার প্রতিধ্বনি</string>
-    <string name="gallery_icon_rain_now_light">এখন গুঁড়ি গুঁড়ি বৃষ্টি</string>
+    <string name="gallery_icon_rain_now_light">এখন হালকা বৃষ্টি</string>
     <string name="gallery_icon_rain_now">এখন বৃষ্টি হচ্ছে</string>
     <string name="gallery_icon_rain_now_heavy">এখন ভারী বৃষ্টি</string>
     <string name="gallery_icon_cloudy">মেঘলা</string>

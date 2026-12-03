@@ -161,11 +161,11 @@ and battery policy permit it. Other enabled sources follow `NonPrimaryObservatio
 displayed source's table.
 
 Each `CurrentConditionsRun` that passes its freshness gate also reads the NWS radar mosaic once
-around the site for the header's rain-now dots (`RadarNowSampler.refresh`; one WMS `GetMap` PNG to
+around the site for the header's rain-now teardrops (`RadarNowSampler.refresh`; one WMS `GetMap` PNG to
 `opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). The image is 21×21 px
 over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by `RadarArea`:
 the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
-image. `radar_frames` stores the same site value, so the dots and the daily radar labels agree. After
+image. `radar_frames` stores the same site value, so the header icon and the daily radar labels agree. After
 the read, the newest `radar_frames` row of the last 25 minutes outranks it when that row is wet and
 stronger, keeping the frame's own time (the "now" read can land on a later frame not yet stored); a
 newer dry frame means the shower has passed and nothing is promoted

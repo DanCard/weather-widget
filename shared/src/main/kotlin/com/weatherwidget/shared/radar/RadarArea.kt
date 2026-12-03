@@ -81,8 +81,13 @@ object RadarArea {
         )
     }
 
-    /** 0 = no echo, then sprinkling < raining < heavy ([RadarNowSample.level]). */
+    /**
+     * 0 = no echo, then the pixel's teardrop count 1–14 ([RainNowDrops.ofRadar]): the gradient orders
+     * every shade, so yellow beats green although both are raining
+     * (plans/261203-radar-gradient-drop-count.md).
+     */
     private fun rank(argb: Int): Int =
-        RadarNowSample.levelOf((argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF)
-            ?.let { it.ordinal + 1 } ?: 0
+        com.weatherwidget.shared.observations.RainNowDrops.ofRadar(
+            (argb shr 16) and 0xFF, (argb shr 8) and 0xFF, argb and 0xFF, (argb ushr 24) and 0xFF,
+        ) ?: 0
 }

@@ -28,12 +28,16 @@ import java.time.Instant
  *
  * NOAA serves colours, not dBZ: GetLegendGraphic is blank, the style has no ColorMap and the
  * ImageServer legend lists only R/G/B bands (checked 2026-11-15). So [level] reads the colour
- * family, which survives NOAA retouching a shade (Claude proposal in the plan):
+ * family by hue ([RainNowDrops.hueSaturation]), which survives NOAA retouching a shade:
  *  - alpha below half: no echo (the same cut as `RadarLoop.hasEchoes`);
- *  - blue/cyan (blue the largest channel): weak echo, often rain aloft that does not reach the ground
- *    (2026-11-15 17:04–17:55 `86,149,193` while KNUQ measured dry) → sprinkling;
- *  - red 150 or more (yellow, orange, red, magenta): heavy;
- *  - otherwise green: raining (2026-11-15 21:12 `14,214,20` with KNUQ `-RA`).
+ *  - greyish (saturation below [RainNowDrops.MIN_SATURATION]) or blue/cyan (hue ≥ [WEAK_MIN_HUE]):
+ *    weak echo, often rain aloft that does not reach the ground (2026-11-15 17:04–17:55 `86,149,193`
+ *    while KNUQ measured dry) → light. 2026-11-30 `154,160,181` read heavy under the old
+ *    `red ≥ 150` test;
+ *  - orange, red, magenta (hue below [HEAVY_MAX_HUE] or from [RainNowDrops.MAGENTA_MIN_HUE]): heavy;
+ *  - teal, green, yellow: raining (2026-11-15 21:12 `14,214,20` with KNUQ `-RA`). Yellow was heavy
+ *    until plans/261203-radar-gradient-drop-count.md.
+ * The header draws [drops], the full gradient; this family feeds logs, `radar_frames` and the labels.
  */
 data class RadarNowSample(
     val latitude: Double,
@@ -53,6 +57,9 @@ data class RadarNowSample(
 ) {
     fun level(): RainNow.Level? = levelOf(red, green, blue, alpha)
 
+    /** The header's teardrop count for this pixel, 1–14 ([RainNowDrops.ofRadar]); null with no echo. */
+    fun drops(): Int? = RainNowDrops.ofRadar(red, green, blue, alpha)
+
     fun rgbaText(): String = "$red,$green,$blue,$alpha"
 
     /** Store form: `lat,lon,ms,r,g,b,a,areaEcho,checkedAtMs` (older stores wrote the first seven). */
@@ -60,14 +67,23 @@ data class RadarNowSample(
 
     companion object {
         const val ECHO_MIN_ALPHA = 0x80
-        const val HEAVY_MIN_RED = 150
+
+        /** Hue from which a pixel is blue/cyan (weak echo): the old `blue ≥ green` cut when red is lowest. */
+        const val WEAK_MIN_HUE = 180f
+
+        /** Hue below which a pixel is orange or red (heavy); yellow (~55°) stays raining. */
+        const val HEAVY_MAX_HUE = 40f
 
         /** The colour family rule above, for any pixel. */
-        fun levelOf(red: Int, green: Int, blue: Int, alpha: Int): RainNow.Level? = when {
-            alpha < ECHO_MIN_ALPHA -> null
-            red >= HEAVY_MIN_RED -> RainNow.Level.HEAVY
-            blue >= green && blue >= red -> RainNow.Level.SPRINKLING
-            else -> RainNow.Level.RAINING
+        fun levelOf(red: Int, green: Int, blue: Int, alpha: Int): RainNow.Level? {
+            if (alpha < ECHO_MIN_ALPHA) return null
+            val (hue, saturation) = RainNowDrops.hueSaturation(red, green, blue)
+            return when {
+                saturation < RainNowDrops.MIN_SATURATION -> RainNow.Level.LIGHT
+                hue >= RainNowDrops.MAGENTA_MIN_HUE || hue < HEAVY_MAX_HUE -> RainNow.Level.HEAVY
+                hue >= WEAK_MIN_HUE -> RainNow.Level.LIGHT
+                else -> RainNow.Level.RAINING
+            }
         }
 
         /** [sample] when it was taken at this weather site, else null: a move must not carry rain along. */

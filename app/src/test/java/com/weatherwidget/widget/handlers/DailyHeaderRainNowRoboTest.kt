@@ -33,8 +33,8 @@ import java.time.ZoneId
 
 /**
  * Stored rows and the stored radar sample → [AndroidRainNow] → [DailyHeaderResolver] → the header
- * drawable (plans/261115-header-rain-now-dots.md): KNUQ `-RA` paints the rain-now dots over a clear
- * forecast; dry stations with no radar keep the forecast icon.
+ * drawable (plans/261115-header-rain-now-dots.md): KNUQ `-RA` paints the light teardrops over a clear
+ * forecast (plans/261203-light-rain-teardrops.md); dry stations with no radar keep the forecast icon.
  */
 @RunWith(RobolectricTestRunner::class)
 @Config(sdk = [35])
@@ -94,45 +94,65 @@ class DailyHeaderRainNowRoboTest {
         ).state.iconRes
     }
 
+    /** Real Room rows → [AndroidRainNow] → header: METAR intensity picks the drop count (plans/261203-radar-gradient-drop-count.md). */
     @Test
-    fun `a stored KNUQ -RA report paints the rain-now dots`() = runBlocking {
+    fun `stored KNUQ drizzle, light, moderate and heavy rain paint 3, 4, 10 and 14 teardrops`() = runBlocking {
         val now = LocalDateTime.now().withSecond(0).withNano(0)
         val dry = iconRes(now)
-        assertNotEquals("dry forecast icon is not the dots", R.drawable.ic_weather_rain_now, dry)
-
-        WeatherDatabase.getDatabase(context).observationDao().insertAll(
-            listOf(knuq(epochMs(now.minusMinutes(5)), "KNUQ 160455Z AUTO 33004KT 2SM -RA BR OVC008 12/12 A3008 RMK AO2")),
+        assertNotEquals("dry forecast icon is not teardrops", R.drawable.ic_weather_rain_now_4, dry)
+        val dao = WeatherDatabase.getDatabase(context).observationDao()
+        val expected = listOf(
+            "-DZ" to R.drawable.ic_weather_rain_now_3,
+            "-RA BR" to R.drawable.ic_weather_rain_now_4,
+            "RA BR" to R.drawable.ic_weather_rain_now_10,
+            "+RA BR" to R.drawable.ic_weather_rain_now_14,
         )
-        assertEquals(R.drawable.ic_weather_rain_now, iconRes(now))
+        expected.forEachIndexed { i, (wx, drawable) ->
+            // Each newer report replaces the last as KNUQ's newest.
+            dao.insertAll(listOf(knuq(epochMs(now.minusMinutes(20L - 5 * i)), "KNUQ 160455Z AUTO 33004KT 2SM $wx OVC008 12/12 A3008 RMK AO2")))
+            val icon = iconRes(now)
+            println("HEADER wx=$wx icon=${context.resources.getResourceEntryName(icon)}")
+            assertEquals("KNUQ $wx", drawable, icon)
+        }
     }
 
+    /** Green `14,214,20` (hue ≈ 121°) draws 6; this morning's cyan `92,181,198` 2 and teal `83,210,167` 4. */
     @Test
-    fun `a stored green radar sample paints the dots while stations read dry`() {
+    fun `stored radar samples paint the gradient while stations read dry`() {
         val now = LocalDateTime.now().withSecond(0).withNano(0)
         runBlocking {
             WeatherDatabase.getDatabase(context).observationDao().insertAll(
                 listOf(knuq(epochMs(now.minusMinutes(5)), "KNUQ 160455Z AUTO 33004KT 10SM OVC008 12/11 A3008 RMK AO2")),
             )
         }
-        assertNotEquals(R.drawable.ic_weather_rain_now, iconRes(now))
-        AndroidRadarNowStore(context).write(RadarNowSample(lat, lon, epochMs(now.minusMinutes(3)), 14, 214, 20, 255))
-        assertEquals(R.drawable.ic_weather_rain_now, iconRes(now))
+        assertNotEquals(R.drawable.ic_weather_rain_now_6, iconRes(now))
+        val store = AndroidRadarNowStore(context)
+        for ((rgb, drawable) in listOf(
+            Triple(14, 214, 20) to R.drawable.ic_weather_rain_now_6,
+            Triple(92, 181, 198) to R.drawable.ic_weather_rain_now_2,
+            Triple(83, 210, 167) to R.drawable.ic_weather_rain_now_4,
+        )) {
+            store.write(RadarNowSample(lat, lon, epochMs(now.minusMinutes(3)), rgb.first, rgb.second, rgb.third, 255))
+            val icon = iconRes(now)
+            println("HEADER radar=$rgb icon=${context.resources.getResourceEntryName(icon)}")
+            assertEquals("radar $rgb", drawable, icon)
+        }
     }
 
-    /** Stored blue radar + stored dry KNUQ → teardrop; a stored KNUQ -DZ report → five dots (plans/261130-rain-now-radar-trace-drop.md). */
+    /** Stored blue radar + stored dry KNUQ → one teardrop; a stored KNUQ -DZ report → three (plans/261130-rain-now-radar-trace-drop.md). */
     @Test
-    fun `a stored blue radar sample with KNUQ dry paints the teardrop, KNUQ drizzle the five dots`() {
+    fun `a stored blue radar sample with KNUQ dry paints one teardrop, KNUQ drizzle three`() {
         val now = LocalDateTime.now().withSecond(0).withNano(0)
         val dao = WeatherDatabase.getDatabase(context).observationDao()
         runBlocking {
             dao.insertAll(listOf(knuq(epochMs(now.minusMinutes(20)), "KNUQ 160455Z AUTO 00000KT 10SM BKN060 BKN110 15/12 A2974 RMK AO2")))
         }
         AndroidRadarNowStore(context).write(RadarNowSample(lat, lon, epochMs(now.minusMinutes(1)), 73, 99, 161, 255))
-        assertEquals(R.drawable.ic_weather_rain_now_trace, iconRes(now))
+        assertEquals(R.drawable.ic_weather_rain_now_1, iconRes(now))
         runBlocking {
             dao.insertAll(listOf(knuq(epochMs(now.minusMinutes(5)), "KNUQ 160455Z AUTO 00000KT 6SM -DZ BKN060 15/12 A2974 RMK AO2")))
         }
-        assertEquals(R.drawable.ic_weather_rain_now_light, iconRes(now))
+        assertEquals(R.drawable.ic_weather_rain_now_3, iconRes(now))
     }
 
     @Test
@@ -150,7 +170,7 @@ class DailyHeaderRainNowRoboTest {
         )
         assertEquals(null, AndroidRainNow.level(context, lat, lon, WeatherSource.NWS, "test", epochMs(now)))
         assertEquals(
-            RainNow.Level.SPRINKLING,
+            RainNow.Now(RainNow.Level.LIGHT, 3),
             AndroidRainNow.level(context, lat, lon, WeatherSource.TOMORROW_IO, "test", epochMs(now)),
         )
     }

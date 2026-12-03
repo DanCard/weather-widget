@@ -56,18 +56,45 @@ class DesktopRainNowTest {
 
     private fun store(dir: File) = FileRadarNowStore(File(dir, "radar-now.txt"))
 
-    @Test
-    fun `a KNUQ -RA report turns the daily header into rain dots`() {
-        val dir = Files.createTempDirectory("radar-now").toFile()
-        val snap = snapshot(listOf(knuq("KNUQ 160455Z AUTO 33004KT 2SM -RA BR OVC008 12/12 A3008 RMK AO2", 5)))
-        val level = desktopRainNow(snap, lat, lon, nowMs, store(dir))
-        assertEquals(RainNow.Level.RAINING, level)
+    private fun headerIcon(snap: ForecastSnapshot, dir: File, label: String): Pair<RainNow.Now?, String?> {
+        val rainNow = desktopRainNow(snap, lat, lon, nowMs, store(dir))
         val content = desktopHeaderContent(
             forecast = snap, displaySourceId = "NWS", viewMode = ViewMode.DAILY, currentTemp = 54f, deltaFromYesterday = null,
-            now = now, centerTime = now, lat = lat, lon = lon, useCelsius = false, widthDp = 900, rainNow = level,
+            now = now, centerTime = now, lat = lat, lon = lon, useCelsius = false, widthDp = 900, rainNow = rainNow,
         )
-        println("HEADER icon=${content.iconName}")
-        assertEquals(WeatherConditionResolver.IC_RAIN_NOW, content.iconName)
+        println("HEADER $label rainNow=$rainNow icon=${content.iconName}")
+        return rainNow to content.iconName
+    }
+
+    /** Snapshot rows → [desktopRainNow] → [desktopHeaderContent]: METAR intensity picks the drop count (plans/261203-radar-gradient-drop-count.md). */
+    @Test
+    fun `KNUQ drizzle, light, moderate and heavy rain draw 3, 4, 10 and 14 teardrops`() {
+        val dir = Files.createTempDirectory("radar-now").toFile()
+        fun header(wx: String) =
+            headerIcon(snapshot(listOf(knuq("KNUQ 160455Z AUTO 33004KT 2SM $wx OVC008 12/12 A3008 RMK AO2", 5))), dir, "wx=$wx")
+        assertEquals(RainNow.Now(RainNow.Level.LIGHT, 3) to "ic_weather_rain_now_3", header("-DZ"))
+        assertEquals(RainNow.Now(RainNow.Level.LIGHT, 4) to "ic_weather_rain_now_4", header("-RA BR"))
+        assertEquals(RainNow.Now(RainNow.Level.RAINING, 10) to "ic_weather_rain_now_10", header("RA BR"))
+        assertEquals(RainNow.Now(RainNow.Level.HEAVY, 14) to "ic_weather_rain_now_14", header("+RA BR"))
+    }
+
+    /**
+     * 2026-12-03 05:29–05:31: the daemon's radar file with KNUQ dry. Cyan `92,181,198` drew 1 teardrop
+     * and teal `83,210,167` 10 under the old colour rule; now 2 and 4.
+     */
+    @Test
+    fun `radar file colours draw the gradient - this morning's cyan 2, teal 4`() {
+        val dir = Files.createTempDirectory("radar-now").toFile()
+        val dry = snapshot(listOf(knuq("KNUQ 031315Z AUTO 00000KT 9SM BKN025 OVC029 12/10 A2996 RMK AO2", 5)))
+        store(dir).write(RadarNowSample(lat, lon, nowMs - 60_000, 92, 181, 198, 255))
+        assertEquals(RainNow.Now(RainNow.Level.RADAR_TRACE, 2) to "ic_weather_rain_now_2", headerIcon(dry, dir, "cyan"))
+        store(dir).write(RadarNowSample(lat, lon, nowMs - 60_000, 83, 210, 167, 255))
+        assertEquals(RainNow.Now(RainNow.Level.RAINING, 4) to "ic_weather_rain_now_4", headerIcon(dry, dir, "teal"))
+        // A station's light rain and teal radar agree on 4; yellow radar outranks it with 10.
+        val light = snapshot(listOf(knuq("KNUQ 031255Z AUTO 00000KT 8SM -RA BKN024 OVC031 12/10 A2995 RMK AO2", 5)))
+        assertEquals("ic_weather_rain_now_4", headerIcon(light, dir, "-RA+teal").second)
+        store(dir).write(RadarNowSample(lat, lon, nowMs - 60_000, 250, 240, 0, 255))
+        assertEquals(RainNow.Now(RainNow.Level.RAINING, 10) to "ic_weather_rain_now_10", headerIcon(light, dir, "-RA+yellow"))
     }
 
     @Test
@@ -79,37 +106,23 @@ class DesktopRainNowTest {
         // Written by one store (the daemon), read by another (the UI process).
         store(dir).write(RadarNowSample(lat, lon, nowMs - 3 * 60_000, 86, 149, 193, 255))
         // Blue alone is a trace: one teardrop (plans/261130-rain-now-radar-trace-drop.md).
-        assertEquals(RainNow.Level.RADAR_TRACE, desktopRainNow(dry, lat, lon, nowMs, store(dir)))
+        assertEquals(RainNow.Now(RainNow.Level.RADAR_TRACE, 1), desktopRainNow(dry, lat, lon, nowMs, store(dir)))
     }
 
-    /** Radar file + snapshot rows → [desktopRainNow] → [desktopHeaderContent]: teardrop, then five dots on station drizzle. */
+    /** Radar file + snapshot rows → [desktopRainNow] → [desktopHeaderContent]: one teardrop, then station drizzle's 3. */
     @Test
-    fun `radar blue with a dry KNUQ shows the teardrop, KNUQ drizzle the five dots`() {
+    fun `radar blue with a dry KNUQ shows one teardrop, KNUQ drizzle three`() {
         val dir = Files.createTempDirectory("radar-now").toFile()
         store(dir).write(RadarNowSample(lat, lon, nowMs - 60_000, 73, 99, 161, 255))
-        fun icon(snap: ForecastSnapshot): String? {
-            val level = desktopRainNow(snap, lat, lon, nowMs, store(dir))
-            val content = desktopHeaderContent(
-                forecast = snap, displaySourceId = "NWS", viewMode = ViewMode.DAILY, currentTemp = 54f, deltaFromYesterday = null,
-                now = now, centerTime = now, lat = lat, lon = lon, useCelsius = false, widthDp = 900, rainNow = level,
-            )
-            println("HEADER level=$level icon=${content.iconName}")
-            return content.iconName
-        }
         val dry = snapshot(listOf(knuq("KNUQ 160455Z AUTO 00000KT 10SM BKN060 BKN110 15/12 A2974 RMK AO2", 9)))
-        assertEquals(WeatherConditionResolver.IC_RAIN_NOW_TRACE, icon(dry))
+        assertEquals("ic_weather_rain_now_1", headerIcon(dry, dir, "blue").second)
         val drizzle = snapshot(listOf(knuq("KNUQ 160455Z AUTO 00000KT 6SM -DZ BKN060 15/12 A2974 RMK AO2", 9)))
-        assertEquals(WeatherConditionResolver.IC_RAIN_NOW_LIGHT, icon(drizzle))
+        assertEquals("ic_weather_rain_now_3", headerIcon(drizzle, dir, "blue+-DZ").second)
     }
 
     @Test
     fun `the rain-now drawables load as Compose vectors`() {
-        val names = listOf(
-            WeatherConditionResolver.IC_RAIN_NOW_TRACE,
-            WeatherConditionResolver.IC_RAIN_NOW_LIGHT,
-            WeatherConditionResolver.IC_RAIN_NOW,
-            WeatherConditionResolver.IC_RAIN_NOW_HEAVY,
-        )
+        val names = WeatherConditionResolver.RAIN_NOW_ICONS
         for (name in names) {
             val stream = javaClass.classLoader.getResourceAsStream("drawable/$name.xml")
             assertTrue("drawable/$name.xml on the classpath", stream != null)

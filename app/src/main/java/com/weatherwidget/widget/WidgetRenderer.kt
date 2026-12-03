@@ -50,8 +50,8 @@ object WidgetRenderer {
         java.util.concurrent.ConcurrentHashMap()
 
     /**
-     * The rain-now level (`RainNow.Level` name, or `off`) each widget's last DAILY paint drew. A
-     * UI-only repaint that would skip still paints when the level resolved now differs: the dots
+     * The rain-now icon ([rainNowKey]: level and drop count, or `off`) each widget's last DAILY paint
+     * drew. A UI-only repaint that would skip still paints when the one resolved now differs: the dots
      * otherwise outlived a radar sample that aged out (Fold 4, 2026-11-30 20:58/21:00 ticks
      * `skipped_ui_only`; plans/261130-rain-now-stale-frame-outranks-dry.md).
      */
@@ -82,8 +82,9 @@ object WidgetRenderer {
         rainNowChanged: Boolean = false,
     ): Boolean = uiOnly && paintedForDate == today && !rainNowChanged
 
-    /** The [dailyPaintedRainNow] key for a level. */
-    internal fun rainNowKey(level: com.weatherwidget.shared.observations.RainNow.Level?): String = level?.name ?: "off"
+    /** The [dailyPaintedRainNow] key: `LIGHT/4`, so a new drop count repaints too (plans/261203-radar-gradient-drop-count.md). */
+    internal fun rainNowKey(now: com.weatherwidget.shared.observations.RainNow.Now?): String =
+        now?.let { "${it.level.name}/${it.drops}" } ?: "off"
 
     /** Views that render from `sourceFilteredHourly`, so a missing display source empties them. */
     private val HOURLY_SOURCED_VIEW_MODES =

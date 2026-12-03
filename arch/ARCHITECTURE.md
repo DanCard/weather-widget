@@ -285,27 +285,36 @@ in `NightRainLabelPlacer.Weights`; `nightRainLabel position` (tag `DailyRainLabe
 chosen spot, each score term, the runner-up, and every obstacle box.
 
 The header icon is the displayed source's forecast hour (`HeaderConditionIcon`), except while rain is
-falling now: then it is blue dots only, no cloud, sized by intensity (`ic_weather_rain_now_trace` one
-teardrop / `ic_weather_rain_now_light` / `ic_weather_rain_now` / `ic_weather_rain_now_heavy`;
-`plans/261115-header-rain-now-dots.md`). The shared
-`RainNow` rule takes the strongest of three inputs:
+falling now: then it is blue teardrops only, no cloud, `ic_weather_rain_now_1` … `_14`, the count
+from `RainNow.Now.drops` (`RainNowDrops`; 1 is the single trace drop, wider drops as the count rises;
+`plans/261115-header-rain-now-dots.md`, `plans/261203-light-rain-teardrops.md`,
+`plans/261203-radar-gradient-drop-count.md`). `scripts/generate-rain-now-icons.py` writes the icons
+into both `app/` and `desktop/` drawables; `RainNowIconParityTest` keeps the copies identical. The
+shared `RainNow` rule takes the strongest of three inputs (the most drops; `RainNow.Level` is the
+coarse family for logs and Android's repaint key):
 
 - the nearest official station's newest report (NWS or METAR rows only, ≤ 25 km, ≤ 75 min;
-  raw METAR present weather, `VC*` ignored; without rain falling, a measured last-hour amount above
-  trace — METAR `Pxxxx` or NWS `precipitationLastHour` — reads sprinkling until the station's next
+  raw METAR present weather, `VC*` ignored, by intensity: `+RA`/TS heavy (14 drops), `RA` raining (10),
+  light `-RA` (4) and drizzle (3) light (NWS words likewise: "Light Rain" 4); without rain falling, a
+  measured last-hour amount above trace — METAR `Pxxxx` or NWS `precipitationLastHour` — reads light
+  (3) until the station's next
   report without one; `plans/261129-rain-now-station-hourly-amount.md`);
-- the NOAA radar mosaic pixel at the site (`RadarNowSampler`, NWS coverage only, ≤ 25 min old), read
-  by colour family: blue → sprinkling, green → raining, red ≥ 150 → heavy. Blue counts in `RainNow` only
-  as `RADAR_TRACE` (one teardrop, often rain aloft), so any station or Tomorrow.io sprinkling outranks it;
-  `radar_frames` and the daily radar labels keep reading blue as sprinkling
-  (`plans/261130-rain-now-radar-trace-drop.md`);
-- Tomorrow.io's 5-minute history (≤ 30 min), only while Tomorrow.io is the displayed source.
+- the NOAA radar mosaic pixel at the site (`RadarNowSampler`, NWS coverage only, ≤ 25 min old). NOAA
+  serves a smooth colour ramp, so drops follow the pixel's hue: blue 1, cyan 2, teal 4, green 6,
+  yellow-green 8, yellow 10, orange 12, red/magenta 14, linear between; greyish (saturation < 0.25)
+  is 1. Its family, also by hue: greyish or blue/cyan (≥ 180°) light, teal/green/yellow raining,
+  orange/red/magenta heavy. Blue counts in `RainNow` only as `RADAR_TRACE`, so any station or
+  Tomorrow.io light rain outranks it; `radar_frames`, `RadarArea` (strongest echo within 2 km, ranked
+  by drops) and the daily radar labels read the same family, so green stays "rain" there
+  (`plans/261130-rain-now-radar-trace-drop.md`, `plans/261203-radar-gradient-drop-count.md`);
+- Tomorrow.io's 5-minute history (≤ 30 min), only while Tomorrow.io is the displayed source: drizzle
+  3, rain 10, heavy rain 14.
 
 `HeaderContent.build` takes the level as a required `rainNow`; Android resolves it per render in
 `AndroidRainNow` (Room rows plus the radar sample in prefs), desktop in `desktopRainNow` (the snapshot's
-rows plus the daemon's `~/.cache/weather-widget/radar-now.txt`). `RAIN_NOW` logs each change of level.
+rows plus the daemon's `~/.cache/weather-widget/radar-now.txt`). `RAIN_NOW` logs each change of level or drop count (`level=LIGHT drops=4 …`).
 A level can change with no new data (a radar sample ages out), so Android's daily view does not skip
-a same-day UI-only repaint when the level resolved now differs from the painted one
+a same-day UI-only repaint when the level or drop count resolved now differs from the painted one
 (`WIDGET_PAINT state=rain_now_changed`); desktop re-reads it every minute.
 Left-cluster header tap routing is shared in `HeaderTapRouting`: temperature/delta toggles `DAILY ↔ TEMPERATURE`,
 rain `%` toggles `PRECIPITATION ↔ DAILY`, and the weather icon follows rain `%` while `HeaderContent.Content.isRainingNow`
@@ -322,7 +331,7 @@ registers it with the window (`onRegisterHomeKeyHandler`); with no home action t
 (`DesktopHomeKeyTest`).
 
 Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-rain-history.md`): each
-`radar_frames` row is the strongest echo within 2 km of the site (`RadarArea`, the rain-now dots' rule;
+`radar_frames` row is the strongest echo within 2 km of the site (`RadarArea`, the rain-now header icon's rule;
 `plans/261130-rain-now-misses-real-rain.md`). Wet
 `radar_frames` summarize per hour and per day (8am–8pm) / night window. A blue echo alone is "light
 echo", a blue echo a nearby station confirmed is "sprinkles", green or stronger is "rain radar". Radar

@@ -65,7 +65,7 @@ internal object DailyHeaderResolver {
         dateOffset: Int,
         skipYesterday: Boolean,
         /** Rain falling now ([com.weatherwidget.widget.AndroidRainNow]): the icon becomes blue dots. */
-        rainNow: com.weatherwidget.shared.observations.RainNow.Level?,
+        rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
     ): HeaderResolution {
         val resolution = resolveState(
             context = context,
@@ -124,7 +124,7 @@ internal object DailyHeaderResolver {
         dateOffset: Int,
         skipYesterday: Boolean,
         /** Rain falling now ([com.weatherwidget.widget.AndroidRainNow]): the icon becomes blue dots. */
-        rainNow: com.weatherwidget.shared.observations.RainNow.Level?,
+        rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
     ): HeaderResolution {
         val today = now.toLocalDate()
 

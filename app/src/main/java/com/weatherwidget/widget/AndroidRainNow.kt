@@ -29,7 +29,7 @@ object AndroidRainNow {
         displaySource: WeatherSource,
         where: String,
         nowMs: Long = System.currentTimeMillis(),
-    ): RainNow.Level? {
+    ): RainNow.Now? {
         val rows = WeatherDatabase.getDatabase(context).observationDao().getObservationsInRange(
             nowMs - RainNow.STATION_MAX_AGE_MS,
             nowMs + RainNow.FUTURE_SKEW_MS,
@@ -44,6 +44,6 @@ object AndroidRainNow {
             nowMs = nowMs,
         )
         RainNow.logTransition(verdict, where, nowMs)
-        return verdict.level
+        return verdict.now
     }
 }

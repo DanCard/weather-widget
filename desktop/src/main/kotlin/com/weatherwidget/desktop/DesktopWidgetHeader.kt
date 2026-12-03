@@ -607,7 +607,7 @@ internal fun desktopHeaderContent(
     lon: Double,
     useCelsius: Boolean,
     widthDp: Int,
-    rainNow: RainNow.Level?,
+    rainNow: RainNow.Now?,
     labelSourceId: String = displaySourceId,
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
 ): HeaderContent.Content {
@@ -652,7 +652,7 @@ internal fun desktopRainNow(
     lon: Double,
     nowMs: Long,
     radarStore: RadarNowSampler.Store = DesktopRadarNow.store,
-): RainNow.Level? {
+): RainNow.Now? {
     val verdict = RainNow.resolve(
         readings = forecast.raw.rawObservations,
         radar = RadarNowSample.atSite(radarStore.read(), lat, lon),
@@ -660,7 +660,7 @@ internal fun desktopRainNow(
         nowMs = nowMs,
     )
     RainNow.logTransition(verdict, "desktop", nowMs)
-    return verdict.level
+    return verdict.now
 }
 
 private fun desktopHeaderView(viewMode: ViewMode): HeaderContent.View = when (viewMode) {

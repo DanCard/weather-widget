@@ -28,10 +28,6 @@ object WeatherIconMapper {
         WeatherConditionResolver.IC_CLOUDY to R.drawable.ic_weather_cloudy,
         WeatherConditionResolver.IC_RAIN to R.drawable.ic_weather_rain,
         WeatherConditionResolver.IC_STORM to R.drawable.ic_weather_storm,
-        WeatherConditionResolver.IC_RAIN_NOW_TRACE to R.drawable.ic_weather_rain_now_trace,
-        WeatherConditionResolver.IC_RAIN_NOW_LIGHT to R.drawable.ic_weather_rain_now_light,
-        WeatherConditionResolver.IC_RAIN_NOW to R.drawable.ic_weather_rain_now,
-        WeatherConditionResolver.IC_RAIN_NOW_HEAVY to R.drawable.ic_weather_rain_now_heavy,
         WeatherConditionResolver.IC_SNOW to R.drawable.ic_weather_snow,
         WeatherConditionResolver.IC_FOG to R.drawable.ic_weather_fog,
         WeatherConditionResolver.IC_FOG_DENSE to R.drawable.ic_weather_fog_dense,
@@ -48,7 +44,19 @@ object WeatherIconMapper {
         WeatherConditionResolver.IC_PARTLY_CLOUDY_SLIGHT_CHANCE_RAIN_NIGHT to R.drawable.ic_weather_partly_cloudy_slight_chance_rain_night,
         WeatherConditionResolver.IC_CLOUDY_CHANCE_RAIN to R.drawable.ic_weather_cloudy_chance_rain,
         WeatherConditionResolver.IC_CLOUDY_SLIGHT_CHANCE_RAIN to R.drawable.ic_weather_cloudy_slight_chance_rain,
-    )
+    ) + WeatherConditionResolver.RAIN_NOW_ICONS.zip(RAIN_NOW_DRAWABLES())
+
+    /**
+     * Rain-now teardrops, 1–14 in order ([WeatherConditionResolver.RAIN_NOW_ICONS];
+     * plans/261203-radar-gradient-drop-count.md). A function so it is built before [NAME_TO_RES].
+     */
+    private fun RAIN_NOW_DRAWABLES(): List<Int> = listOf(
+        R.drawable.ic_weather_rain_now_1, R.drawable.ic_weather_rain_now_2, R.drawable.ic_weather_rain_now_3,
+        R.drawable.ic_weather_rain_now_4, R.drawable.ic_weather_rain_now_5, R.drawable.ic_weather_rain_now_6,
+        R.drawable.ic_weather_rain_now_7, R.drawable.ic_weather_rain_now_8, R.drawable.ic_weather_rain_now_9,
+        R.drawable.ic_weather_rain_now_10, R.drawable.ic_weather_rain_now_11, R.drawable.ic_weather_rain_now_12,
+        R.drawable.ic_weather_rain_now_13, R.drawable.ic_weather_rain_now_14,
+    ).also { check(it.size == WeatherConditionResolver.RAIN_NOW_ICONS.size) }
 
     private val RES_TO_NAME: Map<Int, String> = NAME_TO_RES.entries.associate { (name, res) -> res to name }
 

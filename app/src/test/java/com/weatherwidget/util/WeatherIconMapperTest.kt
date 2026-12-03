@@ -508,12 +508,21 @@ class WeatherIconMapperTest {
         assertEquals(R.drawable.ic_weather_cloudy, res)
     }
 
-    /** plans/261115-header-rain-now-dots.md: the header's rain-now dots. */
+    /** plans/261203-radar-gradient-drop-count.md: one drawable per drop count, 1–14, in order. */
     @Test
     fun rainNowIconsMapToTheirDrawables() {
-        assertEquals(R.drawable.ic_weather_rain_now_trace, WeatherIconMapper.fromIconName(com.weatherwidget.shared.util.WeatherConditionResolver.IC_RAIN_NOW_TRACE))
-        assertEquals(R.drawable.ic_weather_rain_now_light, WeatherIconMapper.fromIconName(com.weatherwidget.shared.util.WeatherConditionResolver.IC_RAIN_NOW_LIGHT))
-        assertEquals(R.drawable.ic_weather_rain_now, WeatherIconMapper.fromIconName(com.weatherwidget.shared.util.WeatherConditionResolver.IC_RAIN_NOW))
-        assertEquals(R.drawable.ic_weather_rain_now_heavy, WeatherIconMapper.fromIconName(com.weatherwidget.shared.util.WeatherConditionResolver.IC_RAIN_NOW_HEAVY))
+        val expected = listOf(
+            R.drawable.ic_weather_rain_now_1, R.drawable.ic_weather_rain_now_2, R.drawable.ic_weather_rain_now_3,
+            R.drawable.ic_weather_rain_now_4, R.drawable.ic_weather_rain_now_5, R.drawable.ic_weather_rain_now_6,
+            R.drawable.ic_weather_rain_now_7, R.drawable.ic_weather_rain_now_8, R.drawable.ic_weather_rain_now_9,
+            R.drawable.ic_weather_rain_now_10, R.drawable.ic_weather_rain_now_11, R.drawable.ic_weather_rain_now_12,
+            R.drawable.ic_weather_rain_now_13, R.drawable.ic_weather_rain_now_14,
+        )
+        val names = com.weatherwidget.shared.util.WeatherConditionResolver.RAIN_NOW_ICONS
+        assertEquals(expected.size, names.size)
+        for ((i, name) in names.withIndex()) {
+            println("rain-now $name -> ${WeatherIconMapper.fromIconName(name)}")
+            assertEquals(name, expected[i], WeatherIconMapper.fromIconName(name))
+        }
     }
 }

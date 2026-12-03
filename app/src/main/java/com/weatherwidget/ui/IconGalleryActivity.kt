@@ -54,11 +54,11 @@ class IconGalleryActivity : AppCompatActivity() {
         GalleryIcon(R.drawable.ic_weather_partly_cloudy_chance_rain_night, R.string.gallery_icon_partly_cloudy_chance_rain_night),
         GalleryIcon(R.drawable.ic_weather_partly_cloudy_slight_chance_rain_night, R.string.gallery_icon_partly_cloudy_slight_rain_night),
 
-        // Rain falling now (header only: blue dots, no cloud)
-        GalleryIcon(R.drawable.ic_weather_rain_now_trace, R.string.gallery_icon_rain_now_trace),
-        GalleryIcon(R.drawable.ic_weather_rain_now_light, R.string.gallery_icon_rain_now_light),
-        GalleryIcon(R.drawable.ic_weather_rain_now, R.string.gallery_icon_rain_now),
-        GalleryIcon(R.drawable.ic_weather_rain_now_heavy, R.string.gallery_icon_rain_now_heavy),
+        // Rain falling now (header only: blue teardrops, no cloud; 1, 4, 10, 14 of the 1–14 gradient)
+        GalleryIcon(R.drawable.ic_weather_rain_now_1, R.string.gallery_icon_rain_now_trace),
+        GalleryIcon(R.drawable.ic_weather_rain_now_4, R.string.gallery_icon_rain_now_light),
+        GalleryIcon(R.drawable.ic_weather_rain_now_10, R.string.gallery_icon_rain_now),
+        GalleryIcon(R.drawable.ic_weather_rain_now_14, R.string.gallery_icon_rain_now_heavy),
 
         // Fog
         GalleryIcon(R.drawable.ic_weather_fog, R.string.gallery_icon_fog),
