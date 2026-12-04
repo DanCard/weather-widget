@@ -25,6 +25,16 @@ object RainMapFormatting {
         val isTotal: Boolean,
     )
 
+    enum class HrrrSwatchKind { LIGHT, MODERATE, HEAVY, SEVERE, RAIN, SNOW, MIX, ICE }
+
+    data class HrrrLegendSwatch(val argb: Int, val kind: HrrrSwatchKind)
+
+    data class HrrrReadout(
+        val validTimeText: String,
+        val leadHours: Int,
+        val runTimeText: String,
+    )
+
     fun useInches(locale: Locale = Locale.getDefault()): Boolean =
         locale.country.uppercase(Locale.US) in setOf("US", "GB")
 
@@ -97,4 +107,48 @@ object RainMapFormatting {
             "Here: ${readout.amountNumber} $unit · ${readout.chancePercent}%"
         }
     }
+
+    fun hrrrLegend(product: HrrrProduct): List<HrrrLegendSwatch> = when (product) {
+        HrrrProduct.RADAR -> listOf(
+            HrrrLegendSwatch(0xFF51F051.toInt(), HrrrSwatchKind.LIGHT),
+            HrrrLegendSwatch(0xFFFFEE00.toInt(), HrrrSwatchKind.MODERATE),
+            HrrrLegendSwatch(0xFFFF6100.toInt(), HrrrSwatchKind.HEAVY),
+            HrrrLegendSwatch(0xFFE41800.toInt(), HrrrSwatchKind.SEVERE),
+        )
+        HrrrProduct.PRECIP_TYPE -> listOf(
+            HrrrLegendSwatch(0xFF22C55E.toInt(), HrrrSwatchKind.RAIN),
+            HrrrLegendSwatch(0xFF38BDF8.toInt(), HrrrSwatchKind.SNOW),
+            HrrrLegendSwatch(0xFFC084FC.toInt(), HrrrSwatchKind.MIX),
+            HrrrLegendSwatch(0xFFF97316.toInt(), HrrrSwatchKind.ICE),
+        )
+    }
+
+    fun hrrrReadout(
+        loop: HrrrLoop,
+        frameIndex: Int,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+        use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(locale),
+    ): HrrrReadout {
+        val frame = loop.frames[frameIndex.coerceIn(0, loop.frames.lastIndex)]
+        return HrrrReadout(
+            validTimeText = RainLoopTime.formatEpochMsToLocal(frame.validEpochMs, zoneId, locale, use24HourClock),
+            leadHours = frame.leadMinutes / 60,
+            runTimeText = RainLoopTime.formatShortClock(loop.runInitMs, zoneId, locale, use24HourClock),
+        )
+    }
+
+    fun englishHrrrSwatchLabel(kind: HrrrSwatchKind): String = when (kind) {
+        HrrrSwatchKind.LIGHT -> "Light"
+        HrrrSwatchKind.MODERATE -> "Mod"
+        HrrrSwatchKind.HEAVY -> "Heavy"
+        HrrrSwatchKind.SEVERE -> "Severe"
+        HrrrSwatchKind.RAIN -> "Rain"
+        HrrrSwatchKind.SNOW -> "Snow"
+        HrrrSwatchKind.MIX -> "Mix"
+        HrrrSwatchKind.ICE -> "Ice"
+    }
+
+    fun englishHrrrHereText(readout: HrrrReadout): String =
+        if (readout.leadHours == 0) "Simulated radar · now" else "Simulated radar · +${readout.leadHours} h"
 }

@@ -36,6 +36,7 @@ object ApiUsageClassifier {
         // The radar view's NWS mosaics (opengeo.ncep.noaa.gov) count as NWS.
         host.endsWith("ncep.noaa.gov") -> "NWS"
         host.endsWith("rainviewer.com") -> RAINVIEWER
+        host.endsWith("mesonet.agron.iastate.edu") -> IEM_HRRR
         else -> null
     }
 
@@ -71,23 +72,27 @@ object ApiUsageClassifier {
         }
 
     const val RAINVIEWER = "RAINVIEWER"
+    const val IEM_HRRR = "IEM_HRRR"
     const val GOOGLE_GEOCODING = "GOOGLE_GEOCODING"
     const val SYNOPTIC = "SYNOPTIC"
 
     /** Usage rows for ids that are not a [com.weatherwidget.data.model.WeatherSource]. */
     val NON_SOURCE_NAMES = mapOf(
         RAINVIEWER to "RainViewer",
+        IEM_HRRR to "IEM HRRR",
         GOOGLE_GEOCODING to "Google Geocoding",
         SYNOPTIC to "Synoptic",
     )
 
     /**
-     * The radar view (`shared.radar`): `radar/list` for a feed's frame list, `radar/frame` for a
-     * frame (NWS `GetMap`, RainViewer tile). Tile and WMS paths are otherwise all ids.
+     * The radar view (`shared.radar`) and HRRR forecast radar (`shared.rainmap`): `radar/list` /
+     * `radar/frame` and `hrrr/meta` / `hrrr/frame`. Tile and WMS paths are otherwise all ids.
      */
     private fun radarEndpoint(host: String, query: String): String? = when {
         host.endsWith("ncep.noaa.gov") ->
             if (query.contains("request=GetCapabilities", ignoreCase = true)) "radar/list" else "radar/frame"
+        host.endsWith("mesonet.agron.iastate.edu") ->
+            if (query.contains("request=GetMap", ignoreCase = true)) "hrrr/frame" else "hrrr/meta"
         host == "api.rainviewer.com" -> "radar/list"
         host.endsWith("rainviewer.com") -> "radar/frame"
         else -> null

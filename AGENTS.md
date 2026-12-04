@@ -147,6 +147,7 @@ When changing documented behavior, update the relevant living document in the sa
 - Plans and session logs include the user's prompts verbatim in a `## User Prompts` section near the
   top (a numbered list, one entry per prompt), updated as later prompts in the session refine the plan.
   Prefer numbered lists for long sequences.
-- Commit messages use an imperative summary under 72 characters and a succinct bulleted or numbered
-  body. Include related docs/tests and reference associated plan paths. Do not imitate older prose-heavy
-  commit history.
+- Commit messages use an imperative summary under 72 characters followed by a concise bulleted body
+  that **leads with high-level, user-visible improvements and outcomes** (what got better and why)
+  rather than exhaustive mechanical file/class listings. Keep implementation details brief, reference
+  associated plan paths, and include a short Verification summary when tests/runtime checks were run.

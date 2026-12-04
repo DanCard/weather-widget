@@ -225,4 +225,6 @@ class RadarRepository(
 }
 
 /** Every frame failed without an exception to blame (none listed). */
-class NoRadarFramesException(val asked: Int) : java.io.IOException("no radar frames ($asked listed)")
+class NoRadarFramesException(override val asked: Int) :
+    java.io.IOException("no radar frames ($asked listed)"),
+    com.weatherwidget.shared.rainmap.RainLoopNoFramesException

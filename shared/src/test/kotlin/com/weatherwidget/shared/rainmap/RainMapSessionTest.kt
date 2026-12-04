@@ -1,5 +1,7 @@
 package com.weatherwidget.shared.rainmap
 
+import com.weatherwidget.shared.radar.ArgbImage
+import com.weatherwidget.shared.radar.RadarImageDecoder
 import com.weatherwidget.test.category.ShortDuration
 import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
@@ -15,6 +17,11 @@ import org.junit.Rule
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.rules.TemporaryFolder
+import java.awt.image.BufferedImage
+import java.io.ByteArrayInputStream
+import java.io.ByteArrayOutputStream
+import java.time.Instant
+import javax.imageio.ImageIO
 
 /**
  * Integration tests for shared [RainMapSession] wired to a real [RainGridRepository]
@@ -128,5 +135,98 @@ class RainMapSessionTest {
         assertTrue(session.load(lat, lon))
         assertNotNull(session.state.value.grid)
         assertNull(session.state.value.error)
+    }
+
+    private fun samplePng(): ByteArray {
+        val img = BufferedImage(2, 2, BufferedImage.TYPE_INT_ARGB)
+        img.setRGB(0, 0, 0xFF22C55E.toInt())
+        return ByteArrayOutputStream().also { ImageIO.write(img, "png", it) }.toByteArray()
+    }
+
+    private val imageDecoder = RadarImageDecoder { bytes ->
+        val img = runCatching { ImageIO.read(ByteArrayInputStream(bytes)) }.getOrNull() ?: return@RadarImageDecoder null
+        val px = IntArray(img.width * img.height)
+        img.getRGB(0, 0, img.width, img.height, px, 0, img.width)
+        ArgbImage(img.width, img.height, px)
+    }
+
+    @Test
+    fun `CONUS defaults to HRRR, supports Radar-Type and zoom revert, and switches seamlessly to Open-Meteo`() = runBlocking {
+        val runInitIso = Instant.ofEpochSecond(baseTimeSec).toString()
+        val metaJson = """{"model_init_utc":"$runInitIso","forecast_minute":0.0,"model_forecast_utc":"$runInitIso"}"""
+        val png = samplePng()
+        var failHrrr = false
+
+        val gridRepo = RainGridRepository(
+            HttpClient(MockEngine { respond(jsonBody(), HttpStatusCode.OK) }),
+            tmp.newFolder("grid"),
+            nowMs = { baseTimeSec * 1000L },
+        )
+        val hrrrRepo = HrrrForecastRepository(
+            HttpClient(MockEngine { req ->
+                val u = req.url.toString()
+                when {
+                    failHrrr -> respond("err", HttpStatusCode.ServiceUnavailable)
+                    u.endsWith(".json") -> respond(metaJson, HttpStatusCode.OK)
+                    else -> respond(png, HttpStatusCode.OK)
+                }
+            }),
+            tmp.newFolder("hrrr"),
+            imageDecoder,
+            nowMs = { baseTimeSec * 1000L },
+        )
+        val session = RainMapSession(repo = gridRepo, hrrrRepo = hrrrRepo, nowMs = { baseTimeSec * 1000L })
+
+        // CONUS defaults to HRRR 3 km.
+        assertTrue(session.load(lat, lon))
+        assertEquals(RainMapSource.HRRR, session.state.value.source)
+        assertTrue(session.state.value.hrrrAvailable)
+        assertNotNull(session.state.value.hrrrLoop)
+        assertEquals(HrrrProduct.RADAR, session.state.value.hrrrProduct)
+
+        // Advance to +2h and switch to PRECIP_TYPE — preserves timeline frame.
+        session.seekTo(2.0)
+        assertTrue(session.selectHrrrProduct(lat, lon, HrrrProduct.PRECIP_TYPE))
+        assertEquals(HrrrProduct.PRECIP_TYPE, session.state.value.hrrrProduct)
+        assertEquals(2.0, session.state.value.pos, 1e-6)
+
+        // Failed zoom toggle on HRRR reverts detail back to false and keeps map visible.
+        failHrrr = true
+        assertFalse(session.toggleZoom(lat, lon))
+        assertFalse(session.state.value.detail)
+        assertNotNull(session.state.value.hrrrLoop)
+        assertEquals(RainLoopLoadError.Kind.HTTP, session.state.value.error?.kind)
+
+        // Switch to Open-Meteo succeeds and clears error.
+        failHrrr = false
+        assertTrue(session.selectSource(lat, lon, RainMapSource.OPEN_METEO))
+        assertEquals(RainMapSource.OPEN_METEO, session.state.value.source)
+        assertNotNull(session.state.value.grid)
+        assertNull(session.state.value.error)
+
+        // Switch back to HRRR succeeds cleanly.
+        assertTrue(session.selectSource(lat, lon, RainMapSource.HRRR))
+        assertEquals(RainMapSource.HRRR, session.state.value.source)
+    }
+
+    @Test
+    fun `outside CONUS defaults to Open-Meteo with hrrrAvailable false`() = runBlocking {
+        val gridRepo = RainGridRepository(
+            HttpClient(MockEngine { respond(jsonBody(), HttpStatusCode.OK) }),
+            tmp.newFolder("grid_kyiv"),
+            nowMs = { baseTimeSec * 1000L },
+        )
+        val hrrrRepo = HrrrForecastRepository(
+            HttpClient(MockEngine { error("HRRR must never be called outside CONUS") }),
+            tmp.newFolder("hrrr_kyiv"),
+            imageDecoder,
+            nowMs = { baseTimeSec * 1000L },
+        )
+        val session = RainMapSession(repo = gridRepo, hrrrRepo = hrrrRepo, nowMs = { baseTimeSec * 1000L })
+
+        assertTrue(session.load(50.45, 30.52)) // Kyiv
+        assertEquals(RainMapSource.OPEN_METEO, session.state.value.source)
+        assertFalse(session.state.value.hrrrAvailable)
+        assertNotNull(session.state.value.grid)
     }
 }

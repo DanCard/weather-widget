@@ -1,5 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Open-Meteo rain map loop (plans/261204-sim-loop-open-meteo-always.md). -->
+<!-- Unified rain map loop: HRRR 3 km (CONUS) + Open-Meteo 48 h (global). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -46,6 +46,62 @@
                 android:textColor="#94A3B8"
                 android:textSize="12sp" />
         </LinearLayout>
+
+        <Button
+            android:id="@+id/btn_fallback_open_meteo"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="8dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:text="@string/rain_map_use_open_meteo"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp"
+            android:visibility="gone" />
+    </LinearLayout>
+
+    <!-- Shown only inside CONUS where HRRR 3 km is available alongside Open-Meteo. -->
+    <LinearLayout
+        android:id="@+id/source_switcher_row"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:orientation="horizontal"
+        android:paddingStart="12dp"
+        android:paddingEnd="12dp"
+        android:paddingTop="8dp"
+        android:visibility="gone">
+
+        <Button
+            android:id="@+id/btn_source_hrrr"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="@string/rain_map_source_hrrr"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
+
+        <Button
+            android:id="@+id/btn_source_open_meteo"
+            android:layout_width="wrap_content"
+            android:layout_height="36dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="@string/rain_map_source_open_meteo"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:textSize="12sp" />
     </LinearLayout>
 
     <LinearLayout
@@ -54,8 +110,39 @@
         android:orientation="horizontal"
         android:paddingStart="12dp"
         android:paddingEnd="12dp"
-        android:paddingTop="8dp">
+        android:paddingTop="6dp">
 
+        <!-- HRRR layers (Radar / Type) -->
+        <Button
+            android:id="@+id/btn_hrrr_radar"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="@string/rain_map_hrrr_radar"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:visibility="gone" />
+
+        <Button
+            android:id="@+id/btn_hrrr_type"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="@string/rain_map_hrrr_type"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF"
+            android:visibility="gone" />
+
+        <!-- Open-Meteo layers (Amount / Chance / Total) -->
         <Button
             android:id="@+id/btn_layer_amount"
             android:layout_width="wrap_content"
@@ -102,7 +189,7 @@
             android:layout_height="1dp"
             android:layout_weight="1" />
 
-        <!-- Wide (±8°) start ↔ detail (±2°) around the pin; each zoom is its own cached grid. -->
+        <!-- Wide (±8°) start ↔ detail (±2°) around the pin; same framing on HRRR and Open-Meteo. -->
         <Button
             android:id="@+id/btn_zoom"
             android:layout_width="wrap_content"

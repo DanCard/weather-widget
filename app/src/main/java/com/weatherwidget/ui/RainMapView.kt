@@ -9,17 +9,19 @@ import android.graphics.Path
 import android.graphics.RectF
 import android.util.AttributeSet
 import android.view.View
+import com.weatherwidget.shared.radar.RadarBox
 import com.weatherwidget.shared.rainmap.BaseMap
+import com.weatherwidget.shared.rainmap.HrrrLoop
 import com.weatherwidget.shared.rainmap.RainGrid
 import com.weatherwidget.shared.rainmap.RainGridRaster
 import com.weatherwidget.shared.rainmap.RainLayer
 import com.weatherwidget.shared.rainmap.RainMapStyle
 
 /**
- * The Open-Meteo rain map: base map lines, the rain raster for [hourPos] scaled up with filtering,
- * and the pin at the centre (the widget's location). Square, fitted to the view.
+ * The unified rain map canvas: renders either an Open-Meteo [RainGrid] raster or a 3 km HRRR
+ * simulated radar [HrrrLoop] frame over the shared offline [BaseMap], plus the site pin.
  *
- * One reused bitmap and pixel buffer: the raster is redrawn on every animation tick.
+ * Reuses one pixel/bitmap buffer per mode so animation ticks allocate nothing.
  */
 class RainMapView @JvmOverloads constructor(
     context: Context,
@@ -27,25 +29,49 @@ class RainMapView @JvmOverloads constructor(
 ) : View(context, attrs) {
     var grid: RainGrid? = null
         set(value) {
-            field = value
-            basePaths = null
-            invalidate()
+            if (field !== value) {
+                field = value
+                basePaths = null
+                invalidate()
+            }
+        }
+    var hrrrLoop: HrrrLoop? = null
+        set(value) {
+            if (field !== value) {
+                field = value
+                basePaths = null
+                lastDrawnHrrrFrame = -1
+                invalidate()
+            }
+        }
+    var hrrrFrameIndex: Int = 0
+        set(value) {
+            if (field != value) {
+                field = value
+                invalidate()
+            }
         }
     var layer: RainLayer = RainLayer.AMOUNT
         set(value) {
-            field = value
-            invalidate()
+            if (field != value) {
+                field = value
+                invalidate()
+            }
         }
     var hourPos: Double = 0.0
         set(value) {
-            field = value
-            invalidate()
+            if (field != value) {
+                field = value
+                invalidate()
+            }
         }
     var pinLabel: String = ""
 
     private val size = RainGridRaster.DEFAULT_SIZE_PX
     private val pixels = IntArray(size * size)
     private val raster = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    private var hrrrBitmap: Bitmap? = null
+    private var lastDrawnHrrrFrame: Int = -1
     private val mapRect = RectF()
     private var basePaths: List<Pair<BaseMap.Kind, Path>>? = null
 
@@ -85,10 +111,57 @@ class RainMapView @JvmOverloads constructor(
 
     override fun onDraw(canvas: Canvas) {
         canvas.drawRect(mapRect, landBg)
-        val g = grid ?: return
+        val hrrr = hrrrLoop
+        val g = grid
+        if (hrrr != null && hrrr.frames.isNotEmpty()) {
+            drawHrrr(canvas, hrrr)
+        } else if (g != null) {
+            drawOpenMeteo(canvas, g)
+        } else {
+            return
+        }
+
+        val cx = mapRect.centerX()
+        val cy = mapRect.centerY()
+        canvas.drawCircle(cx, cy, RainMapStyle.PIN_OUTER_RADIUS_DP * density, pinOuter)
+        canvas.drawCircle(cx, cy, RainMapStyle.PIN_INNER_RADIUS_DP * density, pinInner)
+        if (pinLabel.isNotEmpty()) canvas.drawText(pinLabel, cx + 10f * density, cy + 5f * density, labelPaint)
+    }
+
+    private fun drawHrrr(canvas: Canvas, loop: HrrrLoop) {
+        val idx = hrrrFrameIndex.coerceIn(0, loop.frames.lastIndex)
+        val img = loop.frames[idx].image
+        val bmp = hrrrBitmap?.takeIf { it.width == img.width && it.height == img.height }
+            ?: Bitmap.createBitmap(img.width, img.height, Bitmap.Config.ARGB_8888).also {
+                hrrrBitmap?.recycle()
+                hrrrBitmap = it
+                lastDrawnHrrrFrame = -1
+            }
+        if (lastDrawnHrrrFrame != idx) {
+            bmp.setPixels(img.pixels, 0, img.width, 0, 0, img.width, img.height)
+            lastDrawnHrrrFrame = idx
+        }
         canvas.save()
         canvas.clipRect(mapRect)
-        val paths = basePaths ?: buildPaths(g).also { basePaths = it }
+        // Draw radar echoes underneath coastlines/borders so heavy storms never obscure geography.
+        canvas.drawBitmap(bmp, null, mapRect, rasterPaint)
+        val paths = basePaths ?: buildPathsForBox(loop.box).also { basePaths = it }
+        drawBasePaths(canvas, paths)
+        canvas.restore()
+    }
+
+    private fun drawOpenMeteo(canvas: Canvas, g: RainGrid) {
+        canvas.save()
+        canvas.clipRect(mapRect)
+        val paths = basePaths ?: buildPathsForGrid(g).also { basePaths = it }
+        drawBasePaths(canvas, paths)
+        RainGridRaster.render(g, layer, hourPos, size, size, pixels)
+        raster.setPixels(pixels, 0, size, 0, 0, size, size)
+        canvas.drawBitmap(raster, null, mapRect, rasterPaint)
+        canvas.restore()
+    }
+
+    private fun drawBasePaths(canvas: Canvas, paths: List<Pair<BaseMap.Kind, Path>>) {
         for ((kind, path) in paths) {
             canvas.drawPath(
                 path,
@@ -99,24 +172,25 @@ class RainMapView @JvmOverloads constructor(
                 },
             )
         }
-        RainGridRaster.render(g, layer, hourPos, size, size, pixels)
-        raster.setPixels(pixels, 0, size, 0, 0, size, size)
-        canvas.drawBitmap(raster, null, mapRect, rasterPaint)
-        canvas.restore()
-
-        val cx = mapRect.centerX()
-        val cy = mapRect.centerY()
-        canvas.drawCircle(cx, cy, RainMapStyle.PIN_OUTER_RADIUS_DP * density, pinOuter)
-        canvas.drawCircle(cx, cy, RainMapStyle.PIN_INNER_RADIUS_DP * density, pinInner)
-        if (pinLabel.isNotEmpty()) canvas.drawText(pinLabel, cx + 10f * density, cy + 5f * density, labelPaint)
     }
 
-    private fun buildPaths(g: RainGrid): List<Pair<BaseMap.Kind, Path>> =
+    private fun buildPathsForGrid(g: RainGrid): List<Pair<BaseMap.Kind, Path>> =
         BaseMap.linesFor(g).map { line ->
             val path = Path()
             for (k in line.lats.indices) {
                 val x = mapRect.left + BaseMap.x(g, line.lons[k], mapRect.width())
                 val y = mapRect.top + BaseMap.y(g, line.lats[k], mapRect.height())
+                if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
+            }
+            line.kind to path
+        }
+
+    private fun buildPathsForBox(b: RadarBox): List<Pair<BaseMap.Kind, Path>> =
+        BaseMap.linesIn(b.minLat, b.maxLat, b.minLon, b.maxLon).map { line ->
+            val path = Path()
+            for (k in line.lats.indices) {
+                val x = mapRect.left + b.x(line.lons[k], mapRect.width())
+                val y = mapRect.top + b.y(line.lats[k], mapRect.height())
                 if (k == 0) path.moveTo(x, y) else path.lineTo(x, y)
             }
             line.kind to path

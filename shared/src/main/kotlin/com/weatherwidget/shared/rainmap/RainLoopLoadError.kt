@@ -9,6 +9,11 @@ import java.nio.channels.UnresolvedAddressException
 /** The rain-loop host answered a non-2xx status (Open-Meteo grid or map tile/WMS feed). */
 open class RainLoopHttpException(val status: Int, what: String) : java.io.IOException("$what HTTP $status")
 
+/** Implemented by multi-frame repositories when 0 of [asked] frames downloaded. */
+interface RainLoopNoFramesException {
+    val asked: Int
+}
+
 /**
  * Why a rain loop could not be shown, explicit enough to say so on screen. Each viewer turns it
  * into its own text (Android string resources, desktop English). [retryable] decides whether a
@@ -88,6 +93,7 @@ data class RainLoopLoadError(
                         429 -> RainLoopLoadError(Kind.RATE_LIMITED, host, e.status)
                         else -> RainLoopLoadError(Kind.HTTP, host, e.status)
                     }
+                    e is RainLoopNoFramesException -> return noFrames(host, e.asked)
                     // Ktor's connect timeout subclasses ConnectException on the JVM, so it goes first.
                     e is SocketTimeoutException || e.javaClass.simpleName.contains("Timeout") ->
                         return RainLoopLoadError(Kind.TIMEOUT, host)

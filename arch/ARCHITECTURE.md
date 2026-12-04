@@ -397,13 +397,18 @@ Act line sits over the window's elapsed hours, as Act did; it is placed as one b
 Precipitation graph pills (`SimLoopPill`, both platforms): **Radar** and **Sim loop** are both
 offered globally for every weather source whenever the graph has a location (`SimLoopPill.availability`;
 API 31+ on Android, always on desktop), placed in plot empty space by `SimLoopPill.placeRadarAndSimLoop`
-(Radar first so live observed radar wins if only one fits). Tapping **Sim loop** opens the Open-Meteo
+(Radar first so live observed radar wins if only one fits). Tapping **Sim loop** opens the unified
 rain map loop (`OpenMeteoRainLoopActivity` on Android, `OpenMeteoRainLoopWindow` on desktop), which
-are thin shells over `:shared` `RainMapSession` (48 h `RainGridRepository` with 1 h per-zoom disk
-cache for Wide ±8° and Detail ±2°, playback wrap to `nowPos`, zoom-failure revert), `RainGrid` /
-`RainGridRaster` (`Amount` mm/h, `Chance` %, and cumulative `Total` mm layers over Catmull-Rom
-spatial + linear temporal interpolation), `RainMapFormatting`, `RainLoopTime`, `RainMapStyle`, and
-offline `BaseMap` (`plans/261204-sim-loop-open-meteo-always.md`).
+are thin shells over `:shared` `RainMapSession`, `RainMapFormatting`, `RainLoopTime`, `RainMapStyle`,
+and offline `BaseMap`:
+- Inside CONUS (`HrrrCoverage.contains`), defaults to **HRRR 3 km** simulated future radar
+  (`HrrrForecastRepository`: IEM `mesonet.agron.iastate.edu` 18 h hourly `400×400` `EPSG:4326`
+  transparent PNGs with per-run disk cache, `Radar` (`REFD`) intensity and `Type` (`REFP`)
+  rain/snow/ice layers) with a toggle to switch to **Open-Meteo 48 h** (and a one-tap fallback on
+  HRRR error) using the same Wide ±8° / Detail ±2° map framing (`plans/261204-sim-loop-hrrr-highres-maps.md`).
+- Globally (and when toggled from CONUS), **Open-Meteo** (`RainGridRepository`, 1 h per-zoom disk
+  cache, `RainGrid` / `RainGridRaster`) renders `Amount` (mm/h), `Chance` (%), and cumulative `Total`
+  (mm) layers over Catmull-Rom spatial + linear temporal interpolation (`plans/261204-sim-loop-open-meteo-always.md`).
 
 The header's rain percentage scans forward by `DisplaySettings.headerRainLookaheadHours` (1–8 h,
 default 1 h, 6 h before 2026-11-20; installs that never moved the slider follow the default; Settings → **Header** on both platforms) from `now` in every view: panning or switching

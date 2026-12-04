@@ -8,10 +8,18 @@ import kotlinx.coroutines.flow.update
 
 private const val TAG = "RainMapSession"
 
+/** Active data source inside the unified Sim Loop rain map viewer. */
+enum class RainMapSource { HRRR, OPEN_METEO }
+
 /**
- * Immutable UI state for the Open-Meteo rain map loop viewer, shared between Android and desktop.
+ * Immutable UI state for the unified rain map loop viewer (HRRR 3 km + Open-Meteo 48 h),
+ * shared between Android and desktop.
  */
 data class RainMapState(
+    val source: RainMapSource = RainMapSource.OPEN_METEO,
+    val hrrrAvailable: Boolean = false,
+    val hrrrLoop: HrrrLoop? = null,
+    val hrrrProduct: HrrrProduct = HrrrProduct.RADAR,
     val grid: RainGrid? = null,
     val layer: RainLayer = RainLayer.AMOUNT,
     val detail: Boolean = false,
@@ -24,18 +32,34 @@ data class RainMapState(
 ) {
     val spec: RainGridSpec get() = if (detail) RainGridSpec.DETAIL else RainGridSpec.WIDE
 
-    val maxPos: Double get() = ((grid?.times?.size ?: 1) - 1).coerceAtLeast(0).toDouble()
+    val hasActiveContent: Boolean
+        get() = when (source) {
+            RainMapSource.HRRR -> hrrrLoop != null
+            RainMapSource.OPEN_METEO -> grid != null
+        }
 
-    /** Epoch ms of the current scrub/playback position, or null before the first grid loads. */
+    val maxPos: Double
+        get() = when (source) {
+            RainMapSource.HRRR -> ((hrrrLoop?.frames?.size ?: 1) - 1).coerceAtLeast(0).toDouble()
+            RainMapSource.OPEN_METEO -> ((grid?.times?.size ?: 1) - 1).coerceAtLeast(0).toDouble()
+        }
+
+    val hrrrFrameIndex: Int get() = hrrrLoop?.frameIndexAt(pos) ?: 0
+
+    /** Epoch ms of the current scrub/playback position, or null before the active source loads. */
     val currentEpochMs: Long?
-        get() = grid?.takeIf { it.times.isNotEmpty() }?.let { it.times[0] + (pos * RainGrid.HOUR_MS).toLong() }
+        get() = when (source) {
+            RainMapSource.HRRR -> hrrrLoop?.takeIf { it.frames.isNotEmpty() }?.let { it.frames[it.frameIndexAt(pos)].validEpochMs }
+            RainMapSource.OPEN_METEO -> grid?.takeIf { it.times.isNotEmpty() }?.let { it.times[0] + (pos * RainGrid.HOUR_MS).toLong() }
+        }
 
     /** Advance one [RainMapSession.TICK_MS] step when playing; loops from the end back to [nowPos]. */
     fun advanceTick(tickMs: Long = RainMapSession.TICK_MS): RainMapState {
-        val g = grid
-        if (!playing || g == null || g.times.size <= 1) return this
+        if (!playing || !hasActiveContent) return this
+        val limit = maxPos
+        if (limit <= 0.0) return this
         var next = pos + RainLoopSpeed.hoursPerTick(tickMs, secondsPerHour)
-        if (next > g.times.size - 1) next = nowPos
+        if (next > limit) next = nowPos.coerceIn(0.0, limit)
         return copy(pos = next)
     }
 
@@ -51,13 +75,14 @@ data class RainMapState(
 }
 
 /**
- * Shared playback, zoom, layer, and loading controller for both Android (`OpenMeteoRainLoopActivity`)
- * and desktop (`OpenMeteoRainLoopWindow`).
+ * Shared playback, source switching (HRRR 3 km ↔ Open-Meteo 48 h), zoom, layer, and loading
+ * controller for both Android (`OpenMeteoRainLoopActivity`) and desktop (`OpenMeteoRainLoopWindow`).
  *
  * Platforms keep only lifecycle/ticker plumbing, Canvas/Compose drawing, and localized strings.
  */
 class RainMapSession(
     private val repo: RainGridRepository,
+    private val hrrrRepo: HrrrForecastRepository? = null,
     initialSecondsPerHour: Float = RainLoopSpeed.DEFAULT_SECONDS,
     private val nowMs: () -> Long = repo.clockMs,
 ) {
@@ -65,6 +90,7 @@ class RainMapSession(
     val state: StateFlow<RainMapState> = _state.asStateFlow()
 
     private var loadGen = 0
+    private var initialized = false
 
     fun advanceTick(tickMs: Long = TICK_MS) {
         _state.update { it.advanceTick(tickMs) }
@@ -90,22 +116,142 @@ class RainMapSession(
         _state.update { it.setSpeed(secondsPerHour) }
     }
 
-    /** Loads the grid at [lat], [lon] for the current zoom (or switches zoom when [targetDetail] differs). */
-    suspend fun load(lat: Double, lon: Double, targetDetail: Boolean = _state.value.detail): Boolean {
+    /**
+     * Loads the active (or requested) source at [lat], [lon]. On the very first load, defaults to
+     * [RainMapSource.HRRR] when [hrrrRepo] is provided and [HrrrCoverage.contains] matches; otherwise
+     * [RainMapSource.OPEN_METEO].
+     */
+    suspend fun load(
+        lat: Double,
+        lon: Double,
+        targetDetail: Boolean = _state.value.detail,
+        targetSource: RainMapSource? = null,
+        targetHrrrProduct: HrrrProduct = _state.value.hrrrProduct,
+    ): Boolean {
         val gen = ++loadGen
-        val previousDetail = _state.value.detail
-        val hadGrid = _state.value.grid != null
-        _state.update { it.copy(detail = targetDetail, loading = true, error = null) }
+        val canUseHrrr = hrrrRepo != null && HrrrCoverage.contains(lat, lon)
+        val effectiveSource = when {
+            targetSource == RainMapSource.HRRR && canUseHrrr -> RainMapSource.HRRR
+            targetSource == RainMapSource.OPEN_METEO -> RainMapSource.OPEN_METEO
+            !initialized -> if (canUseHrrr) RainMapSource.HRRR else RainMapSource.OPEN_METEO
+            _state.value.source == RainMapSource.HRRR && canUseHrrr -> RainMapSource.HRRR
+            else -> RainMapSource.OPEN_METEO
+        }
+        initialized = true
 
+        val prev = _state.value
+        val previousEpochMs = prev.currentEpochMs
+        val hadActiveContent = prev.hasActiveContent && prev.source == effectiveSource
+        _state.update {
+            it.copy(
+                source = effectiveSource,
+                hrrrAvailable = canUseHrrr,
+                detail = targetDetail,
+                hrrrProduct = targetHrrrProduct,
+                loading = true,
+                error = null,
+            )
+        }
+
+        return when (effectiveSource) {
+            RainMapSource.HRRR -> loadHrrr(
+                gen = gen,
+                lat = lat,
+                lon = lon,
+                product = targetHrrrProduct,
+                targetDetail = targetDetail,
+                prev = prev,
+                previousEpochMs = previousEpochMs,
+                hadActiveContent = hadActiveContent,
+            )
+            RainMapSource.OPEN_METEO -> loadOpenMeteo(
+                gen = gen,
+                lat = lat,
+                lon = lon,
+                targetDetail = targetDetail,
+                prev = prev,
+                previousEpochMs = previousEpochMs,
+                hadActiveContent = hadActiveContent,
+            )
+        }
+    }
+
+    private suspend fun loadHrrr(
+        gen: Int,
+        lat: Double,
+        lon: Double,
+        product: HrrrProduct,
+        targetDetail: Boolean,
+        prev: RainMapState,
+        previousEpochMs: Long?,
+        hadActiveContent: Boolean,
+    ): Boolean {
+        val repository = hrrrRepo ?: return false
+        return repository.load(lat, lon, product, targetDetail).fold(
+            onSuccess = { loaded ->
+                if (gen != loadGen) return@fold false
+                val nowIdx = loaded.frameIndexClosestTo(nowMs()).toDouble()
+                val nextPos = if (previousEpochMs != null) {
+                    loaded.frameIndexClosestTo(previousEpochMs).toDouble()
+                } else {
+                    nowIdx
+                }
+                _state.update { current ->
+                    current.copy(
+                        source = RainMapSource.HRRR,
+                        hrrrLoop = loaded,
+                        hrrrProduct = product,
+                        detail = targetDetail,
+                        nowPos = nowIdx,
+                        pos = nextPos,
+                        loading = false,
+                        error = null,
+                    )
+                }
+                true
+            },
+            onFailure = { failure ->
+                if (gen != loadGen) return@fold false
+                val err = RainLoopLoadError.of(failure, HrrrForecastRepository.HOST)
+                Log.w(TAG, "SIM_LOOP_ERROR ${err.logFields()} source=hrrr product=${product.id} zoom=${if (targetDetail) "detail" else "wide"}")
+                _state.update { current ->
+                    val restoredDetail = if (hadActiveContent && targetDetail != prev.detail) prev.detail else targetDetail
+                    val restoredProduct = if (hadActiveContent && product != prev.hrrrProduct) prev.hrrrProduct else product
+                    current.copy(
+                        detail = restoredDetail,
+                        hrrrProduct = restoredProduct,
+                        loading = false,
+                        error = err,
+                    )
+                }
+                false
+            },
+        )
+    }
+
+    private suspend fun loadOpenMeteo(
+        gen: Int,
+        lat: Double,
+        lon: Double,
+        targetDetail: Boolean,
+        prev: RainMapState,
+        previousEpochMs: Long?,
+        hadActiveContent: Boolean,
+    ): Boolean {
         val spec = if (targetDetail) RainGridSpec.DETAIL else RainGridSpec.WIDE
         return repo.load(lat, lon, spec).fold(
             onSuccess = { loaded ->
                 if (gen != loadGen) return@fold false
                 val now = loaded.hourPosition(nowMs())
+                val maxIdx = (loaded.times.size - 1).coerceAtLeast(0).toDouble()
+                val nextPos = when {
+                    hadActiveContent -> prev.pos.coerceIn(0.0, maxIdx)
+                    previousEpochMs != null -> loaded.hourPosition(previousEpochMs).coerceIn(0.0, maxIdx)
+                    else -> now
+                }
                 _state.update { current ->
-                    val firstLoad = current.grid == null
-                    val nextPos = if (firstLoad) now else current.pos.coerceIn(0.0, (loaded.times.size - 1).coerceAtLeast(0).toDouble())
                     current.copy(
+                        source = RainMapSource.OPEN_METEO,
                         grid = loaded,
                         detail = targetDetail,
                         nowPos = now,
@@ -119,10 +265,9 @@ class RainMapSession(
             onFailure = { failure ->
                 if (gen != loadGen) return@fold false
                 val err = RainLoopLoadError.of(failure, RainGridRepository.HOST)
-                Log.w(TAG, "SIM_LOOP_ERROR ${err.logFields()} zoom=${if (targetDetail) "detail" else "wide"}")
+                Log.w(TAG, "SIM_LOOP_ERROR ${err.logFields()} source=open_meteo zoom=${if (targetDetail) "detail" else "wide"}")
                 _state.update { current ->
-                    // A failed zoom switch keeps the previous grid on screen; revert the zoom flag to match it.
-                    val restoredDetail = if (hadGrid && targetDetail != previousDetail) previousDetail else targetDetail
+                    val restoredDetail = if (hadActiveContent && targetDetail != prev.detail) prev.detail else targetDetail
                     current.copy(
                         detail = restoredDetail,
                         loading = false,
@@ -134,8 +279,17 @@ class RainMapSession(
         )
     }
 
-    /** Convenience for the Zoom in / Zoom out button. */
-    suspend fun toggleZoom(lat: Double, lon: Double): Boolean = load(lat, lon, targetDetail = !_state.value.detail)
+    /** Switches between [RainMapSource.HRRR] and [RainMapSource.OPEN_METEO]. */
+    suspend fun selectSource(lat: Double, lon: Double, source: RainMapSource): Boolean =
+        load(lat, lon, targetSource = source)
+
+    /** Switches HRRR between [HrrrProduct.RADAR] (`REFD`) and [HrrrProduct.PRECIP_TYPE] (`REFP`). */
+    suspend fun selectHrrrProduct(lat: Double, lon: Double, product: HrrrProduct): Boolean =
+        load(lat, lon, targetSource = RainMapSource.HRRR, targetHrrrProduct = product)
+
+    /** Convenience for the Zoom in / Zoom out button (works for both HRRR and Open-Meteo). */
+    suspend fun toggleZoom(lat: Double, lon: Double): Boolean =
+        load(lat, lon, targetDetail = !_state.value.detail)
 
     companion object {
         const val TICK_MS = 35L

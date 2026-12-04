@@ -218,7 +218,7 @@ class RadarActivity : AppCompatActivity() {
     }
 
     /** `BitmapFactory` behind the shared repository's decoder seam. */
-    private object BitmapDecoder : RadarImageDecoder {
+    internal object BitmapDecoder : RadarImageDecoder {
         override fun decode(bytes: ByteArray): ArgbImage? {
             val bmp = BitmapFactory.decodeByteArray(bytes, 0, bytes.size) ?: return null
             val pixels = IntArray(bmp.width * bmp.height)
