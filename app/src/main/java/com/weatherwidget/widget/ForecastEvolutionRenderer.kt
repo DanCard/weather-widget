@@ -20,6 +20,7 @@ import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.bucketize
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.collectTemps
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.formatAxisLabel
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.formatErrorLabel
+import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.formatPercentLabel
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.formatTempLabel
 import com.weatherwidget.shared.graph.NiceAxisScale
 import kotlin.math.abs
@@ -73,6 +74,65 @@ object ForecastEvolutionRenderer {
         heightPx: Int,
         useCelsius: Boolean,
     ): Bitmap = renderErrorGraph(context, points, actualLow, appActualLow, widthPx, heightPx, isHigh = false, useCelsius = useCelsius)
+
+    fun renderRainChanceGraph(
+        context: Context,
+        points: List<EvolutionPoint>,
+        widthPx: Int,
+        heightPx: Int,
+    ): Bitmap {
+        val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
+        val canvas = Canvas(bitmap)
+        canvas.drawColor(Color.TRANSPARENT)
+
+        val rainSeries = ForecastEvolutionGeometry.rainSeries(points)
+        if (!rainSeries.hasAny) return bitmap
+
+        val axisScale = ForecastEvolutionGeometry.RAIN_CHANCE_AXIS
+        val paints = EvolutionGraphStyle.getPaints(context)
+        val dp = { dp: Float -> dpToPx(context, dp) }
+        val (layout, timeAxis) = fitLayoutToTimeLabels(context, widthPx, heightPx, rainSeries.allTimestamps, paints)
+
+        drawGridAndAxes(
+            canvas = canvas,
+            layout = layout,
+            axisScale = axisScale,
+            timeAxis = timeAxis,
+            paints = paints,
+            dp = dp,
+            yLabelFormatter = ::formatPercentLabel,
+        )
+
+        // Draw Night beneath Day so Day stays primary where both sit on the same value (e.g. 0%).
+        drawSeriesCurve(
+            canvas, rainSeries.night, { it.nightRainChance?.toFloat() },
+            axisScale, timeAxis, layout, paints.rainNightCurve, paints.rainNightPoint, dp,
+        )
+        drawSeriesCurve(
+            canvas, rainSeries.day, { it.dayRainChance?.toFloat() },
+            axisScale, timeAxis, layout, paints.rainDayCurve, paints.rainDayPoint, dp,
+        )
+
+        if (timeAxis.isSingleTime) {
+            val singleDay = rainSeries.day.singleOrNull()?.dayRainChance
+            val singleNight = rainSeries.night.singleOrNull()?.nightRainChance
+            val centerX = timeAxis.xForTime(timeAxis.minTime, layout.graphLeft, layout.graphWidth)
+            singleDay?.let { pct ->
+                val y = axisScale.valueToY(pct.toFloat(), layout.graphTop, layout.graphHeight)
+                val labelY = if (pct >= 88) y + dp(16f) else y - dp(8f)
+                canvas.drawText(formatPercentLabel(pct.toFloat()), centerX, labelY, paints.rainDayLabel)
+            }
+            singleNight?.let { pct ->
+                if (singleDay == null || abs(pct - singleDay) >= 12) {
+                    val y = axisScale.valueToY(pct.toFloat(), layout.graphTop, layout.graphHeight)
+                    val labelY = if (pct >= 88) y + dp(16f) else y - dp(8f)
+                    canvas.drawText(formatPercentLabel(pct.toFloat()), centerX, labelY, paints.rainNightLabel)
+                }
+            }
+        }
+
+        return bitmap
+    }
 
     private fun renderGraph(
         context: Context,
@@ -384,11 +444,29 @@ object ForecastEvolutionRenderer {
         dp: (Float) -> Float,
         isError: Boolean,
         useCelsius: Boolean,
+    ) = drawGridAndAxes(
+        canvas = canvas,
+        layout = layout,
+        axisScale = axisScale,
+        timeAxis = timeAxis,
+        paints = paints,
+        dp = dp,
+        yLabelFormatter = { tick -> if (isError) formatErrorLabel(tick, useCelsius) else formatAxisLabel(tick, useCelsius) },
+    )
+
+    private fun drawGridAndAxes(
+        canvas: Canvas,
+        layout: GraphLayout,
+        axisScale: AxisScale,
+        timeAxis: TimeAxis,
+        paints: EvolutionGraphStyle.PaintSet,
+        dp: (Float) -> Float,
+        yLabelFormatter: (Float) -> String,
     ) {
         for (tick in axisScale.ticks) {
             val y = axisScale.valueToY(tick, layout.graphTop, layout.graphHeight)
             canvas.drawLine(layout.graphLeft, y, layout.graphRight, y, paints.gridLine)
-            val label = if (isError) formatErrorLabel(tick, useCelsius) else formatAxisLabel(tick, useCelsius)
+            val label = yLabelFormatter(tick)
             canvas.drawText(label, layout.graphLeft - dp(EvolutionGraphStyle.LABEL_GAP_DP), y + dp(EvolutionGraphStyle.LABEL_VERTICAL_CENTER_DP), paints.yLabel)
         }
 

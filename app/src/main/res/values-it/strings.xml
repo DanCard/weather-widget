@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">Modalità: Temperatura</string>
     <string name="forecast_evolution_high_title">Evoluzione della temperatura massima</string>
     <string name="forecast_evolution_low_title">Evoluzione della temperatura minima</string>
+    <string name="forecast_evolution_rain_title">Evoluzione della probabilità di pioggia</string>
+    <string name="forecast_evolution_rain_day">Giorno</string>
+    <string name="forecast_evolution_rain_night">Notte</string>
     <string name="forecast_error_high_title">Errore della temperatura massima</string>
     <string name="forecast_error_low_title">Errore della temperatura minima</string>
     <string name="forecast_show_hourly">Previsione della temperatura</string>

@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">मोड: तापमान</string>
     <string name="forecast_evolution_high_title">उच्चतम तापमान का विकास</string>
     <string name="forecast_evolution_low_title">न्यूनतम तापमान का विकास</string>
+    <string name="forecast_evolution_rain_title">बारिश की संभावना का विकास</string>
+    <string name="forecast_evolution_rain_day">दिन</string>
+    <string name="forecast_evolution_rain_night">रात</string>
     <string name="forecast_error_high_title">उच्चतम तापमान त्रुटि</string>
     <string name="forecast_error_low_title">न्यूनतम तापमान त्रुटि</string>
     <string name="forecast_show_hourly">तापमान पूर्वानुमान</string>

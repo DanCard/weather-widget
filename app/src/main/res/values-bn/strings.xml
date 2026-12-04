@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">মোড: তাপমাত্রা</string>
     <string name="forecast_evolution_high_title">সর্বোচ্চ তাপমাত্রার বিবর্তন</string>
     <string name="forecast_evolution_low_title">সর্বনিম্ন তাপমাত্রার বিবর্তন</string>
+    <string name="forecast_evolution_rain_title">বৃষ্টির সম্ভাবনার বিবর্তন</string>
+    <string name="forecast_evolution_rain_day">দিন</string>
+    <string name="forecast_evolution_rain_night">রাত</string>
     <string name="forecast_error_high_title">সর্বোচ্চ তাপমাত্রার ত্রুটি</string>
     <string name="forecast_error_low_title">সর্বনিম্ন তাপমাত্রার ত্রুটি</string>
     <string name="forecast_show_hourly">তাপমাত্রার পূর্বাভাস</string>

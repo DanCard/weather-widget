@@ -100,6 +100,18 @@ Examples include:
   `source_compare_legend_star`). A failed refresh leaves tomorrow just as old, so it is never starred.
   The legend always ends with a line explaining the "Set API order" button (desktop `APPLY_ORDER_NOTE`,
   Android `source_compare_legend_apply_order`).
+- **Forecast Comparison evolution graphs** (`ForecastEvolutionGeometry`, `ForecastEvolutionCutoff`,
+  `ForecastEvolutionStyle`, `ForecastComparisonViewLogic`): Android (`ForecastComparisonActivity` /
+  `ForecastEvolutionRenderer`) and desktop (`ForecastComparisonWindow`) share bucketing (4 h),
+  cutoffs, colors, and axes to plot **High**, **Low**, and **Rain chance evolution** for the viewed
+  `(targetDate, source)`. Rain chance evolution plots **Day** (8am–8pm, solid blue) and **Night**
+  (8pm–8am, dashed violet) on a fixed 0%–100% scale (`RAIN_CHANCE_AXIS`) over the trailing 7 days
+  of fetches (`RAIN_EVOLUTION_WINDOW_DAYS`), resolving each snapshot
+  through `resolveRainChances` (`CombinedRainChance` parity with the daily widget and All-sources
+  table, falling back to `daytimePrecipProbability` / `precipProbability` on far days) and trimming
+  same-day hindcasts at `DailyHistoryFreeze.dayWindowOpen` (20:00) / `nightWindowOpen` (next 08:00).
+  Visible in Evolution mode whenever any rain snapshot exists; hidden in temperature Error mode
+  (`plans/261203-rain-chance-evolution-graph.md`).
 
 A shared planner that leaves ordering or policy in platform glue is not equivalent; that arrangement
 previously allowed Android and desktop to drift. Host contract tests exercise the same runner against

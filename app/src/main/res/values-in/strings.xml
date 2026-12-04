@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">Mode: Suhu</string>
     <string name="forecast_evolution_high_title">Evolusi suhu tertinggi</string>
     <string name="forecast_evolution_low_title">Evolusi suhu terendah</string>
+    <string name="forecast_evolution_rain_title">Evolusi peluang hujan</string>
+    <string name="forecast_evolution_rain_day">Siang</string>
+    <string name="forecast_evolution_rain_night">Malam</string>
     <string name="forecast_error_high_title">Galat suhu tertinggi</string>
     <string name="forecast_error_low_title">Galat suhu terendah</string>
     <string name="forecast_show_hourly">Prakiraan suhu</string>

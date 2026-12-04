@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.graph
 
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.util.CombinedRainChance
 import com.weatherwidget.shared.util.TempUtils
 import java.time.Instant
 import java.time.ZoneId
@@ -21,9 +22,20 @@ import kotlin.math.roundToInt
 object ForecastEvolutionGeometry {
     const val SNAPSHOT_BUCKET_HOURS = 4L
     const val MILLIS_PER_HOUR = 60L * 60L * 1000L
+    /** Trailing fetch window for rain-chance evolution: trims long-range 8–15 d flat/noisy tails. */
+    const val RAIN_EVOLUTION_WINDOW_DAYS = 7L
+    const val RAIN_EVOLUTION_WINDOW_MS = RAIN_EVOLUTION_WINDOW_DAYS * 24L * MILLIS_PER_HOUR
 
     private val TIME_FORMATTER = DateTimeFormatter.ofPattern("h:mm a", Locale.getDefault())
     private val DATETIME_FORMATTER = DateTimeFormatter.ofPattern("M/d h a", Locale.getDefault())
+
+    /** Fixed 0%–100% scale for the rain-chance evolution graph (25% grid steps). */
+    val RAIN_CHANCE_AXIS = AxisScale(
+        niceMin = 0f,
+        niceMax = 100f,
+        tickInterval = 25f,
+        ticks = listOf(0f, 25f, 50f, 75f, 100f),
+    )
 
     /** A single stored forecast snapshot for the target day. */
     data class EvolutionPoint(
@@ -33,7 +45,59 @@ object ForecastEvolutionGeometry {
         val highTemp: Float?,
         val lowTemp: Float?,
         val source: WeatherSource,
+        val dayRainChance: Int? = null,
+        val nightRainChance: Int? = null,
     )
+
+    /** Bucketized Day (8am–8pm) and Night (8pm–8am) rain-chance series for one target day. */
+    data class RainSeries(
+        val day: List<EvolutionPoint>,
+        val night: List<EvolutionPoint>,
+    ) {
+        val hasAny: Boolean get() = day.isNotEmpty() || night.isNotEmpty()
+        val allTimestamps: List<Long> get() = (day.map { it.fetchedAt } + night.map { it.fetchedAt }).sorted()
+    }
+
+    /**
+     * Resolves one stored forecast row's displayed Day (8am–8pm) and Night (8pm–8am) rain
+     * probabilities using the same precedence and [CombinedRainChance] rule as the daily widget
+     * and "All sources" table (`DailyRainLabels.resolveLiveDayNightChance`), falling back to
+     * `daytimePrecipProbability` / `precipProbability` when hourly summaries are absent (e.g.
+     * far-future rows beyond hourly reach).
+     */
+    fun resolveRainChances(
+        sourceId: String,
+        hourlyDayPrecipMax: Int?,
+        hourlyNightPrecipMax: Int?,
+        hourlyDayPrecipCombined: Int?,
+        hourlyNightPrecipCombined: Int?,
+        daytimePrecipProbability: Int?,
+        nighttimePrecipProbability: Int?,
+        precipProbability: Int?,
+    ): Pair<Int?, Int?> {
+        val dayShown = CombinedRainChance.shown(sourceId, hourlyDayPrecipMax, hourlyDayPrecipCombined)
+        val nightShown = CombinedRainChance.shown(sourceId, hourlyNightPrecipMax, hourlyNightPrecipCombined)
+        val day = (dayShown ?: daytimePrecipProbability ?: precipProbability)?.coerceIn(0, 100)
+        val night = (nightShown ?: nighttimePrecipProbability)?.coerceIn(0, 100)
+        return day to night
+    }
+
+    /**
+     * Bucketized Day and Night rain-chance series, trimmed to the trailing [RAIN_EVOLUTION_WINDOW_DAYS]
+     * ending at the newest rain snapshot so medium-range 8–15 d tails don't compress the recent week
+     * (while still showing data when inspecting a target day >7 days in the future).
+     */
+    fun rainSeries(points: List<EvolutionPoint>): RainSeries {
+        val dayAll = bucketize(points) { it.dayRainChance?.toFloat() }
+        val nightAll = bucketize(points) { it.nightRainChance?.toFloat() }
+        val latestFetchedAt = (dayAll.asSequence() + nightAll.asSequence()).maxOfOrNull { it.fetchedAt }
+            ?: return RainSeries(emptyList(), emptyList())
+        val cutoffMs = latestFetchedAt - RAIN_EVOLUTION_WINDOW_MS
+        return RainSeries(
+            day = dayAll.filter { it.fetchedAt >= cutoffMs },
+            night = nightAll.filter { it.fetchedAt >= cutoffMs },
+        )
+    }
 
     data class ForecastSample(val temp: Float, val daysAhead: Int, val source: WeatherSource)
 
@@ -142,4 +206,6 @@ object ForecastEvolutionGeometry {
     }
 
     fun formatTempLabel(value: Float, useCelsius: Boolean): String = TempUtils.formatTemp(value, useCelsius) ?: ""
+
+    fun formatPercentLabel(value: Float): String = "${value.roundToInt()}%"
 }

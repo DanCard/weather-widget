@@ -129,6 +129,10 @@ data class DesktopForecastRow(
     val precipProbability: Int? = null,
     val daytimePrecipProbability: Int? = null,
     val nighttimePrecipProbability: Int? = null,
+    val hourlyDayPrecipMax: Int? = null,
+    val hourlyNightPrecipMax: Int? = null,
+    val hourlyDayPrecipCombined: Int? = null,
+    val hourlyNightPrecipCombined: Int? = null,
 )
 
 data class DesktopStationCacheEntity(

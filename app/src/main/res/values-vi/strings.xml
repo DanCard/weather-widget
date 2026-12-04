@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">Chế độ: Nhiệt độ</string>
     <string name="forecast_evolution_high_title">Diễn biến nhiệt độ cao nhất</string>
     <string name="forecast_evolution_low_title">Diễn biến nhiệt độ thấp nhất</string>
+    <string name="forecast_evolution_rain_title">Diễn biến khả năng mưa</string>
+    <string name="forecast_evolution_rain_day">Ngày</string>
+    <string name="forecast_evolution_rain_night">Đêm</string>
     <string name="forecast_error_high_title">Sai số nhiệt độ cao nhất</string>
     <string name="forecast_error_low_title">Sai số nhiệt độ thấp nhất</string>
     <string name="forecast_show_hourly">Dự báo nhiệt độ</string>

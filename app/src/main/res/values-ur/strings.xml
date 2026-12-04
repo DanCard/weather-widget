@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">موڈ: درجہ حرارت</string>
     <string name="forecast_evolution_high_title">زیادہ سے زیادہ درجہ حرارت کا ارتقا</string>
     <string name="forecast_evolution_low_title">کم سے کم درجہ حرارت کا ارتقا</string>
+    <string name="forecast_evolution_rain_title">بارش کے امکان کا ارتقا</string>
+    <string name="forecast_evolution_rain_day">دن</string>
+    <string name="forecast_evolution_rain_night">رات</string>
     <string name="forecast_error_high_title">زیادہ سے زیادہ درجہ حرارت کی خطا</string>
     <string name="forecast_error_low_title">کم سے کم درجہ حرارت کی خطا</string>
     <string name="forecast_show_hourly">درجہ حرارت کی پیشن گوئی</string>

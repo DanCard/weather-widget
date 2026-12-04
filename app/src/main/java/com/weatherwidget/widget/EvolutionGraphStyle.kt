@@ -16,6 +16,8 @@ import com.weatherwidget.shared.graph.ForecastEvolutionStyle
 object EvolutionGraphStyle {
     // Re-exposed for existing call sites; single source of truth is ForecastEvolutionStyle.
     val FORECAST_COLOR get() = ForecastEvolutionStyle.FORECAST_COLOR
+    val RAIN_DAY_COLOR get() = ForecastEvolutionStyle.RAIN_DAY_COLOR
+    val RAIN_NIGHT_COLOR get() = ForecastEvolutionStyle.RAIN_NIGHT_COLOR
     val API_ACTUAL_COLOR get() = ForecastEvolutionStyle.API_ACTUAL_COLOR
     val APP_ACTUAL_COLOR get() = ForecastEvolutionStyle.APP_ACTUAL_COLOR
     val LABEL_COLOR get() = ForecastEvolutionStyle.LABEL_COLOR
@@ -47,6 +49,12 @@ object EvolutionGraphStyle {
         val density: Float,
         val forecastCurve: Paint,
         val forecastPoint: Paint,
+        val rainDayCurve: Paint,
+        val rainDayPoint: Paint,
+        val rainDayLabel: Paint,
+        val rainNightCurve: Paint,
+        val rainNightPoint: Paint,
+        val rainNightLabel: Paint,
         val gridLine: Paint,
         val yLabel: Paint,
         val xLabel: Paint,
@@ -77,6 +85,41 @@ object EvolutionGraphStyle {
         val forecastPoint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor(FORECAST_COLOR)
             style = Paint.Style.FILL
+        }
+        val rainDayCurve = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(RAIN_DAY_COLOR)
+            strokeWidth = dp(CURVE_STROKE_DP)
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+        }
+        val rainDayPoint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(RAIN_DAY_COLOR)
+            style = Paint.Style.FILL
+        }
+        val rainDayLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(RAIN_DAY_COLOR)
+            textSize = dp(Y_LABEL_SIZE_DP)
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+        }
+        val rainNightCurve = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(RAIN_NIGHT_COLOR)
+            strokeWidth = dp(CURVE_STROKE_DP)
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.ROUND
+            strokeJoin = Paint.Join.ROUND
+            pathEffect = DashPathEffect(floatArrayOf(dp(DASH_ON_DP), dp(DASH_OFF_DP)), 0f)
+        }
+        val rainNightPoint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(RAIN_NIGHT_COLOR)
+            style = Paint.Style.FILL
+        }
+        val rainNightLabel = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor(RAIN_NIGHT_COLOR)
+            textSize = dp(Y_LABEL_SIZE_DP)
+            textAlign = Paint.Align.CENTER
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
         }
         val gridLine = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.parseColor(GRID_COLOR)
@@ -130,6 +173,8 @@ object EvolutionGraphStyle {
         val paintSet = PaintSet(
             density = density,
             forecastCurve = forecastCurve, forecastPoint = forecastPoint,
+            rainDayCurve = rainDayCurve, rainDayPoint = rainDayPoint, rainDayLabel = rainDayLabel,
+            rainNightCurve = rainNightCurve, rainNightPoint = rainNightPoint, rainNightLabel = rainNightLabel,
             gridLine = gridLine, yLabel = yLabel, xLabel = xLabel,
             apiActualLine = apiActualLine, apiActualLabel = apiActualLabel,
             appActualLine = appActualLine, appActualLabel = appActualLabel,

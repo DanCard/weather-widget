@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">模式：温度</string>
     <string name="forecast_evolution_high_title">最高温度演变</string>
     <string name="forecast_evolution_low_title">最低温度演变</string>
+    <string name="forecast_evolution_rain_title">降雨概率演变</string>
+    <string name="forecast_evolution_rain_day">白天</string>
+    <string name="forecast_evolution_rain_night">夜间</string>
     <string name="forecast_error_high_title">最高温度误差</string>
     <string name="forecast_error_low_title">最低温度误差</string>
     <string name="forecast_show_hourly">温度预报</string>

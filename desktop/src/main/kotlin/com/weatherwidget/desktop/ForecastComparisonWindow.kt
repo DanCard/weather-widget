@@ -413,6 +413,9 @@ private fun Content(
     )
     val isError = ForecastComparisonViewLogic.effectiveGraphMode(buttonMode) == GraphMode.ERROR
     val hasPoints = d.points.isNotEmpty()
+    val hasTempPoints = d.points.any { it.highTemp != null || it.lowTemp != null }
+    val rainSeries = ForecastEvolutionGeometry.rainSeries(d.points)
+    val showRainCard = ForecastComparisonViewLogic.shouldShowRainEvolution(isError, rainSeries.hasAny)
 
     if (d.sourceComparison.isNotEmpty()) {
         val sortedRows = DaySourceComparison.sort(d.sourceComparison, sourceCompareSort)
@@ -468,14 +471,20 @@ private fun Content(
         Text("Error view needs actuals — pick a past day.", color = ObsStyle.textSecondary, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
     } else {
-        GraphCard(if (isError) "High forecast error" else "High forecast evolution") {
-            EvolutionGraph(d.points, d.apiHigh, d.appHigh, isHigh = true, isError = isError, textMeasurer = textMeasurer, useCelsius = useCelsius)
+        if (hasTempPoints) {
+            GraphCard(if (isError) "High forecast error" else "High forecast evolution") {
+                EvolutionGraph(d.points, d.apiHigh, d.appHigh, isHigh = true, isError = isError, textMeasurer = textMeasurer, useCelsius = useCelsius)
+            }
+            Spacer(Modifier.height(12.dp))
+            GraphCard(if (isError) "Low forecast error" else "Low forecast evolution") {
+                EvolutionGraph(d.points, d.apiLow, d.appLow, isHigh = false, isError = isError, textMeasurer = textMeasurer, useCelsius = useCelsius)
+            }
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(12.dp))
-        GraphCard(if (isError) "Low forecast error" else "Low forecast evolution") {
-            EvolutionGraph(d.points, d.apiLow, d.appLow, isHigh = false, isError = isError, textMeasurer = textMeasurer, useCelsius = useCelsius)
+        if (showRainCard) {
+            RainEvolutionGraphCard(rainSeries = rainSeries, textMeasurer = textMeasurer)
+            Spacer(Modifier.height(12.dp))
         }
-        Spacer(Modifier.height(12.dp))
     }
 
     if (d.display.showFooterCard) {
@@ -522,6 +531,60 @@ private fun GraphCard(title: String, content: @Composable () -> Unit) {
             Spacer(Modifier.height(4.dp))
             content()
         }
+    }
+}
+
+@Composable
+private fun RainEvolutionGraphCard(
+    rainSeries: ForecastEvolutionGeometry.RainSeries,
+    textMeasurer: TextMeasurer,
+) {
+    val dayColor = parseHexColor(ForecastEvolutionStyle.RAIN_DAY_COLOR)
+    val nightColor = parseHexColor(ForecastEvolutionStyle.RAIN_NIGHT_COLOR)
+    DataCard(Modifier.fillMaxWidth().testTag("rain_evolution_card")) {
+        Column(Modifier.padding(8.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Text(
+                    "Rain chance evolution (${ForecastEvolutionGeometry.RAIN_EVOLUTION_WINDOW_DAYS}d)",
+                    fontSize = 12.sp,
+                    color = ObsStyle.textSecondary,
+                    modifier = Modifier.weight(1f),
+                )
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    if (rainSeries.day.isNotEmpty()) {
+                        LegendLine(dayColor, "Day", dashed = false)
+                    }
+                    if (rainSeries.night.isNotEmpty()) {
+                        LegendLine(nightColor, "Night", dashed = true)
+                    }
+                }
+            }
+            Spacer(Modifier.height(4.dp))
+            Canvas(Modifier.fillMaxWidth().height(200.dp).testTag("rain_evolution_graph")) {
+                drawRainEvolution(rainSeries, textMeasurer)
+            }
+        }
+    }
+}
+
+@Composable
+private fun LegendLine(color: Color, label: String, dashed: Boolean) {
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Canvas(Modifier.width(14.dp).height(6.dp)) {
+            val y = size.height / 2f
+            drawLine(
+                color = color,
+                start = Offset(0f, y),
+                end = Offset(size.width, y),
+                strokeWidth = 2.5.dp.toPx(),
+                pathEffect = if (dashed) PathEffect.dashPathEffect(floatArrayOf(4.dp.toPx(), 2.dp.toPx()), 0f) else null,
+            )
+        }
+        Spacer(Modifier.width(4.dp))
+        Text(label, fontSize = 11.sp, color = color)
     }
 }
 
@@ -648,14 +711,70 @@ private fun DrawScope.drawError(
     drawErrorCurve(errors, axis, timeAxis, l, parseHexColor(ForecastEvolutionStyle.FORECAST_COLOR))
 }
 
-private fun DrawScope.drawGridAndAxes(l: Layout, axis: AxisScale, timeAxis: TimeAxis, tm: TextMeasurer, isError: Boolean, useCelsius: Boolean) {
+private fun DrawScope.drawRainEvolution(
+    rainSeries: ForecastEvolutionGeometry.RainSeries,
+    tm: TextMeasurer,
+) {
+    if (!rainSeries.hasAny) return
+    val axis = ForecastEvolutionGeometry.RAIN_CHANCE_AXIS
+    val l = layout()
+    val timeAxis = TimeAxis(
+        rainSeries.allTimestamps,
+        ForecastEvolutionGeometry.tickDivisionsForWidth(l.width, spacingPx = 46f, maxDivisions = 20),
+    )
+
+    drawGridAndAxes(l, axis, timeAxis, tm) { ForecastEvolutionGeometry.formatPercentLabel(it) }
+
+    val dayColor = parseHexColor(ForecastEvolutionStyle.RAIN_DAY_COLOR)
+    val nightColor = parseHexColor(ForecastEvolutionStyle.RAIN_NIGHT_COLOR)
+    // Draw Night beneath Day so Day stays primary where both sit on the same value (e.g. 0%).
+    drawSeriesCurve(
+        rainSeries.night.mapNotNull { p -> p.nightRainChance?.let { it.toFloat() to p.fetchedAt } },
+        axis, timeAxis, l, nightColor, dashed = true,
+    )
+    drawSeriesCurve(
+        rainSeries.day.mapNotNull { p -> p.dayRainChance?.let { it.toFloat() to p.fetchedAt } },
+        axis, timeAxis, l, dayColor, dashed = false,
+    )
+
+    if (timeAxis.isSingleTime) {
+        val singleDay = rainSeries.day.singleOrNull()?.dayRainChance
+        val singleNight = rainSeries.night.singleOrNull()?.nightRainChance
+        val centerX = timeAxis.xForTime(timeAxis.minTime, l.left, l.width)
+        singleDay?.let { pct ->
+            val y = axis.valueToY(pct.toFloat(), l.top, l.height)
+            val labelY = if (pct >= 88) y + 14.dp.toPx() else y - 10.dp.toPx()
+            labelCentered(tm, ForecastEvolutionGeometry.formatPercentLabel(pct.toFloat()), centerX, labelY, dayColor)
+        }
+        singleNight?.let { pct ->
+            if (singleDay == null || abs(pct - singleDay) >= 12) {
+                val y = axis.valueToY(pct.toFloat(), l.top, l.height)
+                val labelY = if (pct >= 88) y + 14.dp.toPx() else y - 10.dp.toPx()
+                labelCentered(tm, ForecastEvolutionGeometry.formatPercentLabel(pct.toFloat()), centerX, labelY, nightColor)
+            }
+        }
+    }
+}
+
+private fun DrawScope.drawGridAndAxes(l: Layout, axis: AxisScale, timeAxis: TimeAxis, tm: TextMeasurer, isError: Boolean, useCelsius: Boolean) =
+    drawGridAndAxes(l, axis, timeAxis, tm) { tick ->
+        if (isError) ForecastEvolutionGeometry.formatErrorLabel(tick, useCelsius)
+        else ForecastEvolutionGeometry.formatAxisLabel(tick, useCelsius)
+    }
+
+private fun DrawScope.drawGridAndAxes(
+    l: Layout,
+    axis: AxisScale,
+    timeAxis: TimeAxis,
+    tm: TextMeasurer,
+    yLabelFormatter: (Float) -> String,
+) {
     val grid = parseHexColor(ForecastEvolutionStyle.GRID_COLOR)
     val labelColor = parseHexColor(ForecastEvolutionStyle.LABEL_COLOR)
     for (tick in axis.ticks) {
         val y = axis.valueToY(tick, l.top, l.height)
         drawLine(grid, Offset(l.left, y), Offset(l.right, y), strokeWidth = ForecastEvolutionStyle.GRID_STROKE_DP.dp.toPx())
-        val text = if (isError) ForecastEvolutionGeometry.formatErrorLabel(tick, useCelsius) else ForecastEvolutionGeometry.formatAxisLabel(tick, useCelsius)
-        label(tm, text, l.left - gap(), y, labelColor, leftAligned = false)
+        label(tm, yLabelFormatter(tick), l.left - gap(), y, labelColor, leftAligned = false)
     }
     val labelBaseline = l.bottom + (ForecastEvolutionStyle.LABEL_GAP_DP + 8f).dp.toPx()
     for (tick in timeAxis.ticks) {
@@ -665,11 +784,18 @@ private fun DrawScope.drawGridAndAxes(l: Layout, axis: AxisScale, timeAxis: Time
     }
 }
 
-private fun DrawScope.drawSeriesCurve(points: List<Pair<Float, Long>>, axis: AxisScale, timeAxis: TimeAxis, l: Layout, color: Color) {
+private fun DrawScope.drawSeriesCurve(
+    points: List<Pair<Float, Long>>,
+    axis: AxisScale,
+    timeAxis: TimeAxis,
+    l: Layout,
+    color: Color,
+    dashed: Boolean = false,
+) {
     if (points.isEmpty()) return
     val sorted = points.sortedBy { it.second }
-    val coords = sorted.map { (temp, t) -> Offset(timeAxis.xForTime(t, l.left, l.width), axis.valueToY(temp, l.top, l.height)) }
-    drawSmoothPath(coords, color, ForecastEvolutionStyle.CURVE_STROKE_DP.dp.toPx())
+    val coords = sorted.map { (value, t) -> Offset(timeAxis.xForTime(t, l.left, l.width), axis.valueToY(value, l.top, l.height)) }
+    drawSmoothPath(coords, color, ForecastEvolutionStyle.CURVE_STROKE_DP.dp.toPx(), if (dashed) dash() else null)
     val r = ForecastEvolutionStyle.DATA_POINT_RADIUS_DP.dp.toPx()
     coords.forEach { drawCircle(color, radius = r, center = it) }
 }
@@ -684,7 +810,7 @@ private fun DrawScope.drawErrorCurve(series: List<ErrorSample>, axis: AxisScale,
 }
 
 /** Quadratic-bezier smoothing matching the Android renderer (control point at the midpoint X). */
-private fun DrawScope.drawSmoothPath(coords: List<Offset>, color: Color, stroke: Float) {
+private fun DrawScope.drawSmoothPath(coords: List<Offset>, color: Color, stroke: Float, pathEffect: PathEffect? = null) {
     if (coords.isEmpty()) return
     val path = Path()
     var last = coords.first()
@@ -695,7 +821,7 @@ private fun DrawScope.drawSmoothPath(coords: List<Offset>, color: Color, stroke:
         path.quadraticTo(controlX, last.y, p.x, p.y)
         last = p
     }
-    drawPath(path, color, style = Stroke(width = stroke))
+    drawPath(path, color, style = Stroke(width = stroke, pathEffect = pathEffect))
 }
 
 private fun DrawScope.drawActualLine(l: Layout, axis: AxisScale, value: Float?, color: Color, dashed: Boolean, text: String, tm: TextMeasurer) {
@@ -718,6 +844,13 @@ private fun DrawScope.label(tm: TextMeasurer, text: String, x: Float, yCenter: F
     val layout = tm.measure(text, TextStyle(color = color, fontSize = 11.sp))
     val topLeftX = if (leftAligned) x else x - layout.size.width
     drawText(layout, topLeft = Offset(topLeftX, yCenter - layout.size.height / 2f))
+}
+
+/** Draws a bold label centered on ([xCenter], [yCenter]). */
+private fun DrawScope.labelCentered(tm: TextMeasurer, text: String, xCenter: Float, yCenter: Float, color: Color) {
+    if (text.isBlank()) return
+    val layout = tm.measure(text, TextStyle(color = color, fontSize = 11.sp, fontWeight = FontWeight.Bold))
+    drawText(layout, topLeft = Offset(xCenter - layout.size.width / 2f, yCenter - layout.size.height / 2f))
 }
 
 /** Draws a slanted x-axis time label, right-anchored at the tick [x] with its baseline at [baseline]. */
@@ -787,7 +920,21 @@ private suspend fun loadComparison(
     // a settled extreme, whose time is final.
     val points = ForecastEvolutionCutoff.points(
         rows = rows.map {
-            ForecastEvolutionCutoff.Row(it.dateOfPrediction, it.fetchedAt, it.highTemp, it.lowTemp, it.source, it.lastConfirmedAt)
+            ForecastEvolutionCutoff.Row(
+                dateOfPredictionMs = it.dateOfPrediction,
+                fetchedAt = it.fetchedAt,
+                highTemp = it.highTemp,
+                lowTemp = it.lowTemp,
+                sourceId = it.source,
+                lastConfirmedAt = it.lastConfirmedAt,
+                precipProbability = it.precipProbability,
+                daytimePrecipProbability = it.daytimePrecipProbability,
+                nighttimePrecipProbability = it.nighttimePrecipProbability,
+                hourlyDayPrecipMax = it.hourlyDayPrecipMax,
+                hourlyNightPrecipMax = it.hourlyNightPrecipMax,
+                hourlyDayPrecipCombined = it.hourlyDayPrecipCombined,
+                hourlyNightPrecipCombined = it.hourlyNightPrecipCombined,
+            )
         },
         targetDate = targetDate,
         highReachedAt = locationActuals.highReachedAt,

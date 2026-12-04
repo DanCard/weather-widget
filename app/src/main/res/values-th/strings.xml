@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">โหมด: อุณหภูมิ</string>
     <string name="forecast_evolution_high_title">วิวัฒนาการอุณหภูมิสูงสุด</string>
     <string name="forecast_evolution_low_title">วิวัฒนาการอุณหภูมิต่ำสุด</string>
+    <string name="forecast_evolution_rain_title">วิวัฒนาการโอกาสเกิดฝน</string>
+    <string name="forecast_evolution_rain_day">กลางวัน</string>
+    <string name="forecast_evolution_rain_night">กลางคืน</string>
     <string name="forecast_error_high_title">ค่าคลาดเคลื่อนอุณหภูมิสูงสุด</string>
     <string name="forecast_error_low_title">ค่าคลาดเคลื่อนอุณหภูมิต่ำสุด</string>
     <string name="forecast_show_hourly">พยากรณ์อุณหภูมิ</string>

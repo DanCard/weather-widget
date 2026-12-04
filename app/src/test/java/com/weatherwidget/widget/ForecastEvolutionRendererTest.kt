@@ -25,6 +25,8 @@ class ForecastEvolutionRendererTest {
         lowTemp: Float?,
         source: WeatherSource = WeatherSource.NWS,
         daysAhead: Int = 3,
+        dayRainChance: Int? = null,
+        nightRainChance: Int? = null,
     ) = EvolutionPoint(
         forecastDate = "2026-05-01",
         fetchedAt = fetchedAt,
@@ -32,6 +34,8 @@ class ForecastEvolutionRendererTest {
         highTemp = highTemp,
         lowTemp = lowTemp,
         source = source,
+        dayRainChance = dayRainChance,
+        nightRainChance = nightRainChance,
     )
 
     @Test
@@ -179,5 +183,34 @@ class ForecastEvolutionRendererTest {
         }
         val bitmap = ForecastEvolutionRenderer.renderHighGraph(context, points, null, null, 700, 400, useCelsius = false)
         assertEquals(700, bitmap.width)
+    }
+
+    @Test
+    fun `renderRainChanceGraph draws multi-point day and night series`() {
+        val hourMs = 3_600_000L
+        val points = listOf(
+            makePoint(10 * hourMs, 58f, 46f, WeatherSource.SILURIAN, dayRainChance = 20, nightRainChance = 0),
+            makePoint(18 * hourMs, 57f, 46f, WeatherSource.SILURIAN, dayRainChance = 55, nightRainChance = 15),
+            makePoint(26 * hourMs, 56f, 46f, WeatherSource.SILURIAN, dayRainChance = 80, nightRainChance = 0),
+        )
+        val bitmap = ForecastEvolutionRenderer.renderRainChanceGraph(context, points, 700, 400)
+        assertEquals(700, bitmap.width)
+        assertEquals(400, bitmap.height)
+    }
+
+    @Test
+    fun `renderRainChanceGraph handles day-only and single-point series without crashing`() {
+        val single = listOf(makePoint(10_000L, 60f, 48f, WeatherSource.SILURIAN, dayRainChance = 80, nightRainChance = null))
+        val bitmap = ForecastEvolutionRenderer.renderRainChanceGraph(context, single, 700, 400)
+        assertNotNull(bitmap)
+        assertEquals(700, bitmap.width)
+        assertEquals(400, bitmap.height)
+    }
+
+    @Test
+    fun `renderRainChanceGraph with no rain values returns transparent bitmap`() {
+        val points = listOf(makePoint(1000L, 70f, 50f), makePoint(2000L, 71f, 51f))
+        val bitmap = ForecastEvolutionRenderer.renderRainChanceGraph(context, points, 700, 400)
+        assertEquals(Color.TRANSPARENT, bitmap.getPixel(350, 200))
     }
 }

@@ -152,4 +152,81 @@ class ForecastEvolutionCutoffTest {
         assertEquals(1, pointsNull.size)
         assertEquals(1, pointsEqual.size)
     }
+
+    @Test
+    fun `day rain chance cuts off at 20_00 while night rain chance survives past 20_00`() {
+        val beforeHigh = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8, 12),
+            highTemp = 72f,
+            lowTemp = 54f,
+            sourceId = WeatherSource.SILURIAN.id,
+            hourlyDayPrecipMax = 65,
+            hourlyNightPrecipMax = 20,
+        )
+        val afterHighBeforeDayRain = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8, 17, 30),
+            highTemp = 73f,
+            lowTemp = 54f,
+            sourceId = WeatherSource.SILURIAN.id,
+            hourlyDayPrecipMax = 75,
+            hourlyNightPrecipMax = 30,
+        )
+        val afterDayRain = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8, 20, 15),
+            highTemp = 73f,
+            lowTemp = 54f,
+            sourceId = WeatherSource.SILURIAN.id,
+            hourlyDayPrecipMax = 80,
+            hourlyNightPrecipMax = 40,
+        )
+
+        val result = ForecastEvolutionCutoff.points(
+            listOf(beforeHigh, afterHighBeforeDayRain, afterDayRain),
+            oct8,
+            highReachedAt = null,
+            lowReachedAt = null,
+            zone = zone,
+        )
+
+        assertEquals(3, result.size)
+        // 12:00: high + dayRain + nightRain survive; low cut off at 06:00.
+        assertEquals(72f, result[0].highTemp)
+        assertEquals(null, result[0].lowTemp)
+        assertEquals(65, result[0].dayRainChance)
+        assertEquals(20, result[0].nightRainChance)
+        // 17:30: temp cut off at 16:00, both rain chances still open.
+        assertEquals(null, result[1].highTemp)
+        assertEquals(null, result[1].lowTemp)
+        assertEquals(75, result[1].dayRainChance)
+        assertEquals(30, result[1].nightRainChance)
+        // 20:15: day rain cut off at 20:00, night rain still open until next 08:00.
+        assertEquals(null, result[2].highTemp)
+        assertEquals(null, result[2].dayRainChance)
+        assertEquals(40, result[2].nightRainChance)
+    }
+
+    @Test
+    fun `lastConfirmedAt trailing point carries resolved rain chances`() {
+        val row = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.minusDays(1).toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8.minusDays(1), 10),
+            highTemp = 60f,
+            lowTemp = 48f,
+            sourceId = WeatherSource.SILURIAN.id,
+            lastConfirmedAt = at(oct8.minusDays(1), 16),
+            hourlyDayPrecipMax = 80,
+            hourlyNightPrecipMax = 10,
+        )
+
+        val result = ForecastEvolutionCutoff.points(listOf(row), oct8, null, null, zone)
+
+        assertEquals(2, result.size)
+        assertEquals(80, result[0].dayRainChance)
+        assertEquals(10, result[0].nightRainChance)
+        assertEquals(80, result[1].dayRainChance)
+        assertEquals(10, result[1].nightRainChance)
+    }
 }

@@ -31,5 +31,8 @@ class ForecastEvolutionLocalizationRoboTest {
         assertEquals("Einzelne Tiefstprognose", context.getString(R.string.evolution_single_low_title))
         assertEquals("Diff. +1,2°", context.getString(R.string.evolution_diff_format, "+1,2°"))
         assertEquals("(3 T)", context.getString(R.string.evolution_days_ahead_format, 3))
+        assertEquals("Entwicklung der Regenwahrscheinlichkeit", context.getString(R.string.forecast_evolution_rain_title))
+        assertEquals("Tag", context.getString(R.string.forecast_evolution_rain_day))
+        assertEquals("Nacht", context.getString(R.string.forecast_evolution_rain_night))
     }
 }

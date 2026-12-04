@@ -2,6 +2,7 @@ package com.weatherwidget.shared.graph
 
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.EvolutionPoint
+import com.weatherwidget.shared.util.DailyHistoryFreeze
 import com.weatherwidget.shared.util.SameDayExtremeCutoff
 import java.time.LocalDate
 import java.time.ZoneId
@@ -26,6 +27,13 @@ object ForecastEvolutionCutoff {
         val lowTemp: Float?,
         val sourceId: String,
         val lastConfirmedAt: Long? = null,
+        val precipProbability: Int? = null,
+        val daytimePrecipProbability: Int? = null,
+        val nighttimePrecipProbability: Int? = null,
+        val hourlyDayPrecipMax: Int? = null,
+        val hourlyNightPrecipMax: Int? = null,
+        val hourlyDayPrecipCombined: Int? = null,
+        val hourlyNightPrecipCombined: Int? = null,
     )
 
     /**
@@ -47,6 +55,16 @@ object ForecastEvolutionCutoff {
             if (daysAhead < 0) {
                 emptyList()
             } else {
+                val (dayRain, nightRain) = ForecastEvolutionGeometry.resolveRainChances(
+                    sourceId = row.sourceId,
+                    hourlyDayPrecipMax = row.hourlyDayPrecipMax,
+                    hourlyNightPrecipMax = row.hourlyNightPrecipMax,
+                    hourlyDayPrecipCombined = row.hourlyDayPrecipCombined,
+                    hourlyNightPrecipCombined = row.hourlyNightPrecipCombined,
+                    daytimePrecipProbability = row.daytimePrecipProbability,
+                    nighttimePrecipProbability = row.nighttimePrecipProbability,
+                    precipProbability = row.precipProbability,
+                )
                 val p1 = EvolutionPoint(
                     forecastDate = forecastDate.toString(),
                     fetchedAt = row.fetchedAt,
@@ -54,6 +72,8 @@ object ForecastEvolutionCutoff {
                     highTemp = row.highTemp,
                     lowTemp = row.lowTemp,
                     source = WeatherSource.fromId(row.sourceId),
+                    dayRainChance = dayRain,
+                    nightRainChance = nightRain,
                 )
                 val p2 = if (row.lastConfirmedAt != null && row.lastConfirmedAt > row.fetchedAt) {
                     EvolutionPoint(
@@ -63,6 +83,8 @@ object ForecastEvolutionCutoff {
                         highTemp = row.highTemp,
                         lowTemp = row.lowTemp,
                         source = WeatherSource.fromId(row.sourceId),
+                        dayRainChance = dayRain,
+                        nightRainChance = nightRain,
                     )
                 } else null
                 listOfNotNull(p1, p2)
@@ -97,7 +119,10 @@ object ForecastEvolutionCutoff {
         return points.mapNotNull { p ->
             val high = p.highTemp.takeIf { isForecast(p.fetchedAt, fixedHigh, highReachedAt) }
             val low = p.lowTemp.takeIf { isForecast(p.fetchedAt, fixedLow, lowReachedAt) }
-            if (high == null && low == null) null else p.copy(highTemp = high, lowTemp = low)
+            val dayRain = p.dayRainChance.takeIf { DailyHistoryFreeze.dayWindowOpen(p.fetchedAt, targetDate, zone) }
+            val nightRain = p.nightRainChance.takeIf { DailyHistoryFreeze.nightWindowOpen(p.fetchedAt, targetDate, zone) }
+            if (high == null && low == null && dayRain == null && nightRain == null) null
+            else p.copy(highTemp = high, lowTemp = low, dayRainChance = dayRain, nightRainChance = nightRain)
         }
     }
 }

@@ -554,7 +554,21 @@ class ForecastComparisonActivity : AppCompatActivity() {
         // except a settled extreme, whose time is final (ForecastComparisonViewLogic.locationActuals).
         val evolutionPoints = ForecastEvolutionCutoff.points(
             rows = snapshots.map {
-                ForecastEvolutionCutoff.Row(it.dateOfPrediction, it.fetchedAt, it.highTemp, it.lowTemp, it.source, it.lastConfirmedAt)
+                ForecastEvolutionCutoff.Row(
+                    dateOfPredictionMs = it.dateOfPrediction,
+                    fetchedAt = it.fetchedAt,
+                    highTemp = it.highTemp,
+                    lowTemp = it.lowTemp,
+                    sourceId = it.source,
+                    lastConfirmedAt = it.lastConfirmedAt,
+                    precipProbability = it.precipProbability,
+                    daytimePrecipProbability = it.daytimePrecipProbability,
+                    nighttimePrecipProbability = it.nighttimePrecipProbability,
+                    hourlyDayPrecipMax = it.hourlyDayPrecipMax,
+                    hourlyNightPrecipMax = it.hourlyNightPrecipMax,
+                    hourlyDayPrecipCombined = it.hourlyDayPrecipCombined,
+                    hourlyNightPrecipCombined = it.hourlyNightPrecipCombined,
+                )
             },
             targetDate = date,
             highReachedAt = locationActuals.highReachedAt,
@@ -651,10 +665,15 @@ class ForecastComparisonActivity : AppCompatActivity() {
 
         val highGraphView = findViewById<ImageView>(R.id.high_temp_graph)
         val lowGraphView = findViewById<ImageView>(R.id.low_temp_graph)
+        val rainGraphView = findViewById<ImageView>(R.id.rain_chance_graph)
         val highCard = findViewById<View>(R.id.high_graph_card)
         val lowCard = findViewById<View>(R.id.low_graph_card)
+        val rainCard = findViewById<View>(R.id.rain_graph_card)
+        val rainLegendDayGroup = findViewById<View>(R.id.rain_legend_day_group)
+        val rainLegendNightGroup = findViewById<View>(R.id.rain_legend_night_group)
         val highTitle = findViewById<TextView>(R.id.high_graph_title)
         val lowTitle = findViewById<TextView>(R.id.low_graph_title)
+        val rainTitle = findViewById<TextView>(R.id.rain_graph_title)
         val noDataTextView = findViewById<TextView>(R.id.no_data_text)
         val isErrorMode = graphMode == GraphMode.ERROR
 
@@ -664,6 +683,15 @@ class ForecastComparisonActivity : AppCompatActivity() {
 
         highTitle.text = if (isErrorMode) getString(R.string.forecast_error_high_title) else getString(R.string.forecast_evolution_high_title)
         lowTitle.text = if (isErrorMode) getString(R.string.forecast_error_low_title) else getString(R.string.forecast_evolution_low_title)
+        rainTitle.text = getString(R.string.forecast_evolution_rain_title) + " " +
+            getString(
+                R.string.evolution_days_ahead_format,
+                com.weatherwidget.shared.graph.ForecastEvolutionGeometry.RAIN_EVOLUTION_WINDOW_DAYS.toInt(),
+            )
+
+        val rainSeries = com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainSeries(evolutionPoints)
+        val showRainCard = ForecastComparisonViewLogic.shouldShowRainEvolution(isErrorMode, rainSeries.hasAny)
+        val hasTempPoints = evolutionPoints.any { it.highTemp != null || it.lowTemp != null }
 
         if (evolutionPoints.isNotEmpty()) {
             if (isErrorMode && !actualsDisplay.errorGraphAvailable) {
@@ -671,37 +699,52 @@ class ForecastComparisonActivity : AppCompatActivity() {
                 noDataTextView.visibility = View.VISIBLE
                 highCard.visibility = View.GONE
                 lowCard.visibility = View.GONE
+                rainCard.visibility = View.GONE
                 return
             }
 
             noDataTextView.visibility = View.GONE
-            highCard.visibility = View.VISIBLE
-            lowCard.visibility = View.VISIBLE
+            highCard.visibility = if (hasTempPoints) View.VISIBLE else View.GONE
+            lowCard.visibility = if (hasTempPoints) View.VISIBLE else View.GONE
 
-            val useCelsius = widgetStateManager.useCelsius()
-            fun render(actual: Float?, appActual: Float?, isHigh: Boolean) =
-                if (isErrorMode) {
-                    if (isHigh) ForecastEvolutionRenderer.renderHighErrorGraph(
-                        this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
-                    ) else ForecastEvolutionRenderer.renderLowErrorGraph(
-                        this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
-                    )
-                } else {
-                    if (isHigh) ForecastEvolutionRenderer.renderHighGraph(
-                        this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
-                    ) else ForecastEvolutionRenderer.renderLowGraph(
-                        this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
-                    )
-                }
+            if (hasTempPoints) {
+                val useCelsius = widgetStateManager.useCelsius()
+                fun render(actual: Float?, appActual: Float?, isHigh: Boolean) =
+                    if (isErrorMode) {
+                        if (isHigh) ForecastEvolutionRenderer.renderHighErrorGraph(
+                            this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
+                        ) else ForecastEvolutionRenderer.renderLowErrorGraph(
+                            this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
+                        )
+                    } else {
+                        if (isHigh) ForecastEvolutionRenderer.renderHighGraph(
+                            this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
+                        ) else ForecastEvolutionRenderer.renderLowGraph(
+                            this, evolutionPoints, actual, appActual, width, height, useCelsius = useCelsius,
+                        )
+                    }
 
-            highGraphView.setImageBitmap(render(apiHigh, computedHighTemp, isHigh = true))
-            lowGraphView.setImageBitmap(render(apiLow, computedLowTemp, isHigh = false))
+                highGraphView.setImageBitmap(render(apiHigh, computedHighTemp, isHigh = true))
+                lowGraphView.setImageBitmap(render(apiLow, computedLowTemp, isHigh = false))
+            }
+
+            if (showRainCard) {
+                rainCard.visibility = View.VISIBLE
+                rainLegendDayGroup.visibility = if (rainSeries.day.isNotEmpty()) View.VISIBLE else View.GONE
+                rainLegendNightGroup.visibility = if (rainSeries.night.isNotEmpty()) View.VISIBLE else View.GONE
+                rainGraphView.setImageBitmap(
+                    ForecastEvolutionRenderer.renderRainChanceGraph(this, evolutionPoints, width, height),
+                )
+            } else {
+                rainCard.visibility = View.GONE
+            }
         } else {
             val sourceLabel = requestedSource?.displayName ?: getString(R.string.forecast_comparison_no_data_fallback_source)
             noDataTextView.text = getString(R.string.forecast_comparison_no_data_for_source, sourceLabel)
             noDataTextView.visibility = View.VISIBLE
             highCard.visibility = View.GONE
             lowCard.visibility = View.GONE
+            rainCard.visibility = View.GONE
         }
         updateModeUi()
     }

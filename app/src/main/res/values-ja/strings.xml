@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">モード：気温</string>
     <string name="forecast_evolution_high_title">最高気温の推移</string>
     <string name="forecast_evolution_low_title">最低気温の推移</string>
+    <string name="forecast_evolution_rain_title">降水確率の推移</string>
+    <string name="forecast_evolution_rain_day">日中</string>
+    <string name="forecast_evolution_rain_night">夜</string>
     <string name="forecast_error_high_title">最高気温の誤差</string>
     <string name="forecast_error_low_title">最低気温の誤差</string>
     <string name="forecast_show_hourly">気温予報</string>

@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">Tryb: Temperatura</string>
     <string name="forecast_evolution_high_title">Ewolucja temperatury maksymalnej</string>
     <string name="forecast_evolution_low_title">Ewolucja temperatury minimalnej</string>
+    <string name="forecast_evolution_rain_title">Ewolucja prawdopodobieństwa deszczu</string>
+    <string name="forecast_evolution_rain_day">Dzień</string>
+    <string name="forecast_evolution_rain_night">Noc</string>
     <string name="forecast_error_high_title">Błąd temperatury maksymalnej</string>
     <string name="forecast_error_low_title">Błąd temperatury minimalnej</string>
     <string name="forecast_show_hourly">Prognoza temperatury</string>

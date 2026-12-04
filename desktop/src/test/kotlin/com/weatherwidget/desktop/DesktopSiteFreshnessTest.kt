@@ -98,16 +98,17 @@ class DesktopSiteFreshnessTest {
             config(site).copy(settings = DesktopSettings(weatherSource = "NWS", visibleSources = listOf("NWS") + others))
         }
         val stamps = mutableMapOf<String, Long>()
-        val clickAtOld = System.currentTimeMillis()
         // The Scottsdale click: the partition fetches the others, stamping each as the UI does.
         fetchedAt("NWS", scottsdale)
+        val clickAtOld = System.currentTimeMillis()
         val clicked = desktopSettingsRefreshPartition(dao, cfgAt(scottsdale), { stamps[it] }, clickAtOld)
         assertEquals(others, clicked.fetch)
         clicked.fetch.forEach { stamps[UserRefreshStampKey.of(it, scottsdale.first, scottsdale.second)] = clickAtOld }
         fetchedAt("NWS", mountainView)
+        val clickAtNew = maxOf(clickAtOld + 126_000L, System.currentTimeMillis())
 
-        val atNewSite = desktopSettingsRefreshPartition(dao, cfgAt(mountainView), { stamps[it] }, clickAtOld + 126_000L)
-        val atOldSite = desktopSettingsRefreshPartition(dao, cfgAt(scottsdale), { stamps[it] }, clickAtOld + 126_000L)
+        val atNewSite = desktopSettingsRefreshPartition(dao, cfgAt(mountainView), { stamps[it] }, clickAtNew)
+        val atOldSite = desktopSettingsRefreshPartition(dao, cfgAt(scottsdale), { stamps[it] }, clickAtNew)
         println("stamps: $stamps")
         println("new site: ${atNewSite.logLine()}")
         println("old site: ${atOldSite.logLine()}")

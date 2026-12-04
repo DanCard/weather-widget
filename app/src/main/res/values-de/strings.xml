@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">Modus: Temperatur</string>
     <string name="forecast_evolution_high_title">Entwicklung der Höchsttemperatur</string>
     <string name="forecast_evolution_low_title">Entwicklung der Tiefsttemperatur</string>
+    <string name="forecast_evolution_rain_title">Entwicklung der Regenwahrscheinlichkeit</string>
+    <string name="forecast_evolution_rain_day">Tag</string>
+    <string name="forecast_evolution_rain_night">Nacht</string>
     <string name="forecast_error_high_title">Fehler der Höchsttemperatur</string>
     <string name="forecast_error_low_title">Fehler der Tiefsttemperatur</string>
     <string name="forecast_show_hourly">Temperaturvorhersage</string>

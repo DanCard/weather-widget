@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">모드: 기온</string>
     <string name="forecast_evolution_high_title">최고 기온 변화 추이</string>
     <string name="forecast_evolution_low_title">최저 기온 변화 추이</string>
+    <string name="forecast_evolution_rain_title">강수 확률 변화 추이</string>
+    <string name="forecast_evolution_rain_day">낮</string>
+    <string name="forecast_evolution_rain_night">밤</string>
     <string name="forecast_error_high_title">최고 기온 오차</string>
     <string name="forecast_error_low_title">최저 기온 오차</string>
     <string name="forecast_show_hourly">기온 예보</string>

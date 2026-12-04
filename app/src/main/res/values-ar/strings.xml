@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">الوضع: درجة الحرارة</string>
     <string name="forecast_evolution_high_title">تطور درجة الحرارة العظمى</string>
     <string name="forecast_evolution_low_title">تطور درجة الحرارة الصغرى</string>
+    <string name="forecast_evolution_rain_title">تطور احتمال المطر</string>
+    <string name="forecast_evolution_rain_day">النهار</string>
+    <string name="forecast_evolution_rain_night">الليل</string>
     <string name="forecast_error_high_title">خطأ درجة الحرارة العظمى</string>
     <string name="forecast_error_low_title">خطأ درجة الحرارة الصغرى</string>
     <string name="forecast_show_hourly">توقعات درجة الحرارة</string>

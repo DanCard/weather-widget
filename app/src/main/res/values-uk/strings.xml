@@ -153,6 +153,9 @@
     <string name="forecast_mode_hourly">Режим: Температура</string>
     <string name="forecast_evolution_high_title">Еволюція максимальної температури</string>
     <string name="forecast_evolution_low_title">Еволюція мінімальної температури</string>
+    <string name="forecast_evolution_rain_title">Еволюція ймовірності дощу</string>
+    <string name="forecast_evolution_rain_day">День</string>
+    <string name="forecast_evolution_rain_night">Ніч</string>
     <string name="forecast_error_high_title">Похибка максимальної температури</string>
     <string name="forecast_error_low_title">Похибка мінімальної температури</string>
     <string name="forecast_show_hourly">Прогноз температури</string>
