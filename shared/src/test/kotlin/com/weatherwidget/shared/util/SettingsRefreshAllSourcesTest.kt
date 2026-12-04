@@ -137,4 +137,49 @@ class SettingsRefreshAllSourcesTest {
     fun `all fresh notice reads Already up to date`() {
         assertEquals("Already up to date", RefreshNotice.text(RefreshNotice.NotQueued(RefreshNotice.Reason.ALL_FRESH)) { "" })
     }
+
+    @Test
+    fun `outcomeText - surfaces single or multiple failed sources alongside successes`() {
+        val names = mapOf("OPEN_METEO" to "Meteo", "TOMORROW_IO" to "Tomorrow")
+        assertEquals(
+            "Refresh complete",
+            SettingsRefreshAllSources.outcomeText(emptyList(), succeededCount = 3, shortName = { names.getValue(it) }) { it },
+        )
+        assertEquals(
+            "Refresh complete · Meteo: Timed Out · retrying in 20 sec",
+            SettingsRefreshAllSources.outcomeText(
+                listOf("OPEN_METEO"),
+                succeededCount = 3,
+                shortName = { names.getValue(it) },
+                singleFailedText = { "Meteo: Timed Out · retrying in 20 sec" },
+            ),
+        )
+        assertEquals(
+            "Meteo: Timed Out · retrying in 20 sec",
+            SettingsRefreshAllSources.outcomeText(
+                listOf("OPEN_METEO"),
+                succeededCount = 0,
+                shortName = { names.getValue(it) },
+                singleFailedText = { "Meteo: Timed Out · retrying in 20 sec" },
+            ),
+        )
+        assertEquals(
+            "Refresh complete · Failed: Meteo, Tomorrow",
+            SettingsRefreshAllSources.outcomeText(
+                listOf("OPEN_METEO", "TOMORROW_IO"),
+                succeededCount = 2,
+                shortName = { names.getValue(it) },
+                singleFailedText = { it },
+            ),
+        )
+        assertEquals(
+            "Refresh failed: Meteo, Tomorrow",
+            SettingsRefreshAllSources.outcomeText(
+                listOf("OPEN_METEO", "TOMORROW_IO"),
+                succeededCount = 0,
+                shortName = { names.getValue(it) },
+                singleFailedText = { it },
+            ),
+        )
+    }
 }

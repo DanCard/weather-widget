@@ -244,4 +244,53 @@ class DesktopStatusBannerIntegrationTest {
         assertNull(latestState.pill)
         controller.cancel()
     }
+
+    @Test
+    fun `timeout failure banners on Daily view with armed retry and clears on recovery`() = runTest {
+        val virtualTime = System.currentTimeMillis()
+        val retryAtMs = virtualTime + 60_000L
+        val meteo = WeatherSource.OPEN_METEO.id
+        val dailyConfig = sampleConfig.copy(
+            viewMode = ViewMode.DAILY,
+            settings = DesktopSettings(weatherSource = meteo, visibleSources = listOf(meteo)),
+        )
+
+        logAt(
+            CurrentTempStatusLog.TAG,
+            CurrentTempStatusLog.failure(meteo, java.net.SocketTimeoutException("Request timeout has expired")),
+            "WARN",
+            timestamp = virtualTime,
+        )
+        logAt(
+            com.weatherwidget.data.local.desktop.SourceRetryLog.TAG,
+            com.weatherwidget.data.local.desktop.SourceRetryLog.armed(meteo, retryAtMs, 60_000L, attempt = 2),
+            "INFO",
+            timestamp = virtualTime,
+        )
+
+        var latestState = DesktopStatusBannerState()
+        val controller = DesktopStatusBannerController(
+            scope = this,
+            weatherDao = dao,
+            config = { dailyConfig },
+            onStateChanged = { latestState = it },
+            nowMs = { virtualTime },
+        )
+
+        controller.updateStatus()
+        runCurrent()
+
+        assertNotNull("Timeout failure must show banner on Daily view", latestState.error)
+        assertEquals("TIMEOUT", latestState.pill?.errorCode)
+        assertEquals(retryAtMs, latestState.pill?.retryAtMs)
+
+        // Recovery clears the banner on Daily view.
+        logAt(CurrentTempStatusLog.TAG, CurrentTempStatusLog.ok(meteo), "INFO", timestamp = virtualTime + 1_000L)
+        controller.updateStatus()
+        runCurrent()
+
+        assertNull("Recovery must clear banner on Daily view", latestState.error)
+        assertNull(latestState.pill)
+        controller.cancel()
+    }
 }

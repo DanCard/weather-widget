@@ -49,6 +49,11 @@ object FetchMetadata {
         editor.apply()
     }
 
+    /** Clears one source/site user-refresh stamp after a failed fetch so the user can retry without waiting 10 min. */
+    fun clearLastUserRefreshTime(context: Context, key: String) {
+        getPrefs(context).edit().remove("${KEY_LAST_USER_REFRESH}_${key.lowercase()}").apply()
+    }
+
     /**
      * Last current-temperature fetch for one physical site, quantized the same way the forecast
      * source success key is. The global [getLastCurrentTempFetchTime] is deliberately NOT used as

@@ -249,12 +249,8 @@ class CurrentConditionsRun(
         )
         if (reading != null) {
             host.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.ok(feed.id), "INFO")
-        } else {
-            host.log(
-                CurrentTempStatusLog.TAG,
-                "source=${feed.id} ok=false class=${error?.javaClass?.simpleName ?: "Unknown"} detail=${error?.message ?: "unknown"}",
-                "WARN",
-            )
+        } else if (error != null) {
+            host.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.failure(feed.id, error), "WARN")
         }
     }
 

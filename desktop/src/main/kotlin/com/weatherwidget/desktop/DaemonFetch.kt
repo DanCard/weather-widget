@@ -64,6 +64,8 @@ data class FetchResponse(
     val changed: Boolean = false,
     val errorClass: String? = null,
     val errorMessage: String? = null,
+    /** [FetchRequest.Kind.OTHER_SOURCES]: source IDs whose fetch failed (empty when all succeeded). */
+    val failedSourceIds: List<String> = emptyList(),
 )
 
 /** The failure a [FetchResponse] reports, rethrown on the UI side so its callers keep their catch blocks. */

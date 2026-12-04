@@ -198,13 +198,16 @@ A daily column's left slot is the forecast from a day earlier (`:shared` `PriorD
 
 The y-axis (`DailyAxisTemps`) and the rain-label cap read the same `PriorBarSlot.drawn` rule.
 
-A failed fetch, quota block, or rate limit shows a failure pill over the graph on both platforms. The pill
-stays until the failure or block ends: there is no dismissal. Clicking it opens the details, worded from
-`:shared` `SourceErrorDetails`, which describes the pill that opened it: headline, explanation, the
-provider's request, status, message and quota details, failures in a row, last attempt and success, and
-the full response. Android shows them on `SourceErrorDetailsActivity` with localized text; desktop shows
-them on the popup's details card with the shared English, kept equal to `values/strings.xml` by
-`SourceErrorDetailsEnglishParityTest`.
+A failed fetch, quota block, or rate limit shows a failure pill over the graph on both platforms, on
+both daily and hourly views (`DesktopStatusBannerController` on desktop; `WidgetStateManager.viewWatermark`
+on Android). Observation polls log `CURRENT_TEMP_STATUS` only for the feed actually fetched
+(`CurrentConditionsRun`), never for a borrowing display source, so a borrowed actuals feed cannot mask
+the display source's forecast failure. The pill stays until the failure or block ends: there is no
+dismissal. Clicking it opens the details, worded from `:shared` `SourceErrorDetails`, which describes
+the pill that opened it: headline, explanation, the provider's request, status, message and quota
+details, failures in a row, last attempt and success, and the full response. Android shows them on
+`SourceErrorDetailsActivity` with localized text; desktop shows them on the popup's details card with
+the shared English, kept equal to `values/strings.xml` by `SourceErrorDetailsEnglishParityTest`.
 
 Forecast cadence (every fetch LONG), observation cadence, worker wakeups, and user-triggered refreshes are
 separate concerns. The current tables are in

@@ -1087,7 +1087,10 @@ class DesktopWeatherRepository(
                 message = ActualsAggregator.blendCache.stats(),
                 level = "DEBUG",
             )
-            weatherDao.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.ok(displaySource.id), "INFO")
+            // Per-feed CURRENT_TEMP_STATUS is already logged by CurrentConditionsRun for each feed
+            // actually fetched; never log ok=true for displaySource here, or a borrowed feed
+            // (e.g. NWS actuals for Open-Meteo) wipes out displaySource's forecast failure banner
+            // (plans/261204-desktop-failure-banner-and-refresh-fixes.md).
 
             if (cached == null) {
                 return@withContext rawFetchToSnapshot(result)
@@ -1112,9 +1115,6 @@ class DesktopWeatherRepository(
                 ),
             )
         } catch (e: Exception) {
-            if (e !is kotlinx.coroutines.CancellationException) {
-                weatherDao.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.failure(displaySource.id, e), "WARN")
-            }
             throw e
         }
     }

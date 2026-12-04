@@ -525,6 +525,12 @@ internal class ForecastFetchCoordinator(
                 errorCode = errorCode,
                 detail = ApiKeyRedaction.redact(exception.message ?: exception.javaClass.simpleName),
             )
+            // Do not keep a 10-min user-refresh throttle stamp on a source whose fetch failed; a
+            // genuinely fresh source is still throttled by its last forecast success time.
+            FetchMetadata.clearLastUserRefreshTime(
+                context,
+                com.weatherwidget.shared.util.UserRefreshStampKey.of(source.id, latitude, longitude),
+            )
             logFetchFailure(tag, source, exception)
             // A source that timed out is tried again on its own, not hours later at its cadence — shown or not.
             com.weatherwidget.shared.util.SourceRetry.onFailure(

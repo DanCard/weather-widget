@@ -67,6 +67,8 @@ class DaemonFetchTest {
         }
         val failed = FetchResponse(ok = false, errorClass = "HttpRequestTimeoutException", errorMessage = "Request timeout has expired")
         assertEquals(failed, FetchWire.decodeResponse(FetchWire.encode(failed)))
+        val partialOthers = FetchResponse(ok = true, failedSourceIds = listOf("OPEN_METEO", "TOMORROW_IO"))
+        assertEquals(partialOthers, FetchWire.decodeResponse(FetchWire.encode(partialOthers)))
     }
 
     @Test

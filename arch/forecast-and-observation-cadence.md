@@ -502,7 +502,10 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
   notice reads "Already up to date" (`REFRESH_TOAST … none=ALL_FRESH`).
 - **Allowed (≥ 10 minutes or first user refresh for that source)**:
   - Last user refresh timestamp for that source at this site is recorded under its `UserRefreshStampKey`
-    (`FetchMetadata` prefs on Android, in-memory `lastUserRefreshMsByKey` on Desktop).
+    (`FetchMetadata` prefs on Android, in-memory `lastUserRefreshMsByKey` on Desktop). If a source's fetch
+    fails, its user-refresh stamp is cleared (`FetchMetadata.clearLastUserRefreshTime` on Android;
+    `lastUserRefreshMsByKey` removal on Desktop) so the user can retry failed sources without waiting 10
+    minutes (a genuinely fresh source remains throttled by its last successful fetch time).
   - Immediate forced forecast sync and history gap fill are enqueued.
   - A three-second notice names the source and says the refresh is queued; another says how it ended
     ("NWS refreshed"). A failure names the fetched source, why, and how long until it is retried
@@ -510,8 +513,10 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
     NWS" only when the reason is unknown). The persistent failure banner keeps the clock time below.
     Desktop's source-switch notice takes the fetched source from the daemon's `SWITCH_REFRESH_RESULT`
     row, not the source displayed when the fetch ends. The queued notice shows before the cache repaint, which
-    can take seconds. Only Settings' Refresh data covers every source, so its messages name none
-    ("Refresh complete", "Refresh failed"); every other refresh request forces one source.
+    can take seconds. Only Settings' Refresh data covers every source: when all succeed it says
+    "Refresh complete"; on desktop, when one or more sources fail it surfaces them
+    (`SettingsRefreshAllSources.outcomeText`, e.g. `"Refresh complete · Meteo: Timed Out · retrying in 20 sec"`
+    or `"Refresh complete · Failed: Meteo, Tomorrow"`). Every other refresh request forces one source.
 - **Data screens reload when stored data changes, on return and while open.** Settings → Refresh data starts
   on top of the screen that opened it, and slower sources (or a source retry a minute later) land after the
   user is back on it. Android's Forecast Comparison remembers the process's `StoredDataVersion` at each load

@@ -65,6 +65,30 @@ object SettingsRefreshAllSources {
     data class Outcome(val refreshed: List<String>, val failed: Map<String, String>)
 
     /**
+     * Settings → Refresh data ending notice text (English, desktop).
+     * - No failures: `"Refresh complete"`
+     * - One failed source: [singleFailedText] when nothing succeeded, else `"Refresh complete · <singleFailedText>"`
+     *   (e.g. `"Refresh complete · Meteo: Timed Out · retrying in 20 sec"`).
+     * - Multiple failed sources: `"Refresh failed: A, B"` when nothing succeeded, else `"Refresh complete · Failed: A, B"`.
+     */
+    fun outcomeText(
+        failedSourceIds: List<String>,
+        succeededCount: Int,
+        shortName: (sourceId: String) -> String,
+        singleFailedText: (sourceId: String) -> String,
+    ): String = when (failedSourceIds.size) {
+        0 -> "Refresh complete"
+        1 -> {
+            val detail = singleFailedText(failedSourceIds.single())
+            if (succeededCount > 0) "Refresh complete · $detail" else detail
+        }
+        else -> {
+            val names = failedSourceIds.joinToString(", ", transform = shortName)
+            if (succeededCount > 0) "Refresh complete · Failed: $names" else "Refresh failed: $names"
+        }
+    }
+
+    /**
      * Each of [sourceIds] (the click's [Partition.fetch] less the displayed source), one at a time,
      * through [refresh] (a forced daily + hourly fetch that throws on failure). One source failing is logged and the rest still
      * run; cancellation propagates. [onFailure] hears every failed source, so the platform can arm its

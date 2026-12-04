@@ -182,7 +182,7 @@ internal class DaemonRuntime(
 
         if (request.kind == FetchRequest.Kind.OTHER_SOURCES) {
             activeUserSyncs.incrementAndGet()
-            try {
+            val outcome = try {
                 SettingsRefreshAllSources.refreshOthers(
                     cfg.displaySource,
                     request.sourceIds ?: SettingsRefreshAllSources.order(cfg.displaySource, cfg.effectiveSources),
@@ -204,7 +204,7 @@ internal class DaemonRuntime(
                 activeUserSyncs.decrementAndGet()
             }
             notifyDataUpdated()
-            return FetchResponse(ok = true)
+            return FetchResponse(ok = true, failedSourceIds = outcome.failed.keys.toList())
         }
 
         val (service, repo) = repoFor(request.sourceId)
@@ -219,6 +219,7 @@ internal class DaemonRuntime(
                         throw e
                     } catch (e: Exception) {
                         onForecastFetchFailed(request.sourceId, e, trigger = "request:${request.origin}", wakeLoop = true)
+                        notifyDataUpdated()
                         throw e
                     }
                     publish(snapshot)
@@ -1404,7 +1405,6 @@ internal class DaemonRuntime(
         Log.i(TAG, "kickObservationCatchUp ($reason) triggered — refreshing observations...")
 
         daemonScope.launch {
-            val src = WeatherSource.fromDisplaySource(activeConfig.displaySource).id
             launchClimateNormalsSettle(
                 activeRepo = activeRepo,
                 reason = "current_temp:catchup:$reason",
@@ -1422,7 +1422,6 @@ internal class DaemonRuntime(
                 panelPublisher.publishForecastState(result)
                 checkDominantTempWatch(activeRepo, result, "catchup:$reason")
                 dataStatusState.value = DataStatus.Live(weatherDao.getLastSuccessfulFetch(activeConfig.displaySource, activeConfig.lat, activeConfig.lon) ?: System.currentTimeMillis())
-                weatherDao.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.ok(src), "INFO")
                 notifyDataUpdated()
                 Log.i(TAG, "kickObservationCatchUp ($reason) successful.")
             } catch (e: CancellationException) {
@@ -1432,7 +1431,6 @@ internal class DaemonRuntime(
                 val isOffline = isOfflineException(e)
                 val failReason = if (isOffline) "offline" else "source_error"
                 weatherDao.log("REFRESH_FAIL", "catchup $reason: $failReason ${e.message}", "WARN")
-                weatherDao.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.failure(src, e), "WARN")
             }
         }
     }
@@ -1628,7 +1626,6 @@ internal class DaemonRuntime(
                         continue
                     }
 
-                    val src = WeatherSource.fromDisplaySource(config.displaySource).id
                     val tickReason = if (isCharging) "charging_loop" else "obs_loop"
                     launchClimateNormalsSettle(
                         activeRepo = newRepo,
@@ -1658,7 +1655,6 @@ internal class DaemonRuntime(
                         panelPublisher.publishForecastState(result)
                         checkDominantTempWatch(newRepo, result, "obs_loop")
                         dataStatusState.value = DataStatus.Live(weatherDao.getLastSuccessfulFetch(config.displaySource, config.lat, config.lon) ?: System.currentTimeMillis())
-                        weatherDao.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.ok(src), "INFO")
                         notifyDataUpdated()
                         Log.i(TAG, "Temp actuals loop refresh successful.")
                     } catch (e: CancellationException) {
@@ -1669,7 +1665,6 @@ internal class DaemonRuntime(
                         val isOffline = isOfflineException(e)
                         val reason = if (isOffline) "offline" else "source_error"
                         weatherDao.log("REFRESH_FAIL", "temp actuals: $reason ${e.message}", "WARN")
-                        weatherDao.log(CurrentTempStatusLog.TAG, CurrentTempStatusLog.failure(src, e), "WARN")
                         val lastSuccess = weatherDao.getLastSuccessfulFetch(config.displaySource, config.lat, config.lon)
                         dataStatusState.value = deriveDataStatus(
                             cachePresent = forecastState.value != null,

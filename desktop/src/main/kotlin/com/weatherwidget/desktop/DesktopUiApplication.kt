@@ -952,6 +952,45 @@ internal fun runDesktopUiApplication() = application {
             }
         }
 
+        fun announceSettingsRefreshDone(
+            origin: String,
+            refreshedSourceId: String,
+            failedSourceIds: List<String>,
+            succeededCount: Int,
+            startedAtMs: Long,
+            surface: RefreshNoticeSurface = refreshNoticeSurface(origin),
+        ) {
+            if (failedSourceIds.isEmpty()) {
+                announceRefreshDone(origin, refreshedSourceId, ok = true, startedAtMs, surface)
+                return
+            }
+            val now = System.currentTimeMillis()
+            val outcome: RefreshOutcome = if (failedSourceIds.size == 1) {
+                failedOutcome(weatherDao, failedSourceIds.single(), now)
+            } else {
+                RefreshOutcome.Failed()
+            }
+            val text = SettingsRefreshAllSources.outcomeText(
+                failedSourceIds = failedSourceIds,
+                succeededCount = succeededCount,
+                shortName = { WeatherSource.fromId(it).shortDisplayName },
+                singleFailedText = { id ->
+                    RefreshOutcome.text(
+                        outcome as RefreshOutcome.Failed,
+                        WeatherSource.fromId(id).shortDisplayName,
+                        ::formatClockTime,
+                        nowMs = now,
+                    )
+                },
+            )
+            weatherDao.log(
+                RefreshOutcome.DONE_TAG,
+                RefreshOutcome.doneLine(false, "source=${failedSourceIds.joinToString(",")}", now - startedAtMs, outcome),
+                RefreshOutcome.doneLevel(false),
+            )
+            refreshNotice.showAllSourcesOutcome(outcome, surface, origin, customText = text)
+        }
+
         // Opening the popup, Forecast Comparison or Observations are the desktop moments the user is known
         // to be looking: the source refreshes past the limit and says so (ViewingForecastRefresh; user, 2026-11-01).
         val viewingForecastRequests = remember { java.util.concurrent.ConcurrentHashMap<String, Long>() }
@@ -976,6 +1015,7 @@ internal fun runDesktopUiApplication() = application {
                         throw e
                     } catch (e: Exception) {
                         weatherDao.log("VIEWING_FORECAST", "failed ${e::class.simpleName}: ${e.message}", "WARN")
+                        dataUpdateCount++
                         announceRefreshDone(origin, source.id, ok = false, startedAtMs, surface)
                     }
                 }
@@ -1110,46 +1150,112 @@ internal fun runDesktopUiApplication() = application {
                 repo.loadCached()
             }
             uiScope.launch {
+                fun clearRefreshStampIfAt(id: String) {
+                    val key = UserRefreshStampKey.of(id, cfgAtTap?.lat, cfgAtTap?.lon)
+                    if (lastUserRefreshMsByKey[key] == nowMs) {
+                        lastUserRefreshMsByKey.remove(key)
+                    }
+                }
                 try {
-                    refresh?.await()?.let { publishOrReload(repo, it, origin) }
-                    // A Refresh is the way out the location-change error message points at.
-                    if (dataStatus is DataStatus.FetchingLocation || dataStatus is DataStatus.Error) {
-                        dataStatus = DataStatus.Live(System.currentTimeMillis())
-                    }
-                    dataUpdateCount++
-                    weatherDao.log(
-                        "REFRESH_CLICK",
-                        "origin=$origin daemon refresh completed",
-                        "INFO",
-                    )
-                    // UI -> daemon direction: only notify after the refreshed rows are durable.
-                    notifyRefreshRequested()
-                    weatherDao.log(
-                        "REFRESH_CLICK",
-                        "origin=$origin notifyRefreshRequested() sent",
-                        "INFO",
-                    )
-                    // Settings → Refresh data covers every usable source; the displayed one above
-                    // published first. Same app-owned runner, so closing Settings cannot cancel it.
-                    val cfg = currentConfig
-                    val otherIds = settingsPartition?.fetch?.filter { it != cfg?.displaySource }.orEmpty()
-                    if (cfg != null && otherIds.isNotEmpty()) {
-                        val others = refreshRunner.start("user_refresh:settings_all_sources") {
-                            fetchClient.send(
-                                DesktopRefreshRequests.otherSources(cfg.displaySource, cfg.lat, cfg.lon, origin, otherIds),
+                    if (settingsPartition != null) {
+                        val failedIds = mutableListOf<String>()
+                        var succeededCount = 0
+                        if (refresh != null) {
+                            try {
+                                refresh.await()?.let { publishOrReload(repo, it, origin) }
+                                succeededCount++
+                                // A Refresh is the way out the location-change error message points at.
+                                if (dataStatus is DataStatus.FetchingLocation || dataStatus is DataStatus.Error) {
+                                    dataStatus = DataStatus.Live(System.currentTimeMillis())
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                failedIds += refreshedSourceId
+                                clearRefreshStampIfAt(refreshedSourceId)
+                                weatherDao.log(
+                                    "REFRESH_CLICK",
+                                    "origin=$origin source=$refreshedSourceId refresh failed ${e::class.simpleName}: ${e.message}",
+                                    "WARN",
+                                )
+                            }
+                            dataUpdateCount++
+                            weatherDao.log(
+                                "REFRESH_CLICK",
+                                "origin=$origin daemon refresh completed",
+                                "INFO",
                             )
-                            repo.loadCached()
+                            // UI -> daemon direction: only notify after the refreshed rows are durable.
+                            notifyRefreshRequested()
+                            weatherDao.log(
+                                "REFRESH_CLICK",
+                                "origin=$origin notifyRefreshRequested() sent",
+                                "INFO",
+                            )
                         }
-                        others.await()?.let { publishOrReload(repo, it, "settings_all_sources") }
+                        // Settings → Refresh data covers every usable source; the displayed one above
+                        // published first. Same app-owned runner, so closing Settings cannot cancel it.
+                        val cfg = currentConfig
+                        val otherIds = settingsPartition.fetch.filter { it != refreshedSourceId }
+                        if (otherIds.isNotEmpty()) {
+                            try {
+                                val (othersResponse, cached) = refreshRunner.start("user_refresh:settings_all_sources") {
+                                    val resp = fetchClient.send(
+                                        DesktopRefreshRequests.otherSources(refreshedSourceId, cfg.lat, cfg.lon, origin, otherIds),
+                                    )
+                                    resp to repo.loadCached()
+                                }.await()
+                                cached?.let { publishOrReload(repo, it, "settings_all_sources") }
+                                othersResponse.failedSourceIds.forEach { failedId ->
+                                    failedIds += failedId
+                                    clearRefreshStampIfAt(failedId)
+                                }
+                                succeededCount += (otherIds.size - othersResponse.failedSourceIds.size).coerceAtLeast(0)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                otherIds.forEach { failedId ->
+                                    failedIds += failedId
+                                    clearRefreshStampIfAt(failedId)
+                                }
+                                weatherDao.log(
+                                    "REFRESH_CLICK",
+                                    "origin=$origin other_sources failed ${e::class.simpleName}: ${e.message}",
+                                    "WARN",
+                                )
+                            }
+                            dataUpdateCount++
+                            notifyRefreshRequested()
+                        }
+                        announceSettingsRefreshDone(origin, refreshedSourceId, failedIds, succeededCount, startedAtMs, surface)
+                    } else {
+                        refresh?.await()?.let { publishOrReload(repo, it, origin) }
+                        // A Refresh is the way out the location-change error message points at.
+                        if (dataStatus is DataStatus.FetchingLocation || dataStatus is DataStatus.Error) {
+                            dataStatus = DataStatus.Live(System.currentTimeMillis())
+                        }
                         dataUpdateCount++
+                        weatherDao.log(
+                            "REFRESH_CLICK",
+                            "origin=$origin daemon refresh completed",
+                            "INFO",
+                        )
+                        // UI -> daemon direction: only notify after the refreshed rows are durable.
                         notifyRefreshRequested()
+                        weatherDao.log(
+                            "REFRESH_CLICK",
+                            "origin=$origin notifyRefreshRequested() sent",
+                            "INFO",
+                        )
+                        announceRefreshDone(origin, refreshedSourceId, ok = true, startedAtMs, surface)
                     }
-                    announceRefreshDone(origin, refreshedSourceId, ok = true, startedAtMs, surface)
                 } catch (e: kotlinx.coroutines.CancellationException) {
                     weatherDao.log("REFRESH_CLICK", "origin=$origin refresh cancelled", "WARN")
                     throw e
                 } catch (e: Exception) {
                     // A launched child must not take down uiScope and the unrelated UI features it owns.
+                    clearRefreshStampIfAt(refreshedSourceId)
+                    dataUpdateCount++
                     weatherDao.log(
                         "REFRESH_CLICK",
                         "origin=$origin refresh failed ${e::class.simpleName}: ${e.message}",

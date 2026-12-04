@@ -83,7 +83,6 @@ internal class DesktopStatusBannerController(
 
     fun updateStatus() {
         val activeConfig = config() ?: return
-        val isHourly = activeConfig.viewMode.isHourly
         val src = WeatherSource.fromDisplaySource(activeConfig.displaySource).id
         val status = weatherDao.getLatestCurrentTempStatus(src)
         val statusNow = nowMs()
@@ -108,15 +107,16 @@ internal class DesktopStatusBannerController(
             }
         }
 
-        // The daily view shows a source-wide failure only when it is a quota (it says when
-        // updates resume); other current-temp failures stay on the hourly graphs. A per-minute
-        // 429 shows on every view, for a minute (plans/261016-quota-refusals-always-show-a-banner.md).
+        // Show source-wide failures on every view (daily and hourly): a failing forecast affects
+        // both, and hiding TIMEOUT/5xx on the daily view left stale data unflagged
+        // (plans/261204-desktop-failure-banner-and-refresh-fixes.md). Per-minute 429s still expire
+        // after 60 s and daily quotas expire at midnight Pacific.
         val sourceFailure = status?.takeIf { !it.ok }?.takeIf {
             val kind = desktopFailureKind(it)
             when {
                 kind.rateLimit -> RateLimitNotice.isShowing(it.timestamp, statusNow)
                 kind.quota -> statusNow < GoogleQuota.nextResetMs(it.timestamp)
-                else -> isHourly
+                else -> true
             }
         }
 

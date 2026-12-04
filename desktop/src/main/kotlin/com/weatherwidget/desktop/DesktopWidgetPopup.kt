@@ -798,8 +798,8 @@ internal fun WidgetPopup(
                                 }
                             }
 
-                            // The daily view's banner is a quota notice only (whole source, or the
-                            // daily forecast's own quota); see DesktopUiApplication.updateStatus.
+                            // Source-wide failures, product quotas, and per-minute rate limits
+                            // banner on both daily and hourly views (DesktopStatusBannerController).
                             currentTempFetchError?.let { FetchFailureBanner(it, currentTempFetchPill, currentTempFetchDetails, currentTempFetchIsWarmup, uiScale, onOpenSettings) }
                         }
                     }

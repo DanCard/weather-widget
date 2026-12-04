@@ -50,4 +50,29 @@ class SettingsRefreshPartitionLoaderRoboTest : RobolectricTest() {
         assertEquals(setOf(NWS.id), atNewSite.fresh.keys)
         assertTrue(atOldSite.allFresh)
     }
+
+    @Test
+    fun `clearing a failed source user-refresh stamp allows immediate retry while keeping succeeded sources throttled`() {
+        val stateManager = WidgetStateManager(context).apply { setVisibleSourcesOrder(listOf(NWS, OPEN_METEO)) }
+        val now = System.currentTimeMillis()
+        val clicked = SettingsRefreshPartitionLoader.load(context, stateManager, mountainView, now)
+        clicked.fetch.forEach {
+            FetchMetadata.setLastUserRefreshTime(context, now, SettingsRefreshPartitionLoader.userRefreshKey(it, mountainView))
+        }
+        // NWS succeeded; OPEN_METEO failed and cleared its per-site user-refresh stamp.
+        FetchMetadata.setLastForecastSourceSuccessTime(context, NWS.id, mountainView.first, mountainView.second, now + 2_000L)
+        FetchMetadata.clearLastUserRefreshTime(context, SettingsRefreshPartitionLoader.userRefreshKey(OPEN_METEO.id, mountainView))
+
+        val later = now + 45_000L
+        val next = SettingsRefreshPartitionLoader.load(context, stateManager, mountainView, later)
+        println("after failure clear: ${next.logLine()}")
+
+        assertEquals(listOf(OPEN_METEO.id), next.fetch)
+        assertEquals(setOf(NWS.id), next.fresh.keys)
+
+        // Clearing the user-refresh stamp must never bypass a genuine recent forecast success.
+        FetchMetadata.clearLastUserRefreshTime(context, SettingsRefreshPartitionLoader.userRefreshKey(NWS.id, mountainView))
+        val stillThrottled = SettingsRefreshPartitionLoader.load(context, stateManager, mountainView, later)
+        assertEquals(setOf(NWS.id), stillThrottled.fresh.keys)
+    }
 }

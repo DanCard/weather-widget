@@ -30,6 +30,7 @@ class CurrentConditionsRunTest {
         val visible: List<WeatherSource>,
         val displayed: Set<String>,
         val failing: Set<WeatherSource> = emptySet(),
+        val emptyReading: Set<WeatherSource> = emptySet(),
         val providers: Map<WeatherSource, WeatherSource> = emptyMap(),
     ) : CurrentConditionsRun.Host {
         val fetched = mutableListOf<WeatherSource>()
@@ -48,6 +49,7 @@ class CurrentConditionsRunTest {
         override suspend fun fetch(feed: WeatherSource, latitude: Double, longitude: Double): CurrentConditionsRun.Reading? {
             fetched += feed
             if (feed in failing) throw ApiAccessException(feed, 429, "quota", "${feed.id} 429")
+            if (feed in emptyReading) return null
             return CurrentConditionsRun.Reading(feed, 70f, "Clear", 0L)
         }
         override fun recordSuccess(feed: WeatherSource) = Unit
@@ -162,5 +164,25 @@ class CurrentConditionsRunTest {
 
         assertEquals(setOf(NWS, TOMORROW_IO), host.fetched.toSet())
         assertEquals(1L, version.current())
+    }
+
+    @Test
+    fun `a null reading without an exception does not write a synthetic CURRENT_TEMP_STATUS failure`() = runBlocking {
+        val host = FakeHost(
+            listOf(NWS, OPEN_METEO),
+            displayed = setOf(NWS.id),
+            emptyReading = setOf(NWS),
+            failing = setOf(OPEN_METEO),
+        )
+        run(host).run(lat, lon, source = null, reason = "obs_loop", force = true)
+
+        assertTrue(
+            "NWS returned no reading without throwing, so CURRENT_TEMP_STATUS must stay untouched: ${host.logs}",
+            host.logs.none { it.startsWith("CURRENT_TEMP_STATUS source=NWS ") },
+        )
+        assertTrue(
+            "OPEN_METEO threw, so its CURRENT_TEMP_STATUS failure must be logged: ${host.logs}",
+            host.logs.any { it.startsWith("CURRENT_TEMP_STATUS source=OPEN_METEO ok=false class=ApiAccessException") },
+        )
     }
 }

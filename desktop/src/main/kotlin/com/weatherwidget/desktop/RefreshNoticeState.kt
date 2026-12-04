@@ -67,9 +67,18 @@ class RefreshNoticeState(
     fun showOutcome(outcome: RefreshOutcome, sourceName: String, surface: RefreshNoticeSurface, origin: String, ownerSourceId: String? = null) =
         showEnding(outcome, RefreshOutcome.text(outcome, sourceName, formatTime, nowMs = clock()), surface, origin, ownerSourceId)
 
-    /** Settings' Refresh data covers every source, so its ending names none (Android: `refresh_all_*`). */
-    fun showAllSourcesOutcome(outcome: RefreshOutcome, surface: RefreshNoticeSurface, origin: String) =
-        showEnding(outcome, if (outcome is RefreshOutcome.Failed) "Refresh failed" else "Refresh complete", surface, origin)
+    /** Settings' Refresh data covers every source, so its ending names none unless specific sources failed. */
+    fun showAllSourcesOutcome(
+        outcome: RefreshOutcome,
+        surface: RefreshNoticeSurface,
+        origin: String,
+        customText: String? = null,
+    ) = showEnding(
+        outcome,
+        customText ?: if (outcome is RefreshOutcome.Failed) "Refresh failed" else "Refresh complete",
+        surface,
+        origin,
+    )
 
     private fun showEnding(outcome: RefreshOutcome, text: String, surface: RefreshNoticeSurface, origin: String, ownerSourceId: String? = null) {
         gate.restart()

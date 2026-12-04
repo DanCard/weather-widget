@@ -279,7 +279,8 @@ $BIN full-sync
 Settings and the commands build their requests in one place (`DesktopRefreshRequests`). Freshness
 comes from stored fetch times only: the window's in-memory per-source refresh stamps are not visible to
 the command. Each request prints one line (`FORECAST NWS ok`, `OTHER_SOURCES OPEN_METEO,SILURIAN ok`, or
-`… failed: <error>`). `OTHER_SOURCES` reports `ok` even when one of its sources failed; those failures
+`… failed: <error>`). `OTHER_SOURCES` reports `ok` (with `failedSourceIds` in `FetchResponse` for the
+desktop Settings UI) even when one of its sources failed; those failures
 are logged per source (`SETTINGS_REFRESH … failed`). `app_logs` gets `CLI_REFRESH cmd=… requests=… ok=…`,
 and the daemon logs each request as `FETCH_REQUEST … origin=cli`.
 
