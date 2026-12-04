@@ -84,4 +84,43 @@ class WidgetUpdateTrackerTest {
         assertFalse("New UI paint should be active", uiJob2.isCancelled)
         assertEquals(WidgetUpdateTracker.JobType.UI_PAINT, WidgetUpdateTracker.getActiveJobType(101))
     }
+
+    @Test
+    fun `trackJob replace semantics - UI paint does not cancel active background sync`() {
+        val syncJob = Job()
+        val uiJob = Job()
+
+        WidgetUpdateTracker.trackJob(101, syncJob, WidgetUpdateTracker.JobType.BACKGROUND_SYNC)
+        WidgetUpdateTracker.trackJob(101, uiJob, WidgetUpdateTracker.JobType.UI_PAINT)
+
+        assertFalse("Active background sync should not be cancelled by UI paint", syncJob.isCancelled)
+        assertFalse("UI paint itself should not be cancelled", uiJob.isCancelled)
+        assertEquals(WidgetUpdateTracker.JobType.BACKGROUND_SYNC, WidgetUpdateTracker.getActiveJobType(101))
+    }
+
+    @Test
+    fun `trackJob replace semantics - interaction cancels active background sync`() {
+        val syncJob = Job()
+        val interactionJob = Job()
+
+        WidgetUpdateTracker.trackJob(101, syncJob, WidgetUpdateTracker.JobType.BACKGROUND_SYNC)
+        WidgetUpdateTracker.trackJob(101, interactionJob, WidgetUpdateTracker.JobType.INTERACTION)
+
+        assertTrue("Active background sync should be cancelled by interaction", syncJob.isCancelled)
+        assertFalse("Interaction job should remain active", interactionJob.isCancelled)
+        assertEquals(WidgetUpdateTracker.JobType.INTERACTION, WidgetUpdateTracker.getActiveJobType(101))
+    }
+
+    @Test
+    fun `trackJob replace semantics - newer background sync cancels older background sync`() {
+        val syncJob1 = Job()
+        val syncJob2 = Job()
+
+        WidgetUpdateTracker.trackJob(101, syncJob1, WidgetUpdateTracker.JobType.BACKGROUND_SYNC)
+        WidgetUpdateTracker.trackJob(101, syncJob2, WidgetUpdateTracker.JobType.BACKGROUND_SYNC)
+
+        assertTrue("Older background sync should be cancelled by newer background sync", syncJob1.isCancelled)
+        assertFalse("Newer background sync should remain active", syncJob2.isCancelled)
+        assertEquals(WidgetUpdateTracker.JobType.BACKGROUND_SYNC, WidgetUpdateTracker.getActiveJobType(101))
+    }
 }

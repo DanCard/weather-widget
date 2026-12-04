@@ -1,5 +1,6 @@
 package com.weatherwidget.widget
 
+import com.weatherwidget.shared.util.Log
 import kotlinx.coroutines.Job
 import java.util.concurrent.ConcurrentHashMap
 
@@ -14,9 +15,10 @@ import java.util.concurrent.ConcurrentHashMap
  * wholesale on widget deletion. Both are cleaned up in WeatherWidgetProvider.onDeleted.
  */
 object WidgetUpdateTracker {
-    
+    private const val TAG = "WidgetUpdateTracker"
+
     enum class JobType {
-        UI_PAINT,        // Quick render from cache (onUpdate, package replaced)
+        UI_PAINT,        // Quick render from cache (onUpdate, package replaced, uiOnly=true)
         BACKGROUND_SYNC, // Heavy network fetch + render
         INTERACTION      // User initiated change (toggle API, nav)
     }
@@ -27,30 +29,35 @@ object WidgetUpdateTracker {
 
     /**
      * Track a new update job for a specific widget.
-     * Cancels any existing job for that widget ID before storing the new one,
-     * UNLESS the new job is a background sync and the existing one is a UI paint.
+     * Cancels any existing job for that widget ID before storing the new one, UNLESS:
+     * - the new job is a background sync and the existing one is a UI paint (let the quick cache
+     *   paint finish), OR
+     * - the new job is a UI paint and the existing one is a background sync (a `uiOnly=true`
+     *   repaint skips DAILY widgets, so cancelling a fresh-data `BACKGROUND_SYNC` mid-render
+     *   strands the daily widget on pre-fetch data — Fold-4 2026-12-04 07:06:52).
      */
     fun trackJob(appWidgetId: Int, job: Job, type: JobType = JobType.UI_PAINT) {
         val existing = activeJobs[appWidgetId]
-        
-        // Strategy: Don't let background syncs cancel an active UI paint.
-        // UI paints are fast and we want them to finish so the user sees something.
-        // Background syncs will eventually overwrite the UI once they finish.
+
         val shouldCancel = when {
             existing == null -> false
             type == JobType.BACKGROUND_SYNC && existing.type == JobType.UI_PAINT -> false
+            type == JobType.UI_PAINT && existing.type == JobType.BACKGROUND_SYNC -> false
             else -> true
         }
 
         if (shouldCancel) {
+            if (existing != null && existing.job.isActive) {
+                Log.d(TAG, "Cancelling ${existing.type} paint for widget=$appWidgetId (superseded by $type)")
+            }
             existing?.job?.cancel()
             activeJobs[appWidgetId] = TrackedJob(job, type)
         } else if (existing == null) {
             activeJobs[appWidgetId] = TrackedJob(job, type)
         }
-        
+
         // Remove job from map when it completes (normally or by cancellation)
-        job.invokeOnCompletion { 
+        job.invokeOnCompletion {
             activeJobs.remove(appWidgetId, TrackedJob(job, type))
         }
     }
