@@ -77,14 +77,26 @@ object SimLoopPill {
         )?.let { Placement(it.box, overCurve = true) }
     }
 
+    /** Which pills the precipitation graph should offer on both platforms. */
+    data class Availability(val offerRadar: Boolean, val offerSimLoop: Boolean)
+
+    /**
+     * Both pills are global and source-independent: offered whenever the graph has a location and
+     * the platform can attach tap targets (API 31+ on Android; always true on desktop).
+     */
+    fun availability(hasLocation: Boolean, platformSupported: Boolean = true): Availability {
+        val offered = hasLocation && platformSupported
+        return Availability(offerRadar = offered, offerSimLoop = offered)
+    }
+
     /** Where both of the graph's pills went; null = not offered or no room. */
     data class Pills(val radar: Placement?, val simLoop: Placement?)
 
     /**
      * The precipitation graph's two pills: **"Radar" first**, then "Sim loop" in the space left,
-     * clear of the radar pill. Radar goes first because it works wherever the graph has a location
-     * (`plans/261021-radar-button-on-precip-graph.md`); Sim loop is source/region-limited, so when
-     * only one fits it is the one dropped. A null width = that pill is not offered.
+     * clear of the radar pill. Both are offered globally whenever the graph has a location; Radar
+     * still goes first so live observed radar is never dropped when only one pill fits. A null
+     * width = that pill is not offered.
      */
     fun placeRadarAndSimLoop(
         plot: GraphRect,

@@ -6,18 +6,17 @@ import java.net.URI
 import java.net.UnknownHostException
 import java.nio.channels.UnresolvedAddressException
 
-/** The rain-loop host answered a non-2xx status (WeatherNext manifest/frames, Open-Meteo grid). */
+/** The rain-loop host answered a non-2xx status (Open-Meteo grid or map tile/WMS feed). */
 open class RainLoopHttpException(val status: Int, what: String) : java.io.IOException("$what HTTP $status")
 
 /**
- * Why a rain loop (WeatherNext or the Open-Meteo rain map) could not be shown, explicit enough to say
- * so on screen. Each viewer turns it into its own text (Android string resources, desktop English).
- * The WeatherNext viewer always offers the Open-Meteo rain map beside it; [retryable] decides whether
- * a Retry is offered too.
+ * Why a rain loop could not be shown, explicit enough to say so on screen. Each viewer turns it
+ * into its own text (Android string resources, desktop English). [retryable] decides whether a
+ * Retry is offered.
  */
 data class RainLoopLoadError(
     val kind: Kind,
-    /** Where the data comes from, for the message ("ajoros.github.io", "api.open-meteo.com"). */
+    /** Where the data comes from, for the message (e.g. "api.open-meteo.com"). */
     val host: String,
     /** HTTP status for [Kind.GONE] / [Kind.HTTP] / [Kind.RATE_LIMITED]. */
     val status: Int? = null,

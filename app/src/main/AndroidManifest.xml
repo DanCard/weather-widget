@@ -91,12 +91,6 @@
             android:label="Current Observations" />
 
         <activity
-            android:name=".ui.RainForecastActivity"
-            android:exported="false"
-            android:taskAffinity=""
-            android:label="Rain Forecast Loop" />
-
-        <activity
             android:name=".ui.OpenMeteoRainLoopActivity"
             android:exported="false"
             android:taskAffinity=""

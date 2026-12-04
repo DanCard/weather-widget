@@ -6,11 +6,8 @@ import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
 import androidx.compose.material.icons.filled.Place
 import androidx.compose.material.icons.filled.Radar
-import androidx.compose.material.icons.filled.Thunderstorm
 import androidx.compose.material.icons.filled.WaterDrop
 import com.weatherwidget.data.local.desktop.SwitchRefreshLog
-import com.weatherwidget.data.remote.weathernext.WeatherNextDomain
-import com.weatherwidget.shared.rainmap.WeatherNextLoop
 import com.weatherwidget.shared.util.DayTap
 import com.weatherwidget.shared.util.PreviousLocationToggle
 import com.weatherwidget.shared.util.SettingsRefreshAllSources
@@ -196,8 +193,6 @@ internal fun runDesktopUiApplication() = application {
         var usageStatsShowRequestId by remember { mutableStateOf(0) }
         var simLoopVisible by remember { mutableStateOf(false) }
         var radarVisible by remember { mutableStateOf(false) }
-        // Set by the WeatherNext viewer's "Use Open-Meteo rain map"; cleared when the loop closes.
-        var simLoopForceOpenMeteo by remember { mutableStateOf(false) }
         // Owned here rather than in either child window: full refresh work runs on uiScope and
         // survives closing Settings or Stations/Observations.
         var refreshInFlight by remember { mutableStateOf(false) }
@@ -1652,41 +1647,17 @@ internal fun runDesktopUiApplication() = application {
         }
 
         if (simLoopVisible && currentConfig != null) {
-            val closeSimLoop = {
-                simLoopVisible = false
-                simLoopForceOpenMeteo = false
-            }
-            if (simLoopOpensOpenMeteo(currentConfig.displaySource, simLoopForceOpenMeteo)) {
-                OpenMeteoRainLoopWindow(
-                    icon = rememberWindowGlyphIcon(Icons.Default.WaterDrop),
-                    config = currentConfig,
-                    httpClient = desktopClients.httpClient,
-                    onClose = closeSimLoop,
-                    onSpeedChosen = { seconds ->
-                        if (currentConfig.rainMapSecondsPerHour != seconds) {
-                            saveConfigAndNotify(currentConfig.copy(rainMapSecondsPerHour = seconds), "rain-map-window")
-                        }
-                    },
-                )
-            } else {
-                RainForecastWindow(
-                    icon = rememberWindowGlyphIcon(Icons.Default.Thunderstorm),
-                    config = currentConfig,
-                    httpClient = desktopClients.httpClient,
-                    onClose = closeSimLoop,
-                    onError = { error ->
-                        val message = WeatherNextLoop.errorLine(error, WeatherNextDomain.resolve(currentConfig.lat, currentConfig.lon))
-                        Log.w(WeatherNextLoop.ERROR_TAG, message)
-                        weatherDao.log(WeatherNextLoop.ERROR_TAG, message, "WARN")
-                    },
-                    onUseOpenMeteo = { error ->
-                        val message = WeatherNextLoop.fallbackLine(error)
-                        Log.i(WeatherNextLoop.FALLBACK_TAG, message)
-                        weatherDao.log(WeatherNextLoop.FALLBACK_TAG, message, "INFO")
-                        simLoopForceOpenMeteo = true
-                    },
-                )
-            }
+            OpenMeteoRainLoopWindow(
+                icon = rememberWindowGlyphIcon(Icons.Default.WaterDrop),
+                config = currentConfig,
+                httpClient = desktopClients.httpClient,
+                onClose = { simLoopVisible = false },
+                onSpeedChosen = { seconds ->
+                    if (currentConfig.rainMapSecondsPerHour != seconds) {
+                        saveConfigAndNotify(currentConfig.copy(rainMapSecondsPerHour = seconds), "rain-map-window")
+                    }
+                },
+            )
         }
     }
 }
@@ -1769,11 +1740,3 @@ internal fun refreshNoticeSurface(origin: String): RefreshNoticeSurface = when (
     "observations" -> RefreshNoticeSurface.CURRENT_OBSERVATIONS
     else -> RefreshNoticeSurface.SETTINGS
 }
-
-
-/**
- * Which rain loop the pill opens: Open-Meteo's map when Open-Meteo is shown, or when the WeatherNext
- * viewer's error offered it and the user took it ([forcedOpenMeteo]); WeatherNext otherwise.
- */
-internal fun simLoopOpensOpenMeteo(displaySourceId: String, forcedOpenMeteo: Boolean): Boolean =
-    forcedOpenMeteo || displaySourceId == com.weatherwidget.data.model.WeatherSource.OPEN_METEO.id

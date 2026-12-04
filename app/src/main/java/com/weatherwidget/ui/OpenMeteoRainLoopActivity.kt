@@ -13,17 +13,18 @@ import android.widget.LinearLayout
 import android.widget.ProgressBar
 import android.widget.SeekBar
 import android.widget.TextView
+import androidx.annotation.VisibleForTesting
 import androidx.appcompat.app.AppCompatActivity
 import androidx.lifecycle.lifecycleScope
 import com.weatherwidget.R
-import com.weatherwidget.data.remote.weathernext.WeatherNextForecastClient
-import com.weatherwidget.shared.rainmap.RainColorScale
-import com.weatherwidget.shared.rainmap.RainGrid
 import com.weatherwidget.shared.rainmap.RainGridRepository
-import com.weatherwidget.shared.rainmap.RainGridSpec
 import com.weatherwidget.shared.rainmap.RainLayer
-import com.weatherwidget.shared.rainmap.RainLoopLoadError
 import com.weatherwidget.shared.rainmap.RainLoopSpeed
+import com.weatherwidget.shared.rainmap.RainLoopTime
+import com.weatherwidget.shared.rainmap.RainMapFormatting
+import com.weatherwidget.shared.rainmap.RainMapSession
+import com.weatherwidget.shared.rainmap.RainMapState
+import com.weatherwidget.shared.rainmap.RainMapStyle
 import com.weatherwidget.util.FriendlyLocationName
 import com.weatherwidget.util.SharedPreferencesUtil
 import com.weatherwidget.widget.ActiveLocationResolver
@@ -33,17 +34,13 @@ import dagger.hilt.android.AndroidEntryPoint
 import io.ktor.client.HttpClient
 import kotlinx.coroutines.launch
 import java.io.File
-import java.time.Instant
-import java.time.ZoneId
-import java.time.format.DateTimeFormatter
 import java.util.Locale
 import javax.inject.Inject
 import kotlin.math.roundToInt
 
 /**
- * The precipitation pill's loop when the widget shows **Open-Meteo**: a rain map built from one
- * Open-Meteo grid request, so the value at the pin is the graph's own. Other sources keep
- * [RainForecastActivity] (WeatherNext). See `plans/261020-open-meteo-rain-map-loop.md`.
+ * The precipitation pill's global rain map loop: thin Android shell over `:shared` [RainMapSession],
+ * [RainMapFormatting], and [RainMapStyle]. Desktop twin: `OpenMeteoRainLoopWindow`.
  */
 @AndroidEntryPoint
 class OpenMeteoRainLoopActivity : AppCompatActivity() {
@@ -61,31 +58,20 @@ class OpenMeteoRainLoopActivity : AppCompatActivity() {
     private lateinit var btnPlay: Button
     private lateinit var btnAmount: Button
     private lateinit var btnChance: Button
+    private lateinit var btnTotal: Button
     private lateinit var sbSpeed: SeekBar
     private lateinit var tvSpeed: TextView
     private lateinit var btnZoom: Button
-    private var location: Pair<Double, Double>? = null
-    private var detail = false
 
-    private var grid: RainGrid? = null
-    private var nowPos = 0.0
-    private var pos = 0.0
-    private var playing = true
-    private var layer = RainLayer.AMOUNT
-    private var secondsPerHour = RainLoopSpeed.DEFAULT_SECONDS
-    private val useInches = Locale.getDefault().country.uppercase(Locale.US) in setOf("US", "GB")
+    private lateinit var session: RainMapSession
+    private var location: Pair<Double, Double>? = null
+    private var lastLegendLayer: RainLayer? = null
 
     private val handler = Handler(Looper.getMainLooper())
     private val tick = object : Runnable {
         override fun run() {
-            val g = grid
-            if (playing && g != null && g.times.size > 1) {
-                pos += RainLoopSpeed.hoursPerTick(TICK_MS, secondsPerHour)
-                // Loop from now to the end, then back to now: hours already past are not news.
-                if (pos > g.times.size - 1) pos = nowPos
-                show()
-            }
-            handler.postDelayed(this, TICK_MS)
+            session.advanceTick()
+            handler.postDelayed(this, RainMapSession.TICK_MS)
         }
     }
 
@@ -103,57 +89,54 @@ class OpenMeteoRainLoopActivity : AppCompatActivity() {
         btnPlay = findViewById(R.id.btn_play_pause)
         btnAmount = findViewById(R.id.btn_layer_amount)
         btnChance = findViewById(R.id.btn_layer_chance)
+        btnTotal = findViewById(R.id.btn_layer_total)
         sbSpeed = findViewById(R.id.sb_speed)
         tvSpeed = findViewById(R.id.tv_speed_value)
         btnZoom = findViewById(R.id.btn_zoom)
-        btnZoom.backgroundTintList = ColorStateList.valueOf(0xFF334155.toInt())
-        btnZoom.setOnClickListener {
-            val loc = location ?: return@setOnClickListener
-            detail = !detail
-            btnZoom.setText(if (detail) R.string.rain_map_zoom_out else R.string.rain_map_zoom_in)
-            load(loc)
-        }
+        btnZoom.backgroundTintList = ColorStateList.valueOf(RainMapStyle.BUTTON_IDLE_ARGB)
+
+        val savedSpeed = SharedPreferencesUtil.getPrefs(this, PREFS)
+            .getFloat(KEY_SECONDS_PER_HOUR, RainLoopSpeed.DEFAULT_SECONDS)
+        val cache = File(cacheDir, "rain_grid")
+        val repo = testRepositoryFactory?.invoke(cache) ?: RainGridRepository(httpClient, cache)
+        session = RainMapSession(repo = repo, initialSecondsPerHour = savedSpeed)
 
         findViewById<View>(R.id.btn_back).setOnClickListener { finish() }
-        btnPlay.setOnClickListener {
-            playing = !playing
-            btnPlay.setText(if (playing) R.string.rain_loop_pause else R.string.rain_loop_play)
+        btnPlay.setOnClickListener { session.togglePlay() }
+        findViewById<View>(R.id.btn_now).setOnClickListener { session.jumpToNow() }
+        btnAmount.setOnClickListener { session.selectLayer(RainLayer.AMOUNT) }
+        btnChance.setOnClickListener { session.selectLayer(RainLayer.CHANCE) }
+        btnTotal.setOnClickListener { session.selectLayer(RainLayer.TOTAL) }
+        btnZoom.setOnClickListener {
+            val loc = location ?: return@setOnClickListener
+            lifecycleScope.launch { session.toggleZoom(loc.first, loc.second) }
         }
-        findViewById<View>(R.id.btn_now).setOnClickListener {
-            pos = nowPos
-            show()
-        }
-        secondsPerHour = RainLoopSpeed.clamp(
-            SharedPreferencesUtil.getPrefs(this@OpenMeteoRainLoopActivity, PREFS).getFloat(KEY_SECONDS_PER_HOUR, RainLoopSpeed.DEFAULT_SECONDS),
-        )
-        sbSpeed.progress = (RainLoopSpeed.fractionOf(secondsPerHour) * sbSpeed.max).roundToInt()
-        showSpeed()
-        // Live while dragging, saved when let go; never pauses or moves the timeline.
+
+        sbSpeed.progress = (RainLoopSpeed.fractionOf(session.state.value.secondsPerHour) * sbSpeed.max).roundToInt()
         sbSpeed.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    secondsPerHour = RainLoopSpeed.secondsAt(progress / sbSpeed.max.toFloat())
-                    showSpeed()
-                }
+                if (fromUser) session.setSpeed(RainLoopSpeed.secondsAt(progress / sbSpeed.max.toFloat()))
             }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {
-                SharedPreferencesUtil.getPrefs(this@OpenMeteoRainLoopActivity, PREFS).edit().putFloat(KEY_SECONDS_PER_HOUR, secondsPerHour).apply()
+                SharedPreferencesUtil.getPrefs(this@OpenMeteoRainLoopActivity, PREFS)
+                    .edit()
+                    .putFloat(KEY_SECONDS_PER_HOUR, session.state.value.secondsPerHour)
+                    .apply()
             }
         })
-        btnAmount.setOnClickListener { selectLayer(RainLayer.AMOUNT) }
-        btnChance.setOnClickListener { selectLayer(RainLayer.CHANCE) }
+
         seek.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
             override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
-                if (fromUser) {
-                    pos = progress / SEEK_STEPS_PER_HOUR.toDouble()
-                    show()
-                }
+                if (fromUser) session.seekTo(progress / SEEK_STEPS_PER_HOUR.toDouble())
             }
             override fun onStartTrackingTouch(bar: SeekBar?) {}
             override fun onStopTrackingTouch(bar: SeekBar?) {}
         })
-        selectLayer(RainLayer.AMOUNT)
+
+        lifecycleScope.launch {
+            session.state.collect { renderState(it) }
+        }
 
         val loc = resolveLocation()
         if (loc == null) {
@@ -166,7 +149,7 @@ class OpenMeteoRainLoopActivity : AppCompatActivity() {
         tvLocation.text = "📍 $place"
         map.pinLabel = place
         location = loc
-        load(loc)
+        lifecycleScope.launch { session.load(loc.first, loc.second) }
     }
 
     override fun onResume() {
@@ -190,112 +173,122 @@ class OpenMeteoRainLoopActivity : AppCompatActivity() {
             }
         }
 
-    private fun load(loc: Pair<Double, Double>) {
-        progress.visibility = View.VISIBLE
-        tvSource.setOnClickListener(null)
-        val repo = RainGridRepository(httpClient, File(cacheDir, "rain_grid"))
-        lifecycleScope.launch {
-            val firstLoad = grid == null
-            repo.load(loc.first, loc.second, if (detail) RainGridSpec.DETAIL else RainGridSpec.WIDE)
-                .onSuccess { g ->
-                    progress.visibility = View.GONE
-                    grid = g
-                    map.grid = g
-                    nowPos = g.hourPosition(System.currentTimeMillis())
-                    // A zoom switch keeps the moment being watched; only the first load starts at now.
-                    if (firstLoad) pos = nowPos else pos = pos.coerceIn(0.0, (g.times.size - 1).toDouble())
-                    seek.max = (g.times.size - 1) * SEEK_STEPS_PER_HOUR
-                    tvSource.text = getString(R.string.rain_map_source_fetched, shortTime(g.fetchedAtMs))
-                    show()
+    private fun renderState(state: RainMapState) {
+        progress.visibility = if (state.loading) View.VISIBLE else View.GONE
+        btnPlay.setText(if (state.playing) R.string.rain_loop_pause else R.string.rain_loop_play)
+        btnZoom.setText(if (state.detail) R.string.rain_map_zoom_out else R.string.rain_map_zoom_in)
+        tvSpeed.text = getString(R.string.rain_map_speed_value, RainLoopSpeed.formatSeconds(state.secondsPerHour))
+
+        val active = ColorStateList.valueOf(RainMapStyle.BUTTON_ACTIVE_ARGB)
+        val idle = ColorStateList.valueOf(RainMapStyle.BUTTON_IDLE_ARGB)
+        btnAmount.backgroundTintList = if (state.layer == RainLayer.AMOUNT) active else idle
+        btnChance.backgroundTintList = if (state.layer == RainLayer.CHANCE) active else idle
+        btnTotal.backgroundTintList = if (state.layer == RainLayer.TOTAL) active else idle
+
+        if (lastLegendLayer != state.layer) {
+            lastLegendLayer = state.layer
+            rebuildLegend(state.layer)
+        }
+
+        val err = state.error
+        val g = state.grid
+        when {
+            err != null -> {
+                tvSource.text = getString(R.string.sim_loop_error_tap_retry, rainLoopErrorText(this, err))
+                tvSource.setTextColor(RainMapStyle.ERROR_TEXT_ARGB)
+                tvSource.setOnClickListener {
+                    val loc = location ?: return@setOnClickListener
+                    lifecycleScope.launch { session.load(loc.first, loc.second) }
                 }
-                .onFailure {
-                    progress.visibility = View.GONE
-                    tvSource.text = getString(R.string.sim_loop_error_tap_retry, rainLoopErrorText(this@OpenMeteoRainLoopActivity, RainLoopLoadError.of(it, RainGridRepository.HOST)))
-                    if (!firstLoad) {
-                        // A failed zoom switch keeps the map on screen; put the button back to match it.
-                        detail = !detail
-                        btnZoom.setText(if (detail) R.string.rain_map_zoom_out else R.string.rain_map_zoom_in)
-                    }
-                    tvSource.setOnClickListener { load(loc) }
-                }
+            }
+            g != null -> {
+                tvSource.setOnClickListener(null)
+                tvSource.setTextColor(RainMapStyle.MUTED_TEXT_ARGB)
+                val fetched = RainLoopTime.formatShortClock(
+                    g.fetchedAtMs,
+                    locale = Locale.getDefault(),
+                    use24HourClock = DateFormat.is24HourFormat(this),
+                )
+                tvSource.text = getString(R.string.rain_map_source_fetched, fetched)
+            }
+            state.loading -> {
+                tvSource.setOnClickListener(null)
+                tvSource.setTextColor(RainMapStyle.MUTED_TEXT_ARGB)
+                tvSource.setText(R.string.rain_loop_loading)
+            }
+        }
+
+        if (g != null) {
+            if (map.grid !== g) map.grid = g
+            map.layer = state.layer
+            map.hourPos = state.pos
+            seek.max = (g.times.size - 1).coerceAtLeast(0) * SEEK_STEPS_PER_HOUR
+            seek.progress = (state.pos * SEEK_STEPS_PER_HOUR).roundToInt()
+
+            val readout = RainMapFormatting.readout(
+                grid = g,
+                layer = state.layer,
+                pos = state.pos,
+                locale = Locale.getDefault(),
+                use24HourClock = DateFormat.is24HourFormat(this),
+            )
+            tvTime.text = getString(R.string.rain_loop_valid, readout.validTimeText)
+            val amountWithUnit = "${readout.amountNumber} ${unitText(readout.unit)}"
+            tvHere.text = if (readout.isTotal) {
+                getString(R.string.rain_map_here_total, amountWithUnit, "${readout.chancePercent}%")
+            } else {
+                getString(R.string.rain_map_here, amountWithUnit, "${readout.chancePercent}%")
+            }
         }
     }
 
-    private fun selectLayer(l: RainLayer) {
-        layer = l
-        map.layer = l
-        val active = ColorStateList.valueOf(0xFF2563EB.toInt())
-        val idle = ColorStateList.valueOf(0xFF334155.toInt())
-        btnAmount.backgroundTintList = if (l == RainLayer.AMOUNT) active else idle
-        btnChance.backgroundTintList = if (l == RainLayer.CHANCE) active else idle
-        rebuildLegend()
-        show()
+    private fun unitText(unit: RainMapFormatting.UnitKind): String = when (unit) {
+        RainMapFormatting.UnitKind.NONE -> ""
+        RainMapFormatting.UnitKind.RATE_IN -> getString(R.string.rain_map_unit_in)
+        RainMapFormatting.UnitKind.RATE_MM -> getString(R.string.rain_map_unit_mm)
+        RainMapFormatting.UnitKind.TOTAL_IN -> getString(R.string.rain_map_unit_total_in)
+        RainMapFormatting.UnitKind.TOTAL_MM -> getString(R.string.rain_map_unit_total_mm)
     }
 
-    private fun show() {
-        val g = grid ?: return
-        map.hourPos = pos
-        seek.progress = (pos * SEEK_STEPS_PER_HOUR).roundToInt()
-        val hourMs = g.times[0] + (pos * RainGrid.HOUR_MS).toLong()
-        tvTime.text = getString(
-            R.string.rain_loop_valid,
-            WeatherNextForecastClient.formatUtcToLocal(Instant.ofEpochMilli(hourMs).toString(), use24HourClock = DateFormat.is24HourFormat(this)),
-        )
-        val mm = g.valueAt(RainLayer.AMOUNT, g.centerRow, g.centerCol, pos)
-        val pct = g.valueAt(RainLayer.CHANCE, g.centerRow, g.centerCol, pos)
-        tvHere.text = getString(R.string.rain_map_here, rate(mm), "${pct.roundToInt()}%")
-    }
-
-    private fun rate(mm: Float): String =
-        if (useInches) {
-            val v = String.format(Locale.US, "%.2f", mm / 25.4f).trimEnd('0').trimEnd('.').removePrefix("0")
-            "${v.ifEmpty { "0" }} ${getString(R.string.rain_map_unit_in)}"
-        } else {
-            "${String.format(Locale.US, "%.1f", mm).trimEnd('0').trimEnd('.')} ${getString(R.string.rain_map_unit_mm)}"
-        }
-
-    private fun shortTime(ms: Long): String =
-        Instant.ofEpochMilli(ms).atZone(ZoneId.systemDefault())
-            .format(DateTimeFormatter.ofPattern(if (DateFormat.is24HourFormat(this)) "HH:mm" else "h:mm a", Locale.getDefault()))
-
-    private fun rebuildLegend() {
+    private fun rebuildLegend(layer: RainLayer) {
         legend.removeAllViews()
         val density = resources.displayMetrics.density
-        for (stop in RainColorScale.stops(layer)) {
-            val text = if (layer == RainLayer.AMOUNT) RainColorScale.amountLabel(stop.value, useInches) else "${stop.value.roundToInt()}%"
+        val model = RainMapFormatting.legend(layer, RainMapFormatting.useInches())
+        for (swatch in model.swatches) {
             legend.addView(
                 TextView(this).apply {
-                    this.text = " $text "
+                    text = " ${swatch.label} "
                     textSize = 11f
-                    setTextColor(0xFF0F172A.toInt())
-                    setBackgroundColor(stop.argb or 0xFF000000.toInt())
-                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
-                        .apply { marginEnd = (4 * density).toInt() }
+                    setTextColor(RainMapStyle.LEGEND_TEXT_ARGB)
+                    setBackgroundColor(swatch.argb)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                    ).apply { marginEnd = (4 * density).toInt() }
                 },
             )
         }
-        if (layer == RainLayer.AMOUNT) {
+        val unitLabel = unitText(model.unit)
+        if (unitLabel.isNotEmpty()) {
             legend.addView(
                 TextView(this).apply {
-                    this.text = getString(if (useInches) R.string.rain_map_unit_in else R.string.rain_map_unit_mm)
+                    text = unitLabel
                     textSize = 11f
-                    setTextColor(0xFF94A3B8.toInt())
+                    setTextColor(RainMapStyle.MUTED_TEXT_ARGB)
                 },
             )
         }
-    }
-
-    private fun showSpeed() {
-        tvSpeed.text = getString(R.string.rain_map_speed_value, RainLoopSpeed.formatSeconds(secondsPerHour))
     }
 
     companion object {
         const val EXTRA_LAT = "extra_lat"
         const val EXTRA_LON = "extra_lon"
-        private const val TICK_MS = 35L
 
         internal const val PREFS = "weather_prefs"
         internal const val KEY_SECONDS_PER_HOUR = "rain_map_seconds_per_hour"
         private const val SEEK_STEPS_PER_HOUR = 10
+
+        @VisibleForTesting
+        internal var testRepositoryFactory: ((File) -> RainGridRepository)? = null
     }
 }

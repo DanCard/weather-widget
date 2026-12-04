@@ -464,9 +464,7 @@ object PrecipViewHandler {
         dimensions: WidgetDimensions,
         bitmapDims: WidgetSizeCalculator.BitmapDimensions,
         simLoopLocation: Pair<Double, Double>?,
-        simLoopIsOpenMeteo: Boolean,
-        simLoopOffered: Boolean,
-        radarOffered: Boolean,
+        pillsAvailability: com.weatherwidget.shared.graph.SimLoopPill.Availability,
         radarPill: android.graphics.RectF?,
         simLoopPill: android.graphics.RectF?,
         simLoopPlotBottom: Float,
@@ -497,18 +495,18 @@ object PrecipViewHandler {
             widgetWidthDp = dimensions.widthDp,
             widgetHeightDp = dimensions.heightDp,
             location = simLoopLocation,
-            target = if (simLoopIsOpenMeteo) com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java else com.weatherwidget.ui.RainForecastActivity::class.java,
+            target = com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java,
             avoidDp = radarZone,
         )
         appLogDao.log(
             "PrecipGraph",
             "RADAR_PILL zoneDp=${radarZone?.let { "${it.left.toInt()},${it.top.toInt()},${it.right.toInt()},${it.bottom.toInt()}" }} " +
-                "reason=${when { !SimLoopTouchTarget.supported() -> "api<31"; !radarOffered -> "no_location"; radarPill == null -> "no_space"; else -> "placed" }}",
+                "reason=${when { !SimLoopTouchTarget.supported() -> "api<31"; !pillsAvailability.offerRadar -> "no_location"; radarPill == null -> "no_space"; else -> "placed" }}",
         )
         appLogDao.log(
             "PrecipGraph",
             "SIM_LOOP_PILL zoneDp=${simLoopZone?.let { "${it.left.toInt()},${it.top.toInt()},${it.right.toInt()},${it.bottom.toInt()}" }} " +
-                "reason=${when { !SimLoopTouchTarget.supported() -> "api<31"; !simLoopOffered -> "unavailable"; simLoopPill == null -> "no_space"; else -> "placed" }} map=${if (simLoopIsOpenMeteo) "open_meteo" else "weathernext"}",
+                "reason=${when { !SimLoopTouchTarget.supported() -> "api<31"; !pillsAvailability.offerSimLoop -> "no_location"; simLoopPill == null -> "no_space"; else -> "placed" }} map=open_meteo",
         )
     }
 
@@ -615,17 +613,10 @@ object PrecipViewHandler {
         val renderStartMs = SystemClock.elapsedRealtime()
         val renderLogs = mutableListOf<String>()
         val simLoopLocation = stateManager.getWidgetLocation(appWidgetId)
-        // Open-Meteo shown → its own rain map (global, pin = graph); any other source → WeatherNext,
-        // offered only on its map (a gone host still shows it: the viewer offers Open-Meteo).
-        val simLoopIsOpenMeteo = displaySource == WeatherSource.OPEN_METEO
-        val simLoopOffered = SimLoopTouchTarget.supported() && simLoopLocation != null && (
-            simLoopIsOpenMeteo ||
-                com.weatherwidget.data.remote.weathernext.WeatherNextAvailability.showPill(
-                    simLoopLocation.first, simLoopLocation.second,
-                )
-            )
-        // Radar: observed, source-independent — offered wherever the graph has a location.
-        val radarOffered = SimLoopTouchTarget.supported() && simLoopLocation != null
+        val pillsAvailability = com.weatherwidget.shared.graph.SimLoopPill.availability(
+            hasLocation = simLoopLocation != null,
+            platformSupported = SimLoopTouchTarget.supported(),
+        )
         var simLoopPill: android.graphics.RectF? = null
         var radarPill: android.graphics.RectF? = null
         var simLoopPlotBottom = 0f
@@ -650,8 +641,8 @@ object PrecipViewHandler {
             errorFailureTimeMs = stateManager.viewWatermark(displaySource, ForecastProduct.HOURLY).failureTimeMs,
             errorRetryAtMs = stateManager.viewWatermark(displaySource, ForecastProduct.HOURLY).retryAtMs,
             errorBannerSinceMs = stateManager.viewWatermark(displaySource, ForecastProduct.HOURLY).bannerSinceMs,
-            simLoopLabel = context.getString(R.string.sim_loop_button).takeIf { simLoopOffered },
-            radarLabel = context.getString(R.string.radar_button).takeIf { radarOffered },
+            simLoopLabel = context.getString(R.string.sim_loop_button).takeIf { pillsAvailability.offerSimLoop },
+            radarLabel = context.getString(R.string.radar_button).takeIf { pillsAvailability.offerRadar },
             onPillsPlaced = { radar, simLoop, plotBottom ->
                 radarPill = radar
                 simLoopPill = simLoop
@@ -710,8 +701,8 @@ object PrecipViewHandler {
         )
 
         bindPillZones(
-            context, views, appWidgetId, appLogDao, dimensions, bitmapDims, simLoopLocation, simLoopIsOpenMeteo,
-            simLoopOffered, radarOffered, radarPill, simLoopPill, simLoopPlotBottom,
+            context, views, appWidgetId, appLogDao, dimensions, bitmapDims, simLoopLocation, pillsAvailability,
+            radarPill, simLoopPill, simLoopPlotBottom,
         )
         return PrecipGraphTimings(buildHoursMs, renderMs, graphHoursCount)
     }

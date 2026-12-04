@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- Open-Meteo rain map loop (plans/261020-open-meteo-rain-map-loop.md). Styled like
-     activity_rain_forecast.xml, which stays as the WeatherNext viewer. -->
+<!-- Open-Meteo rain map loop (plans/261204-sim-loop-open-meteo-always.md). -->
 <LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
     android:layout_width="match_parent"
     android:layout_height="match_parent"
@@ -61,6 +60,11 @@
             android:id="@+id/btn_layer_amount"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:text="@string/rain_map_layer_amount"
             android:textAllCaps="false"
             android:textColor="#FFFFFF" />
@@ -69,8 +73,27 @@
             android:id="@+id/btn_layer_chance"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
-            android:layout_marginStart="8dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:text="@string/rain_map_layer_chance"
+            android:textAllCaps="false"
+            android:textColor="#FFFFFF" />
+
+        <Button
+            android:id="@+id/btn_layer_total"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
+            android:text="@string/rain_map_layer_total"
             android:textAllCaps="false"
             android:textColor="#FFFFFF" />
 
@@ -84,6 +107,12 @@
             android:id="@+id/btn_zoom"
             android:layout_width="wrap_content"
             android:layout_height="40dp"
+            android:layout_marginStart="6dp"
+            android:minWidth="0dp"
+            android:paddingStart="10dp"
+            android:paddingEnd="10dp"
+            android:maxLines="1"
+            android:ellipsize="end"
             android:text="@string/rain_map_zoom_in"
             android:textAllCaps="false"
             android:textColor="#FFFFFF" />

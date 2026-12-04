@@ -47,6 +47,9 @@ limits a task to one platform.
 
 ### Definition of Done (before reporting completion)
 
+- [ ] **Shared code maximized** — any rule, availability/routing decision, UI state machine,
+  formatting, legend/display model, or visual style constant used by both platforms lives in
+  `:shared` (with `:app` and `:desktop` kept as thin UI/storage/lifecycle shells).
 - [ ] **Integration test included** for multi-component changes (real SQLite DAO, Ktor pipeline, or
   shared runner + platform host), not only mocked/in-memory unit tests.
 - [ ] **Living docs checked & deduplicated** (`rg` `arch/` for affected constants/behaviors, update the
@@ -57,10 +60,15 @@ limits a task to one platform.
 
 ## Architecture rules
 
-- Put shared weather behavior in `:shared`, not in parallel Android and desktop implementations.
-  A shared runner owns the complete rule—windows, source scope, ordering, gates, and logging—while
-  each platform supplies a `Host` for storage, system state, and I/O. A shared planner with substantial
-  per-platform glue is not sufficient.
+- **Always maximize shared code in `:shared`.** Never write parallel Android and desktop copies of
+  logic that can live in pure JVM Kotlin. This applies not only to weather runners (windows, source
+  scope, ordering, gates, and logging) with platform `Host` adapters, but also to **UI/interaction
+  state machines, feature availability and routing rules, playback/zoom loops, readout/unit/time
+  formatting, legend/display models, and shared visual constants** (colors, radii, stroke widths,
+  thresholds). Keep `:app` and `:desktop` as thin shells for Android/Compose rendering, platform
+  storage, localization templates, and lifecycle. When touching existing duplicated code on both
+  platforms, actively consolidate it into `:shared` rather than editing both copies in parallel.
+  A shared planner with substantial per-platform glue is not sufficient.
 - `:shared` must remain free of Android `Context`, Room, RemoteViews, and widget preferences.
 - `:app` owns Android lifecycle, Room, Hilt, scheduling, activities, and RemoteViews glue.
 - `:desktop` owns Compose UI and Linux integration, using its desktop SQLite host implementations.

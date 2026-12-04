@@ -127,7 +127,21 @@ object RainColorScale {
         Stop(90f, 0xD2C03CC8.toInt()),
     )
 
-    fun stops(layer: RainLayer) = if (layer == RainLayer.AMOUNT) AMOUNT_STOPS else CHANCE_STOPS
+    /** Cumulative storm-total stops in mm (≈ .04, .2, .6, 1.2, 2.4, 4 in). */
+    val TOTAL_STOPS = listOf(
+        Stop(1f, 0x8C97F58D.toInt()),
+        Stop(5f, 0xB451F051.toInt()),
+        Stop(15f, 0xC82D7DEE.toInt()),
+        Stop(30f, 0xD2FFC03D.toInt()),
+        Stop(60f, 0xDCFF6100.toInt()),
+        Stop(100f, 0xE6E41800.toInt()),
+    )
+
+    fun stops(layer: RainLayer) = when (layer) {
+        RainLayer.AMOUNT -> AMOUNT_STOPS
+        RainLayer.CHANCE -> CHANCE_STOPS
+        RainLayer.TOTAL -> TOTAL_STOPS
+    }
 
     fun color(layer: RainLayer, value: Float): Int {
         val s = stops(layer)

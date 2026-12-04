@@ -35,6 +35,9 @@ class RainGridRepository(
     private val defaultSpec: RainGridSpec = RainGridSpec.DEFAULT,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
+    /** Shared clock so [RainMapSession] aligns `nowPos` with the repository's cache clock. */
+    internal val clockMs: () -> Long get() = nowMs
+
     /** [spec] picks the zoom; each zoom is cached on its own, so switching back costs nothing. */
     suspend fun load(centerLat: Double, centerLon: Double, spec: RainGridSpec = defaultSpec): Result<RainGrid> = runCatching {
         val lats = spec.latitudes(centerLat)
@@ -42,23 +45,25 @@ class RainGridRepository(
         val file = File(cacheDir, cacheName(centerLat, centerLon, spec))
         val now = nowMs()
         val cached = file.takeIf { it.exists() && now - it.lastModified() in 0 until MAX_AGE_MS }
-        val text: String
-        val fetchedAt: Long
         if (cached != null) {
-            text = cached.readText()
-            fetchedAt = cached.lastModified()
+            val text = cached.readText()
+            val fetchedAt = cached.lastModified()
             Log.d(TAG, "RAIN_GRID outcome=cached ageMin=${(now - fetchedAt) / 60_000}")
+            parse(text, lats, lons, fetchedAt)
         } else {
-            text = fetch(lats, lons, spec)
-            fetchedAt = now
+            val text = fetch(lats, lons, spec)
+            val fetchedAt = now
+            // Parse before caching so a corrupt HTTP 200 body (e.g., proxy/captive-portal HTML)
+            // never poisons the 1-hour disk cache.
+            val grid = parse(text, lats, lons, fetchedAt)
             cacheDir.mkdirs()
             // Expired grids only: the other zoom's fresh file is still wanted.
             cacheDir.listFiles { f -> f.name.startsWith(CACHE_PREFIX) && now - f.lastModified() >= MAX_AGE_MS }?.forEach { it.delete() }
             file.writeText(text)
             file.setLastModified(fetchedAt)
             Log.i(TAG, "RAIN_GRID outcome=fetched points=${lats.size * lons.size} spanDeg=${spec.halfSpanLatDeg} bytes=${text.length}")
+            grid
         }
-        parse(text, lats, lons, fetchedAt)
     }.onFailure {
         // ktor puts the whole request URL (5 KB of coordinates) in timeout messages.
         Log.w(TAG, "RAIN_GRID outcome=failed error=${it::class.simpleName}: ${it.message?.substringBefore(" [url=")?.take(160)}")

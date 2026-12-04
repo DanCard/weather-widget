@@ -13,6 +13,7 @@ import com.weatherwidget.shared.rainmap.BaseMap
 import com.weatherwidget.shared.rainmap.RainGrid
 import com.weatherwidget.shared.rainmap.RainGridRaster
 import com.weatherwidget.shared.rainmap.RainLayer
+import com.weatherwidget.shared.rainmap.RainMapStyle
 
 /**
  * The Open-Meteo rain map: base map lines, the rain raster for [hourPos] scaled up with filtering,
@@ -50,12 +51,12 @@ class RainMapView @JvmOverloads constructor(
 
     private val density = resources.displayMetrics.density
     private val rasterPaint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
-    private val landBg = Paint().apply { color = 0xFF1E293B.toInt() }
-    private val coastPaint = line(0xFFCBD5E1.toInt(), 1.2f)
-    private val countryPaint = line(0xFF94A3B8.toInt(), 1f)
-    private val statePaint = line(0x8094A3B8.toInt(), 0.7f)
-    private val pinOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE }
-    private val pinInner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = 0xFFEF4444.toInt() }
+    private val landBg = Paint().apply { color = RainMapStyle.MAP_LAND_ARGB }
+    private val coastPaint = line(RainMapStyle.COAST_ARGB, RainMapStyle.COAST_WIDTH_DP)
+    private val countryPaint = line(RainMapStyle.COUNTRY_ARGB, RainMapStyle.COUNTRY_WIDTH_DP)
+    private val statePaint = line(RainMapStyle.STATE_ARGB, RainMapStyle.STATE_WIDTH_DP)
+    private val pinOuter = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RainMapStyle.PIN_OUTER_ARGB }
+    private val pinInner = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = RainMapStyle.PIN_INNER_ARGB }
     private val labelPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
         color = Color.WHITE
         textSize = 13f * density
@@ -105,8 +106,8 @@ class RainMapView @JvmOverloads constructor(
 
         val cx = mapRect.centerX()
         val cy = mapRect.centerY()
-        canvas.drawCircle(cx, cy, 7f * density, pinOuter)
-        canvas.drawCircle(cx, cy, 5f * density, pinInner)
+        canvas.drawCircle(cx, cy, RainMapStyle.PIN_OUTER_RADIUS_DP * density, pinOuter)
+        canvas.drawCircle(cx, cy, RainMapStyle.PIN_INNER_RADIUS_DP * density, pinInner)
         if (pinLabel.isNotEmpty()) canvas.drawText(pinLabel, cx + 10f * density, cy + 5f * density, labelPaint)
     }
 

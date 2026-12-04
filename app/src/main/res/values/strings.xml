@@ -522,7 +522,7 @@
     <string name="usage_stats_footer_format">Counts every request this device sent, including retries and failures. Kept %1$d days.</string>
     <string name="usage_stats_empty">No API calls recorded yet.</string>
     <string name="usage_stats_loading">Loading…</string>
-    <!-- Precipitation graph pill that opens the WeatherNext rain simulation loop. -->
+    <!-- Precipitation graph pill that opens the Open-Meteo rain map loop. -->
     <string name="sim_loop_button">🌧 Sim loop</string>
     <string name="radar_button">📡 Radar</string>
     <string name="radar_attribution">Radar: %1$s · observed, past 2 h</string>
@@ -541,53 +541,28 @@
     <string name="sim_loop_error_no_frames">None of the rain loop\'s %1$d images downloaded from %2$s.</string>
     <string name="sim_loop_error_other">The rain loop from %1$s couldn\'t be loaded.</string>
     <string name="sim_loop_error_tap_retry">%1$s Tap to retry.</string>
-    <string name="sim_loop_retry">Retry</string>
-    <string name="sim_loop_use_open_meteo">Use Open-Meteo rain map</string>
-    <string name="sim_loop_model_run_unavailable">Model run unavailable</string>
     <string name="rain_map_speed_slower">Slower</string>
     <string name="rain_map_speed_faster">Faster</string>
     <string name="rain_map_speed_value">%1$s s/h</string>
-    <!-- Rain simulation loop viewer (RainForecastActivity). -->
+    <!-- Shared strings for rain map / radar viewers. -->
     <string name="rain_loop_current_location">Current location</string>
     <string name="rain_loop_loading">Loading forecast…</string>
-    <string name="rain_loop_model_run">Model run: %1$s</string>
     <string name="rain_loop_valid">Valid: %1$s</string>
     <string name="rain_loop_play">▶ Play</string>
     <string name="rain_loop_pause">⏸ Pause</string>
-    <string name="rain_loop_speed_label">Speed:</string>
-    <string name="rain_loop_scale_label">Scale:</string>
-    <string name="rain_loop_speed_0_5">0.5× (Smooth)</string>
-    <string name="rain_loop_speed_1_0">1.0× (Snappy)</string>
-    <string name="rain_loop_speed_1_5">1.5× (Fast)</string>
-    <string name="rain_loop_speed_2_5">2.5× (Blazing)</string>
-    <string name="rain_loop_chip_rate">⏱ 1-Hour Rain</string>
-    <string name="rain_loop_chip_fronts">🌧 6-Hour Fronts</string>
-    <string name="rain_loop_chip_total">💧 Total Rain</string>
-    <string name="rain_loop_chip_vapor">🌊 Water Vapor</string>
-    <string name="rain_loop_title_rate">1-Hour Rain Rate &amp; Timing</string>
-    <string name="rain_loop_title_fronts">6-Hour Rain, Pressure &amp; Fronts</string>
-    <string name="rain_loop_title_total">Total Rain Accumulation</string>
-    <string name="rain_loop_title_vapor">Integrated Vapor Transport</string>
-    <string name="rain_loop_subtitle_rate">Color: rain expected in this 1-hour window (inches/hr) · hour by hour out to 48 hours</string>
-    <string name="rain_loop_subtitle_fronts">Color: rain over the past 6 h (inches) · Black lines: pressure (hPa) · Red lines: 850 mb frontal temperature (°C)</string>
-    <string name="rain_loop_subtitle_total">Color: total rain since the model run started (inches) · the expected storm total</string>
-    <string name="rain_loop_subtitle_vapor">Color: moisture flux 1000–300 mb (kg/m/s) · Streamlines show where the moisture is carried</string>
-    <string name="rain_loop_legend_rate">Precipitation intensity (inches/hr)</string>
-    <string name="rain_loop_legend_fronts">Black = pressure (hPa) | Red = 850 mb temp (°C)</string>
-    <string name="rain_loop_legend_total">Total storm accumulation (inches)</string>
-    <string name="rain_loop_legend_vapor">Arrows: moisture flow</string>
-    <string name="rain_loop_domain_ca">California &amp; West Coast</string>
-    <string name="rain_loop_domain_pnw">Pacific Northwest</string>
-    <string name="rain_loop_domain_wide">North America &amp; Pacific</string>
     <!-- Open-Meteo rain map loop (OpenMeteoRainLoopActivity). -->
     <string name="rain_map_back">Back</string>
     <string name="rain_map_layer_amount">Amount</string>
     <string name="rain_map_layer_chance">Chance</string>
+    <string name="rain_map_layer_total">Total</string>
     <string name="rain_map_now">Now</string>
     <string name="rain_map_source_fetched">Map: Open-Meteo · fetched %1$s</string>
     <string name="rain_map_here">Here: %1$s · %2$s</string>
+    <string name="rain_map_here_total">Here: %1$s total · %2$s</string>
     <string name="rain_map_unit_mm">mm/h</string>
     <string name="rain_map_unit_in">in/h</string>
+    <string name="rain_map_unit_total_mm">mm</string>
+    <string name="rain_map_unit_total_in">in</string>
     <string name="rain_map_zoom_in">Zoom in</string>
     <string name="rain_map_zoom_out">Zoom out</string>
     <string name="label_rain_total">Total:</string>

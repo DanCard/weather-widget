@@ -216,4 +216,71 @@ class RainMapTest {
         val r = RainGridRepository(HttpClient(MockEngine { respond("busy", HttpStatusCode.TooManyRequests) }), tmp.root, spec)
         assertTrue(r.load(lat, lon).isFailure)
     }
+
+    @Test
+    fun `TOTAL layer accumulates monotonically across hours, interpolates, renders, and survives disk cache`() = runBlocking {
+        var fetches = 0
+        val r = repo(onRequest = { fetches++ })
+        val fresh = r.load(lat, lon).getOrThrow()
+        // Centre point (index 4): hour 0 = 4 mm, hour 1 = 40 mm → cumulative: 4 mm, then 44 mm.
+        assertEquals(4f, fresh.valueAt(RainLayer.TOTAL, fresh.centerRow, fresh.centerCol, 0.0), 1e-4f)
+        assertEquals(24f, fresh.valueAt(RainLayer.TOTAL, fresh.centerRow, fresh.centerCol, 0.5), 1e-4f)
+        assertEquals(44f, fresh.valueAt(RainLayer.TOTAL, fresh.centerRow, fresh.centerCol, 1.0), 1e-4f)
+
+        // Raster renders non-transparent colour at centre for TOTAL and transparent where dry (index 0 = 0 mm).
+        val px = RainGridRaster.render(fresh, RainLayer.TOTAL, 1.0, 3, 3)
+        assertEquals(0, px[2 * 3 + 0]) // SW corner: 0 + 0 = 0 mm → transparent
+        assertEquals(RainColorScale.color(RainLayer.TOTAL, 44f), px[1 * 3 + 1])
+
+        // Second load from disk cache preserves exact cumulative totals without another HTTP call.
+        java.io.File(tmp.root, RainGridRepository.cacheName(lat, lon, spec)).setLastModified(1_800_000_000_000L)
+        val cached = r.load(lat, lon).getOrThrow()
+        assertEquals(1, fetches)
+        assertEquals(44f, cached.valueAt(RainLayer.TOTAL, cached.centerRow, cached.centerCol, 1.0), 1e-4f)
+    }
+
+    @Test
+    fun `TOTAL colour scale is transparent below threshold and monotonic in alpha`() {
+        assertEquals(0, RainColorScale.color(RainLayer.TOTAL, 0.4f))
+        val fading = RainColorScale.color(RainLayer.TOTAL, 0.75f) ushr 24
+        assertTrue("fades in below first total stop: $fading", fading in 1 until (RainColorScale.TOTAL_STOPS[0].argb ushr 24))
+        val alphas = listOf(1f, 5f, 15f, 30f, 60f, 120f).map { RainColorScale.color(RainLayer.TOTAL, it) ushr 24 }
+        assertEquals(alphas.sorted(), alphas)
+    }
+
+    @Test
+    fun `RainMapFormatting builds legend and readout consistently for Amount, Chance, and Total`() = runBlocking {
+        val grid = repo().load(lat, lon).getOrThrow()
+        val la = java.time.ZoneId.of("America/Los_Angeles")
+        val amountReadout = RainMapFormatting.readout(grid, RainLayer.AMOUNT, 1.0, la, java.util.Locale.US, use24HourClock = false, useInches = false)
+        assertEquals("40", amountReadout.amountNumber)
+        assertEquals(RainMapFormatting.UnitKind.RATE_MM, amountReadout.unit)
+        assertEquals("Here: 40 mm/h · 0%", RainMapFormatting.englishHereText(amountReadout))
+
+        val totalReadout = RainMapFormatting.readout(grid, RainLayer.TOTAL, 1.0, la, java.util.Locale.US, use24HourClock = false, useInches = false)
+        assertEquals("44", totalReadout.amountNumber)
+        assertEquals(RainMapFormatting.UnitKind.TOTAL_MM, totalReadout.unit)
+        assertTrue(totalReadout.isTotal)
+        assertEquals("Here: 44 mm total · 0%", RainMapFormatting.englishHereText(totalReadout))
+
+        assertEquals(RainMapFormatting.UnitKind.RATE_IN, RainMapFormatting.legend(RainLayer.AMOUNT, useInches = true).unit)
+        assertEquals(RainMapFormatting.UnitKind.NONE, RainMapFormatting.legend(RainLayer.CHANCE, useInches = true).unit)
+        assertEquals(RainMapFormatting.UnitKind.TOTAL_IN, RainMapFormatting.legend(RainLayer.TOTAL, useInches = true).unit)
+        assertTrue(RainMapFormatting.useInches(java.util.Locale.US))
+        assertTrue(RainMapFormatting.useInches(java.util.Locale.UK))
+        assertTrue(!RainMapFormatting.useInches(java.util.Locale.GERMANY))
+    }
+
+    @Test
+    fun `SimLoopPill availability offers both radar and sim loop globally whenever location and platform allow`() {
+        val both = com.weatherwidget.shared.graph.SimLoopPill.availability(hasLocation = true, platformSupported = true)
+        assertTrue(both.offerRadar)
+        assertTrue(both.offerSimLoop)
+
+        val noLoc = com.weatherwidget.shared.graph.SimLoopPill.availability(hasLocation = false, platformSupported = true)
+        assertTrue(!noLoc.offerRadar && !noLoc.offerSimLoop)
+
+        val unsupported = com.weatherwidget.shared.graph.SimLoopPill.availability(hasLocation = true, platformSupported = false)
+        assertTrue(!unsupported.offerRadar && !unsupported.offerSimLoop)
+    }
 }

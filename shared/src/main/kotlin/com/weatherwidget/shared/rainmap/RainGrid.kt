@@ -25,7 +25,14 @@ data class RainGrid(
     val centerRow: Int get() = rows / 2
     val centerCol: Int get() = cols / 2
 
-    fun values(layer: RainLayer): Array<FloatArray> = if (layer == RainLayer.AMOUNT) mm else chance
+    /** Running cumulative precipitation (mm) from [times] start through each hour `[hour][cell]`. */
+    val cumulativeMm: Array<FloatArray> = buildCumulative(mm)
+
+    fun values(layer: RainLayer): Array<FloatArray> = when (layer) {
+        RainLayer.AMOUNT -> mm
+        RainLayer.CHANCE -> chance
+        RainLayer.TOTAL -> cumulativeMm
+    }
 
     /** Fractional hour index for [nowMs] (0 = first hour), clamped to the series. */
     fun hourPosition(nowMs: Long): Double {
@@ -51,10 +58,27 @@ data class RainGrid(
 
     companion object {
         const val HOUR_MS = 3_600_000L
+
+        internal fun buildCumulative(mm: Array<FloatArray>): Array<FloatArray> {
+            if (mm.isEmpty()) return emptyArray()
+            val n = mm[0].size
+            return Array(mm.size) { h -> FloatArray(n) }.also { acc ->
+                for (h in mm.indices) {
+                    val src = mm[h]
+                    val dst = acc[h]
+                    if (h == 0) {
+                        for (i in 0 until n) dst[i] = src[i].coerceAtLeast(0f)
+                    } else {
+                        val prev = acc[h - 1]
+                        for (i in 0 until n) dst[i] = prev[i] + src[i].coerceAtLeast(0f)
+                    }
+                }
+            }
+        }
     }
 }
 
-enum class RainLayer { AMOUNT, CHANCE }
+enum class RainLayer { AMOUNT, CHANCE, TOTAL }
 
 /**
  * Grid geometry. Odd [size] so the centre cell is **exactly** the requested coordinate — the one the

@@ -69,13 +69,16 @@ class PrecipitationGraphPillsTest {
     }
 
     @Test
-    fun `radar is offered where sim loop is not`() {
-        // Silurian in Kyiv: off WeatherNext's map, so no sim loop — radar still offered.
+    fun `both pills are offered globally for every source, including Silurian in Kyiv`() {
         render(50.45, 30.52, source = "SILURIAN")
-        val pills = composeTestRule.onAllNodes(hasClickAction())
-        pills.assertCountEquals(1)
-        pills[0].performClick()
+        val pills = composeTestRule.onAllNodes(hasClickAction()).fetchSemanticsNodes()
+        assertEquals("radar + sim loop offered globally", 2, pills.size)
+        assertFalse(
+            "click areas overlap: ${pills[0].boundsInRoot} / ${pills[1].boundsInRoot}",
+            pills[0].boundsInRoot.overlaps(pills[1].boundsInRoot),
+        )
+        for (i in pills.indices) composeTestRule.onAllNodes(hasClickAction())[i].performClick()
         assertEquals(1, radarOpened)
-        assertEquals(0, simLoopOpened)
+        assertEquals(1, simLoopOpened)
     }
 }

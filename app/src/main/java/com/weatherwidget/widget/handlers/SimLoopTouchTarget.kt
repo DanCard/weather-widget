@@ -13,7 +13,7 @@ import com.weatherwidget.R
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.NavArrowGeometry
 import com.weatherwidget.shared.graph.SimLoopPill
-import com.weatherwidget.ui.RainForecastActivity
+import com.weatherwidget.ui.OpenMeteoRainLoopActivity
 
 /**
  * The precipitation graph's pill tap targets — "Sim loop" and "Radar" (`radar_touch_zone`,
@@ -106,8 +106,8 @@ internal object SimLoopTouchTarget {
         widgetWidthDp: Int,
         widgetHeightDp: Int,
         location: Pair<Double, Double>?,
-        /** [RainForecastActivity] (WeatherNext), the Open-Meteo rain map or the radar; all read the same extras. */
-        target: Class<*> = RainForecastActivity::class.java,
+        /** [OpenMeteoRainLoopActivity] (Open-Meteo rain map) or [com.weatherwidget.ui.RadarActivity]; both read the same extras. */
+        target: Class<*> = OpenMeteoRainLoopActivity::class.java,
         zoneId: Int = R.id.sim_loop_touch_zone,
         requestCode: Int = WidgetRequestCodes.simLoop(appWidgetId),
         /** The other pill's zone (content dp), kept out of this one. */
@@ -132,8 +132,8 @@ internal object SimLoopTouchTarget {
         val intent = Intent(context, target).apply {
             flags = Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP
             location?.let { (lat, lon) ->
-                putExtra(RainForecastActivity.EXTRA_LAT, lat)
-                putExtra(RainForecastActivity.EXTRA_LON, lon)
+                putExtra(OpenMeteoRainLoopActivity.EXTRA_LAT, lat)
+                putExtra(OpenMeteoRainLoopActivity.EXTRA_LON, lon)
             }
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
         }

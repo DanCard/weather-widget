@@ -231,8 +231,8 @@ class RadarActivity : AppCompatActivity() {
 
     companion object {
         /** Same keys the pill's intent sets for every graph viewer (`SimLoopTouchTarget`). */
-        const val EXTRA_LAT = RainForecastActivity.EXTRA_LAT
-        const val EXTRA_LON = RainForecastActivity.EXTRA_LON
+        const val EXTRA_LAT = OpenMeteoRainLoopActivity.EXTRA_LAT
+        const val EXTRA_LON = OpenMeteoRainLoopActivity.EXTRA_LON
         private const val TICK_MS = 100L
     }
 }

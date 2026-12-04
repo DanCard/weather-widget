@@ -200,7 +200,7 @@ class PrecipTouchRoutingRoboTest {
     }
 
     @Test
-    fun `sim loop zone sits in the plot, is a real tap target, and launches RainForecastActivity`() = runBlocking {
+    fun `sim loop zone sits in the plot, is a real tap target, and launches OpenMeteoRainLoopActivity`() = runBlocking {
         val views = renderPrecipWidget(
             options = sizedOptions(SIM_W, SIM_H),
             configureState = {
@@ -227,11 +227,11 @@ class PrecipTouchRoutingRoboTest {
         val startedIntent = shadowApp.nextStartedActivity
         assertNotNull("Sim loop zone should launch an activity", startedIntent)
         assertEquals(
-            com.weatherwidget.ui.RainForecastActivity::class.java.name,
+            com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java.name,
             startedIntent.component?.className,
         )
-        assertEquals(37.42, startedIntent.getDoubleExtra(com.weatherwidget.ui.RainForecastActivity.EXTRA_LAT, 0.0), 0.001)
-        assertEquals(-122.09, startedIntent.getDoubleExtra(com.weatherwidget.ui.RainForecastActivity.EXTRA_LON, 0.0), 0.001)
+        assertEquals(37.42, startedIntent.getDoubleExtra(com.weatherwidget.ui.OpenMeteoRainLoopActivity.EXTRA_LAT, 0.0), 0.001)
+        assertEquals(-122.09, startedIntent.getDoubleExtra(com.weatherwidget.ui.OpenMeteoRainLoopActivity.EXTRA_LON, 0.0), 0.001)
     }
 
     @Test
@@ -295,15 +295,11 @@ class PrecipTouchRoutingRoboTest {
     }
 
     @Test
-    fun `Open-Meteo shown - pill opens the Open-Meteo rain map, even where WeatherNext has no map`() = runBlocking {
+    fun `every source and location opens the Open-Meteo rain map globally`() = runBlocking {
         assertEquals(com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java.name, simLoopTarget(WeatherSource.OPEN_METEO, 37.42, -122.09))
         assertEquals(com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java.name, simLoopTarget(WeatherSource.OPEN_METEO, 50.45, 30.52)) // Kyiv
-    }
-
-    @Test
-    fun `other sources - pill opens WeatherNext as before, and stays hidden off its map`() = runBlocking {
-        assertEquals(com.weatherwidget.ui.RainForecastActivity::class.java.name, simLoopTarget(WeatherSource.NWS, 37.42, -122.09))
-        assertNull(simLoopTarget(WeatherSource.SILURIAN, 50.45, 30.52)) // Kyiv: off WeatherNext's map
+        assertEquals(com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java.name, simLoopTarget(WeatherSource.NWS, 37.42, -122.09))
+        assertEquals(com.weatherwidget.ui.OpenMeteoRainLoopActivity::class.java.name, simLoopTarget(WeatherSource.SILURIAN, 50.45, 30.52)) // Kyiv
     }
 
     private fun rectIn(root: View, view: View): android.graphics.Rect {

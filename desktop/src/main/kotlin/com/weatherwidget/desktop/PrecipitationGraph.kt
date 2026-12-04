@@ -381,21 +381,15 @@ fun PrecipitationGraph(
         val pillText = textMeasurer.measure(SIM_LOOP_LABEL, pillStyle)
         val radarText = textMeasurer.measure(RADAR_LABEL, pillStyle)
         val plotRect = GraphRect(0f, graphTop, w, graphBottom)
-        // Open-Meteo shown → its own rain map (global); any other source → WeatherNext's rule.
-        val simLoopOffered = displaySourceId == com.weatherwidget.data.model.WeatherSource.OPEN_METEO.id ||
-            com.weatherwidget.data.remote.weathernext.WeatherNextAvailability.showPill(
-                latitude, longitude,
-            )
-        // Radar is observed and source-independent: offered wherever the popup has a location.
-        val radarOffered = latitude != 0.0 || longitude != 0.0
+        val pillsAvailability = SimLoopPill.availability(hasLocation = latitude != 0.0 || longitude != 0.0)
         val pills = SimLoopPill.placeRadarAndSimLoop(
             plot = plotRect,
             curvePoints = coords.map { it.x to it.y },
             drawnBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
             vetoBounds = (if (now in windowStart..windowEnd) nowLineVetoBounds(markerX, graphTop, graphHeight, scale) else emptyList()) +
                 navArrowVetoBounds(plotRect, scale),
-            radarWidthPx = if (radarOffered) SimLoopPill.pillWidthPx(radarText.size.width.toFloat(), pxPerDp) else null,
-            simLoopWidthPx = if (simLoopOffered) SimLoopPill.pillWidthPx(pillText.size.width.toFloat(), pxPerDp) else null,
+            radarWidthPx = if (pillsAvailability.offerRadar) SimLoopPill.pillWidthPx(radarText.size.width.toFloat(), pxPerDp) else null,
+            simLoopWidthPx = if (pillsAvailability.offerSimLoop) SimLoopPill.pillWidthPx(pillText.size.width.toFloat(), pxPerDp) else null,
             density = pxPerDp,
         )
         fun drawPill(placement: SimLoopPill.Placement?, text: androidx.compose.ui.text.TextLayoutResult): Rect? {
