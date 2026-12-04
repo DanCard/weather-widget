@@ -71,6 +71,8 @@ internal fun WidgetHeader(
     homeDateOffset: Int = 0,
     /** Receives the home button's action (null when there is none) for the window's Home key. */
     onRegisterHomeKeyHandler: ((() -> Unit)?) -> Unit = {},
+    /** Bumped on daemon data/radar pushes so rain-now re-reads immediately mid-minute. */
+    dataUpdateCount: Int = 0,
 ) {
     val showWeatherSummary = config.viewMode.isHourly
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()) }
@@ -95,8 +97,8 @@ internal fun WidgetHeader(
     // Icon, temp, delta, rain % and source label: the shared header rule Android's headers use
     // (plans/261021-header-shared-content-audit.md).
     // Rain falling now (station, radar, Tomorrow.io when displayed): the icon becomes blue dots
-    // (plans/261115-header-rain-now-dots.md). Re-read each minute: the daemon writes the radar sample.
-    val rainNow = remember(forecast.raw, forecast.sourceId, config.lat, config.lon, nowEpoch / 60_000L) {
+    // (plans/261115-header-rain-now-dots.md). Re-read each minute and on daemon updates.
+    val rainNow = remember(forecast.raw, forecast.sourceId, config.lat, config.lon, nowEpoch / 60_000L, dataUpdateCount) {
         desktopRainNow(forecast, config.lat, config.lon, nowEpoch)
     }
     val content = remember(forecast.raw, forecast.sourceId, displaySource, displayTemp, deltaVal, nowLocal, targetHour, config.viewMode, config.lat, config.lon, config.settings.useCelsius, config.settings.headerRainLookaheadHours, headerWidthDp, rainNow) {

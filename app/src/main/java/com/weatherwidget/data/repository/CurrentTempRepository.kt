@@ -63,6 +63,13 @@ class CurrentTempRepository
             }
         }
 
+        /** User-triggered radar refresh with its own 2-minute throttle (shared UserRadarRefresh). */
+        private val userRadarRefresh by lazy {
+            radarNowSampler?.let { sampler ->
+                com.weatherwidget.shared.observations.UserRadarRefresh(sampler, log = { tag, message, level -> appLogDao.log(tag, message, level) })
+            }
+        }
+
         /**
          * One [com.weatherwidget.shared.observations.RadarWatch] tick at the active location; the
          * caller repaints after it. Null when it did not read (screen off, no echo about, not due).
@@ -75,6 +82,21 @@ class CurrentTempRepository
             ) ?: return null
             if (!watch.due(location.first, location.second, screenOn)) return null
             return watch.tick(location.first, location.second, screenOn)
+        }
+
+        /**
+         * One [com.weatherwidget.shared.observations.UserRadarRefresh] check at the active location,
+         * calling [onChanged] when the rain-now level or drop count moved. Null if no sampler or location.
+         */
+        suspend fun userRadarRefresh(
+            reason: String,
+            onChanged: suspend () -> Unit = {},
+        ): com.weatherwidget.shared.observations.UserRadarRefresh.Outcome? {
+            val runner = userRadarRefresh ?: return null
+            val location = com.weatherwidget.widget.ActiveLocationResolver.resolve(
+                context, widgetStateManager, com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).forecastDao(),
+            ) ?: return null
+            return runner.run(location.first, location.second, reason, onChanged)
         }
 
         /** The model feeds' current conditions, shared with desktop (plans/261013-shared-current-conditions-fetch.md). */

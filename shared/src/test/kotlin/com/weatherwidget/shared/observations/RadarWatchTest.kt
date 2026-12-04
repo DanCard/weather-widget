@@ -34,7 +34,11 @@ class RadarWatchTest {
     private val green = RadarPngTestImages.argb(55, 214, 105, 255)
 
     /** NOAA lists a frame every 2 min up to [now]; each GetMap answers [image] for its time. */
-    private class Mock(var now: Long, var image: (frameMs: Long?) -> ByteArray) {
+    private class Mock(
+        var now: Long,
+        var liveStatus: HttpStatusCode = HttpStatusCode.OK,
+        var image: (frameMs: Long?) -> ByteArray,
+    ) {
         val requests: MutableList<String> = Collections.synchronizedList(mutableListOf())
         val client = HttpClient(MockEngine) {
             engine {
@@ -49,6 +53,8 @@ class RadarWatchTest {
                                 times.joinToString(",") { Instant.ofEpochMilli(it).toString() } + "</Dimension></WMS_Capabilities>",
                             HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/xml"),
                         )
+                    } else if (time == null && liveStatus != HttpStatusCode.OK) {
+                        respond("timeout", liveStatus, headersOf(HttpHeaders.ContentType, "text/plain"))
                     } else {
                         respond(image(time?.let { Instant.parse(it).toEpochMilli() }), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "image/png"))
                     }
@@ -84,29 +90,92 @@ class RadarWatchTest {
         RainNow.resolve(readings = emptyList(), radar = sample, displaySourceId = "NWS", nowMs = now).level
 
     /**
-     * 2026-11-29 18:23: the 18:16 frame was green at the site, the "now" read landed on a later dry
-     * frame, and the dots stayed off while KNUQ measured 2.8 mm that hour. The 18:16 frame is the
-     * newest stored one (the next is not a full step newer yet), so it outranks the read.
+     * 2026-12-03 15:52 replay (plans/261203-radar-refresh-live-priority-and-user-trigger.md):
+     * desktop had an 8.5-min-old green frame (15:44:15, 6 drops) in `radar_frames` while live radar
+     * had weakened to blue (78,126,178, 1 drop). Because `fillHistory` stored 0 frames (< 9 min
+     * step), the old promotion rule discarded the live blue read and stuck desktop at 6 drops while
+     * Fold 4 showed 1 drop. A successful live read must win directly.
      */
     @Test
-    fun `a wet frame the read missed lights the dots, aging from the frame's own time`() = runBlocking {
-        val now = Instant.parse("2026-11-30T02:23:30Z").toEpochMilli()
-        val wetFrame = Instant.parse("2026-11-30T02:16:30Z").toEpochMilli()
-        val mock = Mock(now) { RadarPngTestImages.withPixels(emptyMap()) }
-        val store = MemoryNow()
+    fun `a fresher live read wins over an older stored wet frame`() = runBlocking {
+        val now = Instant.parse("2026-12-03T23:52:48Z").toEpochMilli()
+        val olderGreenFrame = Instant.parse("2026-12-03T23:44:15Z").toEpochMilli()
+        val blue = RadarPngTestImages.argb(78, 126, 178, 255)
+        val mock = Mock(now) { RadarPngTestImages.withPixels(mapOf((10 to 10) to blue)) }
+        val store = RecordingNow()
         val frames = MemoryFrames()
-        frames.rows[wetFrame] = RadarFrameRow(lat, lon, wetFrame, 55, 214, 105, 255, fetchedAt = wetFrame)
+        frames.rows[olderGreenFrame] = RadarFrameRow(lat, lon, olderGreenFrame, 14, 206, 20, 255, fetchedAt = olderGreenFrame)
         val sampler = RadarNowSampler(mock.client, store, frames) { now }
-        val refresh = sampler.refresh(lat, lon, "test")
-        println("RadarWatchTest frame: after=${refresh.after} fromFrame=${refresh.fromFrame} history=${refresh.history?.describe("test")} stored=${frames.rows.keys}")
+
+        val refresh = sampler.refresh(lat, lon, "user_refresh:observations")
+        println("RadarWatchTest live-wins: after=${refresh.after} fromFrame=${refresh.fromFrame} history=${refresh.history?.describe("test")} writes=${store.writes}")
         assertEquals("nothing a full step newer to store", 0, refresh.history?.stored)
+        assertFalse(refresh.fromFrame)
+        assertEquals(RainNow.Level.LIGHT, refresh.after?.level())
+        assertEquals(1, refresh.after?.drops())
+        assertEquals(now, refresh.after?.sampledAtMs)
+        assertEquals(1, store.writes.size)
+        val verdict = RainNow.resolve(readings = emptyList(), radar = store.sample, displaySourceId = "SILURIAN", nowMs = now)
+        assertEquals(RainNow.Level.RADAR_TRACE, verdict.level)
+        assertEquals(1, verdict.drops)
+    }
+
+    /**
+     * When live GetMap fails (e.g. Fold 4's 30 s timeouts on 2026-12-03 15:41 & 15:51) while
+     * `fillHistory` fetches a newer frame, that frame fills in once and ages from its own time.
+     */
+    @Test
+    fun `a newer history frame fills in when live GetMap fails, aging from its own time`() = runBlocking {
+        val now = Instant.parse("2026-12-03T23:41:32Z").toEpochMilli()
+        val mock = Mock(now, liveStatus = HttpStatusCode.ServiceUnavailable) {
+            RadarPngTestImages.withPixels(mapOf((10 to 10) to green))
+        }
+        val store = RecordingNow()
+        val frames = MemoryFrames()
+        val sampler = RadarNowSampler(mock.client, store, frames) { now }
+
+        val refresh = sampler.refresh(lat, lon, "radar_watch")
+        println("RadarWatchTest fallback: after=${refresh.after} fromFrame=${refresh.fromFrame} writes=${store.writes}")
         assertTrue(refresh.fromFrame)
+        assertTrue(refresh.changed)
         assertEquals(RainNow.Level.RAINING, refresh.after?.level())
-        assertEquals(wetFrame, refresh.after?.sampledAtMs)
         assertEquals(now, refresh.after?.checkedAtMs)
+        assertEquals("the fallback frame is the only write", 1, store.writes.size)
+        val frameTime = refresh.after!!.sampledAtMs
         assertEquals(RainNow.Level.RAINING, rainNow(store.sample, now))
-        // It ages out as a read would: RADAR_MAX_AGE_MS after the frame, not after the read.
-        assertNull(rainNow(store.sample, wetFrame + RainNow.RADAR_MAX_AGE_MS + 1))
+        // It ages out as a read would: RADAR_MAX_AGE_MS after the frame, not after checkedAtMs.
+        assertNull(rainNow(store.sample, frameTime + RainNow.RADAR_MAX_AGE_MS + 1))
+    }
+
+    /** Within-level drop-count changes (e.g. teal 4 drops → yellow 10 drops) must set `changed = true` and repaint. */
+    @Test
+    fun `a drop-count change within the same level bumps version and logs`() = runBlocking {
+        var clock = Instant.parse("2026-12-03T23:30:00Z").toEpochMilli()
+        val teal = RadarPngTestImages.argb(83, 210, 167, 255)   // RAINING, 4 drops
+        val yellow = RadarPngTestImages.argb(230, 220, 10, 255) // RAINING, 10 drops
+        var image = RadarPngTestImages.withPixels(mapOf((10 to 10) to teal))
+        val mock = Mock(clock) { image }
+        val store = MemoryNow()
+        val version = StoredDataVersion()
+        val logs = mutableListOf<String>()
+        val sampler = RadarNowSampler(mock.client, store, MemoryFrames()) { clock }
+        val watch = RadarWatch(sampler, log = { tag, msg, level -> logs += "$level $tag $msg" }, version = version) { clock }
+
+        val first = sampler.refresh(lat, lon, "charging_loop")
+        assertEquals(RainNow.Level.RAINING, first.after?.level())
+        assertEquals(4, first.after?.drops())
+
+        clock += RadarWatch.INTERVAL_MS; mock.now = clock
+        image = RadarPngTestImages.withPixels(mapOf((10 to 10) to yellow))
+        val vBefore = version.current()
+        val second = watch.tick(lat, lon, screenOn = true)
+        println("RadarWatchTest within-level: after=${second?.after} changed=${second?.changed} logs=$logs")
+        assertNotNull(second)
+        assertEquals(RainNow.Level.RAINING, second!!.after?.level())
+        assertEquals(10, second.after?.drops())
+        assertTrue("drop count moved 4 → 10 within RAINING", second.changed)
+        assertTrue("version bumped for drop-count repaint", version.current() > vBefore)
+        assertTrue(logs.toString(), logs.any { "drops=10 wasDrops=4" in it })
     }
 
     /**
@@ -142,9 +211,9 @@ class RadarWatchTest {
         assertEquals("the read is stored once, never a frame first", 1, store.writes.size)
     }
 
-    /** One write per refresh: a render between two writes flashed off then on (Fold 4, 20:54:23). */
+    /** One write per refresh: a live dry read writes only itself and never re-promotes an older wet frame. */
     @Test
-    fun `a promoted frame is the only write - the dry read never reaches the store`() = runBlocking {
+    fun `a live dry read is the only write - an older wet frame is never written back`() = runBlocking {
         val now = Instant.parse("2026-11-30T02:23:30Z").toEpochMilli()
         val wetFrame = Instant.parse("2026-11-30T02:16:30Z").toEpochMilli()
         val mock = Mock(now) { RadarPngTestImages.withPixels(emptyMap()) }
@@ -153,7 +222,8 @@ class RadarWatchTest {
         frames.rows[wetFrame] = RadarFrameRow(lat, lon, wetFrame, 55, 214, 105, 255, fetchedAt = wetFrame)
         RadarNowSampler(mock.client, store, frames) { now }.refresh(lat, lon, "test")
         println("RadarWatchTest single write: writes=${store.writes}")
-        assertEquals(listOf(wetFrame), store.writes.map { it.sampledAtMs })
+        assertEquals(listOf(now), store.writes.map { it.sampledAtMs })
+        assertNull(store.sample?.level())
     }
 
     /** 2026-11-30 08:52–09:02: the site's own pixel dry, green one pixel over; the old read saw nothing. */
@@ -203,12 +273,13 @@ class RadarWatchTest {
         assertTrue(logs.toString(), logs.any { it.startsWith("INFO RADAR_NOW reason=radar_watch") && "level=RAINING was=none" in it })
         assertNull("just read", watch.tick(lat, lon, screenOn = true))
 
-        // Clear skies: the next read stops the watch.
+        // Clear skies: the next live dry read stops the watch immediately without waiting for old frames to age out.
         clock += 5 * 60_000L; mock.now = clock
         image = RadarPngTestImages.withPixels(emptyMap())
-        // The wet frame just read still counts for RADAR_MAX_AGE_MS; past that the read is dry.
-        clock += RainNow.RADAR_MAX_AGE_MS; mock.now = clock
-        watch.tick(lat, lon, screenOn = true)
+        val cleared = watch.tick(lat, lon, screenOn = true)
+        assertNotNull(cleared)
+        assertTrue(cleared!!.changed)
+        assertNull(rainNow(store.sample, clock))
         assertFalse(store.sample!!.areaEcho)
         clock += 10 * 60_000L
         assertFalse("no echo about: back to the regular runs", watch.due(lat, lon, screenOn = true))

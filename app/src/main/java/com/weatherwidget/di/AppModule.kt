@@ -90,6 +90,10 @@ interface RepositoryEntryPoint {
 
     /** A tap's in-process one-source forecast refresh, for the widget's plain receivers and handlers. */
     fun tapForecastRefresher(): com.weatherwidget.widget.AndroidTapForecastRefresher
+
+    /** App-owned IO scope for non-blocking work started by plain receivers/coordinators (e.g. user radar refresh). */
+    @ApplicationIoScope
+    fun applicationIoScope(): CoroutineScope
 }
 
 @Module

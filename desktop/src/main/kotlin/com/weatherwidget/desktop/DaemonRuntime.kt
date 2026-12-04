@@ -156,6 +156,30 @@ internal class DaemonRuntime(
             }
         }
 
+        if (request.kind == FetchRequest.Kind.RADAR) {
+            val runner = userRadarRefresh
+            val outcome = if (runner != null) {
+                runner.run(request.lat, request.lon, request.reason) { notifyDataUpdated() }
+            } else {
+                val (service, _) = repoFor(request.sourceId)
+                try {
+                    service.radarNowSampler?.let { sampler ->
+                        com.weatherwidget.shared.observations.UserRadarRefresh(
+                            sampler,
+                            log = { tag, message, level -> DesktopAppLogQueue.log(tag, message, level) },
+                        ).run(request.lat, request.lon, request.reason) { notifyDataUpdated() }
+                    }
+                } finally {
+                    service.close()
+                }
+            }
+            val changed = (outcome as? com.weatherwidget.shared.observations.UserRadarRefresh.Outcome.Refreshed)?.refresh?.changed == true
+            return FetchResponse(
+                ok = outcome !is com.weatherwidget.shared.observations.UserRadarRefresh.Outcome.Failed,
+                changed = changed,
+            )
+        }
+
         if (request.kind == FetchRequest.Kind.OTHER_SOURCES) {
             activeUserSyncs.incrementAndGet()
             try {
@@ -211,7 +235,7 @@ internal class DaemonRuntime(
                 FetchRequest.Kind.HISTORY_DEPTH ->
                     repo.ensureHistory(requireNotNull(request.backHours) { "HISTORY_DEPTH needs backHours" })
                         .also { if (it) publish(repo.loadCached()) }
-                FetchRequest.Kind.OTHER_SOURCES -> error("handled above")
+                FetchRequest.Kind.OTHER_SOURCES, FetchRequest.Kind.RADAR -> error("handled above")
             }
             notifyDataUpdated()
             return FetchResponse(ok = true, changed = changed)
@@ -369,12 +393,12 @@ internal class DaemonRuntime(
         wakeForecastLoop("screen")
     }
 
-    /** One [com.weatherwidget.shared.observations.RadarWatch] tick; a changed level repaints the UI now. */
+    /** One [com.weatherwidget.shared.observations.RadarWatch] tick; a changed level or drop count repaints the UI now. */
     private suspend fun tickRadarWatch(watch: com.weatherwidget.shared.observations.RadarWatch?, lat: Double, lon: Double) {
         watch ?: return
         try {
             val refresh = watch.tick(lat, lon, screenOn = !presence.isAway) ?: return
-            if (refresh.after?.level() != refresh.before) notifyDataUpdated()
+            if (refresh.changed) notifyDataUpdated()
         } catch (e: CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -401,6 +425,7 @@ internal class DaemonRuntime(
     private val launchRefreshJobs = LaunchRefreshJobs(daemonScope)
     private var weatherService: DesktopWeatherService? = null
     private var repo: DesktopWeatherRepository? = null
+    @Volatile private var userRadarRefresh: com.weatherwidget.shared.observations.UserRadarRefresh? = null
 
     /**
      * `:shared` TargetedForecastSyncRun: a forecast the user forced for one source paints, then a
@@ -1455,6 +1480,9 @@ internal class DaemonRuntime(
             // (shared RadarWatch; plans/261130-rain-now-misses-real-rain.md).
             val radarWatch = svc.radarNowSampler?.let { sampler ->
                 com.weatherwidget.shared.observations.RadarWatch(sampler, log = { tag, message, level -> DesktopAppLogQueue.log(tag, message, level) })
+            }
+            userRadarRefresh = svc.radarNowSampler?.let { sampler ->
+                com.weatherwidget.shared.observations.UserRadarRefresh(sampler, log = { tag, message, level -> DesktopAppLogQueue.log(tag, message, level) })
             }
             launch(Dispatchers.IO) {
                 while (true) {

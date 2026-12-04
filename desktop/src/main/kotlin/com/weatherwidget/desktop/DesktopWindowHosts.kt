@@ -249,6 +249,7 @@ internal fun PopupWindowHost(
     noDataSourceId: String?,
     /** The window's STATUS_TICK_MS clock, the one the header temperature follows; see WidgetPopup. */
     clockMs: Long?,
+    dataUpdateCount: Int = 0,
     showRequestId: Int,
     icon: Painter,
     onClose: () -> Unit,
@@ -347,6 +348,7 @@ internal fun PopupWindowHost(
                 resolvedDeltaFromYesterday = resolvedDeltaFromYesterday,
                 noDataSourceId = noDataSourceId,
                 clockMs = clockMs,
+                dataUpdateCount = dataUpdateCount,
                 onUpdateLocation = onUpdateLocation,
                 onUpdateConfig = onUpdateConfig,
                 onOpenSettings = onOpenSettings,

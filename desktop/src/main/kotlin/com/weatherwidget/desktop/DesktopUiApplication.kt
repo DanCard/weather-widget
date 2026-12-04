@@ -987,6 +987,36 @@ internal fun runDesktopUiApplication() = application {
         LaunchedEffect(comparisonShowRequestId) { if (comparisonShowRequestId > 0) checkViewedSource("history_open", RefreshNoticeSurface.COMPARISON) }
         LaunchedEffect(currentObservationsShowRequestId) { if (currentObservationsShowRequestId > 0) checkViewedSource("observations_open", RefreshNoticeSurface.CURRENT_OBSERVATIONS) }
 
+        /**
+         * Free, non-blocking user-triggered radar check (2-min throttle in the daemon), even when
+         * forecasts are rate-limited or fresh (plans/261203-radar-refresh-live-priority-and-user-trigger.md).
+         */
+        fun triggerUserRadarRefresh(origin: String) {
+            val cfg = currentConfig ?: return
+            val sourceId = WeatherSource.fromDisplaySource(cfg.displaySource).id
+            uiScope.launch {
+                try {
+                    val response = fetchClient.send(
+                        FetchRequest(
+                            kind = FetchRequest.Kind.RADAR,
+                            sourceId = sourceId,
+                            lat = cfg.lat,
+                            lon = cfg.lon,
+                            origin = origin,
+                            reason = "user_refresh:$origin",
+                        ),
+                    )
+                    if (response.changed) {
+                        dataUpdateCount++
+                    }
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.w(TAG, "User radar refresh failed origin=$origin: ${e.message}")
+                }
+            }
+        }
+
         fun requestFullRefresh(origin: String) {
             val repo = repository
             weatherDao.log(
@@ -1010,6 +1040,9 @@ internal fun runDesktopUiApplication() = application {
                 )
                 return
             }
+
+            // Free radar check (2-min throttle) even when forecasts are fresh or rate-limited.
+            triggerUserRadarRefresh(origin)
 
             val currentSource = WeatherSource.fromDisplaySource(currentConfig?.displaySource ?: "")
             val sourceId = currentSource.id
@@ -1162,6 +1195,8 @@ internal fun runDesktopUiApplication() = application {
             // Observations only: the forecast fetch time does not apply.
             when (val decision = UserRefreshThrottle.check(lastRefresh, nowMs, lastFetchMs = null)) {
                 is UserRefreshThrottle.Decision.Throttled -> {
+                    // Observations stay throttled, but still allow a free radar check (2-min throttle).
+                    triggerUserRadarRefresh(origin)
                     weatherDao.log(
                         "REFRESH_CLICK",
                         "origin=$origin source=${currentSource.id} suppressed=rate_limited elapsedMin=${decision.elapsedMinutes} waitMin=${decision.remainingMinutes}",
@@ -1236,6 +1271,9 @@ internal fun runDesktopUiApplication() = application {
                 refreshNotice.show(RefreshNotice.NotQueued(RefreshNotice.Reason.IN_PROGRESS), refreshNoticeSurface(origin), origin)
                 return
             }
+
+            // Free radar check (2-min throttle) even when this source's forecast is rate-limited.
+            triggerUserRadarRefresh(origin)
 
             val nowMs = System.currentTimeMillis()
             val stampKey = UserRefreshStampKey.of(source.id, cfg.lat, cfg.lon)
@@ -1449,6 +1487,7 @@ internal fun runDesktopUiApplication() = application {
                 resolvedDeltaFromYesterday = resolvedDeltaFromYesterday,
                 noDataSourceId = noDataSourceId,
                 clockMs = nowMs,
+                dataUpdateCount = dataUpdateCount,
                 showRequestId = showRequestId,
                 icon = appIcon,
                 onClose = { popupVisible = false },

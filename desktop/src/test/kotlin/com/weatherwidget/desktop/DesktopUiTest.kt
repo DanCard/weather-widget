@@ -1476,4 +1476,46 @@ currentCondition = "Sunny"),
         composeTestRule.onNodeWithTag("failure_details").assertDoesNotExist()
         composeTestRule.onNodeWithTag("failure_pill").assertExists()
     }
+
+    @Test
+    fun testRadarUpdateRefreshesHeaderMidMinuteViaDataUpdateCount() {
+        val now = System.currentTimeMillis()
+        var updatedConfig: DesktopConfig? = null
+        var dataUpdateCount by mutableStateOf(0)
+        // Start dry so clicking the header icon opens TEMPERATURE.
+        DesktopRadarNow.store.write(
+            com.weatherwidget.shared.observations.RadarNowSample(stubConfig.lat, stubConfig.lon, now, 255, 255, 255, 0),
+        )
+        try {
+            composeTestRule.setContent {
+                WidgetPopup(
+                    config = stubConfig,
+                    forecast = stubForecast,
+                    dataStatus = com.weatherwidget.data.model.DataStatus.Live(now),
+                    dataUpdateCount = dataUpdateCount,
+                    onUpdateLocation = {},
+                    onUpdateConfig = { updatedConfig = it },
+                    onOpenSettings = {},
+                    onOpenCurrentObservations = {},
+                )
+            }
+
+            composeTestRule.onNodeWithTag("header_weather_icon").performClick()
+            assertEquals(ViewMode.TEMPERATURE, updatedConfig?.viewMode)
+
+            // Daemon writes a wet radar sample mid-minute and bumps dataUpdateCount without changing forecast.raw.
+            DesktopRadarNow.store.write(
+                com.weatherwidget.shared.observations.RadarNowSample(stubConfig.lat, stubConfig.lon, now, 14, 206, 20, 255, areaEcho = true),
+            )
+            dataUpdateCount++
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithTag("header_weather_icon").performClick()
+            assertEquals(ViewMode.PRECIPITATION, updatedConfig?.viewMode)
+        } finally {
+            DesktopRadarNow.store.write(
+                com.weatherwidget.shared.observations.RadarNowSample(stubConfig.lat, stubConfig.lon, now, 255, 255, 255, 0),
+            )
+        }
+    }
 }

@@ -166,6 +166,8 @@ class SettingsActivity : AppCompatActivity() {
         // Refresh data button
         val refreshDataButton = findViewById<Button>(R.id.refresh_data_button)
         refreshDataButton.setOnClickListener {
+            // Free, non-blocking radar check (2-min throttle) even when all forecast sources are fresh.
+            com.weatherwidget.widget.AndroidUserRadarRefresh.trigger(this, reason = "user_refresh:settings")
             // Every visible source not fetched or refreshed in the last 10 minutes; the rest are left to
             // their cadence (plans/261113-settings-refresh-skips-fresh-sources.md).
             val nowMs = System.currentTimeMillis()

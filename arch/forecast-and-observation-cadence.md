@@ -165,14 +165,14 @@ around the site for the header's rain-now teardrops (`RadarNowSampler.refresh`; 
 `opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). The image is 21×21 px
 over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by `RadarArea`:
 the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
-image. `radar_frames` stores the same site value, so the header icon and the daily radar labels agree. After
-the read, the newest `radar_frames` row of the last 25 minutes outranks it when that row is wet and
-stronger, keeping the frame's own time (the "now" read can land on a later frame not yet stored); a
-newer dry frame means the shower has passed and nothing is promoted
-(`plans/261130-rain-now-stale-frame-outranks-dry.md`). The refresh stores its result once. It follows the run's
-cadence; a changed rain level bumps `StoredDataVersion` and logs `RADAR_NOW` (`fromFrame=true` when a
-stored frame outranked the read), a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes, the
-20-minute screen-on battery interval plus slack. Every run that stamps the gate samples: desktop's
+image. `radar_frames` stores the same site value, so the header icon and the daily radar labels agree.
+Because both reads query the same ±2 km quantized `RadarArea`, a successful live read is stored directly
+and never overridden by an older stored `radar_frames` row (`plans/261203-radar-refresh-live-priority-and-user-trigger.md`);
+only when the live `GetMap` fails (e.g. a NOAA timeout) does a fresher history frame fetched in the same
+pass fill in (`fromFrame=true`, keeping the frame's own time). The refresh stores its result once. It
+follows the run's cadence; a changed rain level or drop count (`Refresh.changed`) bumps `StoredDataVersion`
+and logs `RADAR_NOW` (`drops=… wasDrops=…`), a failure `RADAR_NOW_FAIL`. A sample counts for 25 minutes,
+the 20-minute screen-on battery interval plus slack. Every run that stamps the gate samples: desktop's
 `DesktopWeatherRepository` defaults to its `DesktopWeatherService`'s sampler, so the daemon's non-primary
 side runs cannot consume the gate and skip the next run's sample
 (`plans/261129-rain-now-station-hourly-amount.md`).
@@ -180,11 +180,21 @@ side runs cannot consume the gate and skip the next run's sample
 **Radar watch** (`RadarWatch`, both platforms; `plans/261130-rain-now-misses-real-rain.md`): while the
 screen is on and the last read saw an echo within 10 km, a radar-only read every 5 minutes. It rides
 existing screen-on ticks and adds no schedule: desktop's daemon 60-second presence loop while not away
-(a changed level pushes the UI repaint), Android's screen-on `UiTick` before its repaint. It logs
-`RADAR_NOW reason=radar_watch` on a level change.
+(a changed level or drop count pushes the UI repaint), Android's screen-on `UiTick` before its repaint.
+It logs `RADAR_NOW reason=radar_watch` on a level or drop-count change.
+
+**User-triggered radar refresh** (`UserRadarRefresh`, both platforms;
+`plans/261203-radar-refresh-live-priority-and-user-trigger.md`): tapping Refresh on the widget/popup,
+Settings, Forecast Comparison, or a throttled Observations screen also fires a free, non-blocking NOAA
+radar check — even when forecasts are 10-minute throttled or already up to date. It has its own
+2-minute throttle (`UserRadarRefresh.THROTTLE_MS`, counted from `RadarNowSample.checkedAtMs`, matching
+NOAA's ~2-minute frame cadence) and single-flight protection so slow NOAA timeouts never delay or fail a
+forecast refresh. On Android it runs on `@ApplicationIoScope` (`AndroidUserRadarRefresh`) and enqueues a
+UI repaint on change; on desktop the UI sends `FetchRequest.Kind.RADAR` to the daemon, which pushes a
+data update and `WidgetHeader` re-reads `radar-now.txt` immediately via `dataUpdateCount`.
 
 The same run then fills `radar_frames` (`RadarNowSampler.fillHistory`): one `GetCapabilities` lists
-NOAA's frames (about two hours, every ~2 minutes), and one `GetFeatureInfo` with `time=` reads each frame
+NOAA's frames (about two hours, every ~2 minutes), and one `GetMap` with `time=` reads each frame
 a full 10 minutes after the newest stored one, three at a time. It then marks wet frames of the last
 26 hours that an NWS station within 25 km confirms: a rain report or a measured amount, traces
 included, within an hour (`RadarRain.corroboratedFrameTimes`). A run with wet or newly confirmed frames
@@ -477,7 +487,8 @@ the launch check and the viewing refresh fetch what is stale at the new site
 refresh counts only its own user refreshes (observations scope); the forecast fetch time does not apply.
 
 - **Throttled (< 10 minutes since the source's last user refresh or fetch)**:
-  - Network syncs and gap fills for that source are suppressed.
+  - Forecast network syncs and gap fills for that source are suppressed (the free 2-minute-throttled
+    `UserRadarRefresh` still runs asynchronously).
   - A user-visible notice is shown (Android home widget message banner, in-app `Toast.LENGTH_SHORT`
     on Settings/History/Observations, or Compose `RefreshNoticePill` on Desktop; a notice naming a
     source shows only under it, see [source banners](#source-banners)):

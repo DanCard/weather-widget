@@ -52,7 +52,7 @@ data class FetchRequest(
      */
     val sourceIds: List<String>? = null,
 ) {
-    enum class Kind { FORECAST, OTHER_SOURCES, OBSERVATIONS, HOURLY_DAY, HISTORY_DEPTH }
+    enum class Kind { FORECAST, OTHER_SOURCES, OBSERVATIONS, HOURLY_DAY, HISTORY_DEPTH, RADAR }
 
     fun logLine(): String = "kind=$kind source=$sourceId origin=$origin reason=$reason"
 }

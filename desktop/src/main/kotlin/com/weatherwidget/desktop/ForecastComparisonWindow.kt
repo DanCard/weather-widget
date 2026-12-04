@@ -219,6 +219,8 @@ internal fun ForecastComparisonContent(
     saves: DataWindowSaves = DataWindowSaves.NONE,
     /** Receives the ←/→ handler: left = previous day (while [ForecastComparisonHeader.canGoBack]), right = next day. */
     onRegisterArrowKeyHandler: (((left: Boolean) -> Boolean)?) -> Unit = {},
+    /** Dispatcher for SQLite comparison loads (overridable in tests so teardown can drain in-flight reads). */
+    ioDispatcher: kotlinx.coroutines.CoroutineDispatcher = Dispatchers.IO,
 ) {
     val visibleSources = remember(config.effectiveSources) {
         config.effectiveSources.map { WeatherSource.fromId(it) }.ifEmpty { listOf(WeatherSource.NWS) }
@@ -274,7 +276,7 @@ internal fun ForecastComparisonContent(
                 ForecastComparisonViewLogic.logSourcesChangedReload(loaded, visibleSources)
             }
         }
-        data = withContext(Dispatchers.IO) {
+        data = withContext(ioDispatcher) {
             loadComparison(weatherDao, config, targetDate, source, visibleSources)
         }
         loadedView = view

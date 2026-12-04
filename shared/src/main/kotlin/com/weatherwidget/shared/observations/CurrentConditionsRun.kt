@@ -187,9 +187,14 @@ class CurrentConditionsRun(
         val sampler = radarNow ?: return
         val refresh = sampler.refresh(latitude, longitude, reason)
         val after = refresh.after
-        if (after != null && after.level() != refresh.before) {
-            version.bump("radar_now level=${after.level() ?: "none"}")
-            host.log(RadarNowSampler.TAG, "reason=$reason rgba=${after.rgbaText()} level=${after.level() ?: "none"} was=${refresh.before ?: "none"} fromFrame=${refresh.fromFrame}", "INFO")
+        if (after != null && refresh.changed) {
+            version.bump("radar_now level=${after.level() ?: "none"} drops=${after.drops() ?: 0}")
+            host.log(
+                RadarNowSampler.TAG,
+                "reason=$reason rgba=${after.rgbaText()} level=${after.level() ?: "none"} was=${refresh.before ?: "none"} " +
+                    "drops=${after.drops() ?: 0} wasDrops=${refresh.beforeDrops ?: 0} fromFrame=${refresh.fromFrame}",
+                "INFO",
+            )
         }
         val history = refresh.history ?: return
         // Wet or confirmed frames are the queryable record (app_logs); dry runs stay in logcat.

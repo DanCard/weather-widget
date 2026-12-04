@@ -155,6 +155,8 @@ class RadarNowSampler(
         val corroborated: Int,
         val failed: Int,
         val spanText: String,
+        /** The newest frame fetched in this pass, if any (fallback when live [read] fails). */
+        val newestFrame: RadarFrameRow? = null,
     ) {
         val noteworthy: Boolean get() = wet > 0 || corroborated > 0 || failed > 0
         fun describe(reason: String) =
@@ -199,85 +201,61 @@ class RadarNowSampler(
         }
     }
 
-    /** One [refresh]: the level before and after, the read itself, and the history pass. */
+    /** One [refresh]: the level/drops before and after, the read itself, and the history pass. */
     data class Refresh(
         val before: RainNow.Level?,
         /** What [RainNow] reads now; null when nothing could be read and nothing was stored. */
         val after: RadarNowSample?,
         val history: HistoryResult?,
-        /** A stored frame outranked the read ([after] carries the frame's time). */
+        /** A history frame filled in after a live [read] failure ([after] carries the frame's time). */
         val fromFrame: Boolean,
-    )
+        val beforeDrops: Int? = null,
+    ) {
+        /** True when the header's rain-now level or drop count moved (drives logs and repaints). */
+        val changed: Boolean get() = after?.level() != before || after?.drops() != beforeDrops
+    }
 
     /**
-     * A read, the frames since the last one ([fillHistory]), then the radar input [RainNow] reads,
-     * stored once. The "now" read lands on whichever 2-minute frame is newest, so a wet frame
-     * `fillHistory` just read can be missing from it (2026-11-29 18:23: read dry, 18:16 frame green;
-     * plans/261130-rain-now-misses-real-rain.md): the **newest** stored frame of the last
-     * [RainNow.RADAR_MAX_AGE_MS] outranks the read when it is wet and stronger. A newer dry frame
-     * means the shower has passed, so nothing is promoted: 2026-11-30 the 20:31 green frame beat the
-     * 20:42 blue, 20:51 dry frames and the 20:54 dry read, and the dots stayed on in the dry
-     * (plans/261130-rain-now-stale-frame-outranks-dry.md). The frame keeps its own time, so it ages
-     * out as a read would. One write, so a render between the read and the promotion cannot flash
-     * the other value. Never throws except on cancellation.
+     * A live read, the frames since the last one ([fillHistory]), then the radar input [RainNow]
+     * reads, stored once. Both [read] and [fillHistory] query the same ±2 km quantized [RadarArea],
+     * so a successful live [read] is always NOAA's newest mosaic frame and is stored directly — an
+     * older stored frame never overrides a fresher live read (2026-12-03 15:52: desktop's 15:44
+     * green frame outranked its 15:52 live blue read while Fold 4 showed blue;
+     * plans/261203-radar-refresh-live-priority-and-user-trigger.md). When live [read] fails (e.g.
+     * a NOAA timeout), a fresher frame fetched by [fillHistory] in the same pass fills in instead.
+     * Never throws except on cancellation.
      */
     suspend fun refresh(latitude: Double, longitude: Double, reason: String): Refresh {
-        val before = current(latitude, longitude)?.level()
+        val previous = current(latitude, longitude)
+        val before = previous?.level()
+        val beforeDrops = previous?.drops()
         val read = read(latitude, longitude, reason)
         val history = fillHistory(latitude, longitude, reason)
-        val base = read ?: current(latitude, longitude)
-        val frame = newestRecentWetFrame(latitude, longitude, reason)
-        val frameRank = frame?.level?.let { it.ordinal + 1 } ?: 0
-        val baseRank = base?.level()?.let { it.ordinal + 1 } ?: 0
-        if (frame == null || frameRank <= baseRank) {
-            read?.let(store::write)
-            return Refresh(before, base, history, fromFrame = false)
+        if (read != null) {
+            store.write(read)
+            return Refresh(before, read, history, fromFrame = false, beforeDrops = beforeDrops)
+        }
+        val now = nowMs()
+        val freshFrame = history?.newestFrame?.takeIf {
+            now - it.frameTimeMs in -RainNow.FUTURE_SKEW_MS..RainNow.RADAR_MAX_AGE_MS &&
+                (previous == null || it.frameTimeMs > previous.sampledAtMs)
+        }
+        if (freshFrame == null) {
+            return Refresh(before, previous, history, fromFrame = false, beforeDrops = beforeDrops)
         }
         val promoted = RadarNowSample(
-            frame.locationLat, frame.locationLon, frame.frameTimeMs, frame.red, frame.green, frame.blue, frame.alpha,
-            areaEcho = true,
-            checkedAtMs = base?.checkedAtMs ?: nowMs(),
+            freshFrame.locationLat, freshFrame.locationLon, freshFrame.frameTimeMs,
+            freshFrame.red, freshFrame.green, freshFrame.blue, freshFrame.alpha,
+            areaEcho = freshFrame.isWet || (previous?.areaEcho == true),
+            checkedAtMs = now,
         )
         store.write(promoted)
         Log.v(
             TAG,
-            "reason=$reason frame outranks read: frame=${Instant.ofEpochMilli(frame.frameTimeMs)} rgba=${promoted.rgbaText()}" +
-                " level=${promoted.level()} read=${base?.rgbaText()} readLevel=${base?.level() ?: "none"}",
+            "reason=$reason frame fallback after read failure: frame=${Instant.ofEpochMilli(freshFrame.frameTimeMs)} " +
+                "rgba=${promoted.rgbaText()} level=${promoted.level() ?: "none"} prev=${previous?.rgbaText()}",
         )
-        return Refresh(before, promoted, history, fromFrame = true)
-    }
-
-    /**
-     * The newest wet frame of the last [RainNow.RADAR_MAX_AGE_MS], or null when none or when a newer
-     * stored frame is dry ([FrameStore.newestFrameMs] counts dry frames; [FrameStore.wetFramesInRange]
-     * returns wet ones only).
-     */
-    private suspend fun newestRecentWetFrame(latitude: Double, longitude: Double, reason: String): RadarFrameRow? {
-        val frameStore = frames ?: return null
-        val now = nowMs()
-        val lat = LocationMatch.quantize(latitude)
-        val lon = LocationMatch.quantize(longitude)
-        return try {
-            val wet = frameStore.wetFramesInRange(lat, lon, now - RainNow.RADAR_MAX_AGE_MS, now + 1)
-                .filter { it.isWet }
-                .maxByOrNull { it.frameTimeMs } ?: return null
-            val newest = frameStore.newestFrameMs(lat, lon)
-            if (newest != null && newest > wet.frameTimeMs) {
-                Log.v(
-                    TAG,
-                    "reason=$reason newer dry frame ends it: wet=${Instant.ofEpochMilli(wet.frameTimeMs)} " +
-                        "rgba=${wet.rgbaText()} newest=${Instant.ofEpochMilli(newest)}",
-                )
-                null
-            } else {
-                wet
-            }
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(HISTORY_FAIL_TAG, "recent frames read failed: ${e.javaClass.simpleName}:${e.message}")
-            null
-        }
+        return Refresh(before, promoted, history, fromFrame = true, beforeDrops = beforeDrops)
     }
 
     /**
@@ -331,6 +309,7 @@ class RadarNowSampler(
                 corroborated = corroborated,
                 failed = failed.get(),
                 spanText = if (rows.isEmpty()) "none" else "${Instant.ofEpochMilli(rows.first().frameTimeMs)}..${Instant.ofEpochMilli(rows.last().frameTimeMs)}",
+                newestFrame = rows.maxByOrNull { it.frameTimeMs },
             ).also { Log.v(HISTORY_TAG, it.describe(reason) + " ms=${nowMs() - started}") }
         } catch (e: CancellationException) {
             throw e

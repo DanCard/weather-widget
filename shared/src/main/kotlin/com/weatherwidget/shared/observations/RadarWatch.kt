@@ -39,9 +39,14 @@ class RadarWatch(
         if (!due(latitude, longitude, screenOn)) return null
         val refresh = sampler.refresh(latitude, longitude, REASON)
         val after = refresh.after
-        if (after?.level() != refresh.before) {
-            version.bump("radar_now level=${after?.level() ?: "none"}")
-            log(RadarNowSampler.TAG, "reason=$REASON rgba=${after?.rgbaText()} level=${after?.level() ?: "none"} was=${refresh.before ?: "none"} fromFrame=${refresh.fromFrame}", "INFO")
+        if (refresh.changed) {
+            version.bump("radar_now level=${after?.level() ?: "none"} drops=${after?.drops() ?: 0}")
+            log(
+                RadarNowSampler.TAG,
+                "reason=$REASON rgba=${after?.rgbaText()} level=${after?.level() ?: "none"} was=${refresh.before ?: "none"} " +
+                    "drops=${after?.drops() ?: 0} wasDrops=${refresh.beforeDrops ?: 0} fromFrame=${refresh.fromFrame}",
+                "INFO",
+            )
         }
         refresh.history?.takeIf { it.noteworthy }?.let {
             log(RadarNowSampler.HISTORY_TAG, it.describe(REASON), "DEBUG")

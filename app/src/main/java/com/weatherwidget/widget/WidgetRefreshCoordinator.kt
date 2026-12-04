@@ -36,6 +36,9 @@ internal object WidgetRefreshCoordinator {
             "INFO",
         )
         val syncNotice = if (userInitiated) {
+            // Free, non-blocking radar check (2-min throttle) even when forecasts are rate-limited
+            // (plans/261203-radar-refresh-live-priority-and-user-trigger.md).
+            AndroidUserRadarRefresh.trigger(context, reason = "user_refresh:widget")
             val nowMs = System.currentTimeMillis()
             val stateManager = WidgetStateManager(context)
             val displaySource = requestedWidgetId?.let { stateManager.getCurrentDisplaySource(it) } ?: stateManager.getPrimarySource()

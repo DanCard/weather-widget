@@ -22,18 +22,23 @@ import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.local.desktop.DesktopWeatherDatabase
 import com.weatherwidget.shared.graph.DaySourceComparison
 import com.weatherwidget.test.category.LongDuration
-import org.junit.After
+import kotlinx.coroutines.ExecutorCoroutineDispatcher
+import kotlinx.coroutines.asCoroutineDispatcher
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
-import org.junit.Before
 import org.junit.Rule
 import org.junit.Test
 import org.junit.experimental.categories.Category
+import org.junit.rules.ExternalResource
+import org.junit.rules.RuleChain
 import java.nio.file.Files
 import java.nio.file.Path
 import java.time.LocalDate
 import java.time.format.TextStyle
 import java.util.Locale
+import java.util.concurrent.ExecutorService
+import java.util.concurrent.Executors
+import java.util.concurrent.TimeUnit
 
 /**
  * Forecast Comparison' "All sources for <day>" card through [ForecastComparisonContent] and the real
@@ -42,11 +47,35 @@ import java.util.Locale
  */
 @Category(LongDuration::class)
 class DesktopForecastComparisonSourcesTest {
-    @get:Rule
-    val composeTestRule = createComposeRule()
+    private val composeTestRule = createComposeRule()
 
     private lateinit var tempDir: Path
     private lateinit var db: DesktopWeatherDatabase
+    private lateinit var ioExecutor: ExecutorService
+    private lateinit var ioDispatcher: ExecutorCoroutineDispatcher
+
+    // Outer rule runs after composeTestRule disposes the composition and drains any in-flight
+    // loadComparison() JDBC reads before deleting tempDir (prevents SQLITE_CANTOPEN race).
+    private val tempDirRule = object : ExternalResource() {
+        override fun before() {
+            tempDir = Files.createTempDirectory("desktop-source-compare")
+            db = DesktopWeatherDatabase(tempDir.resolve("weather.db")).apply { initialize() }
+            ioExecutor = Executors.newSingleThreadExecutor()
+            ioDispatcher = ioExecutor.asCoroutineDispatcher()
+            DesktopSourceViews.install(DesktopWeatherDao(db), executor = { it.run() })
+        }
+
+        override fun after() {
+            ioExecutor.shutdown()
+            ioExecutor.awaitTermination(5, TimeUnit.SECONDS)
+            DesktopSourceViews.install(null)
+            tempDir.toFile().deleteRecursively()
+        }
+    }
+
+    @get:Rule
+    val rules: RuleChain = RuleChain.outerRule(tempDirRule).around(composeTestRule)
+
     private val lat = 37.42
     private val lon = -122.08
     private val config = DesktopConfig(
@@ -55,19 +84,6 @@ class DesktopForecastComparisonSourcesTest {
         label = "Mountain View",
         settings = DesktopSettings(visibleSources = listOf("NWS", "OPEN_METEO", "SILURIAN"), weatherSource = "NWS"),
     )
-
-    @Before
-    fun setup() {
-        tempDir = Files.createTempDirectory("desktop-source-compare")
-        db = DesktopWeatherDatabase(tempDir.resolve("weather.db")).apply { initialize() }
-        DesktopSourceViews.install(DesktopWeatherDao(db), executor = { it.run() })
-    }
-
-    @After
-    fun teardown() {
-        DesktopSourceViews.install(null)
-        tempDir.toFile().deleteRecursively()
-    }
 
     private fun seed(source: String, high: Float, low: Float, ageMs: Long, noonCloud: Int? = null, dayMax: Int? = null, dayOffset: Long = 1) {
         val today = LocalDate.now()
@@ -93,7 +109,7 @@ class DesktopForecastComparisonSourcesTest {
         val tomorrow = LocalDate.now().plusDays(1)
 
         composeTestRule.setContent {
-            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = config, initialDate = tomorrow, onClose = {})
+            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = config, initialDate = tomorrow, onClose = {}, ioDispatcher = ioDispatcher)
         }
         composeTestRule.waitForIdle()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -139,6 +155,7 @@ class DesktopForecastComparisonSourcesTest {
                 weatherDao = DesktopWeatherDao(db), config = config, initialDate = tomorrow, onClose = {},
                 // The sort is the window's own save (never the source): read it off that channel.
                 saves = DataWindowSaves(window = { saved += it.sourceCompareSort.orEmpty() }, sourceSwitch = {}),
+                ioDispatcher = ioDispatcher,
             )
         }
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -173,7 +190,7 @@ class DesktopForecastComparisonSourcesTest {
         composeTestRule.setContent {
             ForecastComparisonContent(
                 weatherDao = DesktopWeatherDao(db), config = config.copy(sourceCompareSort = "DAY_RAIN:desc"),
-                initialDate = tomorrow, onClose = {},
+                initialDate = tomorrow, onClose = {}, ioDispatcher = ioDispatcher,
             )
         }
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -194,7 +211,7 @@ class DesktopForecastComparisonSourcesTest {
         seed("SILURIAN", 64f, 53f, ageMs = 5 * 3_600_000L, dayOffset = 0)
         seed("SILURIAN", 66f, 50f, ageMs = 12 * 60_000L, dayOffset = 1)
         composeTestRule.setContent {
-            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = config, initialDate = LocalDate.now(), onClose = {})
+            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = config, initialDate = LocalDate.now(), onClose = {}, ioDispatcher = ioDispatcher)
         }
         composeTestRule.waitForIdle()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -226,6 +243,7 @@ class DesktopForecastComparisonSourcesTest {
                     saveLabels += label
                     liveConfig = resolveDesktopConfigSave(liveConfig, next, label).config
                 },
+                ioDispatcher = ioDispatcher,
             )
         }
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -263,7 +281,7 @@ class DesktopForecastComparisonSourcesTest {
         val tomorrow = LocalDate.now().plusDays(1)
         var liveConfig by mutableStateOf(config)
         composeTestRule.setContent {
-            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = liveConfig, initialDate = tomorrow, onClose = {})
+            ForecastComparisonContent(weatherDao = DesktopWeatherDao(db), config = liveConfig, initialDate = tomorrow, onClose = {}, ioDispatcher = ioDispatcher)
         }
         fun shown(text: String) = composeTestRule.onAllNodesWithText(text).fetchSemanticsNodes().isNotEmpty()
         composeTestRule.waitUntil(timeoutMillis = 10_000) { shown("Silur") }
@@ -293,6 +311,7 @@ class DesktopForecastComparisonSourcesTest {
                 config = config,
                 initialDate = LocalDate.now(),
                 onClose = {},
+                ioDispatcher = ioDispatcher,
             )
         }
         composeTestRule.waitUntil(timeoutMillis = 10_000) {
@@ -339,7 +358,7 @@ class DesktopForecastComparisonSourcesTest {
         var widthDp by mutableStateOf(1000)
         composeTestRule.setContent {
             Box(Modifier.width(widthDp.dp)) {
-                ForecastComparisonContent(weatherDao = dao, config = config, initialDate = today, onClose = {})
+                ForecastComparisonContent(weatherDao = dao, config = config, initialDate = today, onClose = {}, ioDispatcher = ioDispatcher)
             }
         }
         composeTestRule.waitUntil(timeoutMillis = 10_000) {

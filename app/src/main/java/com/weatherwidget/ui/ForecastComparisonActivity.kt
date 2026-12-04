@@ -1268,6 +1268,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
             }
             return
         }
+        // Free, non-blocking radar check (2-min throttle) even when forecasts are rate-limited.
+        com.weatherwidget.widget.AndroidUserRadarRefresh.trigger(this, reason = "user_refresh:history")
         val nowMs = System.currentTimeMillis()
         val stampKey = com.weatherwidget.widget.SettingsRefreshPartitionLoader.userRefreshKey(source.id, targetLat to targetLon)
         val lastRefresh = FetchMetadata.getLastUserRefreshTime(this, stampKey)

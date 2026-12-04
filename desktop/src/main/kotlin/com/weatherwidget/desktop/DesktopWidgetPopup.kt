@@ -102,6 +102,7 @@ internal fun WidgetPopup(
      * header's tick adds no wakeup. [nowOverrideMs] (tests) wins.
      */
     clockMs: Long? = null,
+    dataUpdateCount: Int = 0,
     onForecastDeltaPlaced: ((com.weatherwidget.shared.graph.ForecastDeltaLabel.Outcome) -> Unit)? = null,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
@@ -193,6 +194,7 @@ internal fun WidgetPopup(
                             observationsInView = dailyObservationsInView,
                             homeDateOffset = dailyHomeDateOffset,
                             onRegisterHomeKeyHandler = onRegisterHomeKeyHandler,
+                            dataUpdateCount = dataUpdateCount,
                         )
                     }
 

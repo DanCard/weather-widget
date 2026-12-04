@@ -434,6 +434,11 @@ class CurrentObservationsActivity : AppCompatActivity() {
             val lastRefresh = FetchMetadata.getLastUserRefreshTime(this@CurrentObservationsActivity, obsKey)
             when (val decision = UserRefreshThrottle.check(lastRefresh, nowMs, lastFetchMs = null)) {
                 is UserRefreshThrottle.Decision.Throttled -> {
+                    // Observations stay throttled, but still allow a free radar check (2-min throttle).
+                    com.weatherwidget.widget.AndroidUserRadarRefresh.trigger(
+                        this@CurrentObservationsActivity,
+                        reason = "user_refresh:observations",
+                    )
                     val notice = com.weatherwidget.shared.util.RefreshNotice.NotQueued(
                         com.weatherwidget.shared.util.RefreshNotice.Reason.RATE_LIMITED,
                         sourceName = source.name,
