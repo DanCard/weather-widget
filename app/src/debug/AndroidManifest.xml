@@ -47,6 +47,15 @@
                 <action android:name="com.weatherwidget.debug.TOUCH_ZONES" />
             </intent-filter>
         </receiver>
+        <receiver
+            android:name="com.weatherwidget.debug.DebugWidgetDumpReceiver"
+            android:enabled="true"
+            android:exported="true"
+            android:permission="android.permission.DUMP">
+            <intent-filter>
+                <action android:name="com.weatherwidget.debug.DUMP_WIDGETS" />
+            </intent-filter>
+        </receiver>
     </application>
 
 </manifest>

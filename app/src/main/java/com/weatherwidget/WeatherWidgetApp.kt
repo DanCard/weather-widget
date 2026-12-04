@@ -67,7 +67,7 @@ class WeatherWidgetApp : Application(), Configuration.Provider {
         // LegacyDefaultLocationMigration.consumePendingReport.
         runLegacyDefaultLocationMigration()
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-            OpportunisticUpdateJobService.scheduleOpportunisticUpdate(this)
+            OpportunisticUpdateJobService.scheduleOpportunisticUpdate(this, persistLog = false)
             // Arms the charging-constraint trigger that stands in for the undelivered
             // ACTION_POWER_CONNECTED broadcast. No-ops when already armed.
             PowerConnectedJobService.ensureScheduled(this)

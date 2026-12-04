@@ -901,4 +901,49 @@ settings = config.settings.copy(useCelsius = false)),
         assertEquals("sprinkles", yesterday.dailyRainLabelText)
         assertTrue(yesterday.dailyRainLabelIsRadar)
     }
+
+    @Test
+    fun `desktop persists DAILY_PRIOR_BARS on first render and transitions only`() {
+        val zone = java.time.ZoneId.systemDefault()
+        val dec3At1357 = LocalDateTime.parse("2026-12-03T13:57:00").atZone(zone).toInstant().toEpochMilli()
+        val dec4At0542 = LocalDateTime.parse("2026-12-04T05:42:00").atZone(zone).toInstant().toEpochMilli()
+        val forecast = snapshot(
+            daily = listOf(
+                DailyForecast("2026-12-04", 54.3f, 46.7f, "Clear", source = "OPEN_WEATHER_MAP", fetchedAt = dec4At0542),
+                DailyForecast("2026-12-07", 57.6f, 45.3f, "Clear", source = "OPEN_WEATHER_MAP", fetchedAt = dec4At0542),
+            ),
+            dailySnapshots = mapOf(
+                "2026-12-07" to listOf(
+                    DailyForecastSnapshot("2026-12-07", 58.1f, 44.3f, "Clear", fetchedAt = dec3At1357, lastConfirmedAt = dec3At1357),
+                ),
+            ),
+        ).copy(sourceId = "OPEN_WEATHER_MAP")
+        val cfg = config.copy(
+            dateOffset = 0,
+            settings = config.settings.copy(showFuturePriorForecast = true),
+        )
+        val dims = DesktopDailyForecastModel.dimensions(600, 400)
+        val captured = mutableListOf<Triple<String, String, String>>()
+        DesktopDailyForecastModel.priorBarChangeLog.clear()
+        com.weatherwidget.shared.util.AppLog.install { tag, message, level ->
+            captured.add(Triple(tag, level, message))
+        }
+        try {
+            buildModel(cfg, forecast, dims, LocalDateTime.parse("2026-12-04T05:45:00"))
+            buildModel(cfg, forecast, dims, LocalDateTime.parse("2026-12-04T05:47:00"))
+            val beforeCrossing = captured.filter { it.first == com.weatherwidget.shared.daily.PriorBarDiag.LOG_TAG }
+            println("DesktopDailyForecastModelTest prior logs before crossing: $beforeCrossing")
+            assertEquals("2-min repeat must not re-persist", 1, beforeCrossing.size)
+            assertEquals("INFO", beforeCrossing.single().second)
+            assertTrue(beforeCrossing.single().third.contains("2026-12-07:none(earliest=12-03T13:57>cutoff=12-03T05:45)"))
+
+            buildModel(cfg, forecast, dims, LocalDateTime.parse("2026-12-04T14:00:00"))
+            val afterCrossing = captured.filter { it.first == com.weatherwidget.shared.daily.PriorBarDiag.LOG_TAG }
+            println("DesktopDailyForecastModelTest prior logs after crossing: $afterCrossing")
+            assertEquals("crossing cutoff must persist transition", 2, afterCrossing.size)
+        } finally {
+            com.weatherwidget.shared.util.AppLog.resetToDefault()
+            DesktopDailyForecastModel.priorBarChangeLog.clear()
+        }
+    }
 }

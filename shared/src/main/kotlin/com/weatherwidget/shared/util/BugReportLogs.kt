@@ -39,6 +39,7 @@ object BugReportLogs {
         "COLD_START_PERF",
         "CLICK_WATCHDOG",
         HeaderFit.LOG_TAG,
+        com.weatherwidget.shared.daily.PriorBarDiag.LOG_TAG,
         "SOURCE_ORDER",
         "SOURCE_LIST_EDIT",
         "SETTINGS_REFRESH",

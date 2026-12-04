@@ -9,6 +9,7 @@ import android.util.Log
 import androidx.annotation.VisibleForTesting
 import com.weatherwidget.widget.handlers.CloudCoverDiagnosticRow
 import com.weatherwidget.widget.handlers.HeaderConstants
+import com.weatherwidget.widget.handlers.PriorBarDiagnosticRow
 import java.time.LocalDate
 
 object DailyForecastGraphRenderer {
@@ -196,10 +197,10 @@ object DailyForecastGraphRenderer {
         val isSunny: Boolean = false,
         val isRainy: Boolean = false,
         val isMixed: Boolean = false,
-        val isToday: Boolean = false,
-        val isPast: Boolean = false,
-        val isClimateNormal: Boolean = false,
-        val isSourceGapFallback: Boolean = false,
+        override val isToday: Boolean = false,
+        override val isPast: Boolean = false,
+        override val isClimateNormal: Boolean = false,
+        override val isSourceGapFallback: Boolean = false,
         /** True when this past day's solid line is a promoted forecast (no actuals) — render as forecast. */
         val solidIsForecastFallback: Boolean = false,
         val dashedLineHigh: Float? = null,
@@ -214,8 +215,8 @@ object DailyForecastGraphRenderer {
          * color). See DailyActualsEstimator.TodayTripleLineValues.hasActualLow.
          */
         val todayHasActualLow: Boolean = false,
-        val snapshotHigh: Float? = null,
-        val snapshotLow: Float? = null,
+        override val snapshotHigh: Float? = null,
+        override val snapshotLow: Float? = null,
         val snapshotIconRes: Int? = null,
         /** The "yesterday's forecast" bar's rain chance (shared AdaptiveBarStrokes.priorBarRainPercent). */
         val priorBarRainPercent: Int? = null,
@@ -232,9 +233,13 @@ object DailyForecastGraphRenderer {
          * The left ("yesterday's forecast") bar is a stand-in — drawn dashed (StandInBarStyle): today's
          * pick last confirmed over a day before its anchor, or a past day's side fetched after it.
          */
-        val snapshotIsStale: Boolean = false,
+        override val snapshotIsStale: Boolean = false,
         /** Shared DailyColumn.futurePriorBarDrawn: a future column draws its "forecast from 24 h ago" left bar. */
-        val futurePriorBarDrawn: Boolean = false,
+        override val futurePriorBarDrawn: Boolean = false,
+        /** Compact prior-bar provenance from shared DailyColumn.priorBarDiag. */
+        override val priorBarDiag: String? = null,
+        /** Structural prior-bar signature from shared DailyColumn.priorBarSignature. */
+        override val priorBarSignature: String? = null,
         /** A past day's right (settled forecast) bar has a fallback side (PastDayForecastOverlay) — dashed. */
         val forecastIsFallback: Boolean = false,
         /** This past day's actuals were measured at a previous site (PreviousSiteHistory) — drawn dashed. */
@@ -245,7 +250,7 @@ object DailyForecastGraphRenderer {
         val printsWholeHighDegrees: Boolean = printsWholeDegrees,
         /** The high is the climate normal's: the bar's top half is green (shared AdaptiveBarStrokes). */
         val highIsClimateNormal: Boolean = false,
-    ) : CloudCoverDiagnosticRow
+    ) : CloudCoverDiagnosticRow, PriorBarDiagnosticRow
 
     fun renderGraph(
         context: Context,

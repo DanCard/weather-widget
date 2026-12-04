@@ -208,8 +208,13 @@ class OpportunisticUpdateJobService : JobService() {
         /**
          * Schedule opportunistic UI updates using JobScheduler.
          * Only available on Android 8+.
+         *
+         * @param persistLog when false (used from [WeatherWidgetApp.onCreate]), skips the async
+         *   `app_logs` DB write so process startup never opens `WeatherDatabase` before the first
+         *   widget paint or before a Robolectric test installs its test DB (and avoids racing
+         *   Robolectric's `DefaultNativeRuntimeLoader` across sandboxes on `Dispatchers.IO`).
          */
-        fun scheduleOpportunisticUpdate(context: Context) {
+        fun scheduleOpportunisticUpdate(context: Context, persistLog: Boolean = true) {
             if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O) {
                 return
             }
@@ -227,13 +232,15 @@ class OpportunisticUpdateJobService : JobService() {
                     "Opportunistic update job not scheduled: charging=${powerState.isCharging} " +
                         "battery=${powerState.batteryLevel}% cutoff=${CurrentTempFetchPolicy.OPPORTUNISTIC_MIN_BATTERY_PERCENT}%",
                 )
-                writeLog(
-                    context,
-                    "outcome=not_scheduled_battery_cutoff charging=${powerState.isCharging} " +
-                        "battery=${powerState.batteryLevel} " +
-                        "cutoff=${CurrentTempFetchPolicy.OPPORTUNISTIC_MIN_BATTERY_PERCENT}",
-                    "INFO",
-                )
+                if (persistLog) {
+                    writeLog(
+                        context,
+                        "outcome=not_scheduled_battery_cutoff charging=${powerState.isCharging} " +
+                            "battery=${powerState.batteryLevel} " +
+                            "cutoff=${CurrentTempFetchPolicy.OPPORTUNISTIC_MIN_BATTERY_PERCENT}",
+                        "INFO",
+                    )
+                }
                 return
             }
 
@@ -259,20 +266,24 @@ class OpportunisticUpdateJobService : JobService() {
                         "${CurrentTempFetchPolicy.OPPORTUNISTIC_INTERVAL_MINUTES} minutes " +
                         "charging=${powerState.isCharging} battery=${powerState.batteryLevel}%",
                 )
-                writeLog(
-                    context,
-                    "outcome=scheduled intervalMin=${CurrentTempFetchPolicy.OPPORTUNISTIC_INTERVAL_MINUTES} " +
-                        "charging=${powerState.isCharging} battery=${powerState.batteryLevel}",
-                    "INFO",
-                )
+                if (persistLog) {
+                    writeLog(
+                        context,
+                        "outcome=scheduled intervalMin=${CurrentTempFetchPolicy.OPPORTUNISTIC_INTERVAL_MINUTES} " +
+                            "charging=${powerState.isCharging} battery=${powerState.batteryLevel}",
+                        "INFO",
+                    )
+                }
             } else {
                 Log.e(TAG, "Failed to schedule opportunistic update job")
-                writeLog(
-                    context,
-                    "outcome=schedule_failed result=$result charging=${powerState.isCharging} " +
-                        "battery=${powerState.batteryLevel}",
-                    "ERROR",
-                )
+                if (persistLog) {
+                    writeLog(
+                        context,
+                        "outcome=schedule_failed result=$result charging=${powerState.isCharging} " +
+                            "battery=${powerState.batteryLevel}",
+                        "ERROR",
+                    )
+                }
             }
         }
 

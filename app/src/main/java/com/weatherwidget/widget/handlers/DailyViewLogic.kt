@@ -168,7 +168,7 @@ object DailyViewLogic {
             radar = radar,
             cloudCoverHour = cloudCoverHour,
         )
-        Log.d(TAG, "$caller: date=$date shown=${shown != null} older=${olderRows.size} icon=${column.iconName}")
+        Log.d(TAG, "$caller: date=$date shown=${shown != null} older=${olderRows.size} icon=${column.iconName} prior=${column.priorBarDiag}")
         return column to shown
     }
 
@@ -588,6 +588,8 @@ object DailyViewLogic {
                         snapshotIconRes = column.snapshotIconName?.let(WeatherIconMapper::fromIconName),
                         snapshotIsStale = column.snapshotIsStale,
                         futurePriorBarDrawn = column.futurePriorBarDrawn,
+                        priorBarDiag = column.priorBarDiag,
+                        priorBarSignature = column.priorBarSignature,
                         priorBarRainPercent = column.priorBarRainPercent,
                         forecastIsFallback = column.forecastIsFallback,
                         actualsFromOtherSite = column.actualsFromOtherSite,

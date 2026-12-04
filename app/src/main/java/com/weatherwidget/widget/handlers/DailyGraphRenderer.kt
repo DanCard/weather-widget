@@ -189,6 +189,8 @@ internal object DailyGraphRenderer {
             visibleDates = displayDays.map { it.date },
             cloudDays = displayDays,
             hourlyForecasts = ctx.hourlyForecasts,
+            priorDays = displayDays,
+            showFuturePriorBar = ctx.stateManager.showFuturePriorForecast(),
         )
         logGraphDayIconDetails(
             context = ctx.context,

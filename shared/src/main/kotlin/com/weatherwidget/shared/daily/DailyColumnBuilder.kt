@@ -130,6 +130,10 @@ data class DailyColumn(
      * plans/261111-daily-bar-morning-fog.md
      */
     val fog: com.weatherwidget.shared.fog.MorningFog? = null,
+    /** Compact provenance of the column's left ("yesterday's forecast") bar (logcat/console & change-gated app_logs). */
+    val priorBarDiag: String? = null,
+    /** Structural prior-bar signature for [PriorBarChangeLog] (excludes ticking `cutoff=` clock). */
+    val priorBarSignature: String? = null,
 ) {
     /**
      * This column's temperature labels print whole degrees: a day after today showing a provider's
@@ -268,12 +272,11 @@ object DailyColumnBuilder {
         // row is a candidate: an unchanged forecast is stored once and re-stamped, so it may be the
         // version that was current a day ago.
         val nowMs = now.atZone(zone).toInstant().toEpochMilli()
-        val futurePick = if (
-            showFuturePriorBar && !isPast && !isToday && forecast != null &&
-            !forecast.isClimateNormal && forecast.source != WeatherSource.GENERIC_GAP.id
-        ) {
+        val futureCandidates = snapshots + listOfNotNull(shownAsSnapshot)
+        val isClimateOrGap = forecast == null || forecast.isClimateNormal || forecast.source == WeatherSource.GENERIC_GAP.id
+        val futurePick = if (showFuturePriorBar && !isPast && !isToday && !isClimateOrGap) {
             PriorDayForecast.selectAsOf(
-                snapshots + listOfNotNull(shownAsSnapshot), nowMs,
+                futureCandidates, nowMs,
                 fetchedAt = { it.fetchedAt }, high = { it.highTemp }, low = { it.lowTemp },
                 lastConfirmedAt = { it.lastConfirmedAt },
             )
@@ -608,6 +611,30 @@ object DailyColumnBuilder {
             else -> null
         }
 
+        val todaySnapshotIsStale = isToday && PriorDayForecast.isPickStale(todayPick, date, zone) { it.lastConfirmedAt }
+        val priorBarEntry = when {
+            isPast -> PriorBarDiag.formatPast(
+                pastPrior = pastPrior,
+                frozenHigh = actual?.priorForecastHighTemp,
+                frozenLow = actual?.priorForecastLowTemp,
+                candidateCount = snapshots.size,
+            )
+            isToday -> PriorBarDiag.formatToday(
+                pick = todayPick,
+                isStale = todaySnapshotIsStale,
+                zone = zone,
+            )
+            else -> PriorBarDiag.formatFuture(
+                showFuturePriorBar = showFuturePriorBar,
+                isClimateOrGap = isClimateOrGap,
+                pick = futurePick,
+                isStale = futurePriorStale,
+                candidates = futureCandidates,
+                nowMs = nowMs,
+                zone = zone,
+            )
+        }
+
         return DailyColumn(
             date = date,
             label = label,
@@ -645,7 +672,7 @@ object DailyColumnBuilder {
             isPast = isPast,
             solidIsForecastFallback = solidIsForecastFallback,
             snapshotIsStale = (isPast && pastPrior?.isFallback == true) ||
-                isToday && PriorDayForecast.isPickStale(todayPick, date, zone) { it.lastConfirmedAt } ||
+                todaySnapshotIsStale ||
                 futurePriorStale,
             forecastIsFallback = forecastIsFallback,
             actualsFromOtherSite = isPast && !solidIsForecastFallback && actual?.isActualsBorrowed == true,
@@ -673,6 +700,8 @@ object DailyColumnBuilder {
             lowSettled = lowSettled,
             futurePriorBarDrawn = futurePriorBarDrawn,
             fog = resolveFog(date, actual, forecast, hourly, displaySourceId, now, centerLat, centerLon),
+            priorBarDiag = priorBarEntry.diag,
+            priorBarSignature = priorBarEntry.signature,
         )
     }
 

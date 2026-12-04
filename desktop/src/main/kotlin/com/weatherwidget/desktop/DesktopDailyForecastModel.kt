@@ -62,6 +62,7 @@ object DesktopDailyForecastModel {
      * Tunable — raise/lower if columns feel too cramped at full zoom-out.
      */
     private const val DAILY_MAX_EXTRA_HISTORY = 14
+    internal val priorBarChangeLog = com.weatherwidget.shared.daily.PriorBarChangeLog()
 
     fun dimensions(widthDp: Int, heightDp: Int): DesktopWidgetDimensions {
         val cols = DailyLayoutConstants.columnsForWidthDp(widthDp, MAX_DESKTOP_DAILY_COLUMNS)
@@ -165,6 +166,44 @@ object DesktopDailyForecastModel {
                 radar = radarByDate[date],
                 cloudCoverHour = config.settings.cloudCoverHour,
             )
+        }
+        val showFuturePrior = config.settings.showFuturePriorForecast
+        val priorRows = days.map { col ->
+            com.weatherwidget.shared.daily.PriorBarDiag.Row(
+                date = col.date,
+                daysFromToday = col.daysFromToday,
+                isPast = col.isPast,
+                isToday = col.isToday,
+                isClimateOrGap = col.isClimateNormal || col.forecast?.source == com.weatherwidget.data.model.WeatherSource.GENERIC_GAP.id,
+                priorDrawn = if (col.isPast || col.isToday) {
+                    col.snapshotHigh != null && col.snapshotLow != null
+                } else {
+                    col.futurePriorBarDrawn
+                },
+                isDashed = col.snapshotIsStale,
+                diag = col.priorBarDiag,
+                signature = col.priorBarSignature,
+            )
+        }
+        val priorSummary = com.weatherwidget.shared.daily.PriorBarDiag.summary(priorRows, showFuturePrior)
+        Log.d(
+            TAG,
+            "dailyPrior source=${forecast.sourceId} $priorSummary cols=${days.joinToString(" ") { "${it.date}=${it.priorBarDiag}" }}",
+        )
+        if (priorRows.isNotEmpty()) {
+            val changeKey = "desktop|${forecast.sourceId}"
+            val sig = com.weatherwidget.shared.daily.PriorBarDiag.signature(priorRows, showFuturePrior)
+            if (priorBarChangeLog.shouldPersist(changeKey, sig)) {
+                com.weatherwidget.shared.util.AppLog.i(
+                    com.weatherwidget.shared.daily.PriorBarDiag.LOG_TAG,
+                    com.weatherwidget.shared.daily.PriorBarDiag.persistMessage(
+                        scopeLabel = "desktop",
+                        sourceId = forecast.sourceId,
+                        rows = priorRows,
+                        showFuturePriorBar = showFuturePrior,
+                    ),
+                )
+            }
         }
         val nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
         val overlayFlags =

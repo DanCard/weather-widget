@@ -93,6 +93,21 @@ to `app_logs` at INFO (a key event, so it reaches `logs.tsv` for 72 h); desktop 
 rule. The report also lists each widget's latest decision (`header: daily 384dp buttons=SHOWN 3`,
 or `not rendered since app process start`).
 
+Daily prior-forecast ("yesterday's forecast") bars: every daily render logs per-column `prior=`
+provenance to logcat (`DailyViewLogic: prepareGraphDays: ... prior=...`) / desktop console
+(`DesktopDailyModel: dailyPrior ...`) and a rollup (`prior=5/7(dashed=3,missing=...)`) on
+`DAILY_RENDER`. The shared `PriorBarChangeLog` persists a `DAILY_PRIOR_BARS` row at INFO to
+`app_logs` (a 72 h bug-report key event, like `HEADER_FIT`) only on the first render per
+widget/desktop + source in a process and whenever the structural state changes (excluding the
+ticking `cutoff=` clock, so missing future bars do not re-log every 2-min repaint). To inspect fetch
+gaps, enable/disable transitions (`SOURCE_ORDER`, `SOURCE_LIST_EDIT`, `SOURCE_FETCH_GATE`), and
+per-day `PriorDayForecast` cutoffs in one read-only command:
+
+```bash
+scripts/inspect-prior-bars.py --serial <serial> --source OWM
+scripts/inspect-prior-bars.py --db ~/.local/share/weather-widget/weather.db --source OWM
+```
+
 `adb` warnings can corrupt redirected PNG output on some setups. Convert before viewing:
 
 ```bash
@@ -253,6 +268,11 @@ $ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.TOUCH_ZONES \
   -n com.weatherwidget/com.weatherwidget.debug.DebugTouchZoneReceiver --ez enabled true
 $ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.TOUCH_ZONES \
   -n com.weatherwidget/com.weatherwidget.debug.DebugTouchZoneReceiver --ez enabled false
+# Replay WidgetViewsHistory into cache/debug_widgets/widget-<id>.png (and manifest.txt) without
+# touching the screen or leaving a foreground app; pass --ei appWidgetId <id> for a single widget.
+$ADB -s <serial> shell am broadcast -a com.weatherwidget.debug.DUMP_WIDGETS \
+  -n com.weatherwidget/com.weatherwidget.debug.DebugWidgetDumpReceiver
+$ADB -s <serial> exec-out run-as com.weatherwidget cat cache/debug_widgets/widget-<id>.png > /tmp/widget-<id>.png
 ```
 
 `FULL_SYNC` enqueues through `WidgetWorkScheduler.enqueueForcedSync` with KEEP, so it never cancels a

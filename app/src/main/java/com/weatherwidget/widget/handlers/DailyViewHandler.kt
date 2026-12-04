@@ -816,6 +816,8 @@ object DailyViewHandler : WidgetViewHandler {
         visibleDates: List<LocalDate>,
         cloudDays: List<CloudCoverDiagnosticRow>? = null,
         hourlyForecasts: List<HourlyForecastEntity>? = null,
+        priorDays: List<PriorBarDiagnosticRow>? = null,
+        showFuturePriorBar: Boolean = false,
     ) = DailyRenderLogger.logDailyRenderSummary(
         appLogDao = appLogDao,
         appWidgetId = appWidgetId,
@@ -829,6 +831,8 @@ object DailyViewHandler : WidgetViewHandler {
         visibleDates = visibleDates,
         cloudDays = cloudDays,
         hourlyForecasts = hourlyForecasts,
+        priorDays = priorDays,
+        showFuturePriorBar = showFuturePriorBar,
     )
 
     internal fun buildCloudCoverDiagnostic(

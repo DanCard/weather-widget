@@ -289,7 +289,7 @@ class HourlyZoomSpanSettingRoboTest {
 
     private fun launchSettings(block: (SettingsActivity) -> Unit) {
         ActivityScenario.launch<SettingsActivity>(Intent(context, SettingsActivity::class.java))
-            .onActivity(block)
+            .use { it.onActivity(block) }
     }
 
     /**

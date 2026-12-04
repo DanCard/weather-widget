@@ -4,6 +4,8 @@ import com.weatherwidget.data.local.AppLogDao
 import com.weatherwidget.data.local.HourlyForecastEntity
 import com.weatherwidget.data.local.log
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.daily.PriorBarChangeLog
+import com.weatherwidget.shared.daily.PriorBarDiag
 import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
@@ -13,6 +15,8 @@ import java.time.ZoneId
  * Extracted from [DailyViewHandler].
  */
 internal object DailyRenderLogger {
+
+    internal val priorBarChangeLog = PriorBarChangeLog()
 
     suspend fun logDailyRenderSummary(
         appLogDao: AppLogDao,
@@ -27,6 +31,8 @@ internal object DailyRenderLogger {
         visibleDates: List<LocalDate>,
         cloudDays: List<CloudCoverDiagnosticRow>? = null,
         hourlyForecasts: List<HourlyForecastEntity>? = null,
+        priorDays: List<PriorBarDiagnosticRow>? = null,
+        showFuturePriorBar: Boolean = false,
     ) {
         val mode = if (useGraph) "GRAPH" else "TEXT"
         val datesSummary = visibleDates.joinToString(",").ifEmpty { "<none>" }
@@ -34,13 +40,49 @@ internal object DailyRenderLogger {
         val cloudSummary = if (cloudDays != null) {
             " " + buildCloudCoverDiagnostic(cloudDays, hourlyForecasts, displaySource)
         } else ""
+        val priorRows = priorDays?.map(::toPriorRow)
+        val priorSummary = if (priorRows != null) {
+            " " + PriorBarDiag.summary(priorRows, showFuturePriorBar)
+        } else ""
         appLogDao.log(
             tag,
-            "widget=$appWidgetId mode=$mode offset=$dateOffset cols=$numColumns rows=$numRows skipYesterday=$skipYesterday center=$centerDate source=${displaySource.id} days=${visibleDates.size} dates=$datesSummary$cloudSummary",
+            "widget=$appWidgetId mode=$mode offset=$dateOffset cols=$numColumns rows=$numRows skipYesterday=$skipYesterday center=$centerDate source=${displaySource.id} days=${visibleDates.size} dates=$datesSummary$cloudSummary$priorSummary",
             // Every daily render is a trace; only an empty one is an event worth keeping.
             if (visibleDates.isEmpty()) "DEBUG" else "VERBOSE",
         )
+        if (priorRows != null && priorRows.isNotEmpty()) {
+            val changeKey = "widget-$appWidgetId|${displaySource.id}"
+            val sig = PriorBarDiag.signature(priorRows, showFuturePriorBar)
+            if (priorBarChangeLog.shouldPersist(changeKey, sig)) {
+                appLogDao.log(
+                    PriorBarDiag.LOG_TAG,
+                    PriorBarDiag.persistMessage("widget=$appWidgetId", displaySource.id, priorRows, showFuturePriorBar),
+                    "INFO",
+                )
+            }
+        }
     }
+
+    fun buildPriorBarDiagnostic(
+        priorDays: List<PriorBarDiagnosticRow>,
+        showFuturePriorBar: Boolean,
+    ): String = PriorBarDiag.summary(priorDays.map(::toPriorRow), showFuturePriorBar)
+
+    private fun toPriorRow(day: PriorBarDiagnosticRow): PriorBarDiag.Row = PriorBarDiag.Row(
+        date = day.date,
+        daysFromToday = day.daysFromToday,
+        isPast = day.isPast,
+        isToday = day.isToday,
+        isClimateOrGap = day.isClimateNormal || day.isSourceGapFallback,
+        priorDrawn = if (day.isPast || day.isToday) {
+            day.snapshotHigh != null && day.snapshotLow != null
+        } else {
+            day.futurePriorBarDrawn
+        },
+        isDashed = day.snapshotIsStale,
+        diag = day.priorBarDiag,
+        signature = day.priorBarSignature,
+    )
 
     fun buildCloudCoverDiagnostic(
         cloudDays: List<CloudCoverDiagnosticRow>,
