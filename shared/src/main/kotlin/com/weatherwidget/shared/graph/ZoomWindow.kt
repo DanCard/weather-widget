@@ -17,11 +17,9 @@ object HourlyZoomRules {
     const val MAX_NARROW_SPAN_HOURS = 8
 
     /**
-     * Span for a fresh install. Before this setting existed NARROW was a fixed 4h (2 back / 2
-     * forward); 5h is a deliberate widening, so installs with no stored preference — new *and*
-     * existing — open the tight view one hour wider than they used to.
+     * Span for a fresh install: 4h (2 back / 2 forward).
      */
-    const val DEFAULT_NARROW_SPAN_HOURS = 5
+    const val DEFAULT_NARROW_SPAN_HOURS = 4
 
     fun clampNarrowSpan(hours: Int): Int =
         hours.coerceIn(MIN_NARROW_SPAN_HOURS, MAX_NARROW_SPAN_HOURS)

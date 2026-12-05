@@ -99,6 +99,7 @@ class HardcodedUserFacingStringTest {
                     "TomorrowIoActuals desktop default; Android resolves R.string.station_name_tomorrow_five_minute_history",
                 "synoptic: no token configured" to "SynopticObservationFetcher error reason (diagnostic)",
                 "API Keys" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
+                "Cloud cover measurement hour" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Daily View — Today Column" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Data Usage" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Location" to "SettingsSection canonical title (English, localized on Android via strings.xml)",

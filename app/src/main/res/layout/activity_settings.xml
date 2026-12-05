@@ -298,6 +298,108 @@
                     android:textSize="13sp" />
             </LinearLayout>
 
+            <!-- Cloud Cover Measurement Hour Section
+                 Slider 8am–8pm, button sets any 0..23 current hour.
+                 plans/261203-cloud-cover-measurement-hour-setting.md -->
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="8dp"
+                android:layout_marginBottom="8dp"
+                android:text="@string/cloud_cover_hour_label"
+                android:tag="settings_section"
+                android:textColor="@color/widget_text_primary"
+                android:textSize="16sp"
+                android:textStyle="bold" />
+
+            <TextView
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="8dp"
+                android:text="@string/cloud_cover_hour_description"
+                android:textColor="@color/widget_text_secondary"
+                android:textSize="14sp" />
+
+            <LinearLayout
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:layout_marginBottom="24dp"
+                android:background="@drawable/bg_surface_card"
+                android:orientation="vertical"
+                android:padding="16dp">
+
+                <TextView
+                    android:id="@+id/cloud_cover_hour_value"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginBottom="4dp"
+                    android:textColor="@color/widget_text_primary"
+                    android:textSize="15sp"
+                    android:textStyle="bold"
+                    tools:text="12pm (noon)" />
+
+                <SeekBar
+                    android:id="@+id/cloud_cover_hour_seekbar"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:max="12" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal">
+
+                    <TextView
+                        android:id="@+id/cloud_cover_hour_min"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:textColor="@color/widget_text_secondary"
+                        android:textSize="12sp"
+                        tools:text="8am" />
+
+                    <TextView
+                        android:id="@+id/cloud_cover_hour_max"
+                        android:layout_width="0dp"
+                        android:layout_height="wrap_content"
+                        android:layout_weight="1"
+                        android:gravity="end"
+                        android:textColor="@color/widget_text_secondary"
+                        android:textSize="12sp"
+                        tools:text="8pm" />
+                </LinearLayout>
+
+                <Button
+                    android:id="@+id/cloud_cover_hour_current_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="12dp"
+                    android:background="@drawable/rounded_button_blue"
+                    android:paddingStart="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="10dp"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp"
+                    tools:text="Set to current hour (1pm)" />
+
+                <Button
+                    android:id="@+id/cloud_cover_hour_default_button"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:background="@drawable/rounded_button_navy"
+                    android:paddingStart="12dp"
+                    android:paddingTop="10dp"
+                    android:paddingEnd="12dp"
+                    android:paddingBottom="10dp"
+                    android:text="@string/cloud_cover_hour_default_button"
+                    android:textAllCaps="false"
+                    android:textColor="#FFFFFF"
+                    android:textSize="15sp" />
+            </LinearLayout>
+
             <!-- Hourly Zoom Section -->
             <TextView
                 android:layout_width="wrap_content"
@@ -334,7 +436,7 @@
                     android:textColor="@color/widget_text_primary"
                     android:textSize="15sp"
                     android:textStyle="bold"
-                    tools:text="5 hours · scrolls 1 per tap" />
+                    tools:text="4 hours · scrolls 1 per tap" />
 
                 <SeekBar
                     android:id="@+id/hourly_zoom_seekbar"
@@ -559,103 +661,6 @@
                         android:layout_width="wrap_content"
                         android:layout_height="wrap_content" />
                 </LinearLayout>
-
-                <View
-                    android:layout_width="match_parent"
-                    android:layout_height="1dp"
-                    android:layout_marginTop="16dp"
-                    android:background="@color/widget_text_secondary"
-                    android:alpha="0.2" />
-
-                <!-- Daily cloud-cover measurement hour: slider 8am–8pm, button sets any 0..23 current hour.
-                     plans/261203-cloud-cover-measurement-hour-setting.md -->
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="16dp"
-                    android:text="@string/cloud_cover_hour_label"
-                    android:textColor="@color/widget_text_primary"
-                    android:textSize="15sp" />
-
-                <TextView
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="2dp"
-                    android:layout_marginBottom="8dp"
-                    android:text="@string/cloud_cover_hour_description"
-                    android:textColor="@color/widget_text_secondary"
-                    android:textSize="13sp" />
-
-                <TextView
-                    android:id="@+id/cloud_cover_hour_value"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginBottom="4dp"
-                    android:textColor="@color/widget_text_primary"
-                    android:textSize="15sp"
-                    android:textStyle="bold"
-                    tools:text="12pm (noon)" />
-
-                <SeekBar
-                    android:id="@+id/cloud_cover_hour_seekbar"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:max="12" />
-
-                <LinearLayout
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:orientation="horizontal">
-
-                    <TextView
-                        android:id="@+id/cloud_cover_hour_min"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:textColor="@color/widget_text_secondary"
-                        android:textSize="12sp"
-                        tools:text="8am" />
-
-                    <TextView
-                        android:id="@+id/cloud_cover_hour_max"
-                        android:layout_width="0dp"
-                        android:layout_height="wrap_content"
-                        android:layout_weight="1"
-                        android:gravity="end"
-                        android:textColor="@color/widget_text_secondary"
-                        android:textSize="12sp"
-                        tools:text="8pm" />
-                </LinearLayout>
-
-                <Button
-                    android:id="@+id/cloud_cover_hour_current_button"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="12dp"
-                    android:background="@drawable/rounded_button_blue"
-                    android:paddingStart="12dp"
-                    android:paddingTop="10dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="10dp"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp"
-                    tools:text="Set to current hour (1pm)" />
-
-                <Button
-                    android:id="@+id/cloud_cover_hour_default_button"
-                    android:layout_width="match_parent"
-                    android:layout_height="wrap_content"
-                    android:layout_marginTop="8dp"
-                    android:background="@drawable/rounded_button_navy"
-                    android:paddingStart="12dp"
-                    android:paddingTop="10dp"
-                    android:paddingEnd="12dp"
-                    android:paddingBottom="10dp"
-                    android:text="@string/cloud_cover_hour_default_button"
-                    android:textAllCaps="false"
-                    android:textColor="#FFFFFF"
-                    android:textSize="15sp" />
             </LinearLayout>
 
             <!-- Personal Weather Stations Section -->

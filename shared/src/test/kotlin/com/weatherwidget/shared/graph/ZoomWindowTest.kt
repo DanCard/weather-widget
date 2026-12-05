@@ -68,12 +68,15 @@ class ZoomWindowTest {
     }
 
     @Test
-    fun `default span is 5 hours`() {
-        assertEquals(5, HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS)
-        val default = ZoomStage.NARROW.window()
-        assertEquals(3L, default.backHours)
-        assertEquals(2L, default.forwardHours)
-        assertEquals(1, default.navJump)
+    fun `default narrow span is within legal range and matches no-arg window`() {
+        assertTrue(
+            HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS in
+                HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS,
+        )
+        assertEquals(
+            ZoomStage.NARROW.window(HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS),
+            ZoomStage.NARROW.window(),
+        )
     }
 
     @Test

@@ -362,6 +362,17 @@ internal fun SettingsWindow(
                             DominantTempNotifyToggle(watchStore = watchStore)
                         }
 
+                        // Cloud cover measurement hour -- matches Android's R.string.cloud_cover_hour_label.
+                        SettingsCard(title = SettingsSection.CLOUD_COVER_HOUR.title) {
+                            CloudCoverHourSetting(
+                                hour = currentConfig.settings.cloudCoverHour,
+                                nowMsProvider = nowMsProvider,
+                                onChanged = { newHour ->
+                                    updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(cloudCoverHour = newHour)))
+                                },
+                            )
+                        }
+
                         // Hourly Zoom -- matches Android's R.string.hourly_zoom_title.
                         SettingsCard(title = SettingsSection.HOURLY_ZOOM.title) {
                             HourlyZoomSpan(
@@ -408,17 +419,6 @@ internal fun SettingsWindow(
                                 checked = currentConfig.settings.showFuturePriorForecast,
                                 testTag = "future_prior_forecast_switch",
                             ) { updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(showFuturePriorForecast = it))) }
-                            HorizontalDivider(
-                                modifier = Modifier.padding(vertical = 8.dp),
-                                color = MaterialTheme.colorScheme.outlineVariant.copy(alpha = 0.5f),
-                            )
-                            CloudCoverHourSetting(
-                                hour = currentConfig.settings.cloudCoverHour,
-                                nowMsProvider = nowMsProvider,
-                                onChanged = { newHour ->
-                                    updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(cloudCoverHour = newHour)))
-                                },
-                            )
                         }
 
                         // Personal Weather Stations
@@ -769,11 +769,6 @@ private fun CloudCoverHourSetting(
         java.time.Instant.ofEpochMilli(nowMsProvider()).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime(),
     )
     Column(modifier = Modifier.fillMaxWidth()) {
-        Text(
-            text = "Cloud cover measurement hour",
-            style = MaterialTheme.typography.bodyLarge,
-        )
-        Spacer(Modifier.height(2.dp))
         IntSliderSetting(
             description = "Hour of the day used to measure cloud cover for daily bars, icons, and the source comparison table. Default is noon.",
             spec = DisplaySettings.CLOUD_COVER_HOUR_SLIDER,

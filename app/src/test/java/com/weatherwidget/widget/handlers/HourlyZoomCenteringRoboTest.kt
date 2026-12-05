@@ -101,40 +101,25 @@ class HourlyZoomCenteringRoboTest {
             zoom = ZoomStage.NARROW.window(span),
         ).map(HourData::label)
 
-        // Back-heavy split: 4h reads 2 back / 2 forward, 8h reads 4 back / 4 forward. Both edge marks
-        // belong to the view, so a span of n hours yields n+1 labels covering n hours — the number the
-        // user counts is the coverage, not the marks (see SharedNarrowSpanDisplayedHoursTest).
+        // Back-heavy split: 4h reads 2 back / 2 forward, 5h reads 3 back / 2 forward, 8h reads
+        // 4 back / 4 forward. Both edge marks belong to the view, so a span of n hours yields n+1
+        // labels covering n hours — the number the user counts is the coverage, not the marks
+        // (see SharedNarrowSpanDisplayedHoursTest).
         assertEquals(listOf("10a", "11a", "12p", "1p", "2p"), labelsAtSpan(4))
+        assertEquals(listOf("9a", "10a", "11a", "12p", "1p", "2p"), labelsAtSpan(5))
         assertEquals(listOf("8a", "9a", "10a", "11a", "12p", "1p", "2p", "3p", "4p"), labelsAtSpan(8))
         assertEquals(9, labelsAtSpan(8).size)
         assertEquals(5, labelsAtSpan(4).size)
     }
 
-    @Test
-    fun `default narrow window is five hours reading three back`() {
-        // Guards the shipped default specifically: 5h = 3 back / 2 forward around 12p, drawn as six
-        // marks (9a..2p) covering five hours.
-        val labels = buildHourDataList(
-            hourlyForecasts = sampleHourlyForecasts(),
-            centerTime = LocalDateTime.of(2026, 3, 15, 12, 0),
-            numColumns = 9,
-            displaySource = WeatherSource.NWS,
-            zoom = ZoomStage.NARROW.window(),
-        ).map(HourData::label)
-
-        assertEquals(listOf("9a", "10a", "11a", "12p", "1p", "2p"), labels)
-    }
-
     /**
-     * All three hourly graphs must frame the selected hour identically at the default NARROW span.
-     *
-     * That default is 5h and splits back-heavy (3 back / 2 forward), so the anchor hour sits at
-     * index 3 of the six marks — left of the list's midpoint, not on it. The window leans into
-     * history deliberately; see ZoomStage.window.
+     * All three hourly graphs must frame the selected hour identically at the default NARROW span:
+     * totalSpanHours + 1 marks with the anchor hour at index [ZoomWindow.backHours].
      */
     private fun assertCenteredLabel(labels: List<String>, expected: String) {
-        assertEquals(listOf("9a", "10a", "11a", "12p", "1p", "2p"), labels)
-        assertEquals(expected, labels[3])
+        val window = ZoomStage.NARROW.window()
+        assertEquals(window.totalSpanHours.toInt() + 1, labels.size)
+        assertEquals(expected, labels[window.backHours.toInt()])
     }
 
     private fun sampleHourlyForecasts(count: Int = 48): List<HourlyForecastEntity> {

@@ -32,4 +32,15 @@ class SettingsSectionTest {
         assertEquals(android - desktop.toSet(), listOf(SettingsSection.LANGUAGE))
         assertTrue((desktop - android.toSet()).isEmpty())
     }
+
+    @Test
+    fun `cloud cover measurement hour precedes hourly zoom on both platforms`() {
+        Platform.entries.forEach { platform ->
+            val order = SettingsSection.forPlatform(platform)
+            val cloudIdx = order.indexOf(SettingsSection.CLOUD_COVER_HOUR)
+            val zoomIdx = order.indexOf(SettingsSection.HOURLY_ZOOM)
+            assertTrue("$platform missing CLOUD_COVER_HOUR", cloudIdx >= 0)
+            assertTrue("$platform CLOUD_COVER_HOUR should precede HOURLY_ZOOM", cloudIdx < zoomIdx)
+        }
+    }
 }

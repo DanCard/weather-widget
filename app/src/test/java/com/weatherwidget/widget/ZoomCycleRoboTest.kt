@@ -311,7 +311,8 @@ class ZoomCycleRoboTest {
         val baseOffset = 0
         stateManager.setHourlyOffset(testWidgetId, baseOffset)
 
-        val zoneCenterOffset = HourlyTouchZoneMapper.zoneIndexToOffset(0, baseOffset, ZoomStage.NARROW.window())
+        val narrow = ZoomStage.NARROW.window()
+        val zoneCenterOffset = HourlyTouchZoneMapper.zoneIndexToOffset(0, baseOffset, narrow)
         val intent = Intent(context, WidgetActionReceiver::class.java).apply {
             action = ACTION_CYCLE_ZOOM
             putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, testWidgetId)
@@ -325,10 +326,9 @@ class ZoomCycleRoboTest {
 
         }
 
-        // Cycle from NARROW now advances to TWO_DAY; the NARROW-zone offset extra (-3 at the
-        // default 5h span) is still applied.
+        // Cycle from NARROW now advances to TWO_DAY; zone 0's offset extra (-backHours) is still applied.
         assertEquals(ZoomStage.TWO_DAY, stateManager.getZoomStage(testWidgetId))
-        assertEquals(-3, stateManager.getHourlyOffset(testWidgetId))
+        assertEquals(-narrow.backHours.toInt(), stateManager.getHourlyOffset(testWidgetId))
     }
 
     @org.junit.After

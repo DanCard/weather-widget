@@ -205,6 +205,18 @@ class AndroidTapForecastRefresherIntegrationTest {
         assertTrue(tapLogs().any { it.startsWith("SYNC_FAILURE|") })
     }
 
+    @Test
+    fun `drops inline pipeline fetch in WeatherDatabase testing mode`() = runBlocking<Unit> {
+        WeatherDatabase.setIsTesting(true)
+        try {
+            refresher.request(WeatherSource.NWS.id, "stale_on_refresh_action_cache_first")
+            awaitLog("source=NWS reason=stale_on_refresh_action_cache_first phase=done")
+            coVerify(exactly = 0) { weatherRepository.getWeatherData(any(), any(), any(), any(), any(), any(), any()) }
+        } finally {
+            WeatherDatabase.setIsTesting(false)
+        }
+    }
+
     private suspend fun tapLogs(): List<String> =
         appLogDao.getRecentLogs(500).map { "${it.tag}|${it.message}" }
 

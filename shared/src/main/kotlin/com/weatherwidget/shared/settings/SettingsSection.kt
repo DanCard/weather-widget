@@ -33,6 +33,7 @@ enum class SettingsSection(
     UNITS("Units"),
     WEATHER_SOURCES("Weather Data Sources"),
     NOTIFICATIONS("Notifications"),
+    CLOUD_COVER_HOUR("Cloud cover measurement hour"),
     HOURLY_ZOOM("Hourly Zoom"),
     TODAY_COLUMN("Daily View — Today Column"),
     PERSONAL_STATIONS("Personal Weather Stations"),

@@ -366,23 +366,24 @@ class WidgetStateManagerTest {
         assertEquals(4, ZoomStage.WIDE.window().labelInterval)
         assertEquals(3, ZoomStage.WIDE.window().smoothIterations)
 
-        // The default NARROW span is 5h, split back-heavy.
-        assertEquals(3L, ZoomStage.NARROW.window().backHours)
-        assertEquals(2L, ZoomStage.NARROW.window().forwardHours)
-        assertEquals(1, ZoomStage.NARROW.window().navJump)
-        assertEquals(1, ZoomStage.NARROW.window().labelInterval)
-        assertEquals(1, ZoomStage.NARROW.window().smoothIterations)
+        // NARROW window matches the shared default span and split rules.
+        val expectedNarrow = ZoomStage.NARROW.window(com.weatherwidget.shared.graph.HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS)
+        assertEquals(expectedNarrow, ZoomStage.NARROW.window())
+        assertEquals(1, ZoomStage.NARROW.window(4).navJump)
+        assertEquals(1, ZoomStage.NARROW.window(4).labelInterval)
+        assertEquals(1, ZoomStage.NARROW.window(4).smoothIterations)
     }
 
     @Test
-    fun `narrow zoom span defaults to five hours`() {
-        assertEquals(5, stateManager.getNarrowZoomSpanHours())
+    fun `narrow zoom span defaults to shared HourlyZoomRules default`() {
+        val defaultSpan = com.weatherwidget.shared.graph.HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS
+        assertEquals(defaultSpan, stateManager.getNarrowZoomSpanHours())
 
         val w = 71
         stateManager.setZoomLevel(w, ZoomStage.NARROW)
-        assertEquals(3L, stateManager.getZoomWindow(w).backHours)
-        assertEquals(2L, stateManager.getZoomWindow(w).forwardHours)
-        assertEquals(1, stateManager.getNavJump(w))
+        val expected = ZoomStage.NARROW.window(defaultSpan)
+        assertEquals(expected, stateManager.getZoomWindow(w))
+        assertEquals(expected.navJump, stateManager.getNavJump(w))
     }
 
     @Test

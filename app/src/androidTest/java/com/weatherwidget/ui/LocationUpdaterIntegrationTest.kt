@@ -6,6 +6,7 @@ import androidx.work.WorkManager
 import com.weatherwidget.testutil.IsolatedIntegrationTest
 import com.weatherwidget.util.LocationMode
 import com.weatherwidget.util.SharedPreferencesUtil
+import com.weatherwidget.widget.ActiveLocationResolver
 import com.weatherwidget.widget.WeatherWidgetWorker
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -28,6 +29,7 @@ class LocationUpdaterIntegrationTest : IsolatedIntegrationTest("location_updater
 
     @Before
     fun clearPrefs() {
+        ActiveLocationResolver.clear(context)
         widgetPrefs().edit().clear().commit()
         // Clearing weather_prefs also resets location_mode to its default, follow_device. Then the
         // app's own sampling paths (paint / opportunistic, same process, same test-mode prefs) can
@@ -40,9 +42,10 @@ class LocationUpdaterIntegrationTest : IsolatedIntegrationTest("location_updater
 
     @After
     fun cleanupPrefsAndWork() {
+        ActiveLocationResolver.clear(context)
         widgetPrefs().edit().clear().commit()
         weatherPrefs().edit().clear().commit()
-        WorkManager.getInstance(context).cancelAllWorkByTag(WeatherWidgetWorker::class.java.name)
+        WorkManager.getInstance(context).cancelAllWorkByTag(WeatherWidgetWorker::class.java.name).result.get()
     }
 
     private fun widgetPrefs() = SharedPreferencesUtil.getPrefs(context, ConfigActivity.PREFS_NAME)

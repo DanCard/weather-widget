@@ -6,6 +6,7 @@ import android.util.Log
 import androidx.work.Data
 import androidx.work.ListenableWorker
 import com.weatherwidget.data.local.AppLogDao
+import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.data.local.log
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.repository.MetarObservationSource
@@ -78,6 +79,13 @@ class AndroidTapForecastRefresher
                 WidgetWorkScheduler.armTapForecastFallback(context, sourceId, reason, userRefresh)
 
             override suspend fun fetch(sourceId: String, reason: String): Boolean {
+                if (WeatherDatabase.isTestingMode()) {
+                    // As WeatherWidgetWorker.doWork(): never run live network syncs under an
+                    // instrumented test process — a delayed broadcast (e.g. ACTION_LOCALE_CHANGED
+                    // firing between tests) would otherwise fetch real weather into the shared test DB.
+                    Log.w(TAG, "Dropping inline tap forecast refresh in test mode: source=$sourceId reason=$reason")
+                    return true
+                }
                 val input = inlineInput(sourceId, reason, userRefresh, System.currentTimeMillis())
                 val device = DeviceContext.measure(context, weatherRepository.lastNetworkFetchTimeMs)
                 appLogDao.log("SYNC_START", input.syncStartLine(device, inline = true))

@@ -423,7 +423,7 @@ Desktop's `DesktopSettings` (`plans/261118-header-rain-lookahead-slider.md`).
 
 Daily cloud cover (driving the daily bar's sky split, daily icon partly-cloudy floor, and
 `DaySourceComparison`'s Cloud column and legend) is measured at `DisplaySettings.cloudCoverHour`
-(valid `0..23`, default `12` / noon; Settings → **Daily View — Today Column** on both platforms). The
+(valid `0..23`, default `12` / noon; Settings → **Cloud cover measurement hour** on both platforms). The
 Settings slider spans 8am–8pm (`DisplaySettings.CLOUD_COVER_HOUR_SLIDER`), while its companion
 **"Set to current hour"** button uses `DisplaySettings.approximateCurrentHour(now)` (rounded half-up
 at `:30`, unclamped `0..23`) and may set early-morning or late-night hours outside the slider; a

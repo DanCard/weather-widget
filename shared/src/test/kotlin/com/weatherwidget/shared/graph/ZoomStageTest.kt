@@ -39,14 +39,14 @@ class ZoomStageTest {
     @Test
     fun `total span is back plus forward`() {
         assertEquals(18L, ZoomStage.WIDE.window().totalSpanHours)
-        assertEquals(5L, ZoomStage.NARROW.window().totalSpanHours)
+        assertEquals(HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS.toLong(), ZoomStage.NARROW.window().totalSpanHours)
         assertEquals(48L, ZoomStage.TWO_DAY.window().totalSpanHours)
     }
 
     @Test
     fun `nearestByTotalSpan snaps to the closest stage`() {
-        // Exact span hits (NARROW at its default 5h span).
-        assertEquals(ZoomStage.NARROW, ZoomStage.nearestByTotalSpan(5))
+        // Exact span hits (NARROW at its default span).
+        assertEquals(ZoomStage.NARROW, ZoomStage.nearestByTotalSpan(HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS))
         assertEquals(ZoomStage.WIDE, ZoomStage.nearestByTotalSpan(24))
         assertEquals(ZoomStage.TWO_DAY, ZoomStage.nearestByTotalSpan(48))
         // Off-stage spans pick the nearest: 30 is closest to WIDE(18); 60 closest to TWO_DAY(48).

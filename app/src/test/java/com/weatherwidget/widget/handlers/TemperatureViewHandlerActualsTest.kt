@@ -259,12 +259,13 @@ class TemperatureViewHandlerActualsTest {
             displaySource = WeatherSource.NWS,
             zoom = ZoomStage.WIDE.window(),
         )
+        val narrowWindow = ZoomStage.NARROW.window()
         val narrowHours = buildHourDataList(
             hourlyForecasts = forecasts,
             centerTime = center,
             numColumns = 5,
             displaySource = WeatherSource.NWS,
-            zoom = ZoomStage.NARROW.window(),
+            zoom = narrowWindow,
         )
 
         assertTrue(
@@ -275,7 +276,11 @@ class TemperatureViewHandlerActualsTest {
         // (both edges belong to the view). This test previously asserted n and therefore passed on a
         // graph covering an hour less than its own name claims — see SharedNarrowSpanDisplayedHoursTest.
         assertEquals("WIDE should cover exactly 18 hours (12h back + 6h forward)", 19, wideHours.size)
-        assertEquals("NARROW should cover the default 5h span (3h back + 2h forward)", 6, narrowHours.size)
+        assertEquals(
+            "NARROW should cover its configured span (${narrowWindow.totalSpanHours}h) plus both inclusive edge marks",
+            narrowWindow.totalSpanHours.toInt() + 1,
+            narrowHours.size,
+        )
     }
 
     @Test
