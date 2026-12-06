@@ -1546,8 +1546,14 @@ internal class DaemonRuntime(
                         isCharging, level, screenOn, watchArmed = watchArmed,
                     )?.let { it / 60_000L }
                     val lastObsFetchMs = weatherDao.getLastSuccessfulObservationFetch(config.displaySource)
+                    val planNow = System.currentTimeMillis()
                     val waitMs = DesktopFetchStrategy.observationLoopWaitMs(
-                        intervalMinutes, lastObsFetchMs, lastLoopPassMs, System.currentTimeMillis(),
+                        intervalMinutes, lastObsFetchMs, lastLoopPassMs, planNow,
+                    )
+                    DesktopFetchSchedule.store.updateObservation(
+                        nextAtMs = waitMs?.let { planNow + it },
+                        paused = waitMs == null,
+                        nowMs = planNow,
                     )
                     // One line per plan: the only record of why the next fetch is 10 vs 60 min away
                     // (a monitor in DPMS standby reads as screen off).
@@ -1837,6 +1843,18 @@ internal class DaemonRuntime(
                     val nextRetry = earliestSourceRetry(config, sleepNow)
                     val retryInMs = nextRetry?.let { it.second - sleepNow }
                     val sleepMs = SourceRetry.loopSleepMs(retryInMs, sleep.ms)
+                    val forecastBySource = sources.mapNotNull { src ->
+                        val cadenceAt = planner.plan(src, sleepNow).nextDue?.atMs
+                        val retryAt = sourceRetryState.retryAtMs(src, sleepNow)
+                        listOfNotNull(cadenceAt, retryAt).minOrNull()?.let { src to it }
+                    }.toMap()
+                    val nextForecastSource = if (sleepMs < sleep.ms) nextRetry?.first else sleep.next?.sourceId
+                    DesktopFetchSchedule.store.updateForecast(
+                        nextAtMs = sleepNow + sleepMs,
+                        nextSourceId = nextForecastSource,
+                        bySourceMs = forecastBySource,
+                        nowMs = sleepNow,
+                    )
                     weatherDao.log(
                         "FORECAST_LOOP_SLEEP",
                         if (sleepMs < sleep.ms) "sleepMin=${sleepMs / 60_000L} reason=SOURCE_RETRY next=${nextRetry?.first}" else sleep.logLine(),

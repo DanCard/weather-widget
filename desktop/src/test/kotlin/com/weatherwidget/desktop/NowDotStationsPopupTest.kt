@@ -11,7 +11,11 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.actuals.BlendContribution
 import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.util.FetchScheduleSnapshot
 import com.weatherwidget.test.category.ShortDuration
+import java.time.LocalDateTime
+import java.time.ZoneId
+import java.util.Locale
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
@@ -364,5 +368,61 @@ class NowDotStationsPopupTest {
             ),
         )
         assertTrue(many.body.contains("from stations KSJC, KNUQ, and 2 more."))
+    }
+
+    @Test
+    fun `formatNextObservationFetchNote and formatHeaderSourceSchedule include seconds`() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        fun ms(h: Int, m: Int, s: Int) =
+            LocalDateTime.of(2026, 12, 6, h, m, s).atZone(zone).toInstant().toEpochMilli()
+
+        val now = ms(12, 40, 10)
+        val schedule = FetchScheduleSnapshot(
+            observationNextAtMs = ms(12, 45, 55),
+            observationPaused = false,
+            forecastNextAtMs = ms(19, 14, 36),
+            forecastNextSourceId = "GOOGLE_WEATHER",
+            forecastNextBySourceMs = mapOf(
+                "WEATHER_API" to ms(20, 15, 30),
+                "GOOGLE_WEATHER" to ms(19, 14, 36),
+            ),
+        )
+
+        assertEquals(
+            "Next observation fetch: 12:45:55 pm (in 5m 45s)",
+            formatNextObservationFetchNote(schedule, now, zone, Locale.US),
+        )
+        assertEquals(
+            "Next observation fetch: 12:45:55 pm (due now)",
+            formatNextObservationFetchNote(schedule, ms(12, 46, 0), zone, Locale.US),
+        )
+        assertEquals(
+            "Next observation fetch: paused (low battery / screen off)",
+            formatNextObservationFetchNote(
+                FetchScheduleSnapshot(observationNextAtMs = null, observationPaused = true),
+                now,
+                zone,
+                Locale.US,
+            ),
+        )
+        assertNull(formatNextObservationFetchNote(null, now, zone, Locale.US))
+
+        val header = formatHeaderSourceSchedule(
+            sourceName = "WeatherAPI",
+            sourceId = "WEATHER_API",
+            lastObservationFetchedAtMs = ms(12, 35, 56),
+            lastForecastFetchedAtMs = ms(10, 15, 12),
+            schedule = schedule,
+            nowMs = now,
+            canSwitchSource = true,
+            zoneId = zone,
+            locale = Locale.US,
+        )
+        assertEquals("WeatherAPI", header.title)
+        assertEquals("Next: 12:45:55 pm (in 5m 45s)", header.observationNextLine)
+        assertEquals("Last: 12:35:56 pm", header.observationLastLine)
+        assertEquals("Next: 8:15:30 pm (in 7h 35m 20s)", header.forecastNextLine)
+        assertEquals("Last: 10:15:12 am", header.forecastLastLine)
+        assertEquals("Click to switch source", header.switchHint)
     }
 }

@@ -1527,6 +1527,11 @@ currentCondition = "Sunny"),
         val ksjcObsAt = now - 20 * 60 * 1000L // 10:20 am (farther, low weight)
         val knuqObsAt = now - 25 * 60 * 1000L // 10:15 am (closer, dominant -> "25m")
         val fetchedAt = now - 4 * 60 * 1000L // 10:36 am
+        val nextObsAt = now + (6 * 60 + 15) * 1000L // 10:46:15 am -> in 6m 15s
+        val schedule = com.weatherwidget.shared.util.FetchScheduleSnapshot(
+            observationNextAtMs = nextObsAt,
+            observationPaused = false,
+        )
         var ageBounds: androidx.compose.ui.geometry.Rect? = null
         var dotCenter: androidx.compose.ui.geometry.Offset? = null
 
@@ -1577,6 +1582,7 @@ currentCondition = "Sunny"),
                     ageBounds = bounds
                     dotCenter = dot
                 },
+                fetchSchedule = schedule,
             )
         }
 
@@ -1596,6 +1602,7 @@ currentCondition = "Sunny"),
         composeTestRule.onNodeWithText("Observation age: 25m", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("System time 10:40 am \u2212 Observed 10:15 am = 25m", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("Last fetched: 10:36 am (does not affect this calculation)", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Next observation fetch: 10:46:15 am (in 6m 15s)", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithText("dominant station (KNUQ)", substring = true).assertIsDisplayed()
         composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
 
@@ -1614,5 +1621,50 @@ currentCondition = "Sunny"),
         composeTestRule.waitForIdle()
         composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertDoesNotExist()
         composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
+    }
+
+    @Test
+    fun testHoveringHeaderSourceLabelShowsNextFetchSchedule() {
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.of(2026, 12, 6, 10, 40, 0).atZone(zone).toInstant().toEpochMilli()
+        val nextObsAt = java.time.LocalDateTime.of(2026, 12, 6, 10, 46, 15).atZone(zone).toInstant().toEpochMilli()
+        val nextForecastAt = java.time.LocalDateTime.of(2026, 12, 6, 18, 15, 30).atZone(zone).toInstant().toEpochMilli()
+        val schedule = com.weatherwidget.shared.util.FetchScheduleSnapshot(
+            observationNextAtMs = nextObsAt,
+            observationPaused = false,
+            forecastNextAtMs = nextForecastAt,
+            forecastNextSourceId = WeatherSource.NWS.id,
+            forecastNextBySourceMs = mapOf(WeatherSource.NWS.id to nextForecastAt),
+        )
+
+        composeTestRule.setContent {
+            WidgetPopup(
+                config = stubConfig.copy(viewMode = ViewMode.DAILY),
+                forecast = stubForecast,
+                dataStatus = com.weatherwidget.data.model.DataStatus.Live(now),
+                onUpdateLocation = {},
+                onUpdateConfig = {},
+                onOpenSettings = {},
+                onOpenCurrentObservations = {},
+                nowOverrideMs = now,
+                fetchSchedule = schedule,
+            )
+        }
+
+        composeTestRule.onNodeWithTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG).assertDoesNotExist()
+
+        composeTestRule.onNodeWithTag("header_source_label").performMouseInput {
+            enter(center)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Next: 10:46:15 am (in 6m 15s)", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Next: 6:15:30 pm (in 7h 35m 30s)", substring = true).assertIsDisplayed()
+
+        composeTestRule.onNodeWithTag("header_source_label").performMouseInput {
+            exit()
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG).assertDoesNotExist()
     }
 }

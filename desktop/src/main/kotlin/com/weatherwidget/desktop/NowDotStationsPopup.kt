@@ -10,10 +10,17 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
@@ -38,7 +45,11 @@ import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.actuals.BlendContribution
 import com.weatherwidget.shared.graph.FetchDotLabel
 import com.weatherwidget.shared.observations.ObservationSourceMatcher
+import com.weatherwidget.shared.util.FetchScheduleFormatter
+import com.weatherwidget.shared.util.FetchScheduleSnapshot
+import kotlinx.coroutines.delay
 import java.time.ZoneId
+import java.util.Locale
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -89,9 +100,10 @@ const val NOW_DOT_HOVER_SLOP_PX: Float = 7f
 /** Extra slop around the painted fetch-dot age label (`20m`), kept smaller than the dot's slop. */
 const val FETCH_DOT_AGE_HOVER_SLOP_PX: Float = 4f
 
-/** Test tags for the hourly temperature graph hover overlays. */
+/** Test tags for the hourly temperature graph and header hover overlays. */
 const val NOW_DOT_POPUP_TAG: String = "now_dot_stations_popup"
 const val FETCH_DOT_AGE_POPUP_TAG: String = "fetch_dot_age_popup"
+const val HEADER_SOURCE_SCHEDULE_POPUP_TAG: String = "header_source_schedule_popup"
 
 /**
  * Where the fetch-dot staleness age label (`20m`) was last painted, in Canvas-local pixels.
@@ -422,6 +434,90 @@ fun formatFetchDotAgeExplanation(details: FetchDotLabel.AgeDetails): FetchDotAge
 }
 
 /**
+ * Formats the next scheduled observation fetch line (with seconds in both clock time and countdown)
+ * for [FetchDotAgePopup], or null when no schedule snapshot is available.
+ */
+fun formatNextObservationFetchNote(
+    schedule: FetchScheduleSnapshot?,
+    nowMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): String? {
+    schedule ?: return null
+    val nextAtMs = schedule.observationNextAtMs
+    if (nextAtMs == null) {
+        return if (schedule.observationPaused) {
+            "Next observation fetch: paused (low battery / screen off)"
+        } else {
+            null
+        }
+    }
+    val clock = FetchScheduleFormatter.formatClockWithSeconds(nextAtMs, zoneId, locale) ?: return null
+    val remainingMs = nextAtMs - nowMs
+    return if (remainingMs <= 0L) {
+        "Next observation fetch: $clock (due now)"
+    } else {
+        "Next observation fetch: $clock (in ${FetchScheduleFormatter.formatCountdownWithSeconds(remainingMs)})"
+    }
+}
+
+/** Structured copy for [HeaderSourceSchedulePopup] (hovering the header's `NWS`/`WAPI` source label). */
+data class HeaderSourceScheduleContent(
+    val title: String,
+    val observationNextLine: String,
+    val observationLastLine: String?,
+    val forecastNextLine: String,
+    val forecastLastLine: String?,
+    val switchHint: String?,
+)
+
+fun formatHeaderSourceSchedule(
+    sourceName: String,
+    sourceId: String,
+    lastObservationFetchedAtMs: Long?,
+    lastForecastFetchedAtMs: Long?,
+    schedule: FetchScheduleSnapshot?,
+    nowMs: Long,
+    canSwitchSource: Boolean,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    locale: Locale = Locale.getDefault(),
+): HeaderSourceScheduleContent {
+    fun formatNext(atMs: Long?, paused: Boolean): String {
+        if (atMs == null) {
+            return if (paused) "Next: paused (low battery / screen off)" else "Next: —"
+        }
+        val clock = FetchScheduleFormatter.formatClockWithSeconds(atMs, zoneId, locale) ?: return "Next: —"
+        val remainingMs = atMs - nowMs
+        return if (remainingMs <= 0L) {
+            "Next: $clock (due now)"
+        } else {
+            "Next: $clock (in ${FetchScheduleFormatter.formatCountdownWithSeconds(remainingMs)})"
+        }
+    }
+
+    val obsLast = lastObservationFetchedAtMs?.takeIf { it > 0L }?.let { ms ->
+        FetchScheduleFormatter.formatClockWithSeconds(ms, zoneId, locale)?.let { "Last: $it" }
+    }
+    val forecastLast = lastForecastFetchedAtMs?.takeIf { it > 0L }?.let { ms ->
+        FetchScheduleFormatter.formatClockWithSeconds(ms, zoneId, locale)?.let { "Last: $it" }
+    }
+    return HeaderSourceScheduleContent(
+        title = sourceName,
+        observationNextLine = formatNext(
+            atMs = schedule?.observationNextAtMs,
+            paused = schedule?.observationPaused == true,
+        ),
+        observationLastLine = obsLast,
+        forecastNextLine = formatNext(
+            atMs = schedule?.forecastNextAtFor(sourceId),
+            paused = false,
+        ),
+        forecastLastLine = forecastLast,
+        switchHint = if (canSwitchSource) "Click to switch source" else null,
+    )
+}
+
+/**
  * Hover explanation for the fetch-dot staleness age label (`20m` above the observation dot in
  * zoomed-in temperature views). Shares the sibling-`Layout` pattern and [NowDotPopupPositioner]
  * with [NowDotStationsPopup] so it never causes Compose `Popup` pointer-Exit flicker, stays inside
@@ -437,10 +533,33 @@ fun FetchDotAgePopup(
     nowMs: Long,
     zoneId: ZoneId = ZoneId.systemDefault(),
     dominantContribution: BlendContribution? = null,
+    fetchSchedule: FetchScheduleSnapshot? = null,
+    liveClock: Boolean = true,
 ) {
     if (hovered.value != TemperatureGraphHover.FETCH_DOT_AGE) return
     val bounds = target.bounds ?: return
     val observedAtMs = target.observedAtMs ?: return
+
+    var tickNowMs by remember(liveClock, nowMs) {
+        mutableStateOf(if (liveClock) System.currentTimeMillis() else nowMs)
+    }
+    var liveSchedule by remember(fetchSchedule) {
+        mutableStateOf(fetchSchedule ?: DesktopFetchSchedule.store.read())
+    }
+    if (liveClock) {
+        LaunchedEffect(fetchSchedule) {
+            while (true) {
+                delay(1_000L)
+                tickNowMs = System.currentTimeMillis()
+                if (fetchSchedule == null) {
+                    liveSchedule = DesktopFetchSchedule.store.read()
+                }
+            }
+        }
+    }
+    val effectiveNowMs = if (liveClock) tickNowMs else nowMs
+    val effectiveSchedule = fetchSchedule ?: liveSchedule
+
     val anchorStations =
         dominantContribution
             ?.takeUnless { it.isSynthetic }
@@ -449,12 +568,17 @@ fun FetchDotAgePopup(
             ?: newestStationsAt(observedAtMs, observations, source)
     val details = FetchDotLabel.ageDetails(
         observedAtMs = observedAtMs,
-        nowMs = nowMs,
+        nowMs = effectiveNowMs,
         newestStations = anchorStations,
         fetchedAtMs = lastObservationFetchedAtMs(observations, source),
         zoneId = zoneId,
     ) ?: return
     val explanation = formatFetchDotAgeExplanation(details)
+    val nextFetchNote = formatNextObservationFetchNote(
+        schedule = effectiveSchedule,
+        nowMs = effectiveNowMs,
+        zoneId = zoneId,
+    )
 
     val anchor = IntRect(
         left = bounds.left.roundToInt(),
@@ -504,6 +628,16 @@ fun FetchDotAgePopup(
                         color = Color(0xFFD6DBE2),
                     )
                 }
+                nextFetchNote?.let { nextNote ->
+                    Spacer(Modifier.height((2f * scale).dp))
+                    Text(
+                        text = nextNote,
+                        fontSize = bodySp,
+                        lineHeight = bodyLineHeightSp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFF93D5FF),
+                    )
+                }
                 Spacer(Modifier.height((4f * scale).dp))
                 Text(
                     text = explanation.body,
@@ -524,11 +658,148 @@ fun FetchDotAgePopup(
     }
 }
 
+/**
+ * Hover overlay for the header's source label (`NWS`, `WAPI`, etc.), showing both observation and
+ * forecast next-fetch times with live second-accurate countdowns in every view.
+ *
+ * Rendered as a non-clickable sibling overlay positioned strictly below the header so it never
+ * steals hover from `header_source_label` (zero flicker, click-to-switch stays unobstructed).
+ */
+@Composable
+fun HeaderSourceSchedulePopup(
+    hovered: MutableState<Boolean>,
+    source: WeatherSource,
+    lastObservationFetchedAtMs: Long?,
+    lastForecastFetchedAtMs: Long?,
+    canSwitchSource: Boolean,
+    headerHeightPx: Float,
+    scale: Float,
+    nowMs: Long? = null,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    fetchSchedule: FetchScheduleSnapshot? = null,
+) {
+    if (!hovered.value) return
+    val liveClock = nowMs == null
+    var tickNowMs by remember(liveClock, nowMs) {
+        mutableStateOf(nowMs ?: System.currentTimeMillis())
+    }
+    var liveSchedule by remember(fetchSchedule) {
+        mutableStateOf(fetchSchedule ?: DesktopFetchSchedule.store.read())
+    }
+    if (liveClock) {
+        LaunchedEffect(fetchSchedule) {
+            while (true) {
+                delay(1_000L)
+                tickNowMs = System.currentTimeMillis()
+                if (fetchSchedule == null) {
+                    liveSchedule = DesktopFetchSchedule.store.read()
+                }
+            }
+        }
+    }
+    val effectiveNowMs = nowMs ?: tickNowMs
+    val effectiveSchedule = fetchSchedule ?: liveSchedule
+    val content = formatHeaderSourceSchedule(
+        sourceName = source.displayName,
+        sourceId = source.id,
+        lastObservationFetchedAtMs = lastObservationFetchedAtMs,
+        lastForecastFetchedAtMs = lastForecastFetchedAtMs,
+        schedule = effectiveSchedule,
+        nowMs = effectiveNowMs,
+        canSwitchSource = canSwitchSource,
+        zoneId = zoneId,
+    )
+
+    val topOffsetDp = with(LocalDensity.current) { headerHeightPx.toDp() } + 16.dp
+    val hPad = (9f * scale).dp
+    val vPad = (7f * scale).dp
+    val titleSp = (AGE_POPUP_TITLE_SP * scale).sp
+    val sectionSp = (AGE_POPUP_BODY_SP * scale).sp
+    val detailSp = (AGE_POPUP_BODY_SP * scale).sp
+    val detailLineHeightSp = (AGE_POPUP_BODY_LINE_HEIGHT_SP * scale).sp
+
+    Box(
+        modifier = Modifier
+            .fillMaxSize()
+            .padding(top = topOffsetDp, end = 12.dp, start = 12.dp, bottom = 12.dp),
+        contentAlignment = Alignment.TopEnd,
+    ) {
+        Column(
+            modifier = Modifier
+                .widthIn(max = (HEADER_SCHEDULE_POPUP_WIDTH_DP * scale).dp)
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xF21C1C1E))
+                .padding(horizontal = hPad, vertical = vPad)
+                .testTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG),
+        ) {
+            Text(
+                text = content.title,
+                fontSize = titleSp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color.White,
+            )
+            Spacer(Modifier.height((4f * scale).dp))
+            Text(
+                text = "Observations",
+                fontSize = sectionSp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFFF8AA8),
+            )
+            Text(
+                text = content.observationNextLine,
+                fontSize = detailSp,
+                lineHeight = detailLineHeightSp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF93D5FF),
+            )
+            content.observationLastLine?.let { last ->
+                Text(
+                    text = last,
+                    fontSize = detailSp,
+                    lineHeight = detailLineHeightSp,
+                    color = Color(0xFFCCCCCC),
+                )
+            }
+            Spacer(Modifier.height((4f * scale).dp))
+            Text(
+                text = "Forecast",
+                fontSize = sectionSp,
+                fontWeight = FontWeight.SemiBold,
+                color = Color(0xFFE5E7EB),
+            )
+            Text(
+                text = content.forecastNextLine,
+                fontSize = detailSp,
+                lineHeight = detailLineHeightSp,
+                fontWeight = FontWeight.Medium,
+                color = Color(0xFF93D5FF),
+            )
+            content.forecastLastLine?.let { last ->
+                Text(
+                    text = last,
+                    fontSize = detailSp,
+                    lineHeight = detailLineHeightSp,
+                    color = Color(0xFFCCCCCC),
+                )
+            }
+            content.switchHint?.let { hint ->
+                Spacer(Modifier.height((4f * scale).dp))
+                Text(
+                    text = hint,
+                    fontSize = (7.5f * scale).sp,
+                    color = Color(0xFF9CA3AF),
+                )
+            }
+        }
+    }
+}
+
 /** Upper bound; the column wraps to its content below this. */
 private const val POPUP_WIDTH_DP = 220f
 
 /** Upper bound for the fetch-dot age explanation card. */
-private const val AGE_POPUP_WIDTH_DP = 260f
+private const val AGE_POPUP_WIDTH_DP = 265f
+private const val HEADER_SCHEDULE_POPUP_WIDTH_DP = 240f
 private const val AGE_POPUP_TITLE_SP = 9.5f
 private const val AGE_POPUP_CALC_SP = 8.5f
 private const val AGE_POPUP_CALC_LINE_HEIGHT_SP = 11.5f

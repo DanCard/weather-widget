@@ -104,12 +104,16 @@ internal fun WidgetPopup(
     clockMs: Long? = null,
     dataUpdateCount: Int = 0,
     onForecastDeltaPlaced: ((com.weatherwidget.shared.graph.ForecastDeltaLabel.Outcome) -> Unit)? = null,
+    fetchSchedule: com.weatherwidget.shared.util.FetchScheduleSnapshot? = null,
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       // One shared scale for header + graph so everything grows together with the window.
       // Density-independent (maxHeight and 320.dp both carry density). ~2x at a typical window.
       val uiScale = (maxHeight / 320.dp).coerceIn(1f, 3f)
       var headerHeightPx by remember { mutableStateOf(0f) }
+      // Passed to WidgetHeader and read only inside HeaderSourceSchedulePopup so hovering the
+      // source label never recomposes WidgetPopup, WidgetHeader, or the graph underneath.
+      val sourceLabelHovered = remember { mutableStateOf(false) }
       Surface(modifier = Modifier.fillMaxSize()) {
         when (dataStatus) {
             is DataStatus.Error -> CenteredMessage(dataStatus.message)
@@ -195,6 +199,7 @@ internal fun WidgetPopup(
                             homeDateOffset = dailyHomeDateOffset,
                             onRegisterHomeKeyHandler = onRegisterHomeKeyHandler,
                             dataUpdateCount = dataUpdateCount,
+                            sourceLabelHovered = sourceLabelHovered,
                         )
                     }
 
@@ -451,6 +456,8 @@ internal fun WidgetPopup(
                                     useCelsius = config.settings.useCelsius,
                                     nowMs = nowOverrideMs ?: clockMs,
                                     onForecastDeltaPlaced = onForecastDeltaPlaced,
+                                    fetchSchedule = fetchSchedule,
+                                    liveHoverClock = nowOverrideMs == null,
                                 )
                             }
                             // A view of future hours the shown source has no data for draws nothing:
@@ -806,6 +813,25 @@ internal fun WidgetPopup(
                 }
             }
         }
+      }
+      if ((dataStatus is DataStatus.Live || dataStatus is DataStatus.Stale) && forecast != null) {
+          val selectedSource = com.weatherwidget.data.model.WeatherSource.fromDisplaySource(config.displaySource)
+          val lastObsFetchedMs = lastObservationFetchedAtMs(forecast.raw.rawObservations, selectedSource)
+          val lastForecastFetchedMs = maxOf(
+              forecast.raw.hourly.maxOfOrNull { it.fetchedAt } ?: 0L,
+              forecast.raw.dailySnapshots.values.asSequence().flatten().maxOfOrNull { it.fetchedAt } ?: 0L,
+          ).takeIf { it > 0L }
+          HeaderSourceSchedulePopup(
+              hovered = sourceLabelHovered,
+              source = selectedSource,
+              lastObservationFetchedAtMs = lastObsFetchedMs,
+              lastForecastFetchedAtMs = lastForecastFetchedMs,
+              canSwitchSource = config.effectiveSources.size > 1,
+              headerHeightPx = headerHeightPx,
+              scale = uiScale,
+              nowMs = nowOverrideMs,
+              fetchSchedule = fetchSchedule,
+          )
       }
     }
 }

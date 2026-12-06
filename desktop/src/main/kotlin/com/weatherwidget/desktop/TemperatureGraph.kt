@@ -181,6 +181,8 @@ fun TemperatureGraph(
     nowMs: Long? = null,
     onForecastDeltaPlaced: ((ForecastDeltaLabel.Outcome) -> Unit)? = null,
     onFetchDotAgePlaced: ((ageBounds: Rect?, dotCenter: Offset?) -> Unit)? = null,
+    fetchSchedule: com.weatherwidget.shared.util.FetchScheduleSnapshot? = null,
+    liveHoverClock: Boolean = nowMs == null,
 ) {
     val textMeasurer = rememberTextMeasurer()
     val now = nowMs ?: System.currentTimeMillis()
@@ -1273,6 +1275,8 @@ fun TemperatureGraph(
         nowMs = now,
         zoneId = zoneId,
         dominantContribution = actualSeries.latestDominantContribution?.contribution,
+        fetchSchedule = fetchSchedule,
+        liveClock = liveHoverClock,
     )
     }
 }
