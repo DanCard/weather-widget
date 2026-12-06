@@ -42,6 +42,35 @@ object WeatherHttpClientDefaults {
             cause is java.io.IOException
 
     /**
+     * Configures [HttpRequestRetry] with the shared retry predicate, logging, and exponential
+     * backoff. Per-request `retry { ... }` overrides in Ktor start from a fresh [HttpRequestRetry.Configuration],
+     * so callers lowering [maxRetries] (e.g. [NwsMetarTextApi]) call this helper rather than setting
+     * `maxRetries` alone.
+     */
+    fun configureRetry(
+        config: HttpRequestRetry.Configuration,
+        maxRetries: Int = MAX_RETRIES,
+        retryDelay: (suspend (Long) -> Unit)? = null,
+    ) {
+        with(config) {
+            this.maxRetries = maxRetries
+            retryOnExceptionIf { request, cause ->
+                val retryable = isRetryable(cause)
+                if (retryable) {
+                    Log.w(
+                        TAG,
+                        "retryOnException host=${request.url.host} path=${request.url.build().encodedPath} " +
+                            "cause=${cause::class.simpleName}:${cause.message}",
+                    )
+                }
+                retryable
+            }
+            exponentialDelay(base = 2.0, maxDelayMs = MAX_RETRY_DELAY_MS)
+            retryDelay?.let { delay(it) }
+        }
+    }
+
+    /**
      * [retryDelay] replaces the sleep between retries (tests pass a no-op; the backoff carries up to
      * 1 s of random jitter). Production leaves it null.
      */
@@ -58,20 +87,7 @@ object WeatherHttpClientDefaults {
                 socketTimeoutMillis = SOCKET_TIMEOUT_MS
             }
             install(HttpRequestRetry) {
-                maxRetries = MAX_RETRIES
-                retryOnExceptionIf { request, cause ->
-                    val retryable = isRetryable(cause)
-                    if (retryable) {
-                        Log.w(
-                            TAG,
-                            "retryOnException host=${request.url.host} path=${request.url.build().encodedPath} " +
-                                "cause=${cause::class.simpleName}:${cause.message}",
-                        )
-                    }
-                    retryable
-                }
-                exponentialDelay(base = 2.0, maxDelayMs = MAX_RETRY_DELAY_MS)
-                retryDelay?.let { delay(it) }
+                configureRetry(this, maxRetries = MAX_RETRIES, retryDelay = retryDelay)
             }
         }
     }

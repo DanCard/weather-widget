@@ -194,4 +194,69 @@ class NwsCurrentWebLegIntegrationTest : RobolectricTest() {
         assertTrue(requested.all { it.contains("api.synopticdata.com") && it.contains("STID=AW020") })
         assertTrue(db.appLogDao().getLogsByTag("OBS_SYNOPTIC_FALLBACK", 10).isNotEmpty())
     }
+
+    @Test
+    fun `tgftp failure rescues KNUQ via Synoptic even when api weather gov is under 60 min old`() = runBlocking {
+        // 2026-12-06 desktop vs Fold 4 regression: KNUQ's api.weather.gov reading was 39 min old
+        // (42.8°F) while KNUQ's tgftp METAR text timed out. Synoptic must rescue KNUQ with its
+        // newer 44.6°F reading even though the API reading is under the 60-min stale threshold.
+        val api = mockk<NwsApi>()
+        coEvery { api.getGridPoint(any(), any()) } returns NwsApi.GridPointInfo(
+            gridId = "MTR", gridX = 1, gridY = 1,
+            forecastUrl = "https://example.invalid/forecast",
+            observationStationsUrl = "https://example.invalid/stations",
+        )
+        coEvery { api.getObservationStations(any()) } returns listOf(stations[0], stations[1]) // AW020, KNUQ
+        coEvery { api.getLatestObservationDetailedResult("AW020", any()) } returns FetchOutcome.Success(
+            NwsApi.Observation(timestamp = iso(minutesAgo(35)), temperatureCelsius = 5.0f, textDescription = "Clear"),
+        )
+        coEvery { api.getLatestObservationDetailedResult("KNUQ", any()) } returns FetchOutcome.Success(
+            NwsApi.Observation(timestamp = iso(minutesAgo(39)), temperatureCelsius = 6.0f, textDescription = "Clear"),
+        )
+
+        val tgftpHttp = HttpClient(MockEngine {
+            respondError(HttpStatusCode.ServiceUnavailable)
+        }) { followRedirects = false }
+
+        val synopticRequested = Collections.synchronizedList(mutableListOf<String>())
+        val synoptic = SynopticApi(
+            HttpClient(MockEngine { request ->
+                synopticRequested += request.url.toString()
+                respond(
+                    """{"SUMMARY":{"RESPONSE_CODE":1},"STATION":[{"STID":"KNUQ","NAME":"Moffett","OBSERVATIONS":{"date_time":["${iso(minutesAgo(19))}"],"air_temp_set_1":[7.0]}}]}""",
+                    headers = headersOf(HttpHeaders.ContentType, "application/json"),
+                )
+            }),
+            kotlinx.serialization.json.Json { ignoreUnknownKeys = true },
+            tokenProvider = { "configured-token" },
+        )
+
+        val dailyStore = DailyActualsStore(
+            db.observationDao(), db.dailyHistoryDao(), db.appLogDao(), db.hourlyForecastDao(),
+            PersonalStationWeightProvider { 1.0 }, InMemoryReducedSignatureStore(),
+        )
+        val source = NwsObservationSource(context, api, db.appLogDao(), synopticApi = synoptic)
+        val updater = NwsCurrentObservationUpdater(
+            source, db.observationDao(), db.dailyHistoryDao(), db.appLogDao(), dailyStore,
+            NwsMetarTextApi(tgftpHttp), PersonalStationWeightProvider { 1.0 },
+        )
+
+        updater.fetchNwsCurrent(lat, lon)
+
+        val knuq = db.observationDao().getRecentObservations(0L)
+            .filter { it.stationId == "KNUQ" && it.api == WeatherSource.NWS.id }
+            .maxBy { it.timestamp }
+        assertEquals(minutesAgo(19).toInstant().toEpochMilli(), knuq.timestamp)
+        assertEquals(44.6f, knuq.temperature, 0.05f)
+        assertTrue(knuq.isWebFallback)
+
+        // AW020 returned NoData (non-METAR) with a 35-min-old API reading, so only KNUQ called Synoptic.
+        assertEquals(1, synopticRequested.size)
+        assertTrue(synopticRequested.single().contains("STID=KNUQ"))
+
+        val fallbackLogs = db.appLogDao().getLogsByTag("OBS_SYNOPTIC_FALLBACK", 10).map { it.message }
+        assertTrue(fallbackLogs.toString(), fallbackLogs.any { "station=KNUQ" in it && "trigger=primary_failed" in it && "outcome=success" in it })
+        val deltaLogs = db.appLogDao().getLogsByTag("OBS_WEB_API_DELTA", 10).map { it.message }
+        assertTrue(deltaLogs.toString(), deltaLogs.any { "station=KNUQ" in it && "chosen=web" in it })
+    }
 }

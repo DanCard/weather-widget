@@ -206,4 +206,56 @@ class ObservationFallbackPolicyTest {
         // Fresh reading (fallback would not even fire) still yields a usable, positive window.
         assertTrue(ObservationFallbackPolicy.webFallbackWindowMinutes(now, now) >= 60L)
     }
+
+    // --- Synoptic fallback trigger (plan 261206) -----------------------------------------------
+
+    @Test
+    fun `primary failure triggers Synoptic even when API reading is under one hour old`() {
+        val thirtyNineMinutesAgo = now - 39 * 60_000L
+        assertEquals(
+            ObservationFallbackPolicy.SynopticFallbackTrigger.PRIMARY_FAILED,
+            ObservationFallbackPolicy.synopticFallbackTrigger(
+                stationIndex = 1,
+                newestObservationMs = thirtyNineMinutesAgo,
+                nowMs = now,
+                primaryFailed = true,
+            ),
+        )
+        // Non-METAR NoData (primaryFailed = false) keeps the 60-min staleness gate.
+        assertEquals(
+            null,
+            ObservationFallbackPolicy.synopticFallbackTrigger(
+                stationIndex = 1,
+                newestObservationMs = thirtyNineMinutesAgo,
+                nowMs = now,
+                primaryFailed = false,
+            ),
+        )
+    }
+
+    @Test
+    fun `stale trigger takes precedence when both stale and primary failed`() {
+        assertEquals(
+            ObservationFallbackPolicy.SynopticFallbackTrigger.STALE,
+            ObservationFallbackPolicy.synopticFallbackTrigger(
+                stationIndex = 1,
+                newestObservationMs = twoHoursAgo,
+                nowMs = now,
+                primaryFailed = true,
+            ),
+        )
+    }
+
+    @Test
+    fun `primary failure never triggers Synoptic past MAX_WEB_FALLBACK_STATIONS`() {
+        assertEquals(
+            null,
+            ObservationFallbackPolicy.synopticFallbackTrigger(
+                stationIndex = ObservationFallbackPolicy.MAX_WEB_FALLBACK_STATIONS,
+                newestObservationMs = tenMinutesAgo,
+                nowMs = now,
+                primaryFailed = true,
+            ),
+        )
+    }
 }

@@ -4,10 +4,12 @@ import io.ktor.client.HttpClient
 import io.ktor.client.engine.mock.MockEngine
 import io.ktor.client.engine.mock.respond
 import io.ktor.client.engine.mock.respondError
+import io.ktor.client.network.sockets.SocketTimeoutException
 import io.ktor.http.HttpHeaders
 import io.ktor.http.HttpStatusCode
 import io.ktor.http.headersOf
 import kotlinx.coroutines.runBlocking
+import kotlinx.serialization.json.Json
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
@@ -15,6 +17,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import com.weatherwidget.test.category.ShortDuration
 import java.time.Instant
+import java.util.concurrent.atomic.AtomicInteger
 
 /**
  * NWS's latest-METAR text file, the NWS web leg (plans/261015-nws-web-leg-from-nws-tgftp-metar-text.md).
@@ -117,5 +120,43 @@ class NwsMetarTextApiTest {
         val outcome = apiServing(HttpStatusCode.ServiceUnavailable).fetchLatest("KNUQ")
         assertTrue(outcome is FetchOutcome.Failed)
         assertNull((outcome as? FetchOutcome.Success)?.value)
+    }
+
+    @Test
+    fun `retries once via Ktor HttpRequestRetry after a socket timeout and succeeds`() = runBlocking {
+        val attempts = AtomicInteger(0)
+        val client = HttpClient(MockEngine {
+            if (attempts.incrementAndGet() == 1) {
+                throw SocketTimeoutException("simulated tgftp stall")
+            }
+            respond(fixture("KNUQ"), HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "text/plain"))
+        }) {
+            followRedirects = false
+            WeatherHttpClientDefaults.install(this, Json { ignoreUnknownKeys = true }, retryDelay = { })
+        }
+
+        val outcome = NwsMetarTextApi(client, retryDelay = { }).fetchLatest("KNUQ")
+
+        assertEquals("initial attempt + 1 retry", 2, attempts.get())
+        val row = (outcome as FetchOutcome.Success).value
+        assertEquals("KNUQ", row.stationId)
+        assertEquals(23f, row.temperatureCelsius)
+    }
+
+    @Test
+    fun `caps retries at MAX_RETRIES (1) so persistent tgftp stalls fail over promptly`() = runBlocking {
+        val attempts = AtomicInteger(0)
+        val client = HttpClient(MockEngine {
+            attempts.incrementAndGet()
+            throw SocketTimeoutException("persistent tgftp outage")
+        }) {
+            followRedirects = false
+            WeatherHttpClientDefaults.install(this, Json { ignoreUnknownKeys = true }, retryDelay = { })
+        }
+
+        val outcome = NwsMetarTextApi(client, retryDelay = { }).fetchLatest("KNUQ")
+
+        assertEquals("initial attempt + MAX_RETRIES=1 = 2 total attempts", 2, attempts.get())
+        assertTrue(outcome is FetchOutcome.Failed)
     }
 }

@@ -20,9 +20,12 @@ object SynopticStaleStationFallback {
             val primaryOutcome = primary?.rows?.invoke(station, index, apiNewestMs) ?: FetchOutcome.NoData
             val primaryRows = primaryOutcome.valueOrNull().orEmpty()
             val newestMs = listOfNotNull(apiNewestMs, primaryRows.maxOfOrNull { it.timestamp }).maxOrNull()
-            if (!ObservationFallbackPolicy.shouldUseWebFallback(index, newestMs, nowMs())) {
-                return@WebSource primaryOutcome
-            }
+            val trigger = ObservationFallbackPolicy.synopticFallbackTrigger(
+                stationIndex = index,
+                newestObservationMs = newestMs,
+                nowMs = nowMs(),
+                primaryFailed = primaryOutcome is FetchOutcome.Failed,
+            ) ?: return@WebSource primaryOutcome
 
             val recentMinutes = ObservationFallbackPolicy.webFallbackWindowMinutes(newestMs, nowMs())
             val startedMs = System.currentTimeMillis()
@@ -51,7 +54,7 @@ object SynopticStaleStationFallback {
             }
             log(
                 "OBS_SYNOPTIC_FALLBACK",
-                "station=${station.id} index=$index outcome=$outcomeLabel recentMin=$recentMinutes " +
+                "station=${station.id} index=$index trigger=${trigger.logValue} outcome=$outcomeLabel recentMin=$recentMinutes " +
                     "rows=${fallback.valueOrNull()?.size ?: 0} elapsedMs=${System.currentTimeMillis() - startedMs}",
                 "INFO",
             )

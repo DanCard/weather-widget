@@ -67,6 +67,36 @@ object ObservationFallbackPolicy {
     fun shouldUseWebFallback(stationIndex: Int, newestObservationMs: Long?, nowMs: Long): Boolean =
         stationIndex < MAX_WEB_FALLBACK_STATIONS && isStale(newestObservationMs, nowMs)
 
+    enum class SynopticFallbackTrigger(val logValue: String) {
+        /** Both the NWS API and the primary web leg (METAR text) are stale (> [STALE_AFTER_MS]) or absent. */
+        STALE("stale"),
+        /**
+         * The primary web leg (`tgftp.nws.noaa.gov`) failed with a timeout, transport, or server
+         * error (`FetchOutcome.Failed`), even if `api.weather.gov` is under [STALE_AFTER_MS].
+         * Non-METAR stations return `FetchOutcome.NoData` (not failed) and keep the staleness gate.
+         */
+        PRIMARY_FAILED("primary_failed"),
+    }
+
+    /**
+     * Why [SynopticStaleStationFallback] should consult Synoptic for [stationIndex], or null to
+     * skip it. Returns [SynopticFallbackTrigger.STALE] when the existing staleness rule already
+     * applies, else [SynopticFallbackTrigger.PRIMARY_FAILED] when [primaryFailed] is true.
+     */
+    fun synopticFallbackTrigger(
+        stationIndex: Int,
+        newestObservationMs: Long?,
+        nowMs: Long,
+        primaryFailed: Boolean,
+    ): SynopticFallbackTrigger? {
+        if (stationIndex >= MAX_WEB_FALLBACK_STATIONS) return null
+        return when {
+            isStale(newestObservationMs, nowMs) -> SynopticFallbackTrigger.STALE
+            primaryFailed -> SynopticFallbackTrigger.PRIMARY_FAILED
+            else -> null
+        }
+    }
+
     /**
      * Widest history the web fallback will request.
      *

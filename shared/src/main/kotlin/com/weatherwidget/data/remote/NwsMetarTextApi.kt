@@ -3,6 +3,11 @@ package com.weatherwidget.data.remote
 import com.weatherwidget.shared.observations.MetarDecoder
 import com.weatherwidget.shared.util.Log
 import io.ktor.client.HttpClient
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.plugins.retry
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.get
 import io.ktor.client.statement.bodyAsText
 import java.time.LocalDateTime
@@ -15,27 +20,44 @@ import javax.inject.Inject
  * the NWS observation "web" leg on both platforms. No key, no token, `Cache-Control: no-cache`.
  *
  * This is the token-free primary web leg. A newer Synoptic reading may replace it when both the NWS
- * API and this file are stale (user, 2026-10-23); aviationweather.gov remains unused.
+ * API and this file are stale (user, 2026-10-23), or when this leg fails (2026-12-06);
+ * aviationweather.gov remains unused.
  *
  * Two lines: `yyyy/MM/dd HH:mm` (UTC), then the raw report. Only stations that send METARs have a
  * file; any other ID redirects to a directory that 404s, which is [FetchOutcome.NoData].
  */
-open class NwsMetarTextApi @Inject constructor(
+open class NwsMetarTextApi internal constructor(
     private val httpClient: HttpClient,
+    private val retryDelay: (suspend (Long) -> Unit)? = null,
 ) {
+    @Inject
+    constructor(httpClient: HttpClient) : this(httpClient, retryDelay = null)
+
     open suspend fun fetchLatest(stationId: String): FetchOutcome<AviationWeatherApi.MetarRow> =
         try {
-            kotlinx.coroutines.withTimeout(REQUEST_TIMEOUT_MS) {
-                val response = httpClient.get("$BASE_URL/${stationId.uppercase()}.TXT")
-                when (val status = response.status.value) {
-                    in 200..299 -> parse(response.bodyAsText(), stationId)
-                    301, 302, 404 -> FetchOutcome.NoData
-                    else -> FetchOutcome.Failed.of("HTTP $status")
+            val response = httpClient.get("$BASE_URL/${stationId.uppercase()}.TXT") {
+                if (httpClient.pluginOrNull(HttpTimeout) != null) {
+                    timeout {
+                        connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                        socketTimeoutMillis = SOCKET_TIMEOUT_MS
+                        requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                    }
+                }
+                if (httpClient.pluginOrNull(HttpRequestRetry) != null) {
+                    retry {
+                        WeatherHttpClientDefaults.configureRetry(
+                            this,
+                            maxRetries = MAX_RETRIES,
+                            retryDelay = retryDelay,
+                        )
+                    }
                 }
             }
-        } catch (e: kotlinx.coroutines.TimeoutCancellationException) {
-            Log.w(TAG, "metar text timed out for $stationId after ${REQUEST_TIMEOUT_MS}ms")
-            FetchOutcome.Failed.of("Timeout after ${REQUEST_TIMEOUT_MS}ms")
+            when (val status = response.status.value) {
+                in 200..299 -> parse(response.bodyAsText(), stationId)
+                301, 302, 404 -> FetchOutcome.NoData
+                else -> FetchOutcome.Failed.of("HTTP $status")
+            }
         } catch (e: kotlinx.coroutines.CancellationException) {
             throw e
         } catch (e: Exception) {
@@ -46,9 +68,17 @@ open class NwsMetarTextApi @Inject constructor(
     companion object {
         private const val TAG = "NwsMetarTextApi"
         const val BASE_URL = "https://tgftp.nws.noaa.gov/data/observations/metar/stations"
-        const val REQUEST_TIMEOUT_MS = 6_000L
+
+        /**
+         * Per-request Ktor timeout & retry caps (plans/261206-tgftp-retry-and-synoptic-failure-fallback.md).
+         * Keeping [SOCKET_TIMEOUT_MS] (5 s) well below [REQUEST_TIMEOUT_MS] (12.5 s) lets Ktor's
+         * `HttpRequestRetry` execute one fast retry (~5 s + ~1–2 s backoff + ~5 s) on a stalled
+         * `tgftp` socket, while failing over to Synoptic in ~11–12 s during multi-station outages.
+         */
         const val CONNECT_TIMEOUT_MS = 4_000L
-        const val SOCKET_TIMEOUT_MS = 6_000L
+        const val SOCKET_TIMEOUT_MS = 5_000L
+        const val REQUEST_TIMEOUT_MS = 12_500L
+        const val MAX_RETRIES = 1
 
         private val HEADER_FORMAT = DateTimeFormatter.ofPattern("yyyy/MM/dd HH:mm")
         private val HEADER_REGEX = Regex("""^\d{4}/\d{2}/\d{2} \d{2}:\d{2}$""")

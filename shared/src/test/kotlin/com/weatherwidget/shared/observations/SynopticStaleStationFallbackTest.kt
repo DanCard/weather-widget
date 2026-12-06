@@ -95,7 +95,7 @@ class SynopticStaleStationFallbackTest {
         assertTrue(row.isWebFallback)
         assertEquals(1, requests.size)
         assertTrue(requests.single().contains("STID=AW020"))
-        assertTrue(logs.single().startsWith("OBS_SYNOPTIC_FALLBACK station=AW020 index=0 outcome=success"))
+        assertTrue(logs.single().startsWith("OBS_SYNOPTIC_FALLBACK station=AW020 index=0 trigger=stale outcome=success"))
     }
 
     @Test
@@ -156,5 +156,31 @@ class SynopticStaleStationFallbackTest {
             .fetch(null, index = ObservationFallbackPolicy.MAX_WEB_FALLBACK_STATIONS)
 
         assertTrue(requests.isEmpty())
+    }
+
+    @Test
+    fun `primary tgftp failure calls Synoptic even when API reading is under 60 min old`() = runBlocking {
+        val requests = mutableListOf<String>()
+        val result = wrapped(primary(FetchOutcome.Failed.of("Timeout")), api(requests = requests))
+            .fetch(now - 39 * 60_000L, index = 1)
+
+        val row = (result as FetchOutcome.Success).value.single()
+        assertEquals(now - 5 * 60_000L, row.timestamp)
+        assertEquals("NWS", row.api)
+        assertTrue(row.isWebFallback)
+        assertEquals(1, requests.size)
+        assertTrue(logs.single().startsWith("OBS_SYNOPTIC_FALLBACK station=AW020 index=1 trigger=primary_failed outcome=success"))
+    }
+
+    @Test
+    fun `primary failure beyond the fallback limit still skips Synoptic`() = runBlocking {
+        val requests = mutableListOf<String>()
+        val original = FetchOutcome.Failed.of("Timeout")
+        val result = wrapped(primary(original), api(requests = requests))
+            .fetch(now - 39 * 60_000L, index = ObservationFallbackPolicy.MAX_WEB_FALLBACK_STATIONS)
+
+        assertSame(original, result)
+        assertTrue(requests.isEmpty())
+        assertTrue(logs.isEmpty())
     }
 }
