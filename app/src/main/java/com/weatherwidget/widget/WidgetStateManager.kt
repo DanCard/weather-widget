@@ -488,6 +488,14 @@ class WidgetStateManager internal constructor(
         prefs.edit().putLong(KEY_VIEWING_FORECAST_REQUEST_PREFIX + sourceId, atMs).apply()
     }
 
+    /** When a viewing actuals fetch of [sourceId] was last asked for ([com.weatherwidget.shared.util.ViewingActualsRefresh]); null = never. */
+    fun getViewingActualsRequest(sourceId: String): Long? =
+        prefs.getLong(KEY_VIEWING_ACTUALS_REQUEST_PREFIX + sourceId, 0L).takeIf { it > 0L }
+
+    fun markViewingActualsRequest(sourceId: String, atMs: Long) {
+        prefs.edit().putLong(KEY_VIEWING_ACTUALS_REQUEST_PREFIX + sourceId, atMs).apply()
+    }
+
     private fun readMarker(key: String, lat: Double, lon: Double): Long? =
         com.weatherwidget.data.remote.ForecastHorizonCadence.Marker.decode(prefs.getString(key, null))?.forSite(lat, lon)
 
@@ -688,6 +696,7 @@ class WidgetStateManager internal constructor(
         const val KEY_PENDING_LOCATION_FETCH = "widget_pending_location_fetch"
         private const val KEY_LONG_FETCH_PREFIX = "forecast_long_fetch_"
         private const val KEY_VIEWING_FORECAST_REQUEST_PREFIX = "viewing_forecast_request_"
+        private const val KEY_VIEWING_ACTUALS_REQUEST_PREFIX = "viewing_actuals_request_"
 
         /** Global: JSON array of recent locations. */
         const val KEY_RECENT_LOCATIONS = "recent_locations"

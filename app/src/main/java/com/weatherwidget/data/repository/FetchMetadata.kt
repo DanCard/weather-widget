@@ -12,6 +12,7 @@ object FetchMetadata {
     private const val PREFS_NAME = "weather_fetch_metadata"
     private const val KEY_LAST_FULL_FETCH = "last_full_fetch_time"
     private const val KEY_LAST_CURRENT_TEMP_FETCH = "last_current_temp_fetch_time"
+    private const val KEY_LAST_CURRENT_TEMP_FEED_PREFIX = "last_current_temp_feed_success"
     private const val KEY_LAST_USER_REFRESH = "last_user_refresh_time"
     private const val KEY_LAST_FORECAST_SOURCE_SUCCESS_PREFIX = "last_forecast_source_success"
     private const val KEY_LAST_FORECAST_SOURCE_TRY_PREFIX = "last_forecast_source_try"
@@ -83,6 +84,31 @@ object FetchMetadata {
         val lat = LocationMatch.quantize(latitude)
         val lon = LocationMatch.quantize(longitude)
         return "${KEY_LAST_CURRENT_TEMP_FETCH}_${lat}_$lon"
+    }
+
+    /**
+     * Last successful observation fetch for one actuals [feedId] at one physical site
+     * ([com.weatherwidget.shared.util.ViewingActualsRefresh]). Per-feed + per-site so switching
+     * sources that share a feed (e.g. NWS and Google borrowing NWS) shares freshness, while
+     * switching to a different feed or moving sites does not inherit another feed's/site's stamp.
+     */
+    fun getLastCurrentTempFeedSuccessTime(
+        context: Context,
+        feedId: String,
+        latitude: Double,
+        longitude: Double,
+    ): Long = getPrefs(context).getLong(forecastSourceKey(KEY_LAST_CURRENT_TEMP_FEED_PREFIX, feedId, latitude, longitude), 0L)
+
+    fun setLastCurrentTempFeedSuccessTime(
+        context: Context,
+        feedId: String,
+        latitude: Double,
+        longitude: Double,
+        time: Long,
+    ) {
+        getPrefs(context).edit()
+            .putLong(forecastSourceKey(KEY_LAST_CURRENT_TEMP_FEED_PREFIX, feedId, latitude, longitude), time)
+            .apply()
     }
 
     /**

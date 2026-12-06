@@ -1058,9 +1058,12 @@ class DesktopWeatherRepository(
             ).getOrThrow()
             // Station networks are not run feeds (Android refreshes them on their own); a source that
             // borrows one still gets its rows here, as before.
-            if (displayedFeed in ActualsFeedPolicy.STATION_NETWORK_FEEDS) {
+            if (displayedFeed != null && displayedFeed in ActualsFeedPolicy.STATION_NETWORK_FEEDS) {
                 val raw = weatherService.fetchObservationsOnly(recentOnly = true)
                 store(raw, displayedFeed)
+                if (raw.rawObservations.isNotEmpty()) {
+                    weatherDao.recordObservationFeedFetch(displayedFeed.id, latitude, longitude, currentTimeMillis())
+                }
                 displayedRaw = raw
             }
             displayedFailure?.let { throw it }

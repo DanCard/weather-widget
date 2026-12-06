@@ -127,7 +127,9 @@ internal class LaunchRefreshJobs(private val scope: CoroutineScope) {
          * DAILY_HISTORY_RACE). Separate from [key] so an observation fetch never makes a launch
          * forecast refresh skip.
          */
-        fun observationKey(config: DesktopConfig): String = "obs:${key(config)}"
+        fun observationKey(config: DesktopConfig): String = observationKey(config.displaySource, config.lat, config.lon)
+
+        fun observationKey(sourceId: String, lat: Double, lon: Double): String = "obs:${key(sourceId, lat, lon)}"
     }
 }
 

@@ -118,4 +118,61 @@ class DesktopLocationChangeRefreshTest {
         assertTrue(DesktopLocationRefreshResult.since(dao, mountainView.first, mountainView.second, picked) == true)
         dao.getRecentLogsByTags(listOf(DesktopLocationRefreshResult.TAG)).forEach { println(it.message) }
     }
+
+    @Test
+    fun `launch actions respect unified battery observation thresholds`() = runBlocking {
+        val repo = fetchedAt(mountainView)
+        val cached = repo.loadCached()
+        val now = System.currentTimeMillis()
+        val minute = 60_000L
+
+        // Battery <= 35% (observationStaleAfterMs = null): never refreshes observations when forecast is fresh.
+        assertEquals(
+            LaunchRefreshAction.NONE,
+            determineLaunchRefreshAction(
+                cachePresent = true,
+                lastObservationFetchMs = null,
+                lastForecastFetchMs = now - 5 * minute,
+                nowMs = now,
+                forecastStaleAfterMs = 24 * 60 * minute,
+                observationStaleAfterMs = null,
+            ),
+        )
+        assertEquals(
+            LaunchRefreshAction.NONE,
+            locationChangeLaunchAction(
+                dao,
+                config(mountainView),
+                cached,
+                lastObservationFetchMs = null,
+                nowMs = now + 5 * minute,
+                cadenceMs = 24 * 60 * minute,
+                observationStaleAfterMs = null,
+            ),
+        )
+
+        // Battery 36-69% (observationStaleAfterMs = 60 min): fresh at 59 min, stale at 60 min.
+        assertEquals(
+            LaunchRefreshAction.NONE,
+            determineLaunchRefreshAction(
+                cachePresent = true,
+                lastObservationFetchMs = now - 59 * minute,
+                lastForecastFetchMs = now - 5 * minute,
+                nowMs = now,
+                forecastStaleAfterMs = 24 * 60 * minute,
+                observationStaleAfterMs = 60 * minute,
+            ),
+        )
+        assertEquals(
+            LaunchRefreshAction.OBSERVATIONS,
+            determineLaunchRefreshAction(
+                cachePresent = true,
+                lastObservationFetchMs = now - 60 * minute,
+                lastForecastFetchMs = now - 5 * minute,
+                nowMs = now,
+                forecastStaleAfterMs = 24 * 60 * minute,
+                observationStaleAfterMs = 60 * minute,
+            ),
+        )
+    }
 }

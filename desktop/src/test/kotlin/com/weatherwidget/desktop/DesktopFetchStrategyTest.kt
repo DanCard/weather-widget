@@ -27,24 +27,32 @@ class DesktopFetchStrategyTest {
     }
 
     @Test
-    fun `shouldCatchUpObservations returns true when no prior fetch`() {
-        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = null, nowMs = 1_000_000L))
+    fun `shouldCatchUpObservations returns true when no prior fetch if power allows`() {
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = null, nowMs = 1_000_000L, isCharging = true, batteryLevel = 100))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = null, nowMs = 1_000_000L, isCharging = false, batteryLevel = 36))
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = null, nowMs = 1_000_000L, isCharging = false, batteryLevel = 35))
     }
 
     @Test
-    fun `shouldCatchUpObservations returns false when fetch is recent`() {
-        val now = 1_000_000L
-        val recentFetch = now - (5 * MS_PER_MINUTE)
-        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = recentFetch, nowMs = now))
-    }
+    fun `shouldCatchUpObservations follows unified battery tiers`() {
+        val now = 10_000 * MS_PER_MINUTE
+        // Charging: 10 min
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 9 * MS_PER_MINUTE, now, isCharging = true, batteryLevel = 20))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 10 * MS_PER_MINUTE, now, isCharging = true, batteryLevel = 20))
 
-    @Test
-    fun `shouldCatchUpObservations returns true when fetch is older than threshold`() {
-        val now = 1_000_000L
-        val staleFetch = now - (10 * MS_PER_MINUTE)
-        val veryStaleFetch = now - (25 * MS_PER_MINUTE)
-        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = staleFetch, nowMs = now))
-        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(lastFetchMs = veryStaleFetch, nowMs = now))
+        // Battery >= 70%: 20 min
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 19 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 70))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 20 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 70))
+
+        // Battery 36-69%: 60 min
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 59 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 69))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 60 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 69))
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 59 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 36))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 60 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 36))
+
+        // Battery <= 35%: never
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 120 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 35))
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(null, now, isCharging = false, batteryLevel = 10))
     }
 
     @Test
@@ -75,11 +83,13 @@ class DesktopFetchStrategyTest {
     }
 
     @Test
-    fun `a panel click catches up after 10 min at any power`() {
+    fun `a panel click catches up after 10 min on AC and respects battery tiers when unplugged`() {
         val now = 10_000 * MS_PER_MINUTE
-        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 10 * MS_PER_MINUTE, now))
-        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 5 * MS_PER_MINUTE, now))
-        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(null, now))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 10 * MS_PER_MINUTE, now, isCharging = true, batteryLevel = 50))
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 5 * MS_PER_MINUTE, now, isCharging = true, batteryLevel = 50))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(null, now, isCharging = true, batteryLevel = 50))
+        assertEquals(false, DesktopFetchStrategy.shouldCatchUpObservations(now - 30 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 50))
+        assertEquals(true, DesktopFetchStrategy.shouldCatchUpObservations(now - 60 * MS_PER_MINUTE, now, isCharging = false, batteryLevel = 50))
     }
 
     /**

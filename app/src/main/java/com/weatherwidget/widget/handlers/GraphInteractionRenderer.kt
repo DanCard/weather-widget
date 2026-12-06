@@ -148,6 +148,7 @@ internal object GraphInteractionRenderer {
             displaySource,
         )
         com.weatherwidget.widget.ViewingForecastRefresher.onRender(context, request.appWidgetId, request.origin)
+        com.weatherwidget.widget.ViewingActualsRefresher.onRender(context, request.appWidgetId, request.origin)
         InteractionTimingLogger.log(
             database,
             request.appWidgetId,

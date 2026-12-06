@@ -77,9 +77,11 @@ class ViewingRefreshRoboTest {
         actualsAt: Long = staleActuals,
         repo: WeatherRepository? = repository,
         rows: List<HourlyForecastEntity> = listOf(cloudRow(forecastAt)),
+        actualsStaleMs: Long? = ViewingRefreshPolicy.ACTUALS_STALE_WHILE_VIEWING_MS,
     ) = CloudCoverViewHandler.maybeRefreshWhileViewing(
         context, stateManager, widgetId, source, repo, rows,
         nowMs = now, lastActualsAtMs = actualsAt, forecastIntervalMs = cadence,
+        actualsStaleMs = actualsStaleMs,
     )
 
     @Test
@@ -135,5 +137,11 @@ class ViewingRefreshRoboTest {
         RefreshScheduler.lastForcedRefreshForTesting = null
         run(forecastAt = now - cadence - 60_000L)
         assertNull("cooling down: no second enqueue", RefreshScheduler.lastForcedRefreshForTesting)
+    }
+
+    @Test
+    fun `low battery disables non-interaction cloud actuals refresh`() = runBlocking {
+        val decision = run(forecastAt = now - 30 * 60_000L, actualsAt = now - 120 * 60_000L, actualsStaleMs = null)
+        assertEquals(ViewingRefreshPolicy.Decision(refreshActuals = false, refreshForecast = false), decision)
     }
 }

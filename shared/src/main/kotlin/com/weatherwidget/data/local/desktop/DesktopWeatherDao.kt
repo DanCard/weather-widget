@@ -57,6 +57,13 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         fun forecastFetchMarkerPrefix(source: String, latitude: Double, longitude: Double): String =
             "source=$source site=${LocationMatch.quantize(latitude)},${LocationMatch.quantize(longitude)}"
 
+        /** Tag of the per-site observation-feed fetch marker rows (`ViewingActualsRefresh` reads them). */
+        const val OBSERVATION_FETCH_MARKER_TAG = "OBS_FEED_FETCH"
+
+        /** `feed=… site=lat,lon` on the shared quantized grid: the one spelling writer and readers use. */
+        fun observationFetchMarkerPrefix(feedId: String, latitude: Double, longitude: Double): String =
+            "feed=$feedId site=${LocationMatch.quantize(latitude)},${LocationMatch.quantize(longitude)}"
+
         /** Marker in the NOT NULL `condition` column of prior-run cloud rows; never displayed. */
         private const val PRIOR_CLOUD_CONDITION = "prior-run cloud"
 
@@ -1603,6 +1610,26 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         getLatestLogByTagAndMessagePrefix(
             FORECAST_FETCH_MARKER_TAG,
             forecastFetchMarkerPrefix(source, latitude, longitude),
+        )?.timestamp
+
+    /** Records a successful observation fetch for [feedId] at this quantized site. */
+    fun recordObservationFeedFetch(
+        feedId: String,
+        latitude: Double,
+        longitude: Double,
+        timestampMs: Long = System.currentTimeMillis(),
+    ) = log(
+        OBSERVATION_FETCH_MARKER_TAG,
+        observationFetchMarkerPrefix(feedId, latitude, longitude),
+        "INFO",
+        timestampMs,
+    )
+
+    /** Last successful observation fetch for [feedId] at this quantized site, or null if none. */
+    fun getLastObservationFeedFetch(feedId: String, latitude: Double, longitude: Double): Long? =
+        getLatestLogByTagAndMessagePrefix(
+            OBSERVATION_FETCH_MARKER_TAG,
+            observationFetchMarkerPrefix(feedId, latitude, longitude),
         )?.timestamp
 
     /** Site-blind: the newest `REFRESH` row for [source] anywhere. Not for freshness; see the per-site overload. */

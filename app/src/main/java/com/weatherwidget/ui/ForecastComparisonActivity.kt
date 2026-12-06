@@ -317,6 +317,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
                 com.weatherwidget.widget.ViewingForecastRefresher.onScreenOpen(this@ForecastComparisonActivity, source, targetLat, targetLon, "history_open") {
                     fetchViewedSource(source, "history_open", userRefresh = false)
                 }
+                com.weatherwidget.widget.ViewingActualsRefresher.onScreenOpen(this@ForecastComparisonActivity, source, targetLat, targetLon, "history_open")
             }
         }
     }

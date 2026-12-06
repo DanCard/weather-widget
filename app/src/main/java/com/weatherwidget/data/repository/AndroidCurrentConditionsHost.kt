@@ -38,6 +38,9 @@ internal class AndroidCurrentConditionsHost(
 
     override fun recordSuccess(feed: WeatherSource) = widgetStateManager.recordSourceFetchSuccess(feed)
 
+    override fun recordFeedFetch(feed: WeatherSource, latitude: Double, longitude: Double, atMs: Long) =
+        FetchMetadata.setLastCurrentTempFeedSuccessTime(context, feed.id, latitude, longitude, atMs)
+
     override fun recordFailure(feed: WeatherSource, error: Exception) =
         widgetStateManager.recordSourceFetchFailure(
             feed,

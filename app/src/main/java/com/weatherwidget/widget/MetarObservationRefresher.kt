@@ -111,6 +111,26 @@ internal class MetarObservationRefresher(
         reason: String,
         hours: Int? = null,
     ) {
-        runner.refreshIfDue(hostFor(latitude, longitude), acceptTiers, reason, hours)
+        refreshIfDueResult(acceptTiers, latitude, longitude, reason, hours)
+    }
+
+    suspend fun refreshIfDueResult(
+        acceptTiers: Set<MetarFetchPolicy.Tier>,
+        latitude: Double,
+        longitude: Double,
+        reason: String,
+        hours: Int? = null,
+    ): StationNetworkRefreshRun.Result {
+        val result = runner.refreshIfDue(hostFor(latitude, longitude), acceptTiers, reason, hours)
+        if (result.fetched > 0) {
+            com.weatherwidget.data.repository.FetchMetadata.setLastCurrentTempFeedSuccessTime(
+                context,
+                WeatherSource.METAR.id,
+                latitude,
+                longitude,
+                System.currentTimeMillis(),
+            )
+        }
+        return result
     }
 }

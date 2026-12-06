@@ -758,6 +758,7 @@ object CloudCoverViewHandler {
         nowMs: Long = System.currentTimeMillis(),
         lastActualsAtMs: Long? = null,
         forecastIntervalMs: Long? = null,
+        actualsStaleMs: Long? = null,
     ): ViewingRefreshPolicy.Decision? {
         if (repository == null) return null
         val hourlyFetchedAt = hourlyForecasts
@@ -779,14 +780,27 @@ object CloudCoverViewHandler {
         } else {
             FetchMetadata.getLastCurrentTempFetchTime(context)
         }.takeIf { it > 0L }
-        val intervalMs = forecastIntervalMs ?: DataFreshness.deviceFetchContext(context, stateManager).let {
+        val device = if (forecastIntervalMs == null || actualsStaleMs == null) {
+            DataFreshness.deviceFetchContext(context, stateManager)
+        } else {
+            null
+        }
+        val intervalMs = forecastIntervalMs ?: device!!.let {
             com.weatherwidget.data.remote.ForecastHorizonCadence.intervalMs(
                 isCharging = it.isCharging,
                 batteryLevel = it.batteryLevel,
                 isScreenOn = it.isScreenInteractive,
             )
         }
-        val decision = ViewingRefreshPolicy.decide(actualsAtMs, lastForecastAtMs, intervalMs, nowMs)
+        val resolvedActualsStaleMs = actualsStaleMs ?: device!!.let {
+            com.weatherwidget.shared.util.CurrentTempCadence.loopIntervalMinutes(
+                isCharging = it.isCharging,
+                screenOn = it.isScreenInteractive,
+                batteryLevel = it.batteryLevel,
+                watchArmed = false,
+            )?.times(60_000L)
+        }
+        val decision = ViewingRefreshPolicy.decide(actualsAtMs, lastForecastAtMs, intervalMs, nowMs, resolvedActualsStaleMs)
         if (!decision.any) return decision
         if (!stateManager.shouldRefreshMissingData(
                 appWidgetId,

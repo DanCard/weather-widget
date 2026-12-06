@@ -134,6 +134,18 @@ source's current-temperature/recent-observation fetches:
 | Battery 66–69% | 45 minutes | None | None |
 | Battery ≤ 65% | None | None | None |
 
+**Interaction-triggered actuals refresh (`ViewingActualsRefresh`, both platforms; [plan](../plans/261206-unified-battery-viewing-actuals-refresh.md)):**
+When the user actively interacts with the widget or opens Forecast Comparison / Observations (Android widget taps and screen opens; desktop panel clicks, popup/screen opens, and launch/source/location observation catch-ups), the **viewed source alone** refreshes its actuals feed at the current site (`ActualsFeedPolicy.feedFor`) silently without adding any background wakes (`ViewingRefreshPolicy.actualsStaleWhileViewingMs`; log `VIEWING_ACTUALS`):
+
+| Power | Interaction actuals staleness threshold | Scope |
+|---|---|---|
+| Charging | 10 minutes | Viewed source only |
+| Battery ≥ 70% | 20 minutes | Viewed source only |
+| Battery 36–69% (> 35%) | 60 minutes | Viewed source only |
+| Battery ≤ 35% | None | — |
+
+A request blocks another for that source for 15 minutes (`ViewingRefreshPolicy.ACTUALS_RETRY_COOLDOWN_MS`), so a failing provider is not retried on every tap. Freshness is tracked per actuals feed and quantized site (`FetchMetadata.getLastCurrentTempFeedSuccessTime` on Android; `OBS_FEED_FETCH` / `observations.fetchedAt` on desktop), so sources sharing a feed (e.g. NWS and Google borrowing NWS) share freshness while switching to a different feed refreshes it when stale. Desktop's `presence:return` (returning from away, without a panel click) follows `CurrentTempCadence.screenOnCatchUp` (10 min charging, 20 min ≥ 70%, none < 70%) to match Android's screen-on catch-up. Android's > 4 h stale-forecast tap check (`RefreshScheduler.refreshIfStale`) also targets the viewed source alone and skips its current-temp enqueue at ≤ 35% battery.
+
 Nobody sees a screen-off reading: a screen-on fetches when the last one is a full screen-on interval
 old (charging ≥ 10 minutes, battery ≥ 20 minutes) and otherwise re-plans the loop so its next run is
 that interval after the last fetch (`CurrentTempCadence.screenOnCatchUp` → `SCHEDULE`; a pass chosen
@@ -641,7 +653,7 @@ See [plans/261104-dim-stale-pre-hour-forecasts.md](../plans/261104-dim-stale-pre
   `FullSyncPipeline.kt`, `ScreenOnReceiver.kt`; desktop `DaemonRuntime.kt` forecast loop
 - Pre-unplug fetch: `PreUnplugFetchRunner.kt`, `UnplugPredictor.kt`, `ChargeHistory.kt`; Android
   `PreUnplugFetchScheduler.kt`, desktop `DaemonRuntime.kt` / `DesktopChargeHistoryStore.kt`
-- Observation cadence: `CurrentTempCadence.kt` and `NonPrimaryObservationPolicy.kt`
+- Observation cadence: `CurrentTempCadence.kt`, `NonPrimaryObservationPolicy.kt`, `ViewingActualsRefresh.kt`, and `ViewingRefreshPolicy.kt`
 - Targeted hourly coverage: `HourlyOnDemand.kt` and `HourlyOnDemandRun.kt`
 - User-initiated refresh throttle: `UserRefreshThrottle.kt`
 - Hourly writes: `ForecastPersistRun.kt`

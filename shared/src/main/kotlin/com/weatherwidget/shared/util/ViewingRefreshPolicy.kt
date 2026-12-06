@@ -22,6 +22,31 @@ import com.weatherwidget.data.model.WeatherSource
 object ViewingRefreshPolicy {
     const val ACTUALS_STALE_WHILE_VIEWING_MS = 15 * 60 * 1000L
 
+    /** Strictly above this battery percent (i.e. 36–69 %) an interaction refreshes viewed actuals hourly. */
+    const val ACTUALS_LOW_BATTERY_MIN_PERCENT = 35
+
+    /** Interaction actuals staleness threshold on battery 36–69 % (1 hour). */
+    const val ACTUALS_LOW_BATTERY_STALE_MS = 60 * 60 * 1000L
+
+    /** Wait after a viewing actuals request before retrying the same source on a subsequent tap. */
+    const val ACTUALS_RETRY_COOLDOWN_MS = 15 * 60 * 1000L
+
+    /**
+     * Unified battery-aware staleness threshold for interaction-triggered actuals refreshes
+     * ([ViewingActualsRefresh]), shared across Android and desktop:
+     * - Charging (plugged in): 10 minutes
+     * - Battery ≥ 70 %: 20 minutes
+     * - Battery 36–69 % (> 35 %): 60 minutes (1 hour)
+     * - Battery ≤ 35 %: null (no automatic interaction actuals fetch)
+     */
+    fun actualsStaleWhileViewingMs(isCharging: Boolean, batteryLevel: Int): Long? = when {
+        isCharging -> CurrentTempCadence.CHARGING_SCREEN_ON_MINUTES * 60_000L
+        batteryLevel >= BatteryTier.SCREEN_ON_OBSERVATION_MIN_BATTERY_PERCENT ->
+            CurrentTempCadence.BATTERY_SCREEN_ON_MINUTES * 60_000L
+        batteryLevel > ACTUALS_LOW_BATTERY_MIN_PERCENT -> ACTUALS_LOW_BATTERY_STALE_MS
+        else -> null
+    }
+
     /** How old a viewed forecast may be at ≥ 70 % or on a charger. */
     const val FORECAST_STALE_WHILE_VIEWING_MS = 2 * 60 * 60 * 1000L
 
@@ -50,14 +75,16 @@ object ViewingRefreshPolicy {
      *   forecast yet" belongs to the missing-data paths, and treating it as due would fetch on every
      *   paint of a source with nothing to show.
      * @param forecastIntervalMs the normal cadence now; null when nothing is scheduled.
+     * @param actualsStaleMs actuals staleness threshold; null disables actuals refresh (e.g. battery cutoff).
      */
     fun decide(
         lastActualsAtMs: Long?,
         lastForecastAtMs: Long?,
         forecastIntervalMs: Long?,
         nowMs: Long,
+        actualsStaleMs: Long? = ACTUALS_STALE_WHILE_VIEWING_MS,
     ): Decision = Decision(
-        refreshActuals = lastActualsAtMs == null || nowMs - lastActualsAtMs > ACTUALS_STALE_WHILE_VIEWING_MS,
+        refreshActuals = actualsStaleMs != null && (lastActualsAtMs == null || nowMs - lastActualsAtMs > actualsStaleMs),
         refreshForecast = lastForecastAtMs != null && forecastIntervalMs != null &&
             nowMs - lastForecastAtMs >= forecastIntervalMs,
     )

@@ -3,6 +3,7 @@ package com.weatherwidget.desktop
 import com.weatherwidget.shared.util.BatteryTier
 import com.weatherwidget.shared.util.CurrentTempCadence
 import com.weatherwidget.shared.util.NonPrimaryObservationPolicy
+import com.weatherwidget.shared.util.ViewingRefreshPolicy
 
 /**
  * Pure decision functions for battery-aware fetch scheduling on the desktop.
@@ -12,8 +13,8 @@ object DesktopFetchStrategy {
 
     private const val MS_PER_MINUTE = 60 * 1000L
 
-    /** A click on the panel refreshes observations at least this old (user interaction, not a schedule). */
-    const val CATCH_UP_STALENESS_THRESHOLD_MINUTES = 10L
+    /** Charging panel-click staleness threshold (mirrors [CurrentTempCadence.CHARGING_SCREEN_ON_MINUTES]). */
+    const val CATCH_UP_STALENESS_THRESHOLD_MINUTES = CurrentTempCadence.CHARGING_SCREEN_ON_MINUTES
 
     /**
      * The delay in MS for the next observation fetch, or null when none runs now: the shared
@@ -23,17 +24,19 @@ object DesktopFetchStrategy {
         CurrentTempCadence.intervalMinutes(isCharging, screenOn, batteryLevel, watchArmed)?.times(MS_PER_MINUTE)
 
     /**
-     * Whether a panel click should refresh observations now: the last observation fetch is at least
-     * [CATCH_UP_STALENESS_THRESHOLD_MINUTES] old (also a return from away). Screen wake re-plans the
-     * observation loop instead ([observationLoopWaitMs]).
+     * Whether a panel click / widget interaction should refresh observations now, using the unified
+     * battery-aware rule shared with Android ([ViewingRefreshPolicy.actualsStaleWhileViewingMs]):
+     * charging 10 min, battery ≥ 70 % 20 min, battery 36–69 % 60 min, battery ≤ 35 % never.
      */
     fun shouldCatchUpObservations(
         lastFetchMs: Long?,
         nowMs: Long,
-        stalenessThresholdMs: Long = CATCH_UP_STALENESS_THRESHOLD_MINUTES * MS_PER_MINUTE
+        isCharging: Boolean = true,
+        batteryLevel: Int = 100,
     ): Boolean {
+        val thresholdMs = ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging, batteryLevel) ?: return false
         if (lastFetchMs == null) return true
-        return (nowMs - lastFetchMs) >= stalenessThresholdMs
+        return (nowMs - lastFetchMs) >= thresholdMs
     }
 
     /**

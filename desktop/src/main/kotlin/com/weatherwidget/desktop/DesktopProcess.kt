@@ -225,6 +225,8 @@ fun determineLaunchRefreshAction(
     nowMs: Long = System.currentTimeMillis(),
     /** [launchForecastStaleAfterMs]: the cadence on startup / wake / link-up, else the user-present 15 min. */
     forecastStaleAfterMs: Long = FORECAST_FRESHNESS_THRESHOLD_MS,
+    /** Battery-aware observation threshold ([com.weatherwidget.shared.util.ViewingRefreshPolicy.actualsStaleWhileViewingMs]); null disables observation catch-up (battery ≤ 35 %). */
+    observationStaleAfterMs: Long? = FRESHNESS_THRESHOLD_MS,
 ): LaunchRefreshAction {
     if (!cachePresent) return LaunchRefreshAction.FULL_FORECAST
     // A stale forecast takes priority: a full forecast fetch also refreshes observations, so it
@@ -232,8 +234,9 @@ fun determineLaunchRefreshAction(
     val forecastIsStale = lastForecastFetchMs == null ||
         (nowMs - lastForecastFetchMs) >= forecastStaleAfterMs
     if (forecastIsStale) return LaunchRefreshAction.FULL_FORECAST
+    if (observationStaleAfterMs == null) return LaunchRefreshAction.NONE
     val observationsAreFresh = lastObservationFetchMs != null &&
-        (nowMs - lastObservationFetchMs) < FRESHNESS_THRESHOLD_MS
+        (nowMs - lastObservationFetchMs) < observationStaleAfterMs
     return if (observationsAreFresh) LaunchRefreshAction.NONE else LaunchRefreshAction.OBSERVATIONS
 }
 

@@ -253,6 +253,7 @@ class CurrentObservationsActivity : AppCompatActivity() {
                     ForecastComparisonActivity.refreshOutcomeText(this@CurrentObservationsActivity, outcome, source.shortDisplayName),
                 )
             }
+            com.weatherwidget.widget.ViewingActualsRefresher.onScreenOpen(this@CurrentObservationsActivity, source, lat, lon, origin)
         }
     }
 

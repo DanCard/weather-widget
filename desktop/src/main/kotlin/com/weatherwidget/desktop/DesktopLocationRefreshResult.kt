@@ -50,10 +50,12 @@ internal fun locationChangeLaunchAction(
     lastObservationFetchMs: Long?,
     nowMs: Long = System.currentTimeMillis(),
     cadenceMs: Long? = desktopForecastCadenceMs(),
+    observationStaleAfterMs: Long? = FRESHNESS_THRESHOLD_MS,
 ): LaunchRefreshAction {
     val drawable = DesktopLocationChangeFeedback.decide(cached, hasRenderOnScreen = true, LocalDate.now(), nowMs).adoptCached
     val decision = desktopLocationChangeRefresh(dao, config.displaySource, config.lat, config.lon, drawable, nowMs, cadenceMs)
     if (decision.fetchForecast) return LaunchRefreshAction.FULL_FORECAST
-    val observationsFresh = lastObservationFetchMs != null && nowMs - lastObservationFetchMs < FRESHNESS_THRESHOLD_MS
+    if (observationStaleAfterMs == null) return LaunchRefreshAction.NONE
+    val observationsFresh = lastObservationFetchMs != null && nowMs - lastObservationFetchMs < observationStaleAfterMs
     return if (observationsFresh) LaunchRefreshAction.NONE else LaunchRefreshAction.OBSERVATIONS
 }

@@ -50,6 +50,10 @@ class CurrentConditionsRun(
         suspend fun fetch(feed: WeatherSource, latitude: Double, longitude: Double): Reading?
 
         fun recordSuccess(feed: WeatherSource)
+
+        /** Records a successful observation fetch for [feed] at ([latitude], [longitude]) at [atMs]. */
+        fun recordFeedFetch(feed: WeatherSource, latitude: Double, longitude: Double, atMs: Long) = Unit
+
         fun recordFailure(feed: WeatherSource, error: Exception)
 
         suspend fun log(tag: String, message: String, level: String)
@@ -165,6 +169,7 @@ class CurrentConditionsRun(
                     // [Host.fetch] stored it (and its day's extremes): cached reads are stale.
                     version.bump("current_conditions feed=${feed.id}")
                     host.recordSuccess(feed)
+                    host.recordFeedFetch(feed, latitude, longitude, nowMs())
                 }
                 logSourceResult(reason, feed, reading, null, nowMs() - feedStart)
             } catch (e: CancellationException) {

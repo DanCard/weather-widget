@@ -479,6 +479,7 @@ class WeatherWidgetWorker
                     val fetchDurationMs = outcome.fetchDurationMs
                     val attemptedSourceCount = outcome.attemptedSourceCount
                     val nowcastFetched = outcome.nowcastFetched
+                    val metarFetched = outcome.metarFetched
 
                     // The current-temp loop is where fresh observations actually land, so the watch is
                     // evaluated here too — waiting for the next full sync could delay the alert by hours.
@@ -502,7 +503,7 @@ class WeatherWidgetWorker
                         }
                     }
 
-                    val skipRepaint = !nowcastFetched && CurrentTempFetchPolicy.shouldSkipPostRunRepaint(
+                    val skipRepaint = !nowcastFetched && !metarFetched && CurrentTempFetchPolicy.shouldSkipPostRunRepaint(
                         policyBlocked = resultMessage == "skipped_policy_blocked",
                         fetchFailed = resultMessage.startsWith("fetch_failure"),
                         attemptedSourceCount = attemptedSourceCount,
@@ -563,9 +564,11 @@ class WeatherWidgetWorker
             val fetchedLocation: Pair<Double, Double>?,
             // A fetched nowcast changes what the header shows even when no source was attempted.
             val nowcastFetched: Boolean,
+            // A fetched METAR pull updates station-network borrowers even when CurrentConditionsRun had 0 feeds.
+            val metarFetched: Boolean = false,
         ) {
             companion object {
-                val POLICY_BLOCKED = CurrentFetchOutcome("skipped_policy_blocked", 0L, 0, null, false)
+                val POLICY_BLOCKED = CurrentFetchOutcome("skipped_policy_blocked", 0L, 0, null, false, false)
             }
         }
 
@@ -590,7 +593,7 @@ class WeatherWidgetWorker
             val fetchDurationMs = SystemClock.elapsedRealtime() - fetchStartMs
             // Only fires when a no-actuals source is the DISPLAYED one, so the curve the
             // user is looking at refreshes on the same schedule as the forecast beside it.
-            metarRefresher.refreshIfDue(
+            val metarResult = metarRefresher.refreshIfDueResult(
                 setOf(MetarFetchPolicy.Tier.PRIMARY), location.first, location.second,
                 reason = input.currentTempReason,
             )
@@ -613,6 +616,7 @@ class WeatherWidgetWorker
                 attemptedSourceCount = attempted ?: 0,
                 fetchedLocation = location,
                 nowcastFetched = nowcastFetched,
+                metarFetched = metarResult.fetched > 0,
             )
         }
 

@@ -26,6 +26,7 @@ import com.weatherwidget.shared.util.SettingsRefreshAllSources
 import com.weatherwidget.shared.notify.DominantTempWatch
 import com.weatherwidget.shared.notify.DominantTempWatchDecision
 import com.weatherwidget.shared.observations.ActualsProviderResolver
+import com.weatherwidget.shared.util.ViewingActualsRefresh
 import com.weatherwidget.shared.util.ViewingRefreshPolicy
 import com.weatherwidget.shared.util.Log
 import kotlinx.coroutines.*
@@ -226,8 +227,15 @@ internal class DaemonRuntime(
                     true
                 }
                 FetchRequest.Kind.OBSERVATIONS -> {
-                    publish(repo.refreshObservations(reason = request.reason))
-                    true
+                    val obsKey = LaunchRefreshJobs.observationKey(request.sourceId, request.lat, request.lon)
+                    val snapshot = launchRefreshJobs.fetchOnce(obsKey) {
+                        repo.refreshObservations(reason = request.reason)
+                    }
+                    if (snapshot != null) {
+                        publish(snapshot)
+                        checkDominantTempWatch(repo, snapshot, request.reason)
+                    }
+                    snapshot != null
                 }
                 FetchRequest.Kind.HOURLY_DAY -> {
                     val date = java.time.LocalDate.parse(requireNotNull(request.date) { "HOURLY_DAY needs a date" })
@@ -424,6 +432,7 @@ internal class DaemonRuntime(
     // Launch refreshes live beside fetchJob, not in it: a source change restarts the loops but
     // leaves the fetch already in flight running (plans/261012-desktop-source-change-keeps-in-flight-fetch.md).
     private val launchRefreshJobs = LaunchRefreshJobs(daemonScope)
+    private val viewingActualsRequests = java.util.concurrent.ConcurrentHashMap<String, Long>()
     private var weatherService: DesktopWeatherService? = null
     private var repo: DesktopWeatherRepository? = null
     @Volatile private var userRadarRefresh: com.weatherwidget.shared.observations.UserRadarRefresh? = null
@@ -1140,24 +1149,36 @@ internal class DaemonRuntime(
 
             val now = System.currentTimeMillis()
             val displaySource = WeatherSource.fromDisplaySource(config.displaySource)
-            val actualsProvider = ActualsProviderResolver.providerIdFor(displaySource)
+            val actualsProvider = ActualsProviderResolver.providerIdAt(displaySource, config.lat, config.lon)
+            val power = PowerDetector.getPowerState()
             val lastForecastFetch = weatherDao.getLastSuccessfulFetch(displaySource.id, config.lat, config.lon)
-            val lastObservationFetch = weatherDao.getLatestObservationFetchedAt(
-                locationLat = config.lat,
-                locationLon = config.lon,
-                providerId = actualsProvider,
-            )
+            val lastObservationFetch = listOfNotNull(
+                weatherDao.getLastObservationFeedFetch(actualsProvider, config.lat, config.lon),
+                weatherDao.getLatestObservationFetchedAt(
+                    locationLat = config.lat,
+                    locationLon = config.lon,
+                    providerId = actualsProvider,
+                ),
+            ).maxOrNull()
             val forecastStaleAfterMs = launchForecastStaleAfterMs(
                 reason,
                 displaySource,
-                isHighBattery = { PowerDetector.getPowerState().let { ForecastHorizonCadence.isHighBattery(it.isCharging, it.batteryLevel) } },
+                isHighBattery = { ForecastHorizonCadence.isHighBattery(power.isCharging, power.batteryLevel) },
             ) { activeForecastCadenceMs() }
+            val observationStaleAfterMs = ViewingRefreshPolicy.actualsStaleWhileViewingMs(power.isCharging, power.batteryLevel)
             val launchRefreshAction = if (launchRefreshSkippedWhileAway(reason, presence.isAway)) {
                 LaunchRefreshAction.NONE
             } else if (reason == SOURCE_LIST_EDIT_REASON) {
                 sourceListEditLaunchAction(cachePresent = cached != null)
             } else if (reason == LOCATION_CHANGE_REASON) {
-                locationChangeLaunchAction(weatherDao, config, cached, lastObservationFetch, now)
+                locationChangeLaunchAction(
+                    weatherDao,
+                    config,
+                    cached,
+                    lastObservationFetch,
+                    now,
+                    observationStaleAfterMs = observationStaleAfterMs,
+                )
             } else {
                 determineLaunchRefreshAction(
                     cachePresent = cached != null,
@@ -1165,6 +1186,7 @@ internal class DaemonRuntime(
                     lastForecastFetchMs = lastForecastFetch,
                     nowMs = now,
                     forecastStaleAfterMs = forecastStaleAfterMs,
+                    observationStaleAfterMs = observationStaleAfterMs,
                 )
             }
 
@@ -1172,7 +1194,7 @@ internal class DaemonRuntime(
                 TAG,
                 "[$reason] Launch refresh action: $launchRefreshAction. source=${displaySource.id} " +
                     "actualsProvider=$actualsProvider lastForecastFetch=$lastForecastFetch " +
-                    "lastObservationFetch=$lastObservationFetch",
+                    "lastObservationFetch=$lastObservationFetch observationStaleAfterMs=$observationStaleAfterMs",
             )
 
             weatherDao.log(
@@ -1181,7 +1203,8 @@ internal class DaemonRuntime(
                     "cachePresent=${cached != null} action=$launchRefreshAction " +
                     "lastForecastFetch=$lastForecastFetch forecastAgeMs=${lastForecastFetch?.let { now - it }} " +
                     "forecastStaleAfterMs=$forecastStaleAfterMs " +
-                    "lastObservationFetch=$lastObservationFetch observationAgeMs=${lastObservationFetch?.let { now - it }}",
+                    "lastObservationFetch=$lastObservationFetch observationAgeMs=${lastObservationFetch?.let { now - it }} " +
+                    "observationStaleAfterMs=$observationStaleAfterMs",
                 level = "INFO"
             )
 
@@ -1393,18 +1416,11 @@ internal class DaemonRuntime(
             return
         }
 
-        // Freshness of the observations themselves (OBS_REFRESH / REFRESH), not the forecast's REFRESH.
-        val lastFetch = weatherDao.getLastSuccessfulObservationFetch(activeConfig.displaySource)
-        if (!DesktopFetchStrategy.shouldCatchUpObservations(lastFetch, now)) {
-            Log.d(TAG, "kickObservationCatchUp ($reason) skipped: not due (lastObsFetch=${lastFetch?.let { (now - it) / 1000 } ?: "none"}s ago)")
-            return
-        }
-
-        lastObservationCatchUpKickMs = now
-        weatherDao.log("OBSERVATION_CATCHUP", "kick ($reason) triggered — fetching fresh observations", "INFO")
-        Log.i(TAG, "kickObservationCatchUp ($reason) triggered — refreshing observations...")
-
-        daemonScope.launch {
+        val power = PowerDetector.getPowerState()
+        suspend fun runCatchUpFetch() {
+            lastObservationCatchUpKickMs = System.currentTimeMillis()
+            weatherDao.log("OBSERVATION_CATCHUP", "kick ($reason) triggered — fetching fresh observations", "INFO")
+            Log.i(TAG, "kickObservationCatchUp ($reason) triggered — refreshing observations...")
             launchClimateNormalsSettle(
                 activeRepo = activeRepo,
                 reason = "current_temp:catchup:$reason",
@@ -1412,12 +1428,12 @@ internal class DaemonRuntime(
             )
             try {
                 val result = launchRefreshJobs.fetchOnce(LaunchRefreshJobs.observationKey(activeConfig)) {
-                    activeRepo.refreshObservations()
+                    activeRepo.refreshObservations(reason = "catchup:$reason")
                 }
                 if (result == null) {
-                    // The observation loop is already fetching these observations; it publishes them.
+                    // The observation loop or another interaction is already fetching; it publishes.
                     weatherDao.log(OBS_FETCH_COALESCED_TAG, "caller=catchup:$reason source=${activeConfig.displaySource}", "INFO")
-                    return@launch
+                    return
                 }
                 panelPublisher.publishForecastState(result)
                 checkDominantTempWatch(activeRepo, result, "catchup:$reason")
@@ -1432,6 +1448,48 @@ internal class DaemonRuntime(
                 val failReason = if (isOffline) "offline" else "source_error"
                 weatherDao.log("REFRESH_FAIL", "catchup $reason: $failReason ${e.message}", "WARN")
             }
+        }
+
+        if (reason == "presence:return") {
+            // Returning from away mirrors Android's screen-on catch-up (10m charging, 20m ≥ 70%, none < 70%).
+            val feedId = ActualsProviderResolver.providerIdAt(
+                WeatherSource.fromDisplaySource(activeConfig.displaySource),
+                activeConfig.lat,
+                activeConfig.lon,
+            )
+            val lastFetch = listOfNotNull(
+                weatherDao.getLastObservationFeedFetch(feedId, activeConfig.lat, activeConfig.lon),
+                weatherDao.getLatestObservationFetchedAt(activeConfig.lat, activeConfig.lon, feedId),
+            ).maxOrNull() ?: 0L
+            val decision = com.weatherwidget.shared.util.CurrentTempCadence.screenOnCatchUp(
+                isCharging = power.isCharging,
+                batteryLevel = power.batteryLevel,
+                lastFetchMs = lastFetch,
+                nowMs = now,
+            )
+            if (decision != com.weatherwidget.shared.util.CurrentTempCadence.ScreenOnCatchUp.FETCH_NOW) {
+                Log.d(TAG, "kickObservationCatchUp ($reason) skipped: screenOnCatchUp=$decision battery=${power.batteryLevel} charging=${power.isCharging}")
+                return
+            }
+            daemonScope.launch { runCatchUpFetch() }
+            return
+        }
+
+        // Panel click / widget interaction: unified battery-aware rule shared with Android
+        // (charging 10m, ≥ 70% 20m, 36–69% 60m, ≤ 35% none; viewed source only).
+        daemonScope.launch {
+            val host = DesktopViewingActualsHost(
+                dao = weatherDao,
+                displaySource = activeConfig.displaySource,
+                latitude = activeConfig.lat,
+                longitude = activeConfig.lon,
+                power = power,
+                requests = viewingActualsRequests,
+                nowMs = now,
+            ) {
+                runCatchUpFetch()
+            }
+            ViewingActualsRefresh.run(host, reason, now)
         }
     }
 

@@ -3,6 +3,7 @@ package com.weatherwidget.shared.util
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -51,5 +52,30 @@ class ViewingRefreshPolicyTest {
         }
         assertEquals(2 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.NWS))
         assertEquals(4 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER))
+    }
+
+    @Test
+    fun `actuals viewing threshold follows unified battery tiers`() {
+        val minute = 60_000L
+        assertEquals(10 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = true, batteryLevel = 5))
+        assertEquals(10 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = true, batteryLevel = 100))
+
+        assertEquals(20 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 100))
+        assertEquals(20 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 70))
+
+        assertEquals(60 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 69))
+        assertEquals(60 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 50))
+        assertEquals(60 * minute, ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 36))
+
+        assertNull(ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 35))
+        assertNull(ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 20))
+        assertNull(ViewingRefreshPolicy.actualsStaleWhileViewingMs(isCharging = false, batteryLevel = 0))
+    }
+
+    @Test
+    fun `decide disables actuals refresh when actualsStaleMs is null`() {
+        val d = ViewingRefreshPolicy.decide(null, now, cadence, now, actualsStaleMs = null)
+        assertFalse(d.refreshActuals)
+        assertFalse(d.refreshForecast)
     }
 }

@@ -221,22 +221,35 @@ object RefreshScheduler {
                 policy = decision.policy,
             )
         }
-        // The full sync above fetches weather/hourly, not current observations. The user is looking
-        // at the widget, so also refresh the current temperature immediately and bypass the battery
-        // gate — a stale location/observation is exactly what this interaction surfaced.
-        CurrentTempUpdateScheduler.enqueueImmediateUpdate(
-            context = context,
-            reason = decision.reason,
-            opportunistic = false,
-            userInteraction = true,
-        )
+        // The full sync above fetches weather/hourly, not current observations. Refresh the viewed
+        // source's current temperature too when the unified viewing battery rule allows it (> 35%
+        // or charging; unknown battery level < 0 in battery-less / test contexts also allowed).
+        val battery = com.weatherwidget.widget.BatterySnapshotProvider.snapshot(context)
+        val allowActuals = battery.batteryLevel < 0 ||
+            com.weatherwidget.shared.util.ViewingRefreshPolicy.actualsStaleWhileViewingMs(
+                isCharging = battery.isCharging,
+                batteryLevel = battery.batteryLevel,
+            ) != null
+        if (allowActuals) {
+            CurrentTempUpdateScheduler.enqueueImmediateUpdate(
+                context = context,
+                reason = decision.reason,
+                opportunistic = false,
+                targetSourceId = targetSourceId,
+                userInteraction = true,
+            )
+        }
         appLogDao?.let {
             it.log(
                 "STALE_REFRESH_ENQUEUE",
-                "reason=${decision.reason} policy=${decision.policy.name} ageMin=$ageMin target=${targetSourceId ?: "all"}",
+                "reason=${decision.reason} policy=${decision.policy.name} ageMin=$ageMin target=${targetSourceId ?: "all"} actuals=$allowActuals",
             )
         }
-        return RefreshNotice.merge(forecast, RefreshNotice.Queued(RefreshNotice.Kind.OBSERVATIONS))
+        return if (allowActuals) {
+            RefreshNotice.merge(forecast, RefreshNotice.Queued(RefreshNotice.Kind.OBSERVATIONS))
+        } else {
+            forecast
+        }
     }
 
     @VisibleForTesting

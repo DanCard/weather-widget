@@ -33,6 +33,9 @@ internal class DesktopCurrentConditionsHost(
 
     override fun recordSuccess(feed: WeatherSource) = Unit
 
+    override fun recordFeedFetch(feed: WeatherSource, latitude: Double, longitude: Double, atMs: Long) =
+        weatherDao.recordObservationFeedFetch(feed.id, latitude, longitude, atMs)
+
     override fun recordFailure(feed: WeatherSource, error: Exception) = recordFailure.invoke(feed, error)
 
     override suspend fun log(tag: String, message: String, level: String) = weatherDao.log(tag, message, level)

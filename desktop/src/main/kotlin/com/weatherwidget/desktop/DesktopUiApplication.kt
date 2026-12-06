@@ -97,6 +97,7 @@ import java.util.Locale
 import javax.swing.SwingUtilities
 import androidx.compose.runtime.CompositionLocalProvider
 import com.weatherwidget.shared.util.RefreshNotice
+import com.weatherwidget.shared.util.ViewingActualsRefresh
 import com.weatherwidget.shared.util.ViewingForecastRefresh
 import com.weatherwidget.shared.util.RefreshOutcome
 import com.weatherwidget.shared.util.UserRefreshThrottle
@@ -987,13 +988,17 @@ internal fun runDesktopUiApplication() = application {
         }
 
         // Opening the popup, Forecast Comparison or Observations are the desktop moments the user is known
-        // to be looking: the source refreshes past the limit and says so (ViewingForecastRefresh; user, 2026-11-01).
+        // to be looking: the source refreshes past the limit and says so (ViewingForecastRefresh; user, 2026-11-01),
+        // and actual temperature follows the unified battery-aware viewing rule (ViewingActualsRefresh).
         val viewingForecastRequests = remember { java.util.concurrent.ConcurrentHashMap<String, Long>() }
+        val viewingActualsRequests = remember { java.util.concurrent.ConcurrentHashMap<String, Long>() }
         suspend fun checkViewedSource(origin: String, surface: RefreshNoticeSurface) {
             val repo = repository
             val cfg = currentConfig
             if (repo != null && cfg != null && !refreshInFlight) {
-                val host = DesktopViewingForecastHost(weatherDao, cfg.displaySource, cfg.lat, cfg.lon, PowerDetector.getPowerState(), viewingForecastRequests) {
+                val power = PowerDetector.getPowerState()
+                val nowMs = System.currentTimeMillis()
+                val forecastHost = DesktopViewingForecastHost(weatherDao, cfg.displaySource, cfg.lat, cfg.lon, power, viewingForecastRequests) {
                     val source = WeatherSource.fromDisplaySource(cfg.displaySource)
                     val startedAtMs = System.currentTimeMillis()
                     refreshNotice.show(RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, source.shortDisplayName), surface, origin, source.id)
@@ -1014,7 +1019,24 @@ internal fun runDesktopUiApplication() = application {
                         announceRefreshDone(origin, source.id, ok = false, startedAtMs, surface)
                     }
                 }
-                ViewingForecastRefresh.run(host, origin, System.currentTimeMillis())
+                ViewingForecastRefresh.run(forecastHost, origin, nowMs)
+
+                val actualsHost = DesktopViewingActualsHost(weatherDao, cfg.displaySource, cfg.lat, cfg.lon, power, viewingActualsRequests, nowMs) {
+                    try {
+                        val response = fetchClient.send(
+                            FetchRequest(FetchRequest.Kind.OBSERVATIONS, cfg.displaySource, cfg.lat, cfg.lon, origin, "viewing_actuals:$origin"),
+                        )
+                        if (response.changed) {
+                            repo.loadCached()?.let { publishOrReload(repo, it, origin) }
+                            dataUpdateCount++
+                        }
+                    } catch (e: kotlinx.coroutines.CancellationException) {
+                        throw e
+                    } catch (e: Exception) {
+                        weatherDao.log(ViewingActualsRefresh.LOG_TAG, "failed ${e::class.simpleName}: ${e.message}", "WARN")
+                    }
+                }
+                ViewingActualsRefresh.run(actualsHost, origin, nowMs)
             }
         }
         // Keyed on visibility too: a new UI process opens its popup with showRequestId still 0.
