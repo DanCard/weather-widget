@@ -7,6 +7,7 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.repository.WeatherRepository
 import com.weatherwidget.widget.SourceViewRecorder
 import com.weatherwidget.widget.ViewMode
+import com.weatherwidget.widget.WidgetStateManager
 import com.weatherwidget.widget.handlers.WidgetIntentActionHandler
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.CoroutineScope
@@ -36,7 +37,8 @@ internal object DataScreenSourceSwitch {
     ): Job = scope.launch {
         try {
             if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) {
-                Log.d(TAG, "no widget: counting only trigger=${kind.trigger} source=${target.id}")
+                Log.d(TAG, "no widget: persisting screen source & counting trigger=${kind.trigger} source=${target.id}")
+                WidgetStateManager(appContext).setCurrentDisplaySource(appWidgetId, target)
                 SourceViewRecorder.record(appContext, target, ViewMode.DAILY, kind.trigger)
             } else {
                 WidgetIntentActionHandler.switchFromScreen(appContext, appWidgetId, repository, kind, target)

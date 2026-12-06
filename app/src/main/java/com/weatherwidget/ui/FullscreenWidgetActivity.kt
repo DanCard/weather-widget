@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
+import android.content.SharedPreferences
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.RectF
@@ -197,8 +198,16 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
     internal var state: InteractiveWeatherState = InteractiveWeatherState()
         private set
-    private var displaySource: WeatherSource = WeatherSource.NWS
+    internal var displaySource: WeatherSource = WeatherSource.NWS
+        private set
     private var isRainingNow: Boolean = false
+
+    private val sourcePrefListener =
+        SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
+            if (widgetStateManager.isDisplaySourceKey(key, appWidgetId)) {
+                runOnUiThread { syncDisplaySourceFromPrefs(reloadIfChanged = true) }
+            }
+        }
 
     private enum class ActiveOverlay {
         NONE,
@@ -289,17 +298,39 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
     override fun onResume() {
         super.onResume()
+        widgetStateManager.registerSourceChangeListener(sourcePrefListener)
+        val sourceChanged = syncDisplaySourceFromPrefs(reloadIfChanged = false)
         maybeFollowDeviceLocation()
         startMinuteTicker()
-        if (loaded != null && graphView.width > 0) {
+        if ((loaded != null || sourceChanged) && graphView.width > 0) {
             loadData()
         }
     }
 
     override fun onPause() {
         super.onPause()
+        widgetStateManager.unregisterSourceChangeListener(sourcePrefListener)
         minuteTickJob?.cancel()
         secondTickJob?.cancel()
+    }
+
+    /**
+     * Keeps [displaySource] in lockstep with `widget_state_prefs` (e.g. when the user changes
+     * the API inside Forecast Comparison, Current Observations, Settings, or a home-screen widget).
+     */
+    private fun syncDisplaySourceFromPrefs(reloadIfChanged: Boolean): Boolean {
+        val persisted = widgetStateManager.getCurrentDisplaySource(appWidgetId)
+        if (persisted == displaySource) return false
+        Log.d(TAG, "syncDisplaySourceFromPrefs: widget=$appWidgetId ${displaySource.id} -> ${persisted.id}")
+        displaySource = persisted
+        sourcePillView.text = persisted.shortDisplayName
+        if (activeOverlay == ActiveOverlay.HEADER_SOURCE_SCHEDULE) {
+            dismissOverlay()
+        }
+        if (reloadIfChanged && graphView.width > 0) {
+            loadData()
+        }
+        return true
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -376,12 +407,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         }
 
         val requestedSource = intent.getStringExtra(EXTRA_SOURCE)?.let { WeatherSource.fromId(it) }
-        displaySource = requestedSource
-            ?: if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
-                widgetStateManager.getCurrentDisplaySource(appWidgetId)
-            } else {
-                widgetStateManager.getPrimarySource()
-            }
+        displaySource = requestedSource ?: widgetStateManager.getCurrentDisplaySource(appWidgetId)
 
         val requestedMode = intent.getStringExtra(EXTRA_VIEW_MODE)?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() }
             ?: if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {

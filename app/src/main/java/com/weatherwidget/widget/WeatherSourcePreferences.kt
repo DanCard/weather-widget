@@ -332,6 +332,9 @@ internal class WeatherSourcePreferences(
     private fun sourceFromStoredId(value: String): WeatherSource? =
         WeatherSource.entries.find { it.id == value || it.name == value || it.displayName == value }
 
+    fun isDisplaySourceKey(key: String?, widgetId: Int): Boolean =
+        key == displaySourceKey(widgetId) || key == KEY_VISIBLE_SOURCES_ORDER
+
     private fun displaySourceKey(widgetId: Int): String = "$KEY_DISPLAY_SOURCE_PREFIX$widgetId"
 
     private companion object {

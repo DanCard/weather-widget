@@ -1,12 +1,15 @@
 package com.weatherwidget.ui
 
 import android.app.Application
+import android.appwidget.AppWidgetManager
 import android.content.ComponentName
+import android.content.Intent
 import android.view.View
 import android.widget.FrameLayout
 import android.widget.LinearLayout
 import android.widget.TextView
 import androidx.test.core.app.ApplicationProvider
+import com.weatherwidget.R
 import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.StationType
 import com.weatherwidget.data.model.WeatherSource
@@ -20,8 +23,11 @@ import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.widget.AndroidFetchScheduleReader
 import com.weatherwidget.widget.WidgetStateManager
 import com.weatherwidget.widget.WidgetWorkScheduler
+import com.weatherwidget.widget.handlers.WidgetIntentActionHandler
 import io.mockk.coEvery
 import io.mockk.mockk
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
@@ -44,6 +50,7 @@ class FullscreenWidgetRoboTest {
 
     private lateinit var app: Application
     private lateinit var db: WeatherDatabase
+    private val openedControllers = mutableListOf<org.robolectric.android.controller.ActivityController<FullscreenWidgetActivity>>()
 
     @Before
     fun setUp() {
@@ -54,6 +61,8 @@ class FullscreenWidgetRoboTest {
 
     @After
     fun tearDown() {
+        openedControllers.forEach { runCatching { it.pause().stop().destroy() } }
+        openedControllers.clear()
         db.close()
         WeatherDatabase.setIsTesting(false)
     }
@@ -193,6 +202,90 @@ class FullscreenWidgetRoboTest {
         // Earlier retry overrides NWS's 2h cadence due time
         assertEquals(retryAt, snapshot.forecastNextAtFor("NWS"))
         assertEquals(nowMs + 3_600_000L, snapshot.forecastNextAtFor("WEATHER_API"))
+    }
+
+    @Test
+    fun `FullscreenWidgetActivity picks up source changed in Forecast Comparison on resume and via late async persist`() {
+        val widgetId = 392
+        val stateManager = WidgetStateManager(app)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.WEATHER_API, WeatherSource.OPEN_METEO))
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.NWS)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(app, appWidgetId = widgetId, source = WeatherSource.NWS),
+        )
+        val activity = controller.get()
+        controller.create().start().resume().visible()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(WeatherSource.NWS, activity.displaySource)
+
+        // Simulate opening Forecast Comparison (pauses Fullscreen), switching API there, and returning.
+        controller.pause()
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.WEATHER_API)
+        controller.resume()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(WeatherSource.WEATHER_API, activity.displaySource)
+        assertEquals(
+            WeatherSource.WEATHER_API.shortDisplayName,
+            activity.findViewById<TextView>(R.id.fullscreen_source_pill).text.toString(),
+        )
+
+        // Simulate fast Back race: DataScreenSourceSwitch finishes persisting on IO after onResume().
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.OPEN_METEO)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(WeatherSource.OPEN_METEO, activity.displaySource)
+        assertEquals(
+            WeatherSource.OPEN_METEO.shortDisplayName,
+            activity.findViewById<TextView>(R.id.fullscreen_source_pill).text.toString(),
+        )
+    }
+
+    @Test
+    fun `widgetless FullscreenWidgetActivity syncs source changed through DataScreenSourceSwitch`() = runBlocking {
+        val stateManager = WidgetStateManager(app)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.WEATHER_API))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.NWS)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(app, appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID),
+        )
+        val activity = controller.get()
+        controller.create().start().resume().visible()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(WeatherSource.NWS, activity.displaySource)
+
+        // Simulate ForecastComparisonActivity cycling API when opened from a widgetless Fullscreen.
+        controller.pause()
+        DataScreenSourceSwitch.launch(
+            appContext = app,
+            scope = CoroutineScope(Dispatchers.Unconfined),
+            appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+            repository = null,
+            kind = WidgetIntentActionHandler.SwitchKind.COMPARISON,
+            target = WeatherSource.WEATHER_API,
+        ).join()
+        controller.resume()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(WeatherSource.WEATHER_API, activity.displaySource)
+        assertEquals(
+            WeatherSource.WEATHER_API.shortDisplayName,
+            activity.findViewById<TextView>(R.id.fullscreen_source_pill).text.toString(),
+        )
+    }
+
+    private fun buildFullscreenActivity(intent: Intent): org.robolectric.android.controller.ActivityController<FullscreenWidgetActivity> {
+        val controller = Robolectric.buildActivity(FullscreenWidgetActivity::class.java, intent)
+        openedControllers += controller
+        val activity = controller.get()
+        activity.weatherRepository = mockk(relaxed = true)
+        activity.appLogDao = mockk(relaxed = true)
+        activity.gpsResampler = mockk(relaxed = true)
+        activity.applicationIoScope = CoroutineScope(Dispatchers.Unconfined)
+        activity.userRefreshRunner = com.weatherwidget.shared.util.UserRefreshRunner(CoroutineScope(Dispatchers.Unconfined)) { _, _, _ -> }
+        return controller
     }
 
     private fun collectTexts(view: View): List<String> {

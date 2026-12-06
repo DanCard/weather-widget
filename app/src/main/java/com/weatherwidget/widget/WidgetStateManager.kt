@@ -253,6 +253,17 @@ class WidgetStateManager internal constructor(
         sourcePreferences.setCurrentDisplaySource(widgetId, source)
     }
 
+    fun isDisplaySourceKey(key: String?, widgetId: Int): Boolean =
+        sourcePreferences.isDisplaySourceKey(key, widgetId)
+
+    fun registerSourceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.registerOnSharedPreferenceChangeListener(listener)
+    }
+
+    fun unregisterSourceChangeListener(listener: SharedPreferences.OnSharedPreferenceChangeListener) {
+        prefs.unregisterOnSharedPreferenceChangeListener(listener)
+    }
+
     fun toggleDisplaySource(widgetId: Int): WeatherSource =
         sourcePreferences.toggleDisplaySource(widgetId)
 
