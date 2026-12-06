@@ -1,0 +1,2112 @@
+package com.weatherwidget.ui
+
+import android.Manifest
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
+import android.content.Context
+import android.content.Intent
+import android.content.pm.PackageManager
+import android.graphics.Bitmap
+import android.graphics.RectF
+import android.os.Bundle
+import android.text.format.DateFormat
+import android.text.format.DateUtils
+import android.util.Log
+import android.view.View
+import android.view.ViewGroup
+import android.widget.Button
+import android.widget.ImageButton
+import android.widget.ImageView
+import android.widget.LinearLayout
+import android.widget.TextView
+import androidx.activity.OnBackPressedCallback
+import androidx.appcompat.app.AppCompatActivity
+import androidx.core.content.ContextCompat
+import androidx.core.view.doOnLayout
+import androidx.lifecycle.lifecycleScope
+import com.weatherwidget.R
+import com.weatherwidget.data.local.AppLogDao
+import com.weatherwidget.data.local.ForecastEntity
+import com.weatherwidget.data.local.HourlyForecastEntity
+import com.weatherwidget.data.local.ObservationEntity
+import com.weatherwidget.data.local.RetentionPolicy
+import com.weatherwidget.data.local.WeatherDatabase
+import com.weatherwidget.data.local.log
+import com.weatherwidget.data.local.toDailyHistory
+import com.weatherwidget.data.local.toEntity
+import com.weatherwidget.data.local.toHourlyActual
+import com.weatherwidget.data.local.toHourlyForecast
+import com.weatherwidget.data.local.toReading
+import com.weatherwidget.data.local.toRow
+import com.weatherwidget.data.model.DailyHistory
+import com.weatherwidget.data.model.ForecastProduct
+import com.weatherwidget.data.model.HourlyForecastStitcher
+import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.data.remote.HourlyOnDemand
+import com.weatherwidget.data.remote.HourlyOnDemandRun
+import com.weatherwidget.data.repository.ClimateGapFiller
+import com.weatherwidget.data.repository.WeatherRepository
+import com.weatherwidget.di.ApplicationIoScope
+import com.weatherwidget.shared.actuals.BlendBreakdown
+import com.weatherwidget.shared.actuals.DominantBlend
+import com.weatherwidget.shared.actuals.TodayColumnOverlayContentResolver
+import com.weatherwidget.shared.graph.DailyLayoutConstants
+import com.weatherwidget.shared.graph.DominantStationLabel
+import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.graph.GraphPopupPositioner
+import com.weatherwidget.shared.graph.GraphRect
+import com.weatherwidget.shared.graph.HourlyZoomCurve
+import com.weatherwidget.shared.graph.LargeTodayOverlayPolicy
+import com.weatherwidget.shared.graph.RadarTicks
+import com.weatherwidget.shared.graph.RainPeriodSelection
+import com.weatherwidget.shared.graph.SimLoopPill
+import com.weatherwidget.shared.graph.TemperatureOverlayLogic
+import com.weatherwidget.shared.graph.ZoomStage
+import com.weatherwidget.shared.months.MonthsDayValue
+import com.weatherwidget.shared.months.MonthsGraphInput
+import com.weatherwidget.shared.months.MonthsSeriesBuilder
+import com.weatherwidget.shared.months.MonthsSourceDepth
+import com.weatherwidget.shared.months.MonthsSpan
+import com.weatherwidget.shared.months.MonthsViewport
+import com.weatherwidget.shared.months.MonthsZoomAction
+import com.weatherwidget.shared.months.MonthsZoomController
+import com.weatherwidget.shared.months.SourceDepth
+import com.weatherwidget.shared.nowcast.NowcastDisplay
+import com.weatherwidget.shared.radar.RadarFrameRow
+import com.weatherwidget.shared.radar.RadarRain
+import com.weatherwidget.shared.ui.InteractiveWeatherController
+import com.weatherwidget.shared.ui.InteractiveWeatherState
+import com.weatherwidget.shared.util.DayClickResolver
+import com.weatherwidget.shared.util.DayTap
+import com.weatherwidget.shared.util.FetchScheduleSnapshot
+import com.weatherwidget.shared.util.GraphSelector
+import com.weatherwidget.shared.util.HeaderContent
+import com.weatherwidget.shared.util.HeaderTapRouting
+import com.weatherwidget.shared.util.NoHourlyChecker
+import com.weatherwidget.shared.util.PreferredSourceHome
+import com.weatherwidget.shared.util.WeatherTimeUtils
+import com.weatherwidget.util.NavigationUtils
+import com.weatherwidget.util.WeatherIconMapper
+import com.weatherwidget.widget.ActiveLocationResolver
+import com.weatherwidget.widget.AndroidFetchScheduleReader
+import com.weatherwidget.widget.AndroidRainNow
+import com.weatherwidget.widget.CloudCoverGraphRenderer
+import com.weatherwidget.widget.CurrentTempRun
+import com.weatherwidget.widget.DailyForecastGraphRenderer
+import com.weatherwidget.widget.FetchDotDebug
+import com.weatherwidget.widget.GpsResampler
+import com.weatherwidget.widget.GraphFailureWatermarkRenderer
+import com.weatherwidget.widget.HourlyForecastLoader
+import com.weatherwidget.widget.PrecipitationGraphRenderer
+import com.weatherwidget.widget.RoomHourlyOnDemandHost
+import com.weatherwidget.widget.TemperatureGraphRenderer
+import com.weatherwidget.widget.ViewMode
+import com.weatherwidget.widget.WeatherWidgetProvider
+import com.weatherwidget.widget.WidgetDataBundle
+import com.weatherwidget.widget.WidgetDataBundleLoader
+import com.weatherwidget.widget.WidgetQueryWindows
+import com.weatherwidget.widget.WidgetStateManager
+import com.weatherwidget.widget.handlers.CloudCoverViewHandler
+import com.weatherwidget.widget.handlers.CloudSeriesLoader
+import com.weatherwidget.widget.handlers.DailyViewHandler
+import com.weatherwidget.widget.handlers.DailyViewLogic
+import com.weatherwidget.widget.handlers.DayClickHelper
+import com.weatherwidget.widget.handlers.GraphDayRequest
+import com.weatherwidget.widget.handlers.PrecipViewHandler
+import com.weatherwidget.widget.handlers.WidgetIntentActionHandler
+import com.weatherwidget.widget.handlers.buildHourDataResult
+import com.weatherwidget.widget.handlers.computeSmoothedForecasts
+import com.weatherwidget.widget.handlers.headerDailyFallback
+import dagger.hilt.android.AndroidEntryPoint
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.MonthDay
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
+import javax.inject.Inject
+import kotlin.math.abs
+import kotlin.math.ln
+import kotlin.math.roundToInt
+
+/**
+ * Full-screen interactive weather viewer on Android with Desktop interactive parity.
+ *
+ * Driven by `:shared` [InteractiveWeatherState] / [InteractiveWeatherController] and
+ * [HourlyZoomCurve], reusing Android's existing full-resolution graph renderers
+ * (`DailyForecastGraphRenderer`, `MonthsGraphRenderer`, `TemperatureGraphRenderer`,
+ * `CloudCoverGraphRenderer`, `PrecipitationGraphRenderer`) and `:shared` overlay helpers
+ * (`GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, `RadarStripHitTest`).
+ */
+@AndroidEntryPoint
+class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.Listener {
+
+    @Inject
+    lateinit var weatherRepository: WeatherRepository
+
+    @Inject
+    lateinit var appLogDao: AppLogDao
+
+    @Inject
+    lateinit var gpsResampler: GpsResampler
+
+    @Inject
+    @ApplicationIoScope
+    lateinit var applicationIoScope: CoroutineScope
+
+    @Inject
+    lateinit var userRefreshRunner: com.weatherwidget.shared.util.UserRefreshRunner
+
+    private lateinit var widgetStateManager: WidgetStateManager
+    private lateinit var graphView: FullscreenWeatherView
+    private lateinit var graphContainer: ViewGroup
+    private lateinit var floatingCard: LinearLayout
+    private lateinit var navLeft: ImageButton
+    private lateinit var navRight: ImageButton
+    private lateinit var bannerView: TextView
+    private lateinit var emptyContainer: View
+    private lateinit var emptyMessage: TextView
+    private lateinit var configureButton: Button
+    private lateinit var moreHistoryView: TextView
+
+    // Header views
+    private lateinit var weatherIconView: ImageView
+    private lateinit var tempClusterView: View
+    private lateinit var currentTempView: TextView
+    private lateinit var tempDeltaView: TextView
+    private lateinit var tempDeltaLabelView: TextView
+    private lateinit var precipProbView: TextView
+    private lateinit var headerDateView: TextView
+    private lateinit var btnHome: ImageButton
+    private lateinit var btnObservations: ImageButton
+    private lateinit var btnGraphSelector: TextView
+    private lateinit var btnMonths: ImageButton
+    private lateinit var btnComparison: ImageButton
+    private lateinit var sourcePillView: TextView
+    private lateinit var btnSettings: ImageButton
+    private lateinit var btnClose: ImageButton
+
+    private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    internal var state: InteractiveWeatherState = InteractiveWeatherState()
+        private set
+    private var displaySource: WeatherSource = WeatherSource.NWS
+    private var isRainingNow: Boolean = false
+
+    private enum class ActiveOverlay {
+        NONE,
+        NOW_DOT_STATIONS,
+        FETCH_DOT_AGE,
+        HEADER_SOURCE_SCHEDULE,
+    }
+
+    private var activeOverlay: ActiveOverlay = ActiveOverlay.NONE
+
+    private class LoadedData(
+        val lat: Double,
+        val lon: Double,
+        val source: WeatherSource,
+        val today: LocalDate,
+        val bundle: WidgetDataBundle,
+        val hourlyRows: List<HourlyForecastEntity>,
+        val observations: List<ObservationEntity>,
+        val archivedHourlyTemps: Map<Long, Float>,
+        val actualsByDate: Map<LocalDate, DailyHistory>,
+        val weatherByDate: Map<LocalDate, ForecastEntity>,
+        val monthsValues: List<MonthsDayValue>,
+        val normals: Map<MonthDay, Pair<Float, Float>>,
+        val radarFrames: List<RadarFrameRow>,
+        val moreHistory: SourceDepth?,
+        val schedule: FetchScheduleSnapshot,
+        val loadedHistoryBackHours: Int,
+    ) {
+        val bounds: ClosedRange<LocalDate>? = MonthsSeriesBuilder.bounds(monthsValues)
+    }
+
+    private var loaded: LoadedData? = null
+    private var loadJob: Job? = null
+    private var renderJob: Job? = null
+    private var minuteTickJob: Job? = null
+    private var secondTickJob: Job? = null
+    private var panSettleJob: Job? = null
+    private var bannerDismissJob: Job? = null
+
+    // Geometry captured from the most recent graph render for exact hit-testing
+    private var dailyColumns: List<DailyForecastGraphRenderer.DailyColumnHitBox> = emptyList()
+    private var dailyCanNavLeft: Boolean = false
+    private var dailyCanNavRight: Boolean = false
+    private var dailyCanZoomOut: Boolean = false
+    private var dailyCanZoomIn: Boolean = false
+    private var dailyTodayInView: Boolean = true
+    private var dailyObservationsInView: Boolean = true
+    private var dailyHomeDateOffset: Int = 0
+    private var dailyClampedOffset: Int = 0
+    private var dailyClampedExtraHistory: Int = 0
+    private var dailyVisibleCount: Int = 5
+
+    private var nowDotTarget: TemperatureOverlayLogic.DotGeometry? = null
+    private var fetchDotAgeTarget: TemperatureOverlayLogic.AgeLabelGeometry? = null
+    private var tempBreakdowns: List<BlendBreakdown> = emptyList()
+    private var tempDominant: DominantBlend? = null
+
+    private var precipRadarPill: RectF? = null
+    private var precipSimLoopPill: RectF? = null
+    private var precipRadarMarks: List<RadarTicks.Tick> = emptyList()
+    private var precipPlotBottomPx: Float = 0f
+
+    private var errorPillRect: RectF? = null
+    private var errorWatermarkProduct: ForecastProduct? = null
+
+    // Drag & pinch accumulators
+    private var dragAccumPx: Float = 0f
+    private var dailyPinchAccum: Float = 1f
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        setContentView(R.layout.activity_fullscreen_widget)
+        widgetStateManager = WidgetStateManager(this)
+
+        bindViews()
+        restoreOrInitState(savedInstanceState)
+        setupListeners()
+        onBackPressedDispatcher.addCallback(
+            this,
+            object : OnBackPressedCallback(true) {
+                override fun handleOnBackPressed() {
+                    handleBack()
+                }
+            },
+        )
+        graphView.doOnLayout { loadData() }
+    }
+
+    override fun onResume() {
+        super.onResume()
+        maybeFollowDeviceLocation()
+        startMinuteTicker()
+        if (loaded != null && graphView.width > 0) {
+            loadData()
+        }
+    }
+
+    override fun onPause() {
+        super.onPause()
+        minuteTickJob?.cancel()
+        secondTickJob?.cancel()
+    }
+
+    override fun onSaveInstanceState(outState: Bundle) {
+        super.onSaveInstanceState(outState)
+        outState.putInt(STATE_WIDGET_ID, appWidgetId)
+        outState.putString(STATE_VIEW_MODE, state.viewMode.name)
+        outState.putBoolean(STATE_MONTHS_VIEW, state.monthsView)
+        outState.putInt(STATE_MONTHS_SPAN, state.monthsSpan.months)
+        state.monthsEnd?.let { outState.putString(STATE_MONTHS_END, it.toString()) }
+        outState.putInt(STATE_DATE_OFFSET, state.dateOffset)
+        outState.putInt(STATE_DAILY_EXTRA_HISTORY, state.dailyExtraHistory)
+        outState.putInt(STATE_HOURLY_OFFSET, state.hourlyOffset)
+        outState.putFloat(STATE_ZOOM_FACTOR, state.zoomFactor)
+        outState.putString(STATE_SOURCE_ID, displaySource.id)
+    }
+
+    private fun bindViews() {
+        graphView = findViewById(R.id.fullscreen_graph_view)
+        graphContainer = findViewById(R.id.fullscreen_graph_container)
+        floatingCard = findViewById(R.id.fullscreen_floating_card)
+        navLeft = findViewById(R.id.fullscreen_nav_left)
+        navRight = findViewById(R.id.fullscreen_nav_right)
+        bannerView = findViewById(R.id.fullscreen_banner)
+        emptyContainer = findViewById(R.id.fullscreen_empty_container)
+        emptyMessage = findViewById(R.id.fullscreen_empty_message)
+        configureButton = findViewById(R.id.fullscreen_configure_button)
+        moreHistoryView = findViewById(R.id.fullscreen_more_history)
+
+        weatherIconView = findViewById(R.id.fullscreen_weather_icon)
+        tempClusterView = findViewById(R.id.fullscreen_temp_cluster)
+        currentTempView = findViewById(R.id.fullscreen_current_temp)
+        tempDeltaView = findViewById(R.id.fullscreen_temp_delta)
+        tempDeltaLabelView = findViewById(R.id.fullscreen_temp_delta_label)
+        precipProbView = findViewById(R.id.fullscreen_precip_prob)
+        headerDateView = findViewById(R.id.fullscreen_header_date)
+        btnHome = findViewById(R.id.fullscreen_btn_home)
+        btnObservations = findViewById(R.id.fullscreen_btn_observations)
+        btnGraphSelector = findViewById(R.id.fullscreen_btn_graph_selector)
+        btnMonths = findViewById(R.id.fullscreen_btn_months)
+        btnComparison = findViewById(R.id.fullscreen_btn_comparison)
+        sourcePillView = findViewById(R.id.fullscreen_source_pill)
+        btnSettings = findViewById(R.id.fullscreen_btn_settings)
+        btnClose = findViewById(R.id.fullscreen_btn_close)
+
+        DataScreenStyler.pillButton(sourcePillView)
+        graphView.listener = this
+    }
+
+    private fun restoreOrInitState(saved: Bundle?) {
+        if (saved != null) {
+            appWidgetId = saved.getInt(STATE_WIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            val mode = saved.getString(STATE_VIEW_MODE)?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() }
+                ?: ViewMode.DAILY
+            val monthsEnd = saved.getString(STATE_MONTHS_END)?.let { runCatching { LocalDate.parse(it) }.getOrNull() }
+            state = InteractiveWeatherState(
+                viewMode = mode,
+                monthsView = saved.getBoolean(STATE_MONTHS_VIEW, false),
+                monthsSpan = MonthsSpan.fromMonths(saved.getInt(STATE_MONTHS_SPAN, MonthsSpan.DEFAULT.months)),
+                monthsEnd = monthsEnd,
+                dateOffset = saved.getInt(STATE_DATE_OFFSET, 0),
+                dailyExtraHistory = saved.getInt(STATE_DAILY_EXTRA_HISTORY, 0),
+                hourlyOffset = saved.getInt(STATE_HOURLY_OFFSET, 0),
+                zoomFactor = saved.getFloat(STATE_ZOOM_FACTOR, HourlyZoomCurve.DEFAULT_ZOOM_FACTOR),
+            )
+            displaySource = WeatherSource.fromId(saved.getString(STATE_SOURCE_ID) ?: WeatherSource.NWS.id)
+            return
+        }
+
+        val requestedWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        appWidgetId = if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            requestedWidgetId
+        } else {
+            resolveDefaultWidgetId()
+        }
+
+        val requestedSource = intent.getStringExtra(EXTRA_SOURCE)?.let { WeatherSource.fromId(it) }
+        displaySource = requestedSource
+            ?: if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                widgetStateManager.getCurrentDisplaySource(appWidgetId)
+            } else {
+                widgetStateManager.getPrimarySource()
+            }
+
+        val requestedMode = intent.getStringExtra(EXTRA_VIEW_MODE)?.let { runCatching { ViewMode.valueOf(it) }.getOrNull() }
+            ?: if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                widgetStateManager.getViewMode(requestedWidgetId)
+            } else {
+                ViewMode.DAILY
+            }
+
+        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
+        val requestedZoomStage = intent.getStringExtra(EXTRA_ZOOM_STAGE)?.let { runCatching { ZoomStage.valueOf(it) }.getOrNull() }
+            ?: if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                widgetStateManager.getZoomStage(requestedWidgetId)
+            } else {
+                ZoomStage.WIDE
+            }
+
+        val initDateOffset = if (intent.hasExtra(EXTRA_DATE_OFFSET)) {
+            intent.getIntExtra(EXTRA_DATE_OFFSET, 0)
+        } else if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetStateManager.getDateOffset(requestedWidgetId)
+        } else {
+            0
+        }
+
+        val initHourlyOffset = if (intent.hasExtra(EXTRA_HOURLY_OFFSET)) {
+            intent.getIntExtra(EXTRA_HOURLY_OFFSET, 0)
+        } else if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetStateManager.getHourlyOffset(requestedWidgetId)
+        } else {
+            0
+        }
+
+        state = InteractiveWeatherState(
+            viewMode = requestedMode,
+            monthsView = intent.getBooleanExtra(EXTRA_MONTHS_VIEW, false),
+            dateOffset = initDateOffset,
+            hourlyOffset = initHourlyOffset,
+            zoomFactor = HourlyZoomCurve.zoomFactorForStage(requestedZoomStage, narrowSpan),
+        )
+    }
+
+    private fun resolveDefaultWidgetId(): Int =
+        runCatching {
+            AppWidgetManager.getInstance(this)
+                .getAppWidgetIds(ComponentName(this, WeatherWidgetProvider::class.java))
+                .firstOrNull()
+                ?: AppWidgetManager.INVALID_APPWIDGET_ID
+        }.getOrDefault(AppWidgetManager.INVALID_APPWIDGET_ID)
+
+    private fun setupListeners() {
+        weatherIconView.setOnClickListener {
+            dismissOverlay()
+            applyState(InteractiveWeatherController.applyHeaderLeftTap(state, HeaderTapRouting.Zone.ICON, isRainingNow))
+        }
+        tempClusterView.setOnClickListener {
+            dismissOverlay()
+            applyState(InteractiveWeatherController.applyHeaderLeftTap(state, HeaderTapRouting.Zone.TEMP_AND_DELTA, isRainingNow))
+        }
+        precipProbView.setOnClickListener {
+            dismissOverlay()
+            applyState(InteractiveWeatherController.applyHeaderLeftTap(state, HeaderTapRouting.Zone.PRECIP, isRainingNow))
+        }
+        btnHome.setOnClickListener {
+            dismissOverlay()
+            val visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id }
+            val prefAction = PreferredSourceHome.homeAction(displaySource.id, visibleIds, dailyTodayInView)
+            val outcome = InteractiveWeatherController.homeAction(
+                state = state,
+                homeDateOffset = dailyHomeDateOffset,
+                preferredSourceAction = prefAction,
+                preferredSourceId = PreferredSourceHome.preferredSourceId(visibleIds),
+            )
+            outcome.switchToSourceId?.let { switchSource(WeatherSource.fromId(it)) }
+            applyState(outcome.state)
+        }
+        btnObservations.setOnClickListener {
+            dismissOverlay()
+            startActivity(
+                Intent(this, CurrentObservationsActivity::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                },
+            )
+        }
+        btnGraphSelector.setOnClickListener {
+            dismissOverlay()
+            applyState(InteractiveWeatherController.cycleGraphSelector(state))
+        }
+        btnMonths.setOnClickListener {
+            dismissOverlay()
+            applyState(
+                state.copy(
+                    viewMode = ViewMode.DAILY,
+                    monthsView = true,
+                    monthsSpan = MonthsSpan.DEFAULT,
+                    monthsEnd = null,
+                ),
+            )
+        }
+        btnComparison.setOnClickListener {
+            dismissOverlay()
+            val data = loaded ?: return@setOnClickListener
+            val targetDate = if (state.isHourly) {
+                LocalDateTime.now().plusHours(state.hourlyOffset.toLong()).toLocalDate()
+            } else if (dailyTodayInView) {
+                data.today
+            } else {
+                NavigationUtils.getDisplayCenterDate(
+                    data.today,
+                    dailyClampedOffset,
+                    NavigationUtils.shouldSkipYesterday(dailyColumnsCount()),
+                )
+            }
+            startActivity(
+                Intent(this, ForecastComparisonActivity::class.java).apply {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+                    putExtra(ForecastComparisonActivity.EXTRA_TARGET_DATE, targetDate.toString())
+                    putExtra(ForecastComparisonActivity.EXTRA_LAT, data.lat)
+                    putExtra(ForecastComparisonActivity.EXTRA_LON, data.lon)
+                    putExtra(ForecastComparisonActivity.EXTRA_SOURCE, displaySource.id)
+                },
+            )
+        }
+        sourcePillView.setOnClickListener {
+            dismissOverlay()
+            cycleSource()
+        }
+        sourcePillView.setOnLongClickListener {
+            toggleHeaderSourceScheduleOverlay()
+            true
+        }
+        btnSettings.setOnClickListener {
+            dismissOverlay()
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        btnClose.setOnClickListener { finish() }
+        configureButton.setOnClickListener {
+            startActivity(Intent(this, SettingsActivity::class.java))
+        }
+        navLeft.setOnClickListener {
+            dismissOverlay()
+            stepNav(left = true)
+        }
+        navRight.setOnClickListener {
+            dismissOverlay()
+            stepNav(left = false)
+        }
+    }
+
+    private fun handleBack() {
+        if (activeOverlay != ActiveOverlay.NONE) {
+            dismissOverlay()
+            return
+        }
+        val next = InteractiveWeatherController.backAction(state)
+        if (next != null) {
+            applyState(next)
+        } else {
+            finish()
+        }
+    }
+
+    private fun stepNav(left: Boolean) {
+        val dir = if (left) -1 else 1
+        when {
+            state.isHourly -> applyState(InteractiveWeatherController.navHourly(state, dir))
+            state.isMonths -> {
+                val data = loaded ?: return
+                val currentEnd = currentMonthsWindow(data).end
+                applyState(
+                    InteractiveWeatherController.panMonths(
+                        state = state,
+                        currentWindowEnd = currentEnd,
+                        days = dir * InteractiveWeatherController.MONTHS_KEY_PAN_DAYS,
+                        bounds = data.bounds,
+                    ),
+                )
+            }
+            else -> {
+                applyState(
+                    InteractiveWeatherController.panDaily(
+                        state = state,
+                        steps = dir,
+                        canNavigateLeft = dailyCanNavLeft,
+                        canNavigateRight = dailyCanNavRight,
+                        clampedDateOffset = dailyClampedOffset,
+                    ),
+                )
+            }
+        }
+    }
+
+    private fun cycleSource() {
+        val visible = widgetStateManager.getVisibleSourcesOrder()
+        if (visible.size <= 1) return
+        val idx = visible.indexOf(displaySource).let { if (it < 0) 0 else it }
+        switchSource(visible[(idx + 1) % visible.size])
+    }
+
+    private fun switchSource(target: WeatherSource) {
+        if (target == displaySource) return
+        displaySource = target
+        dismissOverlay()
+        DataScreenSourceSwitch.launch(
+            appContext = applicationContext,
+            scope = applicationIoScope,
+            appWidgetId = appWidgetId,
+            repository = weatherRepository,
+            kind = WidgetIntentActionHandler.SwitchKind.FULLSCREEN,
+            target = target,
+        )
+        loadData()
+    }
+
+    private fun applyState(next: InteractiveWeatherState) {
+        if (next == state) return
+        val wasHourly = state.isHourly
+        state = next
+        graphView.clearScrub()
+        graphView.clearRadarDetail()
+        graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER
+        if (state.isHourly) {
+            val needBack = InteractiveWeatherController.earliestVisibleHoursBack(state)
+            val data = loaded
+            if (data != null && needBack > data.loadedHistoryBackHours) {
+                loadData(requestedHistoryBackHours = needBack + 24)
+                return
+            }
+            schedulePanSettleCheck()
+        } else if (wasHourly) {
+            panSettleJob?.cancel()
+            hideBanner()
+        }
+        renderCurrentView()
+    }
+
+    internal fun loadData(requestedHistoryBackHours: Int? = null) {
+        loadJob?.cancel()
+        loadJob = lifecycleScope.launch {
+            val db = WeatherDatabase.getDatabase(this@FullscreenWidgetActivity)
+            val resolvedLoc = withContext(Dispatchers.IO) {
+                ActiveLocationResolver.resolve(this@FullscreenWidgetActivity, widgetStateManager, db.forecastDao())
+            }
+            if (resolvedLoc == null) {
+                loaded = null
+                showUnconfigured()
+                return@launch
+            }
+            val backHours = maxOf(
+                requestedHistoryBackHours ?: 0,
+                InteractiveWeatherController.earliestVisibleHoursBack(state) + 24,
+                WidgetQueryWindows.HOURLY_LOOKBACK_HOURS.toInt() + 72,
+            ).coerceIn(72, HourlyZoomCurve.MAX_BACK_HOURS + 48)
+
+            val data = withContext(Dispatchers.IO) {
+                loadSnapshot(resolvedLoc.first, resolvedLoc.second, displaySource, backHours)
+            }
+            loaded = data
+            hideEmpty()
+            renderCurrentView()
+        }
+    }
+
+    private suspend fun loadSnapshot(
+        lat: Double,
+        lon: Double,
+        source: WeatherSource,
+        historyBackHours: Int,
+    ): LoadedData {
+        val db = WeatherDatabase.getDatabase(this)
+        val today = LocalDate.now()
+        val now = LocalDateTime.now()
+        val zone = ZoneId.systemDefault()
+        val nowMs = System.currentTimeMillis()
+
+        val loader = WidgetDataBundleLoader(weatherRepository, HourlyForecastLoader(this, widgetStateManager), this)
+        val dailyBundle = loader.load(
+            latitude = lat,
+            longitude = lon,
+            networkAllowed = false,
+            recomputeActuals = false,
+            forceRefresh = false,
+            targetSourceId = null,
+            fetchContext = null,
+            caller = "fullscreen_widget",
+        )
+        val actualsByDate = loader.fetchDailyActuals(
+            lat = lat,
+            lon = lon,
+            hourlyForecasts = dailyBundle.hourlyForecasts,
+            activeSourceList = listOf(source.id),
+            recompute = false,
+            lookbackDays = RetentionPolicy.DAILY_HISTORY_DAYS,
+        )[source.id].orEmpty()
+
+        val startMs = now.minusHours(historyBackHours.toLong()).atZone(zone).toInstant().toEpochMilli()
+        val endMs = now.plusHours(HourlyZoomCurve.MAX_FORWARD_HOURS.toLong() + 24).atZone(zone).toInstant().toEpochMilli()
+        val rawHistoryRows = db.hourlyForecastHistoryDao().getHistoryInRangeForBucketWindowForSources(
+            startDateTime = startMs,
+            endDateTime = endMs,
+            bucketStart = Long.MIN_VALUE,
+            bucketEnd = Long.MAX_VALUE,
+            lat = lat,
+            lon = lon,
+            sources = listOf(source.id, "GENERIC_GAP"),
+        )
+        val hourlyRows = HourlyForecastStitcher
+            .stitchBySource(rawHistoryRows.map { it.toHourlyForecast() }, lat, lon, nowMs)
+            .map { it.toEntity(lat, lon) }
+            .ifEmpty { dailyBundle.hourlyForecasts }
+        val observations = db.observationDao().getObservationsInRange(
+            startTs = startMs - 12L * 3_600_000L,
+            endTs = nowMs + 3_600_000L,
+            lat = lat,
+            lon = lon,
+            apis = null,
+        )
+        val archivedHourlyTemps = runCatching {
+            db.hourlyActualDao()
+                .getInRange(startMs, nowMs, lat, lon, source.id)
+                .map { it.toHourlyActual() }
+                .mapNotNull { row -> row.temperature?.let { row.hourMs to it } }
+                .toMap()
+        }.getOrDefault(emptyMap())
+
+        val weatherByDate = DailyViewHandler.buildWeatherByDate(dailyBundle.weatherList, source, today)
+        val monthsValues = MonthsSeriesBuilder.values(
+            pastActuals = actualsByDate,
+            forecasts = weatherByDate
+                .filterValues { it.source == source.id && !it.isClimateNormal }
+                .mapValues { (_, row) -> row.highTemp to row.lowTemp },
+            today = today,
+        )
+        val normals = ClimateGapFiller(db.climateNormalDao()).cachedNormalsByMonthDay(lat, lon)
+        val radarFrames = runCatching {
+            db.radarFrameDao().getWetInRange(
+                lat = lat,
+                lon = lon,
+                startMs = startMs,
+                endMs = nowMs + 3_600_000L,
+            ).map { it.toRow() }
+        }.getOrDefault(emptyList())
+
+        val moreHistory = MonthsSourceDepth.suggestion(
+            currentId = source.id,
+            depths = MonthsViewActivity.readHistoryDepths(db.dailyHistoryDao(), lat, lon, today),
+            visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id },
+        )
+        val schedule = AndroidFetchScheduleReader.read(
+            context = this,
+            repository = weatherRepository,
+            widgetStateManager = widgetStateManager,
+            latitude = lat,
+            longitude = lon,
+            nowMs = nowMs,
+        )
+
+        return LoadedData(
+            lat = lat,
+            lon = lon,
+            source = source,
+            today = today,
+            bundle = dailyBundle,
+            hourlyRows = hourlyRows,
+            observations = observations,
+            archivedHourlyTemps = archivedHourlyTemps,
+            actualsByDate = actualsByDate,
+            weatherByDate = weatherByDate,
+            monthsValues = monthsValues,
+            normals = normals,
+            radarFrames = radarFrames,
+            moreHistory = moreHistory,
+            schedule = schedule,
+            loadedHistoryBackHours = historyBackHours,
+        )
+    }
+
+    private fun dailyColumnsCount(): Int {
+        val density = resources.displayMetrics.density
+        val widthDp = ((graphView.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels) / density).roundToInt()
+        return DailyLayoutConstants.columnsForWidthDp(widthDp, MAX_FULLSCREEN_DAILY_COLUMNS)
+    }
+
+    private fun graphHeightDp(): Int {
+        val density = resources.displayMetrics.density
+        return ((graphView.height.takeIf { it > 0 } ?: resources.displayMetrics.heightPixels) / density).roundToInt()
+    }
+
+    private fun currentMonthsWindow(data: LoadedData) =
+        MonthsViewport.window(
+            state.monthsSpan,
+            MonthsViewport.clampEnd(
+                state.monthsEnd ?: MonthsViewport.defaultEnd(data.today, data.bounds),
+                state.monthsSpan,
+                data.bounds,
+            ),
+        )
+
+    private fun renderCurrentView() {
+        val data = loaded ?: return
+        val w = graphView.width
+        val h = graphView.height
+        if (w <= 0 || h <= 0) return
+
+        graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER
+        val renderState = state
+        renderJob?.cancel()
+        renderJob = lifecycleScope.launch {
+            val now = LocalDateTime.now()
+            val nowMs = System.currentTimeMillis()
+            val zone = ZoneId.systemDefault()
+
+            val current = withContext(Dispatchers.Default) {
+                CurrentTempRun.run(
+                    hourly = data.hourlyRows.map { it.toHourlyForecast() },
+                    observations = data.observations.map { it.toReading() },
+                    displaySource = data.source,
+                    latitude = data.lat,
+                    longitude = data.lon,
+                    nowMs = nowMs,
+                    personalStationWeight = widgetStateManager.getPersonalStationWeight(),
+                )
+            }
+
+            bindHeader(data, renderState, now, nowMs, current)
+            moreHistoryView.visibility = View.GONE
+
+            when {
+                renderState.isMonths -> renderMonthsView(data)
+                renderState.viewMode == ViewMode.DAILY -> renderDailyView(data, renderState, w, h, now, current)
+                renderState.viewMode == ViewMode.TEMPERATURE -> renderTemperatureView(data, renderState, w, h, now, nowMs, zone, current)
+                renderState.viewMode == ViewMode.CLOUD_COVER -> renderCloudCoverView(data, renderState, w, h, now)
+                renderState.viewMode == ViewMode.PRECIPITATION -> renderPrecipitationView(data, renderState, w, h, now, nowMs)
+            }
+
+            updateNavArrows(data, renderState)
+            refreshActiveOverlay(nowMs)
+        }
+    }
+
+    private suspend fun bindHeader(
+        data: LoadedData,
+        s: InteractiveWeatherState,
+        now: LocalDateTime,
+        nowMs: Long,
+        current: CurrentTempRun.Result,
+    ) {
+        val centerTime = now.plusHours(s.hourlyOffset.toLong())
+        val viewKind = when (s.viewMode) {
+            ViewMode.DAILY -> HeaderContent.View.DAILY
+            ViewMode.TEMPERATURE -> HeaderContent.View.TEMPERATURE
+            ViewMode.CLOUD_COVER -> HeaderContent.View.CLOUD_COVER
+            ViewMode.PRECIPITATION -> HeaderContent.View.PRECIPITATION
+        }
+        val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).roundToInt()
+        val rainNow = withContext(Dispatchers.IO) {
+            AndroidRainNow.level(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, where = "fullscreen")
+        }
+        val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+        val todayRow = data.weatherByDate[data.today]
+        val content = HeaderContent.build(
+            view = viewKind,
+            hourly = sharedHourly,
+            displaySourceId = data.source.id,
+            dailyFallback = todayRow?.headerDailyFallback(),
+            fallbackDailyPrecip = todayRow?.precipProbability,
+            currentTemp = current.displayTemp,
+            isStaleEstimate = current.observedTemp == null && current.displayTemp != null,
+            numColumns = dailyColumnsCount(),
+            deltaFromYesterday = current.deltaFromYesterday,
+            now = now,
+            centerTime = centerTime,
+            lat = data.lat,
+            lon = data.lon,
+            useCelsius = widgetStateManager.useCelsius(),
+            widthDp = widthDp,
+            rainNow = rainNow,
+            rainLookaheadHours = widgetStateManager.getHeaderRainLookaheadHours(),
+            precipHourly = sharedHourly,
+        )
+        isRainingNow = content.isRainingNow
+
+        val iconRes = content.iconName?.let(WeatherIconMapper::fromIconName) ?: 0
+        if (iconRes != 0) {
+            weatherIconView.setImageResource(iconRes)
+            weatherIconView.visibility = View.VISIBLE
+        } else {
+            weatherIconView.visibility = View.GONE
+        }
+
+        currentTempView.text = content.tempText ?: "--\u00B0"
+        if (!s.isHourly && content.deltaText != null) {
+            tempDeltaView.text = content.deltaText
+            tempDeltaView.visibility = View.VISIBLE
+            tempDeltaLabelView.visibility = if (content.precipProbability == null) View.VISIBLE else View.GONE
+        } else {
+            tempDeltaView.visibility = View.GONE
+            tempDeltaLabelView.visibility = View.GONE
+        }
+
+        if (content.precipProbability != null) {
+            precipProbView.text = "${content.precipProbability}%"
+            precipProbView.visibility = View.VISIBLE
+        } else {
+            precipProbView.visibility = View.GONE
+        }
+
+        sourcePillView.text = data.source.shortDisplayName
+
+        headerDateView.text = when {
+            s.isMonths -> {
+                val win = currentMonthsWindow(data)
+                formatDateRange(win.start, win.end)
+            }
+            s.isHourly -> {
+                val fmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
+                centerTime.toLocalDate().format(fmt)
+            }
+            else -> {
+                val fmt = DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())
+                now.toLocalDate().format(fmt)
+            }
+        }
+
+        val visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id }
+        val showHome = s.isHourly || s.isMonths ||
+            PreferredSourceHome.homeAction(data.source.id, visibleIds, dailyTodayInView) != null
+        btnHome.visibility = if (showHome) View.VISIBLE else View.GONE
+
+        val showObs = if (s.isHourly) {
+            val z = HourlyZoomCurve.windowFor(s.zoomFactor, widgetStateManager.getNarrowZoomSpanHours())
+            com.weatherwidget.shared.util.HeaderButtons.hourlyObservationsInView(
+                centre = centerTime,
+                backHours = z.backHours,
+                forwardHours = z.forwardHours,
+                today = data.today,
+            )
+        } else {
+            dailyObservationsInView && !s.isMonths
+        }
+        btnObservations.visibility = if (showObs) View.VISIBLE else View.GONE
+
+        if (s.isHourly) {
+            btnGraphSelector.text = GraphSelector.emoji(s.viewMode)
+            btnGraphSelector.visibility = View.VISIBLE
+            btnMonths.visibility = View.GONE
+        } else {
+            btnGraphSelector.visibility = View.GONE
+            btnMonths.visibility = if (s.isMonths) View.GONE else View.VISIBLE
+        }
+    }
+
+    private fun renderMonthsView(data: LoadedData) {
+        val win = currentMonthsWindow(data)
+        graphView.showMonths(
+            MonthsGraphInput(
+                window = win,
+                span = state.monthsSpan,
+                today = data.today,
+                values = data.monthsValues,
+                normals = data.normals,
+                useCelsius = widgetStateManager.useCelsius(),
+            ),
+            formatDateRange(win.start, win.end),
+            getString(R.string.months_view_empty),
+        )
+        val depth = data.moreHistory
+        if (depth != null) {
+            val target = WeatherSource.fromId(depth.sourceId)
+            val zone = ZoneId.systemDefault()
+            val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or
+                (if (depth.first.year == data.today.year) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR)
+            val date = DateUtils.formatDateTime(this, depth.first.atTime(12, 0).atZone(zone).toInstant().toEpochMilli(), flags)
+            moreHistoryView.text = getString(R.string.months_view_more_history, target.shortDisplayName, date)
+            moreHistoryView.visibility = View.VISIBLE
+            moreHistoryView.setOnClickListener { switchSource(target) }
+        }
+    }
+
+    private suspend fun renderDailyView(
+        data: LoadedData,
+        s: InteractiveWeatherState,
+        w: Int,
+        h: Int,
+        now: LocalDateTime,
+        current: CurrentTempRun.Result,
+    ) {
+        val cols = dailyColumnsCount()
+        val rows = DailyLayoutConstants.rowsForHeightDp(graphHeightDp())
+        val skipYesterday = NavigationUtils.shouldSkipYesterday(cols)
+        val candidateRawRange = NavigationUtils.getVisibleDateRange(data.today, s.dateOffset, cols, skipYesterday)
+        val candidateRange = candidateRawRange.first.minusDays(s.dailyExtraHistory.toLong()) to candidateRawRange.second
+        val overlayDecision = LargeTodayOverlayPolicy.resolve(
+            profile = LargeTodayOverlayPolicy.Profile.DESKTOP,
+            availableColumns = cols,
+            rows = rows,
+            useGraph = true,
+            todayVisible = data.today in candidateRange.first..candidateRange.second,
+        )
+        val displayCols = overlayDecision.displayColumns
+        val availableDates = (data.weatherByDate.keys + data.actualsByDate.keys).toSet()
+        val clampedOffset = clampDailyOffset(s.dateOffset, data.today, displayCols, skipYesterday, availableDates)
+        val skipHistory = NavigationUtils.shouldSkipHistory(skipYesterday, clampedOffset)
+        val centerDate = NavigationUtils.getDisplayCenterDate(data.today, clampedOffset, skipYesterday)
+        val baseOffsets = NavigationUtils.getDayOffsets(displayCols, skipHistory)
+        val earliestData = availableDates.minOrNull()
+        val maxExtra = if (earliestData == null || baseOffsets.isEmpty()) {
+            0
+        } else {
+            val leftBase = centerDate.plusDays(baseOffsets.first())
+            java.time.temporal.ChronoUnit.DAYS.between(earliestData, leftBase)
+                .toInt()
+                .coerceIn(0, InteractiveWeatherController.DAILY_MAX_EXTRA_HISTORY)
+        }
+        val extraHistory = s.dailyExtraHistory.coerceIn(0, maxExtra)
+        dailyClampedOffset = clampedOffset
+        dailyClampedExtraHistory = extraHistory
+        dailyVisibleCount = displayCols + extraHistory
+
+        val allDates = ((1..extraHistory).map { baseOffsets.first() - it }.reversed() + baseOffsets)
+            .map { centerDate.plusDays(it) }
+        val earliest = availableDates.minOrNull()
+        val latest = availableDates.maxOrNull()
+        dailyCanNavLeft = earliest != null && (allDates.firstOrNull()?.isAfter(earliest) == true)
+        dailyCanNavRight = latest != null && (allDates.lastOrNull()?.isBefore(latest) == true)
+        dailyCanZoomOut = extraHistory < maxExtra
+        dailyCanZoomIn = extraHistory > 0
+        dailyTodayInView = data.today in allDates
+        dailyObservationsInView = data.today in allDates || data.today.minusDays(1) in allDates
+        dailyHomeDateOffset = PreferredSourceHome.homeDateOffset(displayCols)
+
+        val watermark = activeErrorWatermark(data.source)
+        val result = withContext(Dispatchers.Default) {
+            val radarByDate = RadarRain.dayNightByDate(data.radarFrames, allDates, ZoneId.systemDefault())
+            val prepared = DailyViewLogic.prepareGraphDayInputs(
+                GraphDayRequest(
+                    now = now,
+                    centerDate = centerDate,
+                    today = data.today,
+                    weatherByDate = data.weatherByDate,
+                    forecastSnapshots = data.bundle.forecastSnapshots,
+                    numColumns = displayCols,
+                    displaySource = data.source,
+                    skipYesterday = skipYesterday,
+                    skipHistory = skipHistory,
+                    hourlyForecasts = data.hourlyRows,
+                    stateManager = widgetStateManager,
+                    appWidgetId = appWidgetId,
+                    todayPrecipProbability = data.weatherByDate[data.today]?.precipProbability,
+                    dailyActuals = data.actualsByDate,
+                    climateNormals = data.normals,
+                    currentTemps = data.observations,
+                    currentTemp = current.displayTemp,
+                    observedAt = current.observedAt,
+                    allowTodayRainChanceLabel = true,
+                    use24HourClock = DateFormat.is24HourFormat(this@FullscreenWidgetActivity),
+                    todayLabel = getString(R.string.today),
+                    centerLat = data.lat,
+                    centerLon = data.lon,
+                    radarByDate = radarByDate,
+                    extraHistoryDays = extraHistory,
+                ),
+            )
+            val todayOverlay = if (overlayDecision.enabled && current.observedAt != null) {
+                val resolved = TodayColumnOverlayContentResolver.resolveAt(
+                    observations = data.observations.map { it.toReading() },
+                    hourlyForecasts = data.hourlyRows.map { it.toHourlyForecast() },
+                    displaySourceId = data.source.id,
+                    userLat = data.lat,
+                    userLon = data.lon,
+                    nowMs = System.currentTimeMillis(),
+                    observedAt = current.observedAt!!,
+                    currentObservedTemp = current.observedTemp,
+                    personalStationWeight = widgetStateManager.getPersonalStationWeight(),
+                    useCelsius = widgetStateManager.useCelsius(),
+                    forecastDelta = current.appliedDelta,
+                    showForecastDelta = widgetStateManager.showTodayOverlayDelta(),
+                    showDominantStationTemp = widgetStateManager.showTodayOverlayDominantTemp(),
+                    lookaheadHours = com.weatherwidget.widget.CurrentTemperatureResolver.RESOLUTION_LOOKAHEAD_HOURS,
+                )
+                resolved?.let {
+                    DailyForecastGraphRenderer.TodayOverlayRenderData(
+                        deltaValueText = it.deltaValueText,
+                        deltaCaptionText = it.deltaCaptionText,
+                        deltaColorArgb = current.observedTemp?.let(com.weatherwidget.shared.graph.ForecastDeltaLabel::colorArgb)
+                            ?: 0xE6FFFFFF.toInt(),
+                        dominantTempText = it.dominantTempText,
+                    )
+                }
+            } else {
+                null
+            }
+            var capturedCols: List<DailyForecastGraphRenderer.DailyColumnHitBox> = emptyList()
+            val renderResult = DailyForecastGraphRenderer.renderGraph(
+                context = this@FullscreenWidgetActivity,
+                days = prepared.map { it.renderDay },
+                widthPx = w,
+                heightPx = h,
+                bitmapScale = 1f,
+                numColumns = prepared.size,
+                headerData = null,
+                showErrorWatermark = watermark != null,
+                errorSourceLabel = watermark?.sourceLabel,
+                errorCode = watermark?.code,
+                errorFailureTimeMs = watermark?.failureTimeMs,
+                errorBannerSinceMs = watermark?.bannerSinceMs,
+                errorRetryAtMs = watermark?.retryAtMs,
+                useLargeTodayOverlay = overlayDecision.enabled && todayOverlay != null,
+                todayOverlayData = todayOverlay,
+                useCelsius = widgetStateManager.useCelsius(),
+                onColumnsPlaced = { capturedCols = it },
+            )
+            renderResult.bitmap to capturedCols
+        }
+        if (state != s) return
+        dailyColumns = result.second
+        errorPillRect = computeErrorPillRect(watermark, w, h)
+        graphView.showBitmap(result.first)
+    }
+
+    private suspend fun renderTemperatureView(
+        data: LoadedData,
+        s: InteractiveWeatherState,
+        w: Int,
+        h: Int,
+        now: LocalDateTime,
+        nowMs: Long,
+        zone: ZoneId,
+        current: CurrentTempRun.Result,
+    ) {
+        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, narrowSpan)
+        val centerTime = now.plusHours(s.hourlyOffset.toLong())
+        val watermark = activeErrorWatermark(data.source)
+
+        data class TempRenderOut(
+            val bitmap: Bitmap,
+            val fetchDot: FetchDotDebug?,
+            val breakdowns: List<BlendBreakdown>,
+            val dominant: DominantBlend?,
+        )
+
+        val out = withContext(Dispatchers.Default) {
+            val smoothed = computeSmoothedForecasts(data.hourlyRows, data.source)
+            val built = buildHourDataResult(
+                hourlyForecasts = data.hourlyRows,
+                centerTime = centerTime,
+                numColumns = dailyColumnsCount(),
+                displaySource = data.source,
+                zoom = zoom,
+                actuals = data.observations,
+                smoothedForecasts = smoothed,
+                personalStationWeight = widgetStateManager.getPersonalStationWeight(),
+                archivedTemps = data.archivedHourlyTemps,
+                captureBreakdowns = true,
+            )
+            val domLabel = built.dominantStation?.contribution?.let {
+                DominantStationLabel.formatLabelText(
+                    contribution = it,
+                    useCelsius = widgetStateManager.useCelsius(),
+                    zoneId = zone,
+                )
+            }
+            var dotDebug: FetchDotDebug? = null
+            val bmp = TemperatureGraphRenderer.renderGraph(
+                context = this@FullscreenWidgetActivity,
+                hours = built.hours,
+                widthPx = w,
+                heightPx = h,
+                currentTime = now,
+                bitmapScale = 1f,
+                appliedDelta = current.appliedDelta,
+                observedAt = current.observedAt,
+                lastObservedTemp = current.observedTemp ?: current.displayTemp,
+                numColumns = dailyColumnsCount(),
+                onFetchDotResolved = { dotDebug = it },
+                showErrorWatermark = watermark != null,
+                errorSourceLabel = watermark?.sourceLabel,
+                errorCode = watermark?.code,
+                errorFailureTimeMs = watermark?.failureTimeMs,
+                errorRetryAtMs = watermark?.retryAtMs,
+                errorBannerSinceMs = watermark?.bannerSinceMs,
+                useCelsius = widgetStateManager.useCelsius(),
+                dominantStationLabel = domLabel,
+                headerBandBottomPx = 0f,
+            )
+            TempRenderOut(bmp, dotDebug, built.breakdowns, built.dominantStation)
+        }
+        if (state != s) return
+        tempBreakdowns = out.breakdowns
+        tempDominant = out.dominant
+        val dbg = out.fetchDot
+        nowDotTarget = if (dbg != null && dbg.withinWindow && dbg.fetchDotX != null && dbg.fetchY != null) {
+            TemperatureOverlayLogic.DotGeometry(dbg.fetchDotX, dbg.fetchY, dbg.dotRadius ?: (6f * resources.displayMetrics.density))
+        } else {
+            null
+        }
+        fetchDotAgeTarget = if (dbg != null && dbg.withinWindow && dbg.stalenessBounds != null) {
+            val r = dbg.stalenessBounds
+            TemperatureOverlayLogic.AgeLabelGeometry(
+                bounds = GraphRect(r.left, r.top, r.right, r.bottom),
+                observedAtMs = dbg.observedAt,
+            )
+        } else {
+            null
+        }
+        errorPillRect = computeErrorPillRect(watermark, w, h)
+        graphView.showBitmap(out.bitmap)
+        updateHourlyEmptyNotice(data, s, now)
+    }
+
+    private suspend fun renderCloudCoverView(
+        data: LoadedData,
+        s: InteractiveWeatherState,
+        w: Int,
+        h: Int,
+        now: LocalDateTime,
+    ) {
+        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, narrowSpan)
+        val centerTime = now.plusHours(s.hourlyOffset.toLong())
+        val watermark = activeErrorWatermark(data.source)
+
+        val out = withContext(Dispatchers.Default) {
+            val windowHourKeys = CloudCoverViewHandler.buildWindowHourKeys(centerTime, zoom)
+            val cloudSeries = CloudSeriesLoader.loadCloudSeries(
+                context = this@FullscreenWidgetActivity,
+                hourlyForecasts = data.hourlyRows,
+                windowHourKeys = windowHourKeys,
+                effectiveDisplaySource = data.source,
+            )
+            val hours = CloudCoverViewHandler.buildCloudHourDataList(
+                hourlyForecasts = data.hourlyRows,
+                centerTime = centerTime,
+                numColumns = dailyColumnsCount(),
+                displaySource = data.source,
+                zoom = zoom,
+                priorDayCloudForecast = cloudSeries.priorCloud,
+                retroCloudActual = cloudSeries.retroActual.hours,
+                priorDayBandForecast = cloudSeries.priorBands,
+                retroCloudBands = cloudSeries.retroActual.bands,
+                now = now,
+            )
+            val actualSeries = com.weatherwidget.shared.graph.CloudActualSeries.pointsUntil(
+                values = cloudSeries.retroActual.hours,
+                startMs = cloudSeries.windowStart,
+                endMs = cloudSeries.windowEnd,
+                nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            )
+            var scrubGeom: CloudCoverGraphRenderer.CloudScrubGeometry? = null
+            val bmp = CloudCoverGraphRenderer.renderGraph(
+                context = this@FullscreenWidgetActivity,
+                hours = hours,
+                widthPx = w,
+                heightPx = h,
+                currentTime = now,
+                bitmapScale = 1f,
+                smoothIterations = zoom.smoothIterations,
+                actualSeries = actualSeries,
+                numColumns = dailyColumnsCount(),
+                showErrorWatermark = watermark != null,
+                errorSourceLabel = watermark?.sourceLabel,
+                errorCode = watermark?.code,
+                errorFailureTimeMs = watermark?.failureTimeMs,
+                errorRetryAtMs = watermark?.retryAtMs,
+                errorBannerSinceMs = watermark?.bannerSinceMs,
+                onScrubGeometryResolved = { scrubGeom = it },
+            )
+            bmp to scrubGeom
+        }
+        if (state != s) return
+        graphView.setCloudScrubGeometry(out.second)
+        errorPillRect = computeErrorPillRect(watermark, w, h)
+        graphView.showBitmap(out.first)
+        updateHourlyEmptyNotice(data, s, now)
+    }
+
+    private suspend fun renderPrecipitationView(
+        data: LoadedData,
+        s: InteractiveWeatherState,
+        w: Int,
+        h: Int,
+        now: LocalDateTime,
+        nowMs: Long,
+    ) {
+        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, narrowSpan)
+        val centerTime = now.plusHours(s.hourlyOffset.toLong())
+        val watermark = activeErrorWatermark(data.source)
+
+        data class PrecipOut(
+            val bitmap: Bitmap,
+            val radarPill: RectF?,
+            val simLoopPill: RectF?,
+            val radarMarks: List<RadarTicks.Tick>,
+            val plotBottomPx: Float,
+        )
+
+        val out = withContext(Dispatchers.Default) {
+            val actualPrecip = PrecipViewHandler.buildActualPrecipByHour(
+                observations = data.observations,
+                displaySource = data.source,
+            )
+            val radarByHour = RadarRain.hourly(data.radarFrames, ZoneId.systemDefault())
+            val hours = PrecipViewHandler.buildPrecipHourDataList(
+                hourlyForecasts = data.hourlyRows,
+                centerTime = centerTime,
+                numColumns = dailyColumnsCount(),
+                displaySource = data.source,
+                zoom = zoom,
+                actualPrecipByHour = actualPrecip,
+                now = now,
+                radarByHour = radarByHour,
+            )
+            val pillAvail = SimLoopPill.availability(hasLocation = true)
+            val rainMode = when {
+                zoom.totalSpanHours <= 8L -> RainPeriodSelection.Mode.PER_HOUR
+                else -> RainPeriodSelection.Mode.DAY_NIGHT
+            }
+            var radarRect: RectF? = null
+            var simRect: RectF? = null
+            var marks: List<RadarTicks.Tick> = emptyList()
+            var plotBottom = h * 0.78f
+            val bmp = PrecipitationGraphRenderer.renderGraph(
+                context = this@FullscreenWidgetActivity,
+                hours = hours,
+                widthPx = w,
+                heightPx = h,
+                currentTime = now,
+                bitmapScale = 1f,
+                rainLabelMode = rainMode,
+                numColumns = dailyColumnsCount(),
+                showErrorWatermark = watermark != null,
+                errorSourceLabel = watermark?.sourceLabel,
+                errorCode = watermark?.code,
+                errorFailureTimeMs = watermark?.failureTimeMs,
+                errorRetryAtMs = watermark?.retryAtMs,
+                errorBannerSinceMs = watermark?.bannerSinceMs,
+                simLoopLabel = if (pillAvail.offerSimLoop) getString(R.string.sim_loop_button) else null,
+                radarLabel = if (pillAvail.offerRadar) getString(R.string.radar_button) else null,
+                onPillsPlaced = { r, sl, pb ->
+                    radarRect = r
+                    simRect = sl
+                    plotBottom = pb
+                },
+                onRadarMarksPlaced = { m, pb ->
+                    marks = m
+                    plotBottom = pb
+                },
+                nowcastSlots = NowcastDisplay.bandSlots(null, nowMs),
+            )
+            PrecipOut(bmp, radarRect, simRect, marks, plotBottom)
+        }
+        if (state != s) return
+        precipRadarPill = out.radarPill
+        precipSimLoopPill = out.simLoopPill
+        precipRadarMarks = out.radarMarks
+        precipPlotBottomPx = out.plotBottomPx
+        errorPillRect = computeErrorPillRect(watermark, w, h)
+        graphView.showBitmap(out.bitmap)
+        updateHourlyEmptyNotice(data, s, now)
+    }
+
+    private fun updateHourlyEmptyNotice(data: LoadedData, s: InteractiveWeatherState, now: LocalDateTime) {
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, widgetStateManager.getNarrowZoomSpanHours())
+        val viewSpan = WeatherTimeUtils.hourWindow(now.plusHours(s.hourlyOffset.toLong()), zoom.backHours, zoom.forwardHours)
+        val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+        val emptyDay = NoHourlyChecker.emptyViewDay(sharedHourly, viewSpan, setOf(data.source.id), now)
+        if (emptyDay != null) {
+            val endLabel = NoHourlyChecker.lastHourlyEndLabel(sharedHourly, setOf(data.source.id))
+            val msg = if (endLabel != null) {
+                getString(R.string.widget_no_hourly_data_ends, NoHourlyChecker.formatDayLabel(emptyDay), endLabel)
+            } else {
+                getString(R.string.widget_no_hourly_data, NoHourlyChecker.formatDayLabel(emptyDay))
+            }
+            showBanner(msg, autoDismiss = false)
+        } else if (bannerView.visibility == View.VISIBLE && bannerDismissJob == null) {
+            hideBanner()
+        }
+    }
+
+    private fun updateNavArrows(data: LoadedData, s: InteractiveWeatherState) {
+        val leftEnabled: Boolean
+        val rightEnabled: Boolean
+        when {
+            s.isHourly -> {
+                leftEnabled = s.hourlyOffset > NavigationUtils.MIN_HOURLY_OFFSET
+                rightEnabled = s.hourlyOffset < NavigationUtils.MAX_HOURLY_OFFSET
+            }
+            s.isMonths -> {
+                val win = currentMonthsWindow(data)
+                leftEnabled = data.bounds?.let { win.start.isAfter(it.start) } == true
+                rightEnabled = data.bounds?.let { win.end.isBefore(it.endInclusive) } == true
+            }
+            else -> {
+                leftEnabled = dailyCanNavLeft
+                rightEnabled = dailyCanNavRight
+            }
+        }
+        navLeft.isEnabled = leftEnabled
+        navLeft.alpha = if (leftEnabled) 0.78f else 0.18f
+        navRight.isEnabled = rightEnabled
+        navRight.alpha = if (rightEnabled) 0.78f else 0.18f
+    }
+
+    // --- FullscreenWeatherView.Listener ---------------------------------------------------------
+
+    override fun onPinch(scaleFactor: Float, focusX: Float) {
+        dismissOverlay()
+        val data = loaded ?: return
+        val w = graphView.width.toFloat().coerceAtLeast(1f)
+        when {
+            state.isHourly -> {
+                // scaleFactor > 1 (fingers apart) zooms IN (negative deltaZoom); < 1 zooms OUT.
+                val deltaZoom = (-ln(scaleFactor.toDouble()) * HOURLY_PINCH_SENSITIVITY).toFloat()
+                val anchorOffset = offsetAtX(focusX, w)
+                applyState(InteractiveWeatherController.zoomHourly(state, deltaZoom, anchorOffset))
+            }
+            state.isMonths -> {
+                dailyPinchAccum *= scaleFactor
+                if (dailyPinchAccum >= PINCH_STEP_THRESHOLD) {
+                    dailyPinchAccum = 1f
+                    val action = MonthsZoomController.monthsZoomIn(state.monthsSpan, currentMonthsWindow(data))
+                    applyMonthsAction(action, data)
+                } else if (dailyPinchAccum <= 1f / PINCH_STEP_THRESHOLD) {
+                    dailyPinchAccum = 1f
+                    val action = MonthsZoomController.monthsZoomOut(state.monthsSpan)
+                    applyMonthsAction(action, data)
+                }
+            }
+            else -> {
+                dailyPinchAccum *= scaleFactor
+                val widthDp = w / resources.displayMetrics.density
+                if (dailyPinchAccum <= 1f / PINCH_STEP_THRESHOLD) {
+                    dailyPinchAccum = 1f
+                    val rightEdge = dailyColumns.lastOrNull()?.date ?: data.today
+                    when (
+                        val res = InteractiveWeatherController.zoomDaily(
+                            state = state,
+                            delta = 1,
+                            graphWidthDp = widthDp,
+                            columns = dailyVisibleCount.coerceAtLeast(1),
+                            canZoomOut = dailyCanZoomOut,
+                            canZoomIn = dailyCanZoomIn,
+                            clampedExtraHistory = dailyClampedExtraHistory,
+                            rightEdge = rightEdge,
+                        )
+                    ) {
+                        is InteractiveWeatherController.DailyZoomResult.OpenMonths -> applyMonthsAction(res.action, data)
+                        is InteractiveWeatherController.DailyZoomResult.Updated -> applyState(res.state)
+                    }
+                } else if (dailyPinchAccum >= PINCH_STEP_THRESHOLD) {
+                    dailyPinchAccum = 1f
+                    val rightEdge = dailyColumns.lastOrNull()?.date ?: data.today
+                    when (
+                        val res = InteractiveWeatherController.zoomDaily(
+                            state = state,
+                            delta = -1,
+                            graphWidthDp = widthDp,
+                            columns = dailyVisibleCount.coerceAtLeast(1),
+                            canZoomOut = dailyCanZoomOut,
+                            canZoomIn = dailyCanZoomIn,
+                            clampedExtraHistory = dailyClampedExtraHistory,
+                            rightEdge = rightEdge,
+                        )
+                    ) {
+                        is InteractiveWeatherController.DailyZoomResult.OpenMonths -> applyMonthsAction(res.action, data)
+                        is InteractiveWeatherController.DailyZoomResult.Updated -> applyState(res.state)
+                    }
+                }
+            }
+        }
+    }
+
+    override fun onHorizontalDrag(dxPx: Float) {
+        dismissOverlay()
+        graphView.clearRadarDetail()
+        val data = loaded ?: return
+        val w = graphView.width.toFloat().coerceAtLeast(1f)
+        dragAccumPx += dxPx
+        when {
+            state.isHourly -> {
+                val spanHours = HourlyZoomCurve.totalSpanHoursFor(state.zoomFactor).coerceAtLeast(1)
+                val pxPerHour = w / spanHours
+                val stepHours = (-dragAccumPx / pxPerHour).toInt()
+                if (stepHours != 0) {
+                    dragAccumPx += stepHours * pxPerHour
+                    applyState(InteractiveWeatherController.panHourly(state, stepHours))
+                } else {
+                    graphView.setDragPreviewOffset(dragAccumPx)
+                }
+            }
+            state.isMonths -> {
+                val win = currentMonthsWindow(data)
+                val spanDays = java.time.temporal.ChronoUnit.DAYS.between(win.start, win.end).toFloat().coerceAtLeast(1f)
+                val pxPerDay = w / spanDays
+                val stepDays = (-dragAccumPx / pxPerDay).toInt()
+                if (stepDays != 0) {
+                    dragAccumPx += stepDays * pxPerDay
+                    applyState(InteractiveWeatherController.panMonths(state, win.end, stepDays, data.bounds))
+                }
+            }
+            else -> {
+                val colWidth = w / dailyVisibleCount.coerceAtLeast(1)
+                val steps = (-dragAccumPx / colWidth).toInt()
+                if (steps != 0) {
+                    dragAccumPx += steps * colWidth
+                    applyState(
+                        InteractiveWeatherController.panDaily(
+                            state = state,
+                            steps = steps,
+                            canNavigateLeft = dailyCanNavLeft,
+                            canNavigateRight = dailyCanNavRight,
+                            clampedDateOffset = dailyClampedOffset,
+                        ),
+                    )
+                } else {
+                    graphView.setDragPreviewOffset(dragAccumPx)
+                }
+            }
+        }
+    }
+
+    override fun onDragEnd() {
+        dragAccumPx = 0f
+        graphView.setDragPreviewOffset(0f)
+    }
+
+    override fun onTap(x: Float, y: Float) {
+        val data = loaded ?: return
+
+        // 1. Failure watermark pill opens error details
+        errorPillRect?.let { rect ->
+            if (rect.contains(x, y)) {
+                dismissOverlay()
+                startActivity(SourceErrorDetailsActivity.intent(this, data.source.id, errorWatermarkProduct))
+                return
+            }
+        }
+
+        // 2. Months view tap jumps to Daily view for the tapped day
+        if (state.isMonths) {
+            val geom = graphView.lastMonthsGeometry ?: return
+            val tappedDate = geom.dateAt(x)
+            applyMonthsAction(MonthsZoomController.monthsTap(tappedDate), data)
+            return
+        }
+
+        // 3. Daily view tap opens that day's hourly view (matching Desktop + Widget routing)
+        if (!state.isHourly) {
+            if (activeOverlay != ActiveOverlay.NONE) {
+                dismissOverlay()
+                return
+            }
+            val col = dailyColumns.firstOrNull { x >= it.leftPx && x <= it.rightPx } ?: return
+            val zone = when {
+                y >= col.bottomBandTopPx -> DayClickResolver.DayTapZone.BOTTOM_ICON
+                y < col.midYPx -> DayClickResolver.DayTapZone.MAIN_COLUMN_UPPER
+                else -> DayClickResolver.DayTapZone.MAIN_COLUMN
+            }
+            handleDayTap(data, col, zone)
+            return
+        }
+
+        // 4. Hourly view interactive targets:
+        if (state.viewMode == ViewMode.TEMPERATURE) {
+            val density = resources.displayMetrics.density
+            val hit = TemperatureOverlayLogic.resolveTarget(
+                dot = nowDotTarget,
+                age = fetchDotAgeTarget,
+                x = x,
+                y = y,
+                dotSlopPx = TemperatureOverlayLogic.TOUCH_DOT_SLOP_DP * density,
+                ageSlopPx = TemperatureOverlayLogic.TOUCH_AGE_SLOP_DP * density,
+                preferNearestOnOverlap = true,
+            )
+            when (hit) {
+                TemperatureOverlayLogic.Target.NOW_DOT -> {
+                    val next = if (activeOverlay == ActiveOverlay.NOW_DOT_STATIONS) ActiveOverlay.NONE else ActiveOverlay.NOW_DOT_STATIONS
+                    setActiveOverlay(next)
+                    return
+                }
+                TemperatureOverlayLogic.Target.FETCH_DOT_AGE -> {
+                    val next = if (activeOverlay == ActiveOverlay.FETCH_DOT_AGE) ActiveOverlay.NONE else ActiveOverlay.FETCH_DOT_AGE
+                    setActiveOverlay(next)
+                    return
+                }
+                TemperatureOverlayLogic.Target.NONE -> {
+                    if (activeOverlay != ActiveOverlay.NONE) {
+                        dismissOverlay()
+                        return
+                    }
+                }
+            }
+        } else if (state.viewMode == ViewMode.PRECIPITATION) {
+            if (activeOverlay != ActiveOverlay.NONE) {
+                dismissOverlay()
+                return
+            }
+            val padPx = (SimLoopPill.CLEARANCE_DP / 2f) * resources.displayMetrics.density
+            precipRadarPill?.let { rect ->
+                if (RectF(rect).apply { inset(-padPx, -padPx) }.contains(x, y)) {
+                    startActivity(
+                        Intent(this, RadarActivity::class.java).apply {
+                            putExtra(RadarActivity.EXTRA_LAT, data.lat)
+                            putExtra(RadarActivity.EXTRA_LON, data.lon)
+                        },
+                    )
+                    return
+                }
+            }
+            precipSimLoopPill?.let { rect ->
+                if (RectF(rect).apply { inset(-padPx, -padPx) }.contains(x, y)) {
+                    startActivity(
+                        Intent(this, OpenMeteoRainLoopActivity::class.java).apply {
+                            putExtra(OpenMeteoRainLoopActivity.EXTRA_LAT, data.lat)
+                            putExtra(OpenMeteoRainLoopActivity.EXTRA_LON, data.lon)
+                        },
+                    )
+                    return
+                }
+            }
+            val stripH = 26f * resources.displayMetrics.density
+            val stripTop = (precipPlotBottomPx - stripH).coerceAtLeast(0f)
+            val detail = com.weatherwidget.shared.graph.RadarStripHitTest.detailAt(
+                marks = precipRadarMarks,
+                xPx = x,
+                yPx = y,
+                stripTop = stripTop,
+                stripBottom = precipPlotBottomPx + 8f * resources.displayMetrics.density,
+                slopPx = 12f * resources.displayMetrics.density,
+            )
+            if (detail != null) {
+                graphView.showRadarDetail(detail, x, stripTop)
+                return
+            }
+            graphView.clearRadarDetail()
+        } else if (activeOverlay != ActiveOverlay.NONE) {
+            dismissOverlay()
+            return
+        }
+
+        // 5. Hourly body tap cycles ZoomStage centered on tapped hour
+        val tappedOffset = offsetAtX(x, graphView.width.toFloat().coerceAtLeast(1f))
+        applyState(
+            InteractiveWeatherController.toggleHourlyZoomStage(
+                state = state,
+                tappedOffsetHours = tappedOffset,
+                narrowSpanHours = widgetStateManager.getNarrowZoomSpanHours(),
+                multiDayZoomEnabled = widgetStateManager.isMultiDayZoomEnabled(),
+            ),
+        )
+    }
+
+    override fun onScrub(x: Float, y: Float) {
+        dismissOverlay()
+        graphView.setScrubPointer(x, y)
+    }
+
+    override fun onScrubEnd() {
+        graphView.clearScrub()
+    }
+
+    private fun handleDayTap(
+        data: LoadedData,
+        col: DailyForecastGraphRenderer.DailyColumnHitBox,
+        zone: DayClickResolver.DayTapZone,
+    ) {
+        val now = LocalDateTime.now()
+        val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+        val row = data.weatherByDate[col.date]
+        val routingPrecip = DayClickResolver.routingPrecipProbability(
+            targetDay = col.date,
+            now = now,
+            hourly = sharedHourly,
+            displaySourceId = data.source.id,
+            fallbackSourceId = data.source.id,
+            dailyProbability = row?.precipProbability,
+        )
+        val targetView = when (zone) {
+            DayClickResolver.DayTapZone.MAIN_COLUMN_UPPER -> ViewMode.TEMPERATURE
+            DayClickResolver.DayTapZone.MAIN_COLUMN ->
+                DayClickHelper.resolveDailyTargetViewMode(col.iconRes, routingPrecip.probability)
+            DayClickResolver.DayTapZone.BOTTOM_ICON ->
+                DayClickHelper.resolveBottomRowTargetViewMode(col.iconRes)
+        }
+        val newOffset = DayClickResolver.calculateHourlyOffset(now, col.date)
+        val visibleIds = setOf(data.source.id)
+        val hasHourly = NoHourlyChecker.hasHourlyForDay(
+            sharedHourly,
+            col.date,
+            visibleIds,
+            DayClickResolver.dayTapView(now, col.date),
+        )
+        val onDemandHours = HourlyOnDemand.hoursToCover(
+            sourceId = data.source.id,
+            date = col.date,
+            zoneId = ZoneId.systemDefault(),
+            nowMs = System.currentTimeMillis(),
+            storedHourly = sharedHourly,
+            siteLat = data.lat,
+            siteLon = data.lon,
+        )
+        val outcome = DayTap.outcome(onDemandHours, hasHourly)
+        if (outcome != DayTap.Outcome.NoData) {
+            applyState(
+                InteractiveWeatherController.openDayHourly(
+                    state = state,
+                    targetView = targetView,
+                    hourlyOffset = newOffset,
+                    zoomFactor = HourlyZoomCurve.dayViewZoomFactor,
+                ),
+            )
+        }
+        when (outcome) {
+            is DayTap.Outcome.Fetch -> triggerOnDemandHourlyFetch(data, col.date)
+            DayTap.Outcome.NoData -> {
+                val endLabel = NoHourlyChecker.lastHourlyEndLabel(sharedHourly, visibleIds)
+                val msg = if (endLabel != null) {
+                    getString(R.string.widget_no_hourly_data_ends, NoHourlyChecker.formatDayLabel(col.date), endLabel)
+                } else {
+                    getString(R.string.widget_no_hourly_data, NoHourlyChecker.formatDayLabel(col.date))
+                }
+                showBanner(msg, autoDismiss = true)
+            }
+            DayTap.Outcome.Open -> hideBanner()
+        }
+    }
+
+    private fun triggerOnDemandHourlyFetch(data: LoadedData, targetDate: LocalDate) {
+        val dayLabel = NoHourlyChecker.formatDayLabel(targetDate)
+        showBanner(getString(R.string.widget_no_hourly_pending, dayLabel), autoDismiss = false)
+        lifecycleScope.launch {
+            val db = WeatherDatabase.getDatabase(this@FullscreenWidgetActivity)
+            val host = RoomHourlyOnDemandHost(
+                database = db,
+                sourceId = data.source.id,
+                lat = data.lat,
+                lon = data.lon,
+                nowMs = System.currentTimeMillis(),
+            ) { req ->
+                userRefreshRunner.start("fullscreen_hourly_on_demand") {
+                    weatherRepository.fetchSourceOnDemand(data.lat, data.lon, data.source, req, userRefresh = true)
+                }.await()
+            }
+            val result = withContext(Dispatchers.IO) {
+                HourlyOnDemandRun.run(host, data.source.id, targetDate, ZoneId.systemDefault(), System.currentTimeMillis())
+            }
+            if (result.stored) {
+                hideBanner()
+                loadData()
+            } else {
+                val endLabel = NoHourlyChecker.lastHourlyEndLabel(data.hourlyRows.map { it.toHourlyForecast() }, setOf(data.source.id))
+                val msg = if (endLabel != null) {
+                    getString(R.string.widget_no_hourly_data_ends, dayLabel, endLabel)
+                } else {
+                    getString(R.string.widget_no_hourly_data, dayLabel)
+                }
+                showBanner(msg, autoDismiss = true)
+            }
+        }
+    }
+
+    private fun schedulePanSettleCheck() {
+        panSettleJob?.cancel()
+        panSettleJob = lifecycleScope.launch {
+            delay(HourlyOnDemand.PAN_SETTLE_MS)
+            val data = loaded ?: return@launch
+            if (!state.isHourly) return@launch
+            val nowMs = System.currentTimeMillis()
+            val centerMs = nowMs + state.hourlyOffset * 3_600_000L
+            val backH = HourlyZoomCurve.backHoursFor(state.zoomFactor)
+            val fwdH = HourlyZoomCurve.forwardHoursFor(state.zoomFactor)
+            val startMs = centerMs - backH * 3_600_000L
+            val endMs = centerMs + fwdH * 3_600_000L
+            val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+            val viewSpan = WeatherTimeUtils.hourWindow(
+                LocalDateTime.now().plusHours(state.hourlyOffset.toLong()),
+                backH.toLong(),
+                fwdH.toLong(),
+            )
+            val action = HourlyOnDemand.panAction(
+                sourceId = data.source.id,
+                windowStartMs = startMs,
+                windowEndMs = endMs,
+                zoneId = ZoneId.systemDefault(),
+                nowMs = nowMs,
+                storedHourly = sharedHourly,
+                siteLat = data.lat,
+                siteLon = data.lon,
+            ) { day -> NoHourlyChecker.hasHourlyForDay(sharedHourly, day, setOf(data.source.id), viewSpan) }
+            if (action is HourlyOnDemand.PanAction.Fetch) {
+                triggerOnDemandHourlyFetch(data, action.date)
+            }
+        }
+    }
+
+    private fun applyMonthsAction(action: MonthsZoomAction, data: LoadedData) {
+        val cols = dailyColumnsCount()
+        val skipYesterday = NavigationUtils.shouldSkipYesterday(cols)
+        val next = InteractiveWeatherController.applyMonthsAction(
+            state = state,
+            action = action,
+            today = data.today,
+            skipYesterday = skipYesterday,
+        ) { _, _ -> cols }
+        applyState(next)
+    }
+
+    private fun offsetAtX(x: Float, widthPx: Float): Int {
+        val backH = HourlyZoomCurve.backHoursFor(state.zoomFactor)
+        val fwdH = HourlyZoomCurve.forwardHoursFor(state.zoomFactor)
+        val fraction = (x / widthPx).coerceIn(0f, 1f)
+        val startOffset = state.hourlyOffset - backH
+        return (startOffset + fraction * (backH + fwdH)).roundToInt()
+            .coerceIn(NavigationUtils.MIN_HOURLY_OFFSET, NavigationUtils.MAX_HOURLY_OFFSET)
+    }
+
+    // --- Floating inspection overlays & live ticks ----------------------------------------------
+
+    private fun toggleHeaderSourceScheduleOverlay() {
+        val next = if (activeOverlay == ActiveOverlay.HEADER_SOURCE_SCHEDULE) {
+            ActiveOverlay.NONE
+        } else {
+            ActiveOverlay.HEADER_SOURCE_SCHEDULE
+        }
+        setActiveOverlay(next)
+    }
+
+    private fun setActiveOverlay(next: ActiveOverlay) {
+        activeOverlay = next
+        if (next == ActiveOverlay.NONE) {
+            floatingCard.visibility = View.GONE
+            secondTickJob?.cancel()
+            return
+        }
+        refreshActiveOverlay(System.currentTimeMillis())
+        if (next == ActiveOverlay.FETCH_DOT_AGE || next == ActiveOverlay.HEADER_SOURCE_SCHEDULE) {
+            startSecondTicker()
+        } else {
+            secondTickJob?.cancel()
+        }
+    }
+
+    private fun dismissOverlay() {
+        if (activeOverlay != ActiveOverlay.NONE) {
+            setActiveOverlay(ActiveOverlay.NONE)
+        }
+    }
+
+    private fun refreshActiveOverlay(nowMs: Long) {
+        val data = loaded ?: run {
+            floatingCard.visibility = View.GONE
+            return
+        }
+        when (activeOverlay) {
+            ActiveOverlay.NONE -> floatingCard.visibility = View.GONE
+            ActiveOverlay.NOW_DOT_STATIONS -> {
+                val dot = nowDotTarget ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val selection = TemperatureOverlayLogic.selectNowDotStations(
+                    breakdowns = tempBreakdowns,
+                    observations = data.observations.map { it.toReading() },
+                    source = data.source,
+                ) ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val r = dot.radius.roundToInt()
+                val anchor = GraphPopupPositioner.RectPx(
+                    left = dot.centerX.roundToInt() - r,
+                    top = dot.centerY.roundToInt() - r,
+                    right = dot.centerX.roundToInt() + r,
+                    bottom = dot.centerY.roundToInt() + r,
+                )
+                FullscreenOverlayCardBuilder.showStationCard(
+                    context = this,
+                    card = floatingCard,
+                    container = graphContainer,
+                    selection = selection,
+                    anchor = anchor,
+                    useCelsius = widgetStateManager.useCelsius(),
+                    nowMs = nowMs,
+                )
+            }
+            ActiveOverlay.FETCH_DOT_AGE -> {
+                val ageTarget = fetchDotAgeTarget ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val readings = data.observations.map { it.toReading() }
+                val domStation = tempDominant?.contribution
+                    ?.takeUnless { it.isSynthetic }
+                    ?.takeIf { it.lastReadingMs == ageTarget.observedAtMs }
+                    ?.let { listOf(it.stationId) }
+                val stations = domStation ?: TemperatureOverlayLogic.newestStationsAt(ageTarget.observedAtMs, readings, data.source)
+                val details = FetchDotLabel.ageDetails(
+                    observedAtMs = ageTarget.observedAtMs,
+                    nowMs = nowMs,
+                    newestStations = stations,
+                    fetchedAtMs = TemperatureOverlayLogic.lastObservationFetchedAtMs(readings, data.source),
+                ) ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val anchor = GraphPopupPositioner.RectPx(
+                    left = ageTarget.bounds.left.roundToInt(),
+                    top = ageTarget.bounds.top.roundToInt(),
+                    right = ageTarget.bounds.right.roundToInt(),
+                    bottom = ageTarget.bounds.bottom.roundToInt(),
+                )
+                FullscreenOverlayCardBuilder.showAgeExplanationCard(
+                    context = this,
+                    card = floatingCard,
+                    container = graphContainer,
+                    details = details,
+                    schedule = data.schedule,
+                    anchor = anchor,
+                    nowMs = nowMs,
+                )
+            }
+            ActiveOverlay.HEADER_SOURCE_SCHEDULE -> {
+                val readings = data.observations.map { it.toReading() }
+                val lastObsMs = TemperatureOverlayLogic.lastObservationFetchedAtMs(readings, data.source)
+                val lastForecastMs = maxOf(
+                    data.hourlyRows.maxOfOrNull { it.fetchedAt } ?: 0L,
+                    data.weatherByDate.values.maxOfOrNull { it.fetchedAt } ?: 0L,
+                ).takeIf { it > 0L }
+                FullscreenOverlayCardBuilder.showSourceScheduleCard(
+                    context = this,
+                    card = floatingCard,
+                    container = graphContainer,
+                    source = data.source,
+                    lastObservationFetchedAtMs = lastObsMs,
+                    lastForecastFetchedAtMs = lastForecastMs,
+                    schedule = data.schedule,
+                    canSwitchSource = widgetStateManager.getVisibleSourcesOrder().size > 1,
+                    nowMs = nowMs,
+                )
+            }
+        }
+    }
+
+    private fun startMinuteTicker() {
+        minuteTickJob?.cancel()
+        minuteTickJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(60_000L)
+                if (loaded != null && graphView.width > 0) {
+                    renderCurrentView()
+                }
+            }
+        }
+    }
+
+    private fun startSecondTicker() {
+        secondTickJob?.cancel()
+        secondTickJob = lifecycleScope.launch {
+            while (isActive && (activeOverlay == ActiveOverlay.FETCH_DOT_AGE || activeOverlay == ActiveOverlay.HEADER_SOURCE_SCHEDULE)) {
+                delay(1_000L)
+                refreshActiveOverlay(System.currentTimeMillis())
+            }
+        }
+    }
+
+    // --- Watermark / Banners / Unconfigured -----------------------------------------------------
+
+    private data class WatermarkInfo(
+        val sourceLabel: String,
+        val code: String?,
+        val failureTimeMs: Long?,
+        val bannerSinceMs: Long?,
+        val retryAtMs: Long?,
+        val product: ForecastProduct?,
+    )
+
+    private fun activeErrorWatermark(source: WeatherSource): WatermarkInfo? {
+        val product = if (state.viewMode == ViewMode.DAILY) ForecastProduct.DAILY else ForecastProduct.HOURLY
+        val wm = widgetStateManager.viewWatermark(source, product)
+        if (!wm.show) return null
+        errorWatermarkProduct = product
+        return WatermarkInfo(
+            sourceLabel = source.shortDisplayName,
+            code = wm.errorCode,
+            failureTimeMs = wm.failureTimeMs,
+            bannerSinceMs = wm.bannerSinceMs,
+            retryAtMs = wm.retryAtMs,
+            product = product,
+        )
+    }
+
+    private fun computeErrorPillRect(watermark: WatermarkInfo?, widthPx: Int, heightPx: Int): RectF? {
+        if (watermark == null) return null
+        val density = resources.displayMetrics.density
+        val stage = GraphFailureWatermarkRenderer.stageFor(watermark.bannerSinceMs, System.currentTimeMillis())
+        val pillH = (if (stage == com.weatherwidget.shared.util.FailureBannerStage.FULL) 50f else 22f) * density
+        val top = (heightPx - pillH) / 2f
+        val marginX = 48f * density
+        return RectF(marginX, top, (widthPx - marginX).coerceAtLeast(marginX), top + pillH)
+    }
+
+    private fun showBanner(message: String, autoDismiss: Boolean) {
+        bannerDismissJob?.cancel()
+        bannerDismissJob = null
+        bannerView.text = message
+        bannerView.visibility = View.VISIBLE
+        if (autoDismiss) {
+            bannerDismissJob = lifecycleScope.launch {
+                delay(NoHourlyChecker.MESSAGE_DURATION_MS)
+                hideBanner()
+            }
+        }
+    }
+
+    private fun hideBanner() {
+        bannerDismissJob?.cancel()
+        bannerDismissJob = null
+        bannerView.visibility = View.GONE
+    }
+
+    private fun showUnconfigured() {
+        graphView.showBitmap(null)
+        emptyMessage.setText(R.string.widget_no_location)
+        configureButton.visibility = View.VISIBLE
+        emptyContainer.visibility = View.VISIBLE
+        navLeft.visibility = View.GONE
+        navRight.visibility = View.GONE
+    }
+
+    private fun hideEmpty() {
+        emptyContainer.visibility = View.GONE
+        navLeft.visibility = View.VISIBLE
+        navRight.visibility = View.VISIBLE
+    }
+
+    private fun clampDailyOffset(
+        requested: Int,
+        today: LocalDate,
+        columns: Int,
+        skipYesterday: Boolean,
+        availableDates: Set<LocalDate>,
+    ): Int {
+        val earliest = availableDates.minOrNull() ?: return 0
+        val latest = availableDates.maxOrNull() ?: return 0
+        var offset = requested
+        val range = NavigationUtils.getVisibleDateRange(today, offset, columns, skipYesterday)
+        if (range.second.isBefore(earliest)) {
+            offset += java.time.temporal.ChronoUnit.DAYS.between(range.second, earliest).toInt()
+        } else if (range.first.isAfter(latest)) {
+            offset -= java.time.temporal.ChronoUnit.DAYS.between(latest, range.first).toInt()
+        }
+        return offset
+    }
+
+    private fun formatDateRange(start: LocalDate, end: LocalDate): String {
+        val zone = ZoneId.systemDefault()
+        val sMs = start.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val eMs = end.atTime(12, 0).atZone(zone).toInstant().toEpochMilli()
+        val flags = DateUtils.FORMAT_SHOW_DATE or DateUtils.FORMAT_ABBREV_MONTH or
+            (if (start.year == end.year && end.year == LocalDate.now().year) DateUtils.FORMAT_NO_YEAR else DateUtils.FORMAT_SHOW_YEAR)
+        return DateUtils.formatDateRange(this, sMs, eMs, flags)
+    }
+
+    private fun maybeFollowDeviceLocation() {
+        val fineLocationGranted = ContextCompat.checkSelfPermission(
+            this,
+            Manifest.permission.ACCESS_FINE_LOCATION,
+        ) == PackageManager.PERMISSION_GRANTED
+        if (!fineLocationGranted) return
+
+        lifecycleScope.launch {
+            val location = GpsResampler.awaitLastLocation(this@FullscreenWidgetActivity) ?: return@launch
+            gpsResampler.followDeviceIfMoved(
+                this@FullscreenWidgetActivity,
+                location.latitude,
+                location.longitude,
+                trigger = "foreground",
+            )
+        }
+    }
+
+    companion object {
+        private const val TAG = "FullscreenWidgetActivity"
+        private const val MAX_FULLSCREEN_DAILY_COLUMNS = 9
+        private const val HOURLY_PINCH_SENSITIVITY = 0.28f
+        private const val PINCH_STEP_THRESHOLD = 1.25f
+
+        const val EXTRA_VIEW_MODE = "extra_view_mode"
+        const val EXTRA_SOURCE = "extra_source"
+        const val EXTRA_DATE_OFFSET = "extra_date_offset"
+        const val EXTRA_HOURLY_OFFSET = "extra_hourly_offset"
+        const val EXTRA_ZOOM_STAGE = "extra_zoom_stage"
+        const val EXTRA_MONTHS_VIEW = "extra_months_view"
+
+        private const val STATE_WIDGET_ID = "state_widget_id"
+        private const val STATE_VIEW_MODE = "state_view_mode"
+        private const val STATE_MONTHS_VIEW = "state_months_view"
+        private const val STATE_MONTHS_SPAN = "state_months_span"
+        private const val STATE_MONTHS_END = "state_months_end"
+        private const val STATE_DATE_OFFSET = "state_date_offset"
+        private const val STATE_DAILY_EXTRA_HISTORY = "state_daily_extra_history"
+        private const val STATE_HOURLY_OFFSET = "state_hourly_offset"
+        private const val STATE_ZOOM_FACTOR = "state_zoom_factor"
+        private const val STATE_SOURCE_ID = "state_source_id"
+
+        fun intent(
+            context: Context,
+            appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+            viewMode: ViewMode? = null,
+            source: WeatherSource? = null,
+            dateOffset: Int? = null,
+            hourlyOffset: Int? = null,
+            zoomStage: ZoomStage? = null,
+            monthsView: Boolean = false,
+        ): Intent = Intent(context, FullscreenWidgetActivity::class.java).apply {
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+            viewMode?.let { putExtra(EXTRA_VIEW_MODE, it.name) }
+            source?.let { putExtra(EXTRA_SOURCE, it.id) }
+            dateOffset?.let { putExtra(EXTRA_DATE_OFFSET, it) }
+            hourlyOffset?.let { putExtra(EXTRA_HOURLY_OFFSET, it) }
+            zoomStage?.let { putExtra(EXTRA_ZOOM_STAGE, it.name) }
+            if (monthsView) putExtra(EXTRA_MONTHS_VIEW, true)
+        }
+    }
+}

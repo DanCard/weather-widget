@@ -48,10 +48,9 @@ class MainActivity : AppCompatActivity() {
         // to observe it is here. Log launch provenance so the next stray launch can be confirmed by
         // correlating MAIN_LAUNCH against the widget CLICK_* rows in app_logs.
         logLaunchProvenance("onCreate", savedInstanceState == null)
-        setContentView(R.layout.activity_main)
-
-        setupViews()
-        updatePermissionVisibility()
+        // Open the full-screen interactive weather viewer directly when launched from the app icon.
+        startActivity(FullscreenWidgetActivity.intent(this))
+        finish()
     }
 
     override fun onNewIntent(intent: Intent) {

@@ -18,6 +18,8 @@ internal object DailyVisibilityManager {
         views.setViewVisibility(R.id.weather_stations_touch_zone, View.GONE)
         views.setViewVisibility(R.id.graph_selector_icon, View.GONE)
         views.setViewVisibility(R.id.graph_selector_touch_zone, View.GONE)
+        views.setViewVisibility(R.id.fullscreen_icon, View.GONE)
+        views.setViewVisibility(R.id.fullscreen_touch_zone, View.GONE)
     }
 
     fun setGraphModeViews(views: RemoteViews) {

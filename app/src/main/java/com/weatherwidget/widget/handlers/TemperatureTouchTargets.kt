@@ -380,6 +380,51 @@ internal fun setupMonthsViewShortcut(
     views.setOnClickPendingIntent(R.id.months_view_touch_zone, pendingIntent)
 }
 
+/**
+ * Full-screen interactive viewer button: opens [com.weatherwidget.ui.FullscreenWidgetActivity] seeded
+ * with this widget's active view mode, source, offset, and zoom stage.
+ */
+internal fun setupFullscreenShortcut(
+    context: Context,
+    views: RemoteViews,
+    appWidgetId: Int,
+    viewMode: com.weatherwidget.widget.ViewMode,
+    displaySource: WeatherSource,
+    dateOffset: Int = 0,
+    hourlyOffset: Int = 0,
+    zoomStage: com.weatherwidget.shared.graph.ZoomStage = com.weatherwidget.shared.graph.ZoomStage.WIDE,
+    scale: Float = 1.0f,
+) {
+    val intent = com.weatherwidget.ui.FullscreenWidgetActivity.intent(
+        context = context,
+        appWidgetId = appWidgetId,
+        viewMode = viewMode,
+        source = displaySource,
+        dateOffset = dateOffset,
+        hourlyOffset = hourlyOffset,
+        zoomStage = zoomStage,
+    ).apply {
+        addFlags(Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK)
+    }
+    val pendingIntent = PendingIntent.getActivity(
+        context,
+        WidgetRequestCodes.fullscreen(appWidgetId),
+        intent,
+        PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+    )
+    HeaderRemoteViewsBinder.bindScaledIcon(
+        context = context,
+        views = views,
+        viewId = R.id.fullscreen_icon,
+        iconRes = R.drawable.ic_fullscreen,
+        sizeDp = HeaderConstants.CENTER_ICON_SIZE_DP,
+        scale = scale,
+        tintColor = 0xAAFFFFFF.toInt(),
+    )
+    views.setOnClickPendingIntent(R.id.fullscreen_icon, pendingIntent)
+    views.setOnClickPendingIntent(R.id.fullscreen_touch_zone, pendingIntent)
+}
+
 internal fun setupCurrentObservationsShortcut(
     context: Context,
     views: RemoteViews,
@@ -472,6 +517,7 @@ internal enum class HeaderButtonViews(
     GRAPH_SELECTOR(HeaderButton.GRAPH_SELECTOR, R.id.graph_selector_icon, R.id.graph_selector_touch_zone),
     MONTHS(HeaderButton.MONTHS, R.id.months_view_icon, R.id.months_view_touch_zone),
     COMPARISON(HeaderButton.COMPARISON, R.id.history_icon, R.id.forecast_comparison_activity_touch_zone),
+    FULLSCREEN(HeaderButton.FULLSCREEN, R.id.fullscreen_icon, R.id.fullscreen_touch_zone),
     ;
 }
 

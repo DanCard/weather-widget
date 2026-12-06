@@ -376,6 +376,7 @@ object CloudCoverViewHandler {
                 forwardHours = zoom.forwardHours,
                 today = LocalDateTime.now().toLocalDate(),
             ),
+            fullscreen = !isIconWidth,
         )
 
         val headerResult = HourlyHeaderBinder.bindHourlyHeader(
@@ -415,6 +416,18 @@ object CloudCoverViewHandler {
             currentViewMode = com.weatherwidget.widget.ViewMode.CLOUD_COVER,
             scale = buttonScale,
         )
+        if (fit.fullscreenShown) {
+            setupFullscreenShortcut(
+                context = context,
+                views = views,
+                appWidgetId = appWidgetId,
+                viewMode = com.weatherwidget.widget.ViewMode.CLOUD_COVER,
+                displaySource = displaySource,
+                hourlyOffset = stateManager.getHourlyOffset(appWidgetId),
+                zoomStage = zoom.stage,
+                scale = buttonScale,
+            )
+        }
 
         // Setup API toggle (skipped at 1 icon wide — target is hidden)
         if (!isIconWidth) {

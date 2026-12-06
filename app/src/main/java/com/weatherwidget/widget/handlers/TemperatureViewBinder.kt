@@ -162,6 +162,18 @@ HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, header.isPrecipVis
             currentViewMode = com.weatherwidget.widget.ViewMode.TEMPERATURE,
             scale = buttonScale,
         )
+        if (fit.fullscreenShown) {
+            setupFullscreenShortcut(
+                context = context,
+                views = views,
+                appWidgetId = appWidgetId,
+                viewMode = com.weatherwidget.widget.ViewMode.TEMPERATURE,
+                displaySource = state.displaySource,
+                hourlyOffset = state.hourlyOffset,
+                zoomStage = state.zoom.stage,
+                scale = buttonScale,
+            )
+        }
 
         positionCenterIcons(
             views, state.widthDp, context.resources.displayMetrics.density,

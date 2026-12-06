@@ -409,14 +409,18 @@ fun PrecipitationGraph(
         if (radarRect != radarPill) radarPill = radarRect
 
         // Hovering the radar strip: what radar saw in the shower under the pointer, frame by frame
-        // (shared RadarRain.detailText; Android shows the same text on a tap).
+        // (shared RadarStripHitTest / RadarRain.detailText).
         val pointer = hoverAt
-        if (pointer != null && pointer.y in radarStrip) {
-            val under = com.weatherwidget.shared.graph.RadarTicks.at(radarMarks, pointer.x, 4.dp.toPx() * scale).firstOrNull()?.frame
-            val shower = under?.let { f ->
-                com.weatherwidget.shared.radar.RadarRain.stretches(radarMarks.mapNotNull { it.frame }).firstOrNull { s -> s.any { it.frameTimeMs == f.frameTimeMs } }
-            }
-            val detail = shower?.let { com.weatherwidget.shared.radar.RadarRain.detailText(it, ZoneId.systemDefault()) }
+        if (pointer != null) {
+            val detail = com.weatherwidget.shared.graph.RadarStripHitTest.detailAt(
+                marks = radarMarks,
+                xPx = pointer.x,
+                yPx = pointer.y,
+                stripTop = radarStrip.start,
+                stripBottom = radarStrip.endInclusive,
+                slopPx = 4.dp.toPx() * scale,
+                zone = ZoneId.systemDefault(),
+            )
             if (detail != null) drawRadarDetail(textMeasurer, detail, pointer, radarStrip.start, scale)
         }
     }
@@ -479,8 +483,14 @@ private fun androidx.compose.ui.graphics.drawscope.DrawScope.drawRadarDetail(
     val pad = 4.dp.toPx() * scale
     val w = layout.size.width + 2 * pad
     val h = layout.size.height + 2 * pad
-    val left = (pointer.x - w / 2f).coerceIn(0f, (size.width - w).coerceAtLeast(0f))
-    val top = (stripTop - h - 2.dp.toPx() * scale).coerceAtLeast(0f)
+    val (left, top) = com.weatherwidget.shared.graph.RadarStripHitTest.placeDetailBox(
+        pointerX = pointer.x,
+        boxWidth = w,
+        boxHeight = h,
+        containerWidth = size.width,
+        stripTop = stripTop,
+        gapAboveStripPx = 2.dp.toPx() * scale,
+    )
     drawRoundRect(Color(0xE6202124), Offset(left, top), Size(w, h), androidx.compose.ui.geometry.CornerRadius(4.dp.toPx() * scale))
     drawText(layout, topLeft = Offset(left + pad, top + pad))
 }

@@ -11,9 +11,10 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.test.category.MediumDuration
 import com.weatherwidget.widget.handlers.ErrorPillTouchTargetHelper
 import com.weatherwidget.widget.handlers.SimLoopTouchTarget
+import com.weatherwidget.widget.handlers.setupCurrentObservationsShortcut
+import com.weatherwidget.widget.handlers.setupFullscreenShortcut
 import com.weatherwidget.widget.handlers.setupMonthsViewShortcut
 import com.weatherwidget.widget.handlers.setupSettingsShortcut
-import com.weatherwidget.widget.handlers.setupCurrentObservationsShortcut
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
@@ -58,6 +59,7 @@ class WidgetActivityPendingIntentFlagsGuardTest {
             "monthsView" to Pinned(5800, Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
             "simLoop" to Pinned(5600, Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
             "radar" to Pinned(5850, Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TOP),
+            "fullscreen" to Pinned(5950, Intent.FLAG_ACTIVITY_NEW_TASK or Intent.FLAG_ACTIVITY_CLEAR_TASK),
         )
 
         /** Entries bound through another entry's call site (`SimLoopTouchTarget.apply` serves both pills). */
@@ -93,6 +95,15 @@ class WidgetActivityPendingIntentFlagsGuardTest {
             ErrorPillTouchTargetHelper.setupErrorPillTouchTarget(app, it, widgetId, showErrorWatermark = true, sourceId = WeatherSource.NWS.id)
         },
         "monthsView" to captured { setupMonthsViewShortcut(app, it, widgetId, WeatherSource.NWS, 37.42, -122.08) },
+        "fullscreen" to captured {
+            setupFullscreenShortcut(
+                context = app,
+                views = it,
+                appWidgetId = widgetId,
+                viewMode = ViewMode.DAILY,
+                displaySource = WeatherSource.NWS,
+            )
+        },
         "simLoop" to captured {
             SimLoopTouchTarget.apply(
                 context = app,

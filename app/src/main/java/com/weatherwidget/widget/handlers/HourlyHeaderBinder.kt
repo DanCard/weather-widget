@@ -68,6 +68,7 @@ internal object HourlyHeaderBinder {
             baseButtons = buttons.baseButtons,
             wantHome = buttons.wantHome,
             wantMonths = buttons.wantMonths,
+            wantFullscreen = buttons.wantFullscreen,
             allApiSourceLabels = allApiSourceLabels,
         )
         val fit = HeaderFit.resolve(measured)

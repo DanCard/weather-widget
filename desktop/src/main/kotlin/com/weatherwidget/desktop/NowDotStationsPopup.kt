@@ -44,7 +44,9 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.actuals.BlendContribution
 import com.weatherwidget.shared.graph.FetchDotLabel
-import com.weatherwidget.shared.observations.ObservationSourceMatcher
+import com.weatherwidget.shared.graph.GraphPopupPositioner
+import com.weatherwidget.shared.graph.GraphRect
+import com.weatherwidget.shared.graph.TemperatureOverlayLogic
 import com.weatherwidget.shared.util.FetchScheduleFormatter
 import com.weatherwidget.shared.util.FetchScheduleSnapshot
 import kotlinx.coroutines.delay
@@ -95,10 +97,10 @@ class NowDotTarget {
 }
 
 /** Extra slop around the painted dot so a ~5 px target is comfortable to hit with a mouse. */
-const val NOW_DOT_HOVER_SLOP_PX: Float = 7f
+const val NOW_DOT_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_DOT_SLOP_PX
 
 /** Extra slop around the painted fetch-dot age label (`20m`), kept smaller than the dot's slop. */
-const val FETCH_DOT_AGE_HOVER_SLOP_PX: Float = 4f
+const val FETCH_DOT_AGE_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_AGE_SLOP_PX
 
 /** Test tags for the hourly temperature graph and header hover overlays. */
 const val NOW_DOT_POPUP_TAG: String = "now_dot_stations_popup"
@@ -132,45 +134,49 @@ enum class TemperatureGraphHover {
     FETCH_DOT_AGE,
 }
 
-/**
- * True when [pointer] is within the dot's painted radius plus [NOW_DOT_HOVER_SLOP_PX].
- *
- * Pure so the geometry is testable without a UI harness, the same reason [nowDotStationCards] is. A target with no centre (the dot is off-window, or nothing has been drawn yet) never hits.
- */
-fun nowDotHitTest(target: NowDotTarget, pointer: Offset): Boolean {
-    val cx = target.centerX ?: return false
-    val cy = target.centerY ?: return false
-    val dx = pointer.x - cx
-    val dy = pointer.y - cy
-    return sqrt(dx * dx + dy * dy) <= target.radius + NOW_DOT_HOVER_SLOP_PX
+private fun NowDotTarget.toShared(): TemperatureOverlayLogic.DotGeometry? {
+    val cx = centerX ?: return null
+    val cy = centerY ?: return null
+    return TemperatureOverlayLogic.DotGeometry(cx, cy, radius)
 }
+
+private fun FetchDotAgeTarget.toShared(): TemperatureOverlayLogic.AgeLabelGeometry? {
+    val rect = bounds ?: return null
+    return TemperatureOverlayLogic.AgeLabelGeometry(
+        bounds = GraphRect(rect.left, rect.top, rect.right, rect.bottom),
+        observedAtMs = observedAtMs ?: 0L,
+    )
+}
+
+/** True when [pointer] is within the dot's painted radius plus [NOW_DOT_HOVER_SLOP_PX]. */
+fun nowDotHitTest(target: NowDotTarget, pointer: Offset): Boolean =
+    TemperatureOverlayLogic.hitNowDot(target.toShared(), pointer.x, pointer.y, NOW_DOT_HOVER_SLOP_PX)
 
 /** True when [pointer] is inside the age label's painted bounds inflated by [slopPx]. */
 fun fetchDotAgeHitTest(
     target: FetchDotAgeTarget,
     pointer: Offset,
     slopPx: Float = FETCH_DOT_AGE_HOVER_SLOP_PX,
-): Boolean {
-    val rect = target.bounds ?: return false
-    return rect.inflate(slopPx).contains(pointer)
-}
+): Boolean = TemperatureOverlayLogic.hitAgeLabel(target.toShared(), pointer.x, pointer.y, slopPx)
 
-/**
- * Arbitrates hover between the now dot and the staleness age label (`20m`) sitting right above it.
- *
- * The dot's [NOW_DOT_HOVER_SLOP_PX] extends close enough to reach the bottom pixels of the age
- * label at 1x scale, so exact hits inside the age label's painted text bounds take priority first;
- * otherwise the dot (center + slop) wins before the age label's outer slop.
- */
+/** Arbitrates hover between the now dot and the staleness age label (`20m`) via `:shared` [TemperatureOverlayLogic]. */
 fun resolveTemperatureGraphHover(
     dotTarget: NowDotTarget,
     ageTarget: FetchDotAgeTarget,
     pointer: Offset,
-): TemperatureGraphHover = when {
-    ageTarget.bounds?.contains(pointer) == true -> TemperatureGraphHover.FETCH_DOT_AGE
-    nowDotHitTest(dotTarget, pointer) -> TemperatureGraphHover.NOW_DOT
-    fetchDotAgeHitTest(ageTarget, pointer) -> TemperatureGraphHover.FETCH_DOT_AGE
-    else -> TemperatureGraphHover.NONE
+): TemperatureGraphHover = when (
+    TemperatureOverlayLogic.resolveTarget(
+        dot = dotTarget.toShared(),
+        age = ageTarget.toShared(),
+        x = pointer.x,
+        y = pointer.y,
+        dotSlopPx = NOW_DOT_HOVER_SLOP_PX,
+        ageSlopPx = FETCH_DOT_AGE_HOVER_SLOP_PX,
+    )
+) {
+    TemperatureOverlayLogic.Target.NOW_DOT -> TemperatureGraphHover.NOW_DOT
+    TemperatureOverlayLogic.Target.FETCH_DOT_AGE -> TemperatureGraphHover.FETCH_DOT_AGE
+    TemperatureOverlayLogic.Target.NONE -> TemperatureGraphHover.NONE
 }
 
 /**
@@ -200,79 +206,31 @@ fun Modifier.temperatureGraphHoverInput(
         if (hovered.value != TemperatureGraphHover.NONE) hovered.value = TemperatureGraphHover.NONE
     }
 
-/**
- * Real (non-synthetic, non-QC-failed) station IDs whose latest reading matches [observedAtMs],
- * ordered nearest-first via the same [visibleStationRows] selection used by Current Observations.
- */
+/** Real (non-synthetic, non-QC-failed) station IDs whose latest reading matches [observedAtMs]. */
 fun newestStationsAt(
     observedAtMs: Long,
     observations: List<ObservationReading>,
     source: WeatherSource,
-): List<String> =
-    visibleStationRows(observations.filterNot { it.qcFailed }, source)
-        .filter { it.timestamp == observedAtMs }
-        .map { it.stationId }
+): List<String> = TemperatureOverlayLogic.newestStationsAt(observedAtMs, observations, source)
 
-/**
- * Most recent `fetchedAt` timestamp among observations belonging to [source]'s actuals provider,
- * or null when none carry a positive fetch time.
- */
+/** Most recent `fetchedAt` timestamp among observations belonging to [source]'s actuals provider. */
 fun lastObservationFetchedAtMs(
     observations: List<ObservationReading>,
     source: WeatherSource,
-): Long? =
-    observations
-        .asSequence()
-        .filter { it.fetchedAt > 0L && ObservationSourceMatcher.matchesActualSource(it.stationId, it.api, source) }
-        .maxOfOrNull { it.fetchedAt }
+): Long? = TemperatureOverlayLogic.lastObservationFetchedAtMs(observations, source)
 
-/**
- * What the overlay shows: station cards, nothing else (a header naming the blended figure was tried
- * and cut — the dot's own label already says it).
- *
- * [shown] is the [visibleStationRows] selection over [observations] — the Observations tab's exact
- * row set — reduced to OFFICIAL stations and capped at [maxRows] (the nearest first); [remaining] is
- * how many the cap cut.
- */
-data class NowDotStationCards(
-    val officialOnly: Boolean,
-    val shown: List<ObservationReading>,
-    val remaining: Int,
-)
+typealias NowDotStationCards = TemperatureOverlayLogic.NowDotStationSelection
 
-/**
- * The cards to show, or null when there is nothing worth popping up.
- *
- * Personal stations are dropped when at least one OFFICIAL station is present: near a city the PWS
- * rows outnumber the official ones two to one, and the overlay is a glance, not the list. When the
- * selection has no official station at all (a Synoptic-borrowing setup in PWS-only country) every
- * row is kept rather than showing nothing — [NowDotStationCards.officialOnly] reports which happened.
- *
- * Null rather than an empty frame when the blend produced no point (there is no dot to explain) or
- * the selection is empty, so the caller draws nothing at all.
- */
+/** Selects the nearest official station card(s) via `:shared` [TemperatureOverlayLogic.selectNowDotStations]. */
 fun nowDotStationCards(
     breakdowns: List<BlendBreakdown>,
     observations: List<ObservationReading>,
     source: WeatherSource,
     maxRows: Int = MAX_POPUP_ROWS,
-): NowDotStationCards? {
-    val newest = breakdowns.firstOrNull() ?: return null
-    if (newest.contributions.isEmpty()) return null
-    val all = visibleStationRows(observations, source)
-    if (all.isEmpty()) return null
-    val official = all.filter { it.stationType == StationType.OFFICIAL }
-    val officialOnly = official.isNotEmpty()
-    val rows = if (officialOnly) official else all
-    return NowDotStationCards(
-        officialOnly = officialOnly,
-        shown = rows.take(maxRows),
-        remaining = (rows.size - maxRows).coerceAtLeast(0),
-    )
-}
+): NowDotStationCards? = TemperatureOverlayLogic.selectNowDotStations(breakdowns, observations, source, maxRows)
 
 /** The nearest official station only: one card is the glance. */
-const val MAX_POPUP_ROWS: Int = 1
+const val MAX_POPUP_ROWS: Int = TemperatureOverlayLogic.MAX_STATION_CARD_ROWS
 
 /**
  * Places the overlay beside the dot, inside the graph's own bounds.
@@ -292,36 +250,22 @@ const val MAX_POPUP_ROWS: Int = 1
  * landing on it would end the very hover that opened it.
  */
 object NowDotPopupPositioner {
-    /**
-     * The widest the overlay may be and still fit beside the dot on its roomier side, capped at
-     * [preferred]. Near the centre of a default-zoom graph the dot leaves under half the width on
-     * either side; a card list wider than that has nowhere to go, so the cards narrow (station names
-     * ellipsize, as they do in a narrow Current Observations window) rather than the overlay covering the dot.
-     */
-    fun fitWidth(anchor: IntRect, containerWidth: Int, preferred: Int): Int {
-        val gap = GAP_PX.roundToInt()
-        val roomRight = containerWidth - anchor.right - gap
-        val roomLeft = anchor.left - gap
-        return minOf(preferred, maxOf(roomRight, roomLeft)).coerceAtLeast(0)
-    }
+    fun fitWidth(anchor: IntRect, containerWidth: Int, preferred: Int): Int =
+        GraphPopupPositioner.fitWidth(
+            anchor = GraphPopupPositioner.RectPx(anchor.left, anchor.top, anchor.right, anchor.bottom),
+            containerWidth = containerWidth,
+            preferred = preferred,
+            gapPx = GAP_PX,
+        )
 
     fun calculate(anchor: IntRect, container: IntSize, popup: IntSize): IntOffset {
-        val gap = GAP_PX.roundToInt()
-        val right = anchor.right + gap
-        val left = anchor.left - gap - popup.width
-        val x = when {
-            right + popup.width <= container.width -> right
-            left >= 0 -> left
-            // Neither side fits (popup wider than fitWidth allows only if the caller ignored it):
-            // take the roomier side and clamp to that edge.
-            container.width - anchor.right >= anchor.left -> (container.width - popup.width).coerceAtLeast(0)
-            else -> 0
-        }
-        // Top edge a little above the dot, as before, then kept inside the graph.
-        val preferredY = anchor.top - 10
-        val maxY = (container.height - popup.height).coerceAtLeast(0)
-        val y = preferredY.coerceIn(0, maxY)
-        return IntOffset(x, y)
+        val pos = GraphPopupPositioner.calculate(
+            anchor = GraphPopupPositioner.RectPx(anchor.left, anchor.top, anchor.right, anchor.bottom),
+            container = GraphPopupPositioner.SizePx(container.width, container.height),
+            popup = GraphPopupPositioner.SizePx(popup.width, popup.height),
+            gapPx = GAP_PX,
+        )
+        return IntOffset(pos.x, pos.y)
     }
 }
 

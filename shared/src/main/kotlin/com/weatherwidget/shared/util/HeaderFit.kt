@@ -42,7 +42,8 @@ object HeaderFit {
         "$view ${"%.0f".format(java.util.Locale.US, widthDp)}dp buttons=${plan.placement}" +
             (if (plan.placement == ButtonPlacement.SHOWN) " ${plan.buttons}" else "") +
             (if (plan.homeShown) " +home" else "") +
-            (if (plan.monthsShown) " +months" else "")
+            (if (plan.monthsShown) " +months" else "") +
+            (if (plan.fullscreenShown) " +fullscreen" else "")
 
     /** Whether action buttons are shown (right-anchored before the right cluster) or hidden. */
     enum class ButtonPlacement { SHOWN, HIDDEN }
@@ -63,6 +64,7 @@ object HeaderFit {
         val baseButtons: Int = 0,
         val wantHome: Boolean = false,
         val wantMonths: Boolean = false,
+        val wantFullscreen: Boolean = false,
         /** Preferred width of one action button; [buttonSpacing] between neighbours. */
         val buttonWidth: Float = 0f,
         /** Narrowest an action button may be squeezed to; 0 = not at all. */
@@ -81,6 +83,7 @@ object HeaderFit {
         val buttons: Int = 0,
         val homeShown: Boolean = false,
         val monthsShown: Boolean = false,
+        val fullscreenShown: Boolean = false,
         val placement: ButtonPlacement = ButtonPlacement.HIDDEN,
         /** Resolved width of one action button (<= [Measured.buttonWidth] when narrowed); 0 when hidden. */
         val buttonZone: Float = 0f,
@@ -117,6 +120,11 @@ object HeaderFit {
         if (m.wantMonths) {
             fitted(m, placed.copy(buttons = placed.buttons + 1))?.let {
                 placed = it.copy(monthsShown = true)
+            }
+        }
+        if (m.wantFullscreen) {
+            fitted(m, placed.copy(buttons = placed.buttons + 1))?.let {
+                placed = it.copy(fullscreenShown = true)
             }
         }
         return placed

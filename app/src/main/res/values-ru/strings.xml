@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Защита от ретропрогнозов: когда час начался (или сегодняшний минимум после 6:00 / максимум после 16:00), сохраняется последний прогноз, сделанный до него, если он не старше этого предела. Если он старше или отсутствует, используется первое обновление после начала. Временная настройка для тестирования.</string>
     <string name="hindcast_guard_value">Макс. возраст прогноза %1$d ч</string>
     <string name="hindcast_guard_off">Выкл. — прошедшие часы берут новейшее обновление</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Погода на весь экран</string>
+    <string name="obs_age_title_just_now">Возраст наблюдения: 0m (только что)</string>
+    <string name="obs_age_title">Возраст наблюдения: %1$s</string>
+    <string name="obs_age_calculation">Системное время %1$s − Наблюдение %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Последняя загрузка: %1$s (не влияет на этот расчёт)</string>
+    <string name="obs_age_next_fetch_countdown">Следующая загрузка наблюдений: %1$s (через %2$s)</string>
+    <string name="obs_age_next_fetch_due">Следующая загрузка наблюдений: %1$s (сейчас)</string>
+    <string name="obs_age_next_fetch_paused">Следующая загрузка наблюдений: пауза (низкий заряд / экран выкл.)</string>
+    <string name="obs_age_body_generic">Показывает, сколько времени прошло с последнего измерения температуры. Сплошная розовая линия заканчивается на этом значении, а далее продолжается прогноз.</string>
+    <string name="obs_age_body_single_station">Показывает, сколько времени прошло с последнего измерения основной станции (%1$s). Сплошная розовая линия заканчивается на этом значении, далее идёт прогноз.</string>
+    <string name="obs_age_body_two_stations">Показывает, сколько времени прошло с последних измерений станций %1$s и %2$s. Сплошная розовая линия заканчивается на этом значении, далее идёт прогноз.</string>
+    <string name="obs_age_body_many_stations">Показывает, сколько времени прошло с последних измерений станций %1$s, %2$s и ещё %3$d. Сплошная розовая линия заканчивается на этом значении, далее идёт прогноз.</string>
+    <string name="schedule_section_observations">Наблюдения</string>
+    <string name="schedule_section_forecast">Прогноз</string>
+    <string name="schedule_next_countdown">Далее: %1$s (через %2$s)</string>
+    <string name="schedule_next_due">Далее: %1$s (сейчас)</string>
+    <string name="schedule_next_paused">Далее: пауза (низкий заряд / экран выкл.)</string>
+    <string name="schedule_next_unknown">Далее: —</string>
+    <string name="schedule_last">Последнее: %1$s</string>
+    <string name="schedule_switch_hint">Нажмите на источник для смены</string>
 </resources>

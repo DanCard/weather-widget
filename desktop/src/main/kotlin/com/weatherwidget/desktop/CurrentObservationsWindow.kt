@@ -173,7 +173,7 @@ internal fun visibleStationRows(
     all: List<ObservationReading>,
     source: WeatherSource,
 ): List<ObservationReading> =
-    StationsList.select(all, source, { it.stationId }, { it.api }, { it.timestamp }, { it.distanceKm })
+    com.weatherwidget.shared.graph.TemperatureOverlayLogic.visibleStationRows(all, source)
 
 /**
  * The Observations tab's [StationsList] reads over the desktop DB: the raw proximity box at the active

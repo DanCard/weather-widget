@@ -39,4 +39,5 @@ data class CloudRenderRequest(
     val dominantStationLabel: DominantStationLabel.LabelText? = null,
     val onDominantStationPlaced: ((DominantStationLabel.Placement?) -> Unit)? = null,
     val onLayerGlyphsPlaced: ((List<GraphRect>) -> Unit)? = null,
+    val onScrubGeometryResolved: ((CloudCoverGraphRenderer.CloudScrubGeometry) -> Unit)? = null,
 )

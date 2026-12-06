@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">ป้องกันการพยากรณ์ย้อนหลัง: เมื่อชั่วโมงหนึ่งเริ่มแล้ว (หรืออุณหภูมิต่ำสุดวันนี้หลัง 6:00 / สูงสุดหลัง 16:00) จะคงพยากรณ์ล่าสุดที่ออกก่อนหน้านั้นไว้หากอายุไม่เกินค่านี้ หากเก่ากว่าหรือไม่มี จะใช้การอัปเดตแรกหลังเริ่ม การตั้งค่าชั่วคราวสำหรับทดสอบ</string>
     <string name="hindcast_guard_value">อายุพยากรณ์สูงสุด %1$d ชม.</string>
     <string name="hindcast_guard_off">ปิด — ชั่วโมงที่ผ่านไปใช้การอัปเดตล่าสุด</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">สภาพอากาศเต็มหน้าจอ</string>
+    <string name="obs_age_title_just_now">อายุข้อมูลตรวจวัด: 0m (เมื่อสักครู่)</string>
+    <string name="obs_age_title">อายุข้อมูลตรวจวัด: %1$s</string>
+    <string name="obs_age_calculation">เวลาระบบ %1$s − เวลาตรวจวัด %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">ดึงข้อมูลล่าสุด: %1$s (ไม่มีผลต่อการคำนวณนี้)</string>
+    <string name="obs_age_next_fetch_countdown">ดึงข้อมูลตรวจวัดครั้งถัดไป: %1$s (ใน %2$s)</string>
+    <string name="obs_age_next_fetch_due">ดึงข้อมูลตรวจวัดครั้งถัดไป: %1$s (ถึงกำหนดแล้ว)</string>
+    <string name="obs_age_next_fetch_paused">ดึงข้อมูลตรวจวัดครั้งถัดไป: หยุดชั่วคราว (แบตต่ำ / ปิดหน้าจอ)</string>
+    <string name="obs_age_body_generic">แสดงระยะเวลาที่ผ่านไปตั้งแต่การตรวจวัดอุณหภูมิล่าสุด เส้นสีชมพูทึบสิ้นสุดที่ค่านั้นและเส้นพยากรณ์จะต่อจากจุดนั้น</string>
+    <string name="obs_age_body_single_station">แสดงระยะเวลาตั้งแต่ค่าอุณหภูมิล่าสุดของสถานีหลัก (%1$s) เส้นสีชมพูทึบสิ้นสุดที่ค่านั้นและเส้นพยากรณ์จะต่อจากจุดนั้น</string>
+    <string name="obs_age_body_two_stations">แสดงระยะเวลาตั้งแต่ค่าตรวจวัดล่าสุดของสถานี %1$s และ %2$s เส้นสีชมพูทึบสิ้นสุดที่ค่านั้นและเส้นพยากรณ์จะต่อจากจุดนั้น</string>
+    <string name="obs_age_body_many_stations">แสดงระยะเวลาตั้งแต่ค่าตรวจวัดล่าสุดของสถานี %1$s, %2$s และอีก %3$d แห่ง เส้นสีชมพูทึบสิ้นสุดที่ค่านั้นและเส้นพยากรณ์จะต่อจากจุดนั้น</string>
+    <string name="schedule_section_observations">การตรวจวัด</string>
+    <string name="schedule_section_forecast">พยากรณ์อากาศ</string>
+    <string name="schedule_next_countdown">ถัดไป: %1$s (ใน %2$s)</string>
+    <string name="schedule_next_due">ถัดไป: %1$s (ตอนนี้)</string>
+    <string name="schedule_next_paused">ถัดไป: หยุดชั่วคราว (แบตต่ำ / ปิดหน้าจอ)</string>
+    <string name="schedule_next_unknown">ถัดไป: —</string>
+    <string name="schedule_last">ล่าสุด: %1$s</string>
+    <string name="schedule_switch_hint">แตะแหล่งข้อมูลเพื่อสลับ</string>
 </resources>

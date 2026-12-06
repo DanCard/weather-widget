@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Hindcast-Schutz: Hat eine Stunde begonnen (oder das heutige Tief nach 6 Uhr / Hoch nach 16 Uhr), bleibt die letzte vorher erstellte Vorhersage, sofern sie höchstens so alt ist. Ist sie älter oder fehlt sie, gilt der erste Abruf nach Beginn. Vorübergehende Testeinstellung.</string>
     <string name="hindcast_guard_value">Max. Vorhersagealter %1$d h</string>
     <string name="hindcast_guard_off">Aus — vergangene Stunden zeigen den neuesten Abruf</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Wetter im Vollbild</string>
+    <string name="obs_age_title_just_now">Beobachtungsalter: 0m (gerade eben)</string>
+    <string name="obs_age_title">Beobachtungsalter: %1$s</string>
+    <string name="obs_age_calculation">Systemzeit %1$s − Beobachtet %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Zuletzt abgerufen: %1$s (beeinflusst diese Berechnung nicht)</string>
+    <string name="obs_age_next_fetch_countdown">Nächster Beobachtungsabruf: %1$s (in %2$s)</string>
+    <string name="obs_age_next_fetch_due">Nächster Beobachtungsabruf: %1$s (jetzt fällig)</string>
+    <string name="obs_age_next_fetch_paused">Nächster Beobachtungsabruf: pausiert (Akku schwach / Bildschirm aus)</string>
+    <string name="obs_age_body_generic">Zeigt an, wie viel Zeit seit der letzten gemessenen Temperatur vergangen ist. Die rosa Linie endet an diesem Messwert und die Vorhersage schließt dort an.</string>
+    <string name="obs_age_body_single_station">Zeigt an, wie viel Zeit seit dem letzten Messwert der Hauptstation (%1$s) vergangen ist. Die rosa Linie endet dort und die Vorhersage schließt an.</string>
+    <string name="obs_age_body_two_stations">Zeigt an, wie viel Zeit seit den letzten Messwerten der Stationen %1$s und %2$s vergangen ist. Die rosa Linie endet dort und die Vorhersage schließt an.</string>
+    <string name="obs_age_body_many_stations">Zeigt an, wie viel Zeit seit den letzten Messwerten der Stationen %1$s, %2$s und %3$d weiteren vergangen ist. Die rosa Linie endet dort und die Vorhersage schließt an.</string>
+    <string name="schedule_section_observations">Beobachtungen</string>
+    <string name="schedule_section_forecast">Vorhersage</string>
+    <string name="schedule_next_countdown">Nächster: %1$s (in %2$s)</string>
+    <string name="schedule_next_due">Nächster: %1$s (jetzt fällig)</string>
+    <string name="schedule_next_paused">Nächster: pausiert (Akku schwach / Bildschirm aus)</string>
+    <string name="schedule_next_unknown">Nächster: —</string>
+    <string name="schedule_last">Zuletzt: %1$s</string>
+    <string name="schedule_switch_hint">Quelle antippen zum Wechseln</string>
 </resources>

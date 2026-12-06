@@ -5,7 +5,7 @@ import java.time.LocalDate
 import java.time.LocalDateTime
 
 /** A centred header button. Declaration order is the display order, left to right ([HeaderButtons.ORDER]). */
-enum class HeaderButton { HOME, OBSERVATIONS, GRAPH_SELECTOR, MONTHS, COMPARISON }
+enum class HeaderButton { HOME, OBSERVATIONS, GRAPH_SELECTOR, MONTHS, COMPARISON, FULLSCREEN }
 
 /**
  * Which header buttons show, and in what order — one rule for the daily and hourly headers on both
@@ -35,18 +35,22 @@ object HeaderButtons {
         val home: Boolean = false,
         /** Daily only. */
         val months: Boolean = false,
+        /** Android home-screen widget only: expand to the full-screen interactive viewer. */
+        val fullscreen: Boolean = false,
     ) {
         /** [HeaderFit.Measured.baseButtons]: the buttons never dropped one by one. */
         val baseButtons: Int
             get() = if (hourly) 3 + (if (observations) 1 else 0) else (if (observations) 1 else 0) + 1
         val wantHome: Boolean get() = !hourly && home
         val wantMonths: Boolean get() = !hourly && months
+        val wantFullscreen: Boolean get() = fullscreen
     }
 
-    fun hourly(observationsInView: Boolean) = Want(hourly = true, observations = observationsInView)
+    fun hourly(observationsInView: Boolean, fullscreen: Boolean = false) =
+        Want(hourly = true, observations = observationsInView, fullscreen = fullscreen)
 
-    fun daily(observationsInView: Boolean, home: Boolean, months: Boolean) =
-        Want(hourly = false, observations = observationsInView, home = home, months = months)
+    fun daily(observationsInView: Boolean, home: Boolean, months: Boolean, fullscreen: Boolean = false) =
+        Want(hourly = false, observations = observationsInView, home = home, months = months, fullscreen = fullscreen)
 
     /** The buttons [plan] shows, left to right; empty when it shows none. Its size is [HeaderFit.Plan.buttons]. */
     fun shown(want: Want, plan: HeaderFit.Plan): List<HeaderButton> {
@@ -58,6 +62,7 @@ object HeaderButtons {
                 HeaderButton.GRAPH_SELECTOR -> want.hourly
                 HeaderButton.MONTHS -> !want.hourly && plan.monthsShown
                 HeaderButton.COMPARISON -> true
+                HeaderButton.FULLSCREEN -> plan.fullscreenShown
             }
         }
     }

@@ -467,7 +467,14 @@ object DailyViewLogic {
         Log.d(TAG, "prepareGraphDays: today=$today, weatherByDateKeys=${weatherByDate.keys}, forecastSnapshotKeys=${forecastSnapshots.keys}")
 
         val days = mutableListOf<PreparedGraphDay>()
-        val dayOffsets = NavigationUtils.getDayOffsets(request.numColumns, request.skipHistory)
+        val baseOffsets = NavigationUtils.getDayOffsets(request.numColumns, request.skipHistory)
+        val extraHistory = request.extraHistoryDays.coerceAtLeast(0)
+        val historyOffsets = if (extraHistory > 0 && baseOffsets.isNotEmpty()) {
+            (1..extraHistory).map { baseOffsets.first() - it }.reversed()
+        } else {
+            emptyList()
+        }
+        val dayOffsets = historyOffsets + baseOffsets
         val zone = java.time.ZoneId.systemDefault()
         val sharedHourly = hourlyForecasts.map { it.toHourlyForecast() }
 

@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Pelindung hindcast: setelah satu jam dimulai (atau suhu terendah hari ini setelah 06.00 / tertinggi setelah 16.00), prakiraan terakhir sebelum itu dipertahankan jika usianya tidak melebihi batas ini. Jika lebih lama atau tidak ada, pembaruan pertama setelah dimulai yang dipakai. Pengaturan sementara untuk pengujian.</string>
     <string name="hindcast_guard_value">Usia maks. prakiraan %1$d j</string>
     <string name="hindcast_guard_off">Mati — jam yang lalu memakai pembaruan terbaru</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Cuaca layar penuh</string>
+    <string name="obs_age_title_just_now">Usia pengamatan: 0m (baru saja)</string>
+    <string name="obs_age_title">Usia pengamatan: %1$s</string>
+    <string name="obs_age_calculation">Waktu sistem %1$s − Pengamatan %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Terakhir diambil: %1$s (tidak memengaruhi perhitungan ini)</string>
+    <string name="obs_age_next_fetch_countdown">Pengambilan pengamatan berikutnya: %1$s (dalam %2$s)</string>
+    <string name="obs_age_next_fetch_due">Pengambilan pengamatan berikutnya: %1$s (sekarang)</string>
+    <string name="obs_age_next_fetch_paused">Pengambilan pengamatan berikutnya: dijeda (baterai lemah / layar mati)</string>
+    <string name="obs_age_body_generic">Menunjukkan waktu yang berlalu sejak pengamatan suhu terbaru dicatat. Garis merah muda padat berakhir di pembacaan itu lalu dilanjutkan garis prakiraan.</string>
+    <string name="obs_age_body_single_station">Menunjukkan waktu sejak pembacaan suhu terbaru dari stasiun utama (%1$s). Garis merah muda berakhir di sana lalu dilanjutkan prakiraan.</string>
+    <string name="obs_age_body_two_stations">Menunjukkan waktu sejak pembacaan terbaru dari stasiun %1$s dan %2$s. Garis merah muda berakhir di sana lalu dilanjutkan prakiraan.</string>
+    <string name="obs_age_body_many_stations">Menunjukkan waktu sejak pembacaan terbaru dari stasiun %1$s, %2$s, dan %3$d lainnya. Garis merah muda berakhir di sana lalu dilanjutkan prakiraan.</string>
+    <string name="schedule_section_observations">Pengamatan</string>
+    <string name="schedule_section_forecast">Prakiraan</string>
+    <string name="schedule_next_countdown">Berikutnya: %1$s (dalam %2$s)</string>
+    <string name="schedule_next_due">Berikutnya: %1$s (sekarang)</string>
+    <string name="schedule_next_paused">Berikutnya: dijeda (baterai lemah / layar mati)</string>
+    <string name="schedule_next_unknown">Berikutnya: —</string>
+    <string name="schedule_last">Terakhir: %1$s</string>
+    <string name="schedule_switch_hint">Ketuk sumber untuk mengganti</string>
 </resources>

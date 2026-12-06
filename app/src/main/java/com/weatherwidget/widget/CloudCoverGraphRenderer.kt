@@ -140,6 +140,19 @@ object CloudCoverGraphRenderer {
         val topScale: Float,
     )
 
+    data class CloudScrubPoint(
+        val x: Float,
+        val y: Float,
+        val dateTime: LocalDateTime,
+        val coverPercent: Int,
+    )
+
+    data class CloudScrubGeometry(
+        val points: List<CloudScrubPoint>,
+        val graphTop: Float,
+        val graphBottom: Float,
+    )
+
     private fun ensurePaints(context: Context, tallGraph: Boolean, labelScale: Float) =
         CloudCoverGraphStyle.ensurePaints(context, tallGraph, labelScale)
 
@@ -171,6 +184,7 @@ object CloudCoverGraphRenderer {
         dominantStationLabel = request.dominantStationLabel,
         onDominantStationPlaced = request.onDominantStationPlaced,
         onLayerGlyphsPlaced = request.onLayerGlyphsPlaced,
+        onScrubGeometryResolved = request.onScrubGeometryResolved,
     )
 
     fun renderGraph(
@@ -202,6 +216,7 @@ object CloudCoverGraphRenderer {
         dominantStationLabel: DominantStationLabel.LabelText? = null,
         onDominantStationPlaced: ((DominantStationLabel.Placement?) -> Unit)? = null,
         onLayerGlyphsPlaced: ((List<GraphRect>) -> Unit)? = null,
+        onScrubGeometryResolved: ((CloudScrubGeometry) -> Unit)? = null,
     ): Bitmap {
         job?.ensureActive()
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -310,6 +325,20 @@ object CloudCoverGraphRenderer {
             )
             points.add(x to y)
         }
+        onScrubGeometryResolved?.invoke(
+            CloudScrubGeometry(
+                points = hours.indices.map { idx ->
+                    CloudScrubPoint(
+                        x = points[idx].first,
+                        y = points[idx].second,
+                        dateTime = hours[idx].dateTime,
+                        coverPercent = smoothedValues[idx].roundToInt().coerceIn(0, 100),
+                    )
+                },
+                graphTop = graphTop,
+                graphBottom = graphBottom,
+            ),
+        )
         val peakIndex = smoothedValues.indices.maxByOrNull { smoothedValues[it] } ?: -1
         if (peakIndex >= 0) {
             Log.d(

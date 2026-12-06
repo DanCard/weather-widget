@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">後出し予報ガード: ある時間帯が始まった後（または午前6時以降の今日の最低／午後4時以降の最高）は、それ以前に出された最後の予報がこの時間以内なら保持します。古いか存在しない場合は、開始後の最初の取得を使います。テスト用の一時的な設定です。</string>
     <string name="hindcast_guard_value">予報の最大経過時間 %1$d 時間</string>
     <string name="hindcast_guard_off">オフ — 過去の時間は最新の取得を使用</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">全画面で天気を表示</string>
+    <string name="obs_age_title_just_now">観測経過時間: 0m (たった今)</string>
+    <string name="obs_age_title">観測経過時間: %1$s</string>
+    <string name="obs_age_calculation">システム時刻 %1$s − 観測時刻 %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">最終取得: %1$s (この計算には影響しません)</string>
+    <string name="obs_age_next_fetch_countdown">次の観測取得: %1$s (%2$s後)</string>
+    <string name="obs_age_next_fetch_due">次の観測取得: %1$s (まもなく)</string>
+    <string name="obs_age_next_fetch_paused">次の観測取得: 一時停止中 (低バッテリー / 画面オフ)</string>
+    <string name="obs_age_body_generic">最新の気温観測からの経過時間を示します。ピンクの実線はその観測値で終わり、そこから予報線につながります。</string>
+    <string name="obs_age_body_single_station">主要観測所 (%1$s) の最新気温からの経過時間を示します。ピンクの実線はその観測値で終わり、そこから予報線につながります。</string>
+    <string name="obs_age_body_two_stations">観測所 %1$s と %2$s の最新気温からの経過時間を示します。ピンクの実線はその観測値で終わり、そこから予報線につながります。</string>
+    <string name="obs_age_body_many_stations">観測所 %1$s、%2$s ほか%3$d件の最新気温からの経過時間を示します。ピンクの実線はその観測値で終わり、そこから予報線につながります。</string>
+    <string name="schedule_section_observations">観測</string>
+    <string name="schedule_section_forecast">予報</string>
+    <string name="schedule_next_countdown">次回: %1$s (%2$s後)</string>
+    <string name="schedule_next_due">次回: %1$s (まもなく)</string>
+    <string name="schedule_next_paused">次回: 一時停止中 (低バッテリー / 画面オフ)</string>
+    <string name="schedule_next_unknown">次回: —</string>
+    <string name="schedule_last">前回: %1$s</string>
+    <string name="schedule_switch_hint">ソースをタップして切り替え</string>
 </resources>

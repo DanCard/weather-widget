@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">हिंडकास्ट सुरक्षा: कोई घंटा शुरू होने पर (या सुबह 6 बजे के बाद आज का न्यूनतम / शाम 4 बजे के बाद अधिकतम), उससे पहले बना अंतिम पूर्वानुमान रखा जाता है यदि वह इससे पुराना न हो। पुराना या अनुपलब्ध होने पर शुरुआत के बाद का पहला अपडेट उपयोग होता है। परीक्षण के लिए अस्थायी सेटिंग।</string>
     <string name="hindcast_guard_value">पूर्वानुमान की अधिकतम आयु %1$d घं</string>
     <string name="hindcast_guard_off">बंद — बीते घंटे नवीनतम अपडेट लेते हैं</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">पूर्ण-स्क्रीन मौसम</string>
+    <string name="obs_age_title_just_now">अवलोकन आयु: 0m (अभी)</string>
+    <string name="obs_age_title">अवलोकन आयु: %1$s</string>
+    <string name="obs_age_calculation">सिस्टम समय %1$s − अवलोकन %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">अंतिम प्राप्त: %1$s (इस गणना को प्रभावित नहीं करता)</string>
+    <string name="obs_age_next_fetch_countdown">अगला अवलोकन: %1$s (%2$s में)</string>
+    <string name="obs_age_next_fetch_due">अगला अवलोकन: %1$s (अभी देय)</string>
+    <string name="obs_age_next_fetch_paused">अगला अवलोकन: रुका हुआ (कम बैटरी / स्क्रीन बंद)</string>
+    <string name="obs_age_body_generic">यह दर्शाता है कि नवीनतम तापमान अवलोकन के बाद कितना समय बीता है। ठोस गुलाबी रेखा उस रीडिंग पर समाप्त होती है और आगे पूर्वानुमान जारी रहता है।</string>
+    <string name="obs_age_body_single_station">यह मुख्य स्टेशन (%1$s) की नवीनतम तापमान रीडिंग के बाद बीता समय दर्शाता है। गुलाबी रेखा वहीं समाप्त होती है और आगे पूर्वानुमान चलता है।</string>
+    <string name="obs_age_body_two_stations">यह स्टेशन %1$s और %2$s की नवीनतम रीडिंग के बाद बीता समय दर्शाता है। गुलाबी रेखा वहीं समाप्त होती है और आगे पूर्वानुमान चलता है।</string>
+    <string name="obs_age_body_many_stations">यह स्टेशन %1$s, %2$s और %3$d अन्य की नवीनतम रीडिंग के बाद बीता समय दर्शाता है। गुलाबी रेखा वहीं समाप्त होती है और आगे पूर्वानुमान चलता है।</string>
+    <string name="schedule_section_observations">अवलोकन</string>
+    <string name="schedule_section_forecast">पूर्वानुमान</string>
+    <string name="schedule_next_countdown">अगला: %1$s (%2$s में)</string>
+    <string name="schedule_next_due">अगला: %1$s (अभी)</string>
+    <string name="schedule_next_paused">अगला: रुका हुआ (कम बैटरी / स्क्रीन बंद)</string>
+    <string name="schedule_next_unknown">अगला: —</string>
+    <string name="schedule_last">अंतिम: %1$s</string>
+    <string name="schedule_switch_hint">स्रोत बदलने के लिए टैप करें</string>
 </resources>

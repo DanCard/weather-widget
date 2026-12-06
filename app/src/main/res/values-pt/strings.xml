@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Proteção contra retroprevisões: depois que uma hora começa (ou a mínima de hoje após as 6h / a máxima após as 16h), mantém-se a última previsão feita antes, se não for mais antiga que este limite. Se for mais antiga ou faltar, usa-se a primeira atualização após o início. Configuração temporária para testes.</string>
     <string name="hindcast_guard_value">Idade máx. da previsão %1$d h</string>
     <string name="hindcast_guard_off">Desligado — horas passadas usam a atualização mais recente</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Clima em tela cheia</string>
+    <string name="obs_age_title_just_now">Idade da observação: 0m (agora)</string>
+    <string name="obs_age_title">Idade da observação: %1$s</string>
+    <string name="obs_age_calculation">Hora do sistema %1$s − Observado %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Última busca: %1$s (não afeta este cálculo)</string>
+    <string name="obs_age_next_fetch_countdown">Próxima busca de observação: %1$s (em %2$s)</string>
+    <string name="obs_age_next_fetch_due">Próxima busca de observação: %1$s (agora)</string>
+    <string name="obs_age_next_fetch_paused">Próxima busca de observação: pausada (bateria fraca / tela desligada)</string>
+    <string name="obs_age_body_generic">Mostra quanto tempo passou desde a última observação de temperatura registrada. A linha rosa sólida termina nessa leitura e a previsão continua dali.</string>
+    <string name="obs_age_body_single_station">Mostra quanto tempo passou desde a última leitura da estação principal (%1$s). A linha rosa sólida termina nessa leitura e a previsão continua dali.</string>
+    <string name="obs_age_body_two_stations">Mostra quanto tempo passou desde as últimas leituras das estações %1$s e %2$s. A linha rosa sólida termina nessa leitura e a previsão continua dali.</string>
+    <string name="obs_age_body_many_stations">Mostra quanto tempo passou desde as últimas leituras das estações %1$s, %2$s e mais %3$d. A linha rosa sólida termina nessa leitura e a previsão continua dali.</string>
+    <string name="schedule_section_observations">Observações</string>
+    <string name="schedule_section_forecast">Previsão</string>
+    <string name="schedule_next_countdown">Próxima: %1$s (em %2$s)</string>
+    <string name="schedule_next_due">Próxima: %1$s (agora)</string>
+    <string name="schedule_next_paused">Próxima: pausada (bateria fraca / tela desligada)</string>
+    <string name="schedule_next_unknown">Próxima: —</string>
+    <string name="schedule_last">Última: %1$s</string>
+    <string name="schedule_switch_hint">Toque na fonte para alternar</string>
 </resources>

@@ -85,6 +85,12 @@
             android:label="@string/months_view_title" />
 
         <activity
+            android:name=".ui.FullscreenWidgetActivity"
+            android:exported="false"
+            android:taskAffinity=""
+            android:label="@string/app_name" />
+
+        <activity
             android:name=".ui.CurrentObservationsActivity"
             android:exported="false"
             android:taskAffinity=""

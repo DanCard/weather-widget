@@ -1,7 +1,8 @@
 package com.weatherwidget.shared.util
 
-import com.weatherwidget.shared.util.HeaderButton.GRAPH_SELECTOR
 import com.weatherwidget.shared.util.HeaderButton.COMPARISON
+import com.weatherwidget.shared.util.HeaderButton.FULLSCREEN
+import com.weatherwidget.shared.util.HeaderButton.GRAPH_SELECTOR
 import com.weatherwidget.shared.util.HeaderButton.HOME
 import com.weatherwidget.shared.util.HeaderButton.MONTHS
 import com.weatherwidget.shared.util.HeaderButton.OBSERVATIONS
@@ -30,6 +31,7 @@ class HeaderButtonsTest {
         baseButtons = want.baseButtons,
         wantHome = want.wantHome,
         wantMonths = want.wantMonths,
+        wantFullscreen = want.wantFullscreen,
         buttonWidth = 30f,
         buttonSpacing = 10f,
     )
@@ -44,9 +46,20 @@ class HeaderButtonsTest {
     }
 
     @Test
-    fun `home is first and history last`() {
+    fun `home is first and fullscreen is rightmost after comparison`() {
         assertEquals(HOME, HeaderButtons.ORDER.first())
-        assertEquals(COMPARISON, HeaderButtons.ORDER.last())
+        assertEquals(FULLSCREEN, HeaderButtons.ORDER.last())
+        assertEquals(COMPARISON, HeaderButtons.ORDER[HeaderButtons.ORDER.size - 2])
+    }
+
+    @Test
+    fun `fullscreen is optional, sits rightmost when wanted, and drops before core buttons on narrow headers`() {
+        val withFs = HeaderButtons.daily(observationsInView = true, home = true, months = true, fullscreen = true)
+        assertEquals(listOf(HOME, OBSERVATIONS, MONTHS, COMPARISON, FULLSCREEN), layout(withFs).keys.toList())
+        // Narrow enough that 4 buttons fit (HOME, OBS, MONTHS, COMPARISON) but not a 5th (FULLSCREEN):
+        val tight = layout(withFs, width = 310f).keys.toList()
+        assertFalse("fullscreen drops before core buttons: $tight", FULLSCREEN in tight)
+        assertTrue("core buttons remain: $tight", COMPARISON in tight)
     }
 
     @Test

@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">사후 예보 방지: 한 시간이 시작된 후(또는 오전 6시 이후 오늘 최저 / 오후 4시 이후 최고)에는 그 전에 나온 마지막 예보가 이 시간보다 오래되지 않았으면 유지합니다. 더 오래되었거나 없으면 시작 후 첫 업데이트를 사용합니다. 테스트용 임시 설정입니다.</string>
     <string name="hindcast_guard_value">예보 최대 경과 시간 %1$d시간</string>
     <string name="hindcast_guard_off">끔 — 지난 시간은 최신 업데이트 사용</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">전체 화면 날씨</string>
+    <string name="obs_age_title_just_now">관측 경과 시간: 0m (방금 전)</string>
+    <string name="obs_age_title">관측 경과 시간: %1$s</string>
+    <string name="obs_age_calculation">시스템 시간 %1$s − 관측 %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">마지막 가져옴: %1$s (이 계산에 영향 없음)</string>
+    <string name="obs_age_next_fetch_countdown">다음 관측 가져오기: %1$s (%2$s 후)</string>
+    <string name="obs_age_next_fetch_due">다음 관측 가져오기: %1$s (지금 예정)</string>
+    <string name="obs_age_next_fetch_paused">다음 관측 가져오기: 일시중지됨 (배터리 부족 / 화면 꺼짐)</string>
+    <string name="obs_age_body_generic">최신 기온 관측 이후 경과한 시간을 나타냅니다. 분홍 실선은 해당 관측 지점에서 끝나고 그 이후는 예보 선으로 이어집니다.</string>
+    <string name="obs_age_body_single_station">주 관측소(%1$s)의 최신 기온 측정 이후 경과한 시간입니다. 분홍 실선은 해당 측정에서 끝나고 이후 예보로 이어집니다.</string>
+    <string name="obs_age_body_two_stations">관측소 %1$s 및 %2$s의 최신 측정 이후 경과한 시간입니다. 분홍 실선은 해당 측정에서 끝나고 이후 예보로 이어집니다.</string>
+    <string name="obs_age_body_many_stations">관측소 %1$s, %2$s 외 %3$d곳의 최신 측정 이후 경과한 시간입니다. 분홍 실선은 해당 측정에서 끝나고 이후 예보로 이어집니다.</string>
+    <string name="schedule_section_observations">관측</string>
+    <string name="schedule_section_forecast">예보</string>
+    <string name="schedule_next_countdown">다음: %1$s (%2$s 후)</string>
+    <string name="schedule_next_due">다음: %1$s (지금)</string>
+    <string name="schedule_next_paused">다음: 일시중지됨 (배터리 부족 / 화면 꺼짐)</string>
+    <string name="schedule_next_unknown">다음: —</string>
+    <string name="schedule_last">마지막: %1$s</string>
+    <string name="schedule_switch_hint">소스를 탭하여 전환</string>
 </resources>

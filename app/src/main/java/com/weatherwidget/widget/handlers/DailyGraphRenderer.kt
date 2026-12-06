@@ -418,6 +418,17 @@ internal object DailyGraphRenderer {
         if (fit.monthsShown) {
             setupMonthsViewShortcut(ctx.context, ctx.views, ctx.appWidgetId, ctx.displaySource, lat, lon, scale = buttonScale)
         }
+        if (fit.fullscreenShown) {
+            setupFullscreenShortcut(
+                context = ctx.context,
+                views = ctx.views,
+                appWidgetId = ctx.appWidgetId,
+                viewMode = com.weatherwidget.widget.ViewMode.DAILY,
+                displaySource = ctx.displaySource,
+                dateOffset = ctx.dateOffset,
+                scale = buttonScale,
+            )
+        }
         positionDailyIcons(
             views = ctx.views,
             measured = measured,
@@ -427,6 +438,7 @@ internal object DailyGraphRenderer {
                     observationsInView = observationsInView,
                     home = headerState.homeAction != null,
                     months = fit.monthsShown,
+                    fullscreen = fit.fullscreenShown,
                 ),
                 fit,
             ),

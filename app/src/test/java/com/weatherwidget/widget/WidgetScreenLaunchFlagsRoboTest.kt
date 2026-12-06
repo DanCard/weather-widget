@@ -12,12 +12,14 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.repository.WeatherRepository
 import com.weatherwidget.test.category.MediumDuration
 import com.weatherwidget.testutil.TestDatabase
+import com.weatherwidget.ui.CurrentObservationsActivity
 import com.weatherwidget.ui.ForecastComparisonActivity
+import com.weatherwidget.ui.FullscreenWidgetActivity
 import com.weatherwidget.ui.MonthsViewActivity
 import com.weatherwidget.ui.SourceErrorDetailsActivity
-import com.weatherwidget.ui.CurrentObservationsActivity
-import com.weatherwidget.widget.handlers.setupMonthsViewShortcut
 import com.weatherwidget.widget.handlers.setupCurrentObservationsShortcut
+import com.weatherwidget.widget.handlers.setupFullscreenShortcut
+import com.weatherwidget.widget.handlers.setupMonthsViewShortcut
 import io.mockk.mockk
 import kotlinx.coroutines.runBlocking
 import org.junit.After
@@ -103,6 +105,31 @@ class WidgetScreenLaunchFlagsRoboTest {
     @Test
     fun `error details intent replaces an earlier source's details page`() {
         assertClearsTask(SourceErrorDetailsActivity.intent(app, WeatherSource.NWS.id))
+    }
+
+    @Test
+    fun `fullscreen shortcut replaces an existing fullscreen task and carries view mode and source`() {
+        val views = RemoteViews(app.packageName, R.layout.widget_weather)
+        setupFullscreenShortcut(
+            context = app,
+            views = views,
+            appWidgetId = widgetId,
+            viewMode = ViewMode.TEMPERATURE,
+            displaySource = WeatherSource.WEATHER_API,
+            hourlyOffset = 4,
+            zoomStage = com.weatherwidget.shared.graph.ZoomStage.NARROW,
+        )
+        views.apply(app, FrameLayout(app)).findViewById<android.view.View>(R.id.fullscreen_icon).performClick()
+
+        val started = startedActivity(FullscreenWidgetActivity::class.java)
+        assertEquals(ViewMode.TEMPERATURE.name, started.getStringExtra(FullscreenWidgetActivity.EXTRA_VIEW_MODE))
+        assertEquals(WeatherSource.WEATHER_API.id, started.getStringExtra(FullscreenWidgetActivity.EXTRA_SOURCE))
+        assertEquals(4, started.getIntExtra(FullscreenWidgetActivity.EXTRA_HOURLY_OFFSET, 0))
+        assertEquals(
+            com.weatherwidget.shared.graph.ZoomStage.NARROW.name,
+            started.getStringExtra(FullscreenWidgetActivity.EXTRA_ZOOM_STAGE),
+        )
+        assertClearsTask(started)
     }
 
     private fun startedActivity(expected: Class<*>): Intent {

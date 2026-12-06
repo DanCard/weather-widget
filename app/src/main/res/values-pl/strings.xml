@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Ochrona przed prognozą wsteczną: gdy godzina się zaczęła (lub dzisiejsze minimum po 6:00 / maksimum po 16:00), zostaje ostatnia prognoza sprzed niej, jeśli nie jest starsza niż ten limit. Jeśli jest starsza lub jej brak, używane jest pierwsze pobranie po rozpoczęciu. Tymczasowe ustawienie testowe.</string>
     <string name="hindcast_guard_value">Maks. wiek prognozy %1$d h</string>
     <string name="hindcast_guard_off">Wył. — minione godziny biorą najnowsze pobranie</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Pogoda na pełnym ekranie</string>
+    <string name="obs_age_title_just_now">Wiek obserwacji: 0m (przed chwilą)</string>
+    <string name="obs_age_title">Wiek obserwacji: %1$s</string>
+    <string name="obs_age_calculation">Czas systemowy %1$s − Obserwacja %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Ostatnio pobrano: %1$s (nie wpływa na to obliczenie)</string>
+    <string name="obs_age_next_fetch_countdown">Następne pobranie obserwacji: %1$s (za %2$s)</string>
+    <string name="obs_age_next_fetch_due">Następne pobranie obserwacji: %1$s (teraz)</string>
+    <string name="obs_age_next_fetch_paused">Następne pobranie obserwacji: wstrzymane (niski poziom baterii / ekran wył.)</string>
+    <string name="obs_age_body_generic">Pokazuje czas od ostatniego pomiaru temperatury. Ciągła różowa linia kończy się na tym odczycie, a dalej biegnie prognoza.</string>
+    <string name="obs_age_body_single_station">Pokazuje czas od ostatniego pomiaru głównej stacji (%1$s). Ciągła różowa linia kończy się na tym odczycie, a dalej biegnie prognoza.</string>
+    <string name="obs_age_body_two_stations">Pokazuje czas od ostatnich pomiarów ze stacji %1$s i %2$s. Ciągła różowa linia kończy się na tym odczycie, a dalej biegnie prognoza.</string>
+    <string name="obs_age_body_many_stations">Pokazuje czas od ostatnich pomiarów ze stacji %1$s, %2$s i %3$d innych. Ciągła różowa linia kończy się na tym odczycie, a dalej biegnie prognoza.</string>
+    <string name="schedule_section_observations">Obserwacje</string>
+    <string name="schedule_section_forecast">Prognoza</string>
+    <string name="schedule_next_countdown">Następne: %1$s (za %2$s)</string>
+    <string name="schedule_next_due">Następne: %1$s (teraz)</string>
+    <string name="schedule_next_paused">Następne: wstrzymane (niski poziom baterii / ekran wył.)</string>
+    <string name="schedule_next_unknown">Następne: —</string>
+    <string name="schedule_last">Ostatnio: %1$s</string>
+    <string name="schedule_switch_hint">Stuknij źródło, aby przełączyć</string>
 </resources>

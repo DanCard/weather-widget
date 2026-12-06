@@ -623,8 +623,16 @@ fun CloudCoverGraph(
         )
 
         val currentHover = hoverPos
-        if (currentHover != null && coords.isNotEmpty() && currentHover.y in graphTop..graphBottom) {
-            val closestIdx = coords.indices.minByOrNull { abs(coords[it].x - currentHover.x) } ?: 0
+        val closestIdx = currentHover?.let { pos ->
+            com.weatherwidget.shared.graph.CloudScrubLogic.nearestIndex(
+                pointXs = coords.map { it.x },
+                pointerX = pos.x,
+                pointerY = pos.y,
+                graphTop = graphTop,
+                graphBottom = graphBottom,
+            )
+        }
+        if (closestIdx != null) {
             val ptX = coords[closestIdx].x
             val ptY = coords[closestIdx].y
             val coverPct = smoothedClouds[closestIdx].roundToInt().coerceIn(0, 100)
@@ -650,16 +658,24 @@ fun CloudCoverGraph(
             val padY = 3.dp.toPx() * scale
             val boxW = measured.size.width + padX * 2f
             val boxH = measured.size.height + padY * 2f
-            val boxLeft = (ptX - boxW / 2f).coerceIn(2.dp.toPx(), (w - boxW - 2.dp.toPx()).coerceAtLeast(2.dp.toPx()))
-            val aboveY = ptY - boxH - 8.dp.toPx() * scale
-            val boxTop = if (aboveY >= graphTop) aboveY else (ptY + 8.dp.toPx() * scale).coerceAtMost(graphBottom - boxH)
+            val pillPos = com.weatherwidget.shared.graph.CloudScrubLogic.placePill(
+                pointX = ptX,
+                pointY = ptY,
+                pillWidth = boxW,
+                pillHeight = boxH,
+                containerWidth = w,
+                graphTop = graphTop,
+                graphBottom = graphBottom,
+                verticalGapPx = 8.dp.toPx() * scale,
+                edgeMarginPx = 2.dp.toPx(),
+            )
             drawRoundRect(
                 color = Color(0xCC0F172A),
-                topLeft = Offset(boxLeft, boxTop),
+                topLeft = Offset(pillPos.left, pillPos.top),
                 size = Size(boxW, boxH),
                 cornerRadius = CornerRadius(4.dp.toPx() * scale, 4.dp.toPx() * scale),
             )
-            drawText(measured, topLeft = Offset(boxLeft + padX, boxTop + padY))
+            drawText(measured, topLeft = Offset(pillPos.left + padX, pillPos.top + padY))
         }
     }
 }

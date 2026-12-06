@@ -27,6 +27,7 @@ import com.weatherwidget.shared.graph.ForecastEvolutionStyle
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.HourlyGraphDefaults
 import com.weatherwidget.shared.graph.HourlyFooterLabels
+import com.weatherwidget.shared.graph.HourlyZoomCurve
 import com.weatherwidget.shared.graph.HourlyZoomRules
 import com.weatherwidget.shared.graph.NavArrowGeometry
 import com.weatherwidget.shared.graph.NowIndicatorGeometry
@@ -53,171 +54,31 @@ import java.time.format.TextStyle as JavaTextStyle
  */
 internal object DesktopGraphUtils {
 
-    // --- Continuous zoom span model -------------------------------------------------------------
-    // zoomFactor z in [0,1]: 0 = most zoomed-in (tight, ~±2h), 1 = most zoomed-out (history-leaning
-    // 30 days back / 7 days forward). Spans interpolate geometrically because they cover orders of
-    // magnitude; forward grows slower than back, so wider views lean into history. History beyond the
-    // ~7 days fetched on launch is pulled on demand when the user zooms/pans into it (see
-    // DesktopWeatherRepository.ensureHistory).
-    const val MIN_BACK_HOURS = 2
-    const val MAX_BACK_HOURS = 720   // 30 days of history at full zoom-out
-    const val MIN_FORWARD_HOURS = 2
-    const val MAX_FORWARD_HOURS = 168 // 7 days forward at full zoom-out
-    // The default is the [ZoomStage.WIDE] window: 9h back / 9h forward, the same 18h the Android
-    // widget opens on. Derived from the back-hours curve, which is the one the stage factors invert
-    // against: z = ln(9 / MIN_BACK_HOURS) / ln(MAX_BACK_HOURS / MIN_BACK_HOURS). Must be recomputed
-    // whenever MAX_BACK_HOURS changes, since that rescales the whole zoom curve.
-    const val DEFAULT_ZOOM_FACTOR = 0.256f
+    // --- Continuous zoom span model (delegates to :shared HourlyZoomCurve) ----------------------
+    const val MIN_BACK_HOURS = HourlyZoomCurve.MIN_BACK_HOURS
+    const val MAX_BACK_HOURS = HourlyZoomCurve.MAX_BACK_HOURS
+    const val MIN_FORWARD_HOURS = HourlyZoomCurve.MIN_FORWARD_HOURS
+    const val MAX_FORWARD_HOURS = HourlyZoomCurve.MAX_FORWARD_HOURS
+    const val DEFAULT_ZOOM_FACTOR = HourlyZoomCurve.DEFAULT_ZOOM_FACTOR
 
-    fun backHoursFor(zoomFactor: Float): Int = geomInterp(MIN_BACK_HOURS, MAX_BACK_HOURS, zoomFactor)
+    fun backHoursFor(zoomFactor: Float): Int = HourlyZoomCurve.backHoursFor(zoomFactor)
 
-    /**
-     * Forward hours for a zoom factor: geometric like [backHoursFor], but *piecewise*, pinned to the
-     * shared [ZoomStage] geometry at the stage factors (see [forwardAnchors]).
-     *
-     * A single geometric curve between [MIN_FORWARD_HOURS] and [MAX_FORWARD_HOURS] cannot do that —
-     * one factor drives both spans, so the forward half only agreed with a stage's window by luck.
-     * At the default factor it rendered 8h forward against WIDE's 6h. Interpolating between anchors
-     * instead makes each stage exact on desktop, while the wheel keeps moving through the same
-     * monotone, order-of-magnitude range in between.
-     *
-     * The anchors follow the stages as [ZoomStage.window] defines them (WIDE 9h forward, TWO_DAY 12h),
-     * so the forward half climbs gently from WIDE's factor to TWO_DAY's before rising to
-     * [MAX_FORWARD_HOURS]; the anchor list only has to stay monotone non-decreasing.
-     */
-    fun forwardHoursFor(zoomFactor: Float): Int {
-        val z = zoomFactor.coerceIn(0f, 1f)
-        val anchors = forwardAnchors
-        val upper = anchors.indexOfFirst { it.first >= z }.let { if (it <= 0) 1 else it }
-        val (z0, f0) = anchors[upper - 1]
-        val (z1, f1) = anchors[upper]
-        val t = (z - z0) / (z1 - z0)
-        return (f0 * (f1 / f0).pow(t)).roundToInt().coerceIn(MIN_FORWARD_HOURS, MAX_FORWARD_HOURS)
-    }
-
-    /**
-     * Control points `(zoomFactor, forwardHours)` for [forwardHoursFor], ascending in both, with
-     * geometric interpolation between neighbours. Held as un-rounded floats: only the rendered
-     * result rounds, so a fractional anchor keeps the neighbouring segments continuous.
-     *
-     * The endpoints are the curve's range. `WIDE` and `TWO_DAY` sit at the factor
-     * [zoomFactorForStage] maps them to, which is what makes desktop render those stages' exact
-     * forward spans.
-     *
-     * The remaining anchor is the ceiling of the configurable NARROW band (the factor whose back
-     * hours are NARROW-at-[HourlyZoomRules.MAX_NARROW_SPAN_HOURS]'s), and it sits on the *original*
-     * single-curve value rather than on a stage. Below it the curve is therefore unchanged, which
-     * matters: that plain curve already splits every 4–8h narrow span exactly the ceil/floor way
-     * [ZoomStage.window] does, and NARROW cannot be anchored the way the fixed stages are — its span
-     * moves at runtime, and pinning the widest one squeezed the 5h and 7h windows off the curve
-     * entirely. Above the ceiling there is no such constraint, so the bend toward WIDE lives there.
-     */
-    private val forwardAnchors: List<Pair<Float, Float>> by lazy {
-        val narrowCeiling = backHoursInverse(
-            ZoomStage.NARROW.window(HourlyZoomRules.MAX_NARROW_SPAN_HOURS).backHours,
-        )
-        val stages = listOf(ZoomStage.WIDE, ZoomStage.TWO_DAY)
-            .map { stage -> backHoursInverse(stage.window().backHours) to stage.window().forwardHours.toFloat() }
-            .sortedBy { it.first }
-        listOf(
-            0f to MIN_FORWARD_HOURS.toFloat(),
-            narrowCeiling to geomInterpRaw(MIN_FORWARD_HOURS, MAX_FORWARD_HOURS, narrowCeiling),
-        ) + stages + listOf(1f to MAX_FORWARD_HOURS.toFloat())
-    }
+    fun forwardHoursFor(zoomFactor: Float): Int = HourlyZoomCurve.forwardHoursFor(zoomFactor)
 
     /** Total visible span (back + forward) for a zoom factor. */
-    fun totalSpanHoursFor(zoomFactor: Float): Int = backHoursFor(zoomFactor) + forwardHoursFor(zoomFactor)
+    fun totalSpanHoursFor(zoomFactor: Float): Int = HourlyZoomCurve.totalSpanHoursFor(zoomFactor)
 
-    /**
-     * How many hours a left/right nav-arrow press shifts the view. Delegates to the shared
-     * [HourlyZoomRules.navJumpHours] so desktop and the Android widget step identically at a given
-     * span: 1h through the 8h narrow band, a sixth of the span above it (3h at the 18h default,
-     * 8h at TWO_DAY — both equal to the fixed stages' own navJump).
-     *
-     * A fixed step overshoots badly when zoomed in (a 6h jump on a ~4h tight view skips past
-     * everything you were looking at); scaling with the span keeps the prior window in frame.
-     */
-    fun navJumpHours(zoomFactor: Float): Int =
-        HourlyZoomRules.navJumpHours(totalSpanHoursFor(zoomFactor))
+    fun navJumpHours(zoomFactor: Float): Int = HourlyZoomCurve.navJumpHours(zoomFactor)
 
-    private fun geomInterp(min: Int, max: Int, z: Float): Int =
-        geomInterpRaw(min, max, z).roundToInt().coerceIn(min, max)
-
-    /** [geomInterp] before rounding, for anchors that must stay continuous with the curve. */
-    private fun geomInterpRaw(min: Int, max: Int, z: Float): Float =
-        min * (max.toFloat() / min).pow(z.coerceIn(0f, 1f))
-
-    /** The zoom factor whose [backHoursFor] is [backHours] — the inverse of the back-hours curve. */
-    private fun backHoursInverse(backHours: Long): Float =
-        (ln(backHours.toFloat() / MIN_BACK_HOURS) / ln(MAX_BACK_HOURS.toFloat() / MIN_BACK_HOURS))
-            .coerceIn(0f, 1f)
-
-    /**
-     * The continuous [zoomFactor] that best reproduces a discrete [ZoomStage] — the inverse of the
-     * back-hours [geomInterp]. Lets the desktop click snap onto a shared stage while the wheel keeps
-     * driving the factor continuously. We invert against *back* hours only, and [forwardHoursFor]
-     * then anchors its own curve to these same factors so the forward half lands on the stage's span
-     * too. WIDE→~0.26 (≈[DEFAULT_ZOOM_FACTOR]), TWO_DAY→~0.52; NARROW moves with
-     * [narrowSpanHours] (4h→0.0, the default 5h→~0.07, 8h→~0.12).
-     *
-     * [narrowSpanHours] must be the configured span, or a click can snap to a factor that renders a
-     * different window than the stage the user just selected.
-     */
     fun zoomFactorForStage(
         stage: ZoomStage,
         narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-    ): Float {
-        val window = stage.window(narrowSpanHours)
-        // NARROW is the one stage whose span the user types into Settings, so it is held to the
-        // stricter standard: the factor must reproduce the configured TOTAL, not just the back half.
-        // Inverting against back hours alone silently broke that, because forward hours ride a
-        // different curve (MAX_FORWARD_HOURS 168 vs MAX_BACK_HOURS 720) and only agree with the
-        // intended split by luck — at the default 5h setting the view rendered 3 back + 3 forward = 6h.
-        // Scanning for a factor whose rendered back+forward equals the setting is the same technique
-        // dayViewZoomFactor already uses, and it lands on the intended ceil/floor split for 4..8h.
-        // (WIDE/TWO_DAY get their exactness from forwardAnchors instead, which cannot be used for
-        // NARROW: its span moves at runtime, and an anchor per setting value would need this map.)
-        if (stage == ZoomStage.NARROW) {
-            return narrowZoomFactors.getValue(HourlyZoomRules.clampNarrowSpan(narrowSpanHours))
-        }
-        return backHoursInverse(window.backHours)
-    }
-
-    /**
-     * Precomputed NARROW factors, one per configurable span. The range is five values, so this is a
-     * five-entry map built once rather than a scan on every click.
-     *
-     * Takes the LOWEST factor that renders the target span: the span is a plateau on the curve (many
-     * factors round to the same back/forward pair), and pinning the bottom edge keeps the stored
-     * factor stable and reproducible instead of drifting within the plateau.
-     */
-    private val narrowZoomFactors: Map<Int, Float> by lazy {
-        val steps = (0..1000).map { it / 1000f }
-        (HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS).associateWith { span ->
-            steps.firstOrNull { z -> backHoursFor(z) + forwardHoursFor(z) == span }
-                // No exact hit is not expected in 4..8h, but a nearest-match beats throwing on a
-                // future rescale of the MIN/MAX constants.
-                ?: steps.minBy { z -> kotlin.math.abs(backHoursFor(z) + forwardHoursFor(z) - span) }
-        }
-    }
+    ): Float = HourlyZoomCurve.zoomFactorForStage(stage, narrowSpanHours)
 
     /** A full calendar day: the span a day-click frames in the hourly view. */
-    const val DAY_VIEW_SPAN_HOURS = 24
+    const val DAY_VIEW_SPAN_HOURS = HourlyZoomCurve.DAY_VIEW_SPAN_HOURS
 
-    /**
-     * The [zoomFactor] whose total visible span (back + forward) is closest to a full day, so a
-     * day-click can frame the clicked day midnight→midnight. Because the renderers map the *data
-     * span* (first→last point) to width — not back/forward individually — only the window's
-     * `[start, end]` bounds are visible, so the asymmetric back/forward split is irrelevant: all that
-     * matters is back + forward ≈ 24 and anchoring `center = startOfDay + back`. Computed from the
-     * current curve (scanning z) rather than hardcoded, so a future rescale of MIN/MAX_BACK_HOURS
-     * keeps it correct. With today's constants this lands at z≈0.35 → back=16, forward=8 (sum 24).
-     */
-    val dayViewZoomFactor: Float by lazy {
-        (0..1000)
-            .map { it / 1000f }
-            .minBy { z -> kotlin.math.abs(backHoursFor(z) + forwardHoursFor(z) - DAY_VIEW_SPAN_HOURS) }
-    }
+    val dayViewZoomFactor: Float get() = HourlyZoomCurve.dayViewZoomFactor
 
     /**
      * Once the visible span reaches 2 days, the bottom strip switches from time-of-day labels

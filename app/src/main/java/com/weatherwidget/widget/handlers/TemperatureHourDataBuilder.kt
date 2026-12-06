@@ -106,6 +106,7 @@ internal data class BuildHourDataResult(
      * `useCelsius` is a display-path concern resolved by the caller.
      */
     val dominantStation: DominantBlend? = null,
+    val breakdowns: List<com.weatherwidget.shared.actuals.BlendBreakdown> = emptyList(),
 )
 
 @androidx.annotation.VisibleForTesting
@@ -141,6 +142,7 @@ internal fun buildHourDataResult(
     smoothedForecasts: Map<Long, Float>? = null,
     personalStationWeight: Double = 1.0,
     archivedTemps: Map<Long, Float> = emptyMap(),
+    captureBreakdowns: Boolean = false,
 ): BuildHourDataResult {
     val now = LocalDateTime.now()
 
@@ -185,6 +187,7 @@ internal fun buildHourDataResult(
         // Names the thermometer behind the observed line for the graph's dominant-station label. The
         // blend runs either way; this only asks it to keep the top-weight row for the newest point.
         captureLatestDominantAtOrBeforeMs = now.atZone(zoneId).toInstant().toEpochMilli(),
+        captureBreakdowns = if (captureBreakdowns) 1 else 0,
         archivedTemps = archivedTemps,
     )
     val stationCount = sourceActuals.map { it.stationId }.toSet().size
@@ -312,6 +315,7 @@ internal fun buildHourDataResult(
         hours = finalHours,
         blendStats = actualSeries.blendStats,
         dominantStation = actualSeries.latestDominantContribution,
+        breakdowns = actualSeries.blendBreakdowns,
     )
 }
 

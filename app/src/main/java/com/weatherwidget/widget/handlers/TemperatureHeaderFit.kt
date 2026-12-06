@@ -48,6 +48,7 @@ internal object TemperatureHeaderFit {
                 forwardHours = zoom.forwardHours,
                 today = today,
             ),
+            fullscreen = true,
         )
 
         val deltaLabelText = context.getString(R.string.header_delta_from_yesterday)
@@ -68,6 +69,7 @@ internal object TemperatureHeaderFit {
             baseButtons = headerButtons.baseButtons,
             wantHome = headerButtons.wantHome,
             wantMonths = headerButtons.wantMonths,
+            wantFullscreen = headerButtons.wantFullscreen,
             allApiSourceLabels = header.allApiSourceLabels,
         )
         return Resolved(headerScale, headerButtons, deltaLabelText, measured, HeaderFit.resolve(measured))

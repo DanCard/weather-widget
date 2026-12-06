@@ -28,6 +28,19 @@ import java.util.concurrent.TimeUnit
 object CurrentTempUpdateScheduler {
     private const val TAG = "CurrentTempScheduler"
     private const val OVERDUE_GRACE_MINUTES = 2L
+    private const val SCHEDULE_PREFS = "current_temp_schedule_prefs"
+    private const val KEY_NEXT_CHARGING_OBS_AT_MS = "next_charging_obs_at_ms"
+
+    internal fun nextScheduledChargingObsMs(context: Context): Long? =
+        com.weatherwidget.util.SharedPreferencesUtil.getPrefs(context, SCHEDULE_PREFS)
+            .getLong(KEY_NEXT_CHARGING_OBS_AT_MS, 0L)
+            .takeIf { it > 0L }
+
+    private fun recordNextChargingObsMs(context: Context, atMs: Long?) {
+        val editor = com.weatherwidget.util.SharedPreferencesUtil.getPrefs(context, SCHEDULE_PREFS).edit()
+        if (atMs != null && atMs > 0L) editor.putLong(KEY_NEXT_CHARGING_OBS_AT_MS, atMs) else editor.remove(KEY_NEXT_CHARGING_OBS_AT_MS)
+        editor.apply()
+    }
     private val timestampFormatter: DateTimeFormatter =
         DateTimeFormatter.ISO_OFFSET_DATE_TIME.withZone(ZoneId.systemDefault())
 
@@ -154,6 +167,7 @@ object CurrentTempUpdateScheduler {
                 watchArmed = WidgetStateManager(context.applicationContext).notifyOnDominantTempChange(),
             )
         if (intervalMinutes == null) {
+            recordNextChargingObsMs(context, null)
             Log.d(TAG, "scheduleNextChargingUpdate: loop not allowed, nothing scheduled")
             return
         }
@@ -197,6 +211,9 @@ object CurrentTempUpdateScheduler {
 
         when (decision.action) {
             ChargingLoopAction.KEEP -> {
+                decision.active?.nextScheduleTimeMs?.takeIf { it > 0L && it != Long.MAX_VALUE }?.let {
+                    recordNextChargingObsMs(context, it)
+                }
                 Log.d(TAG, "scheduleNextChargingUpdate: keeping existing work reason=${decision.reason}")
             }
             ChargingLoopAction.ENQUEUE_DELAYED,
@@ -226,6 +243,7 @@ object CurrentTempUpdateScheduler {
                 )
                 val dueAtMs =
                     nowMs + TimeUnit.MINUTES.toMillis(if (immediate) 0 else delayMinutes)
+                recordNextChargingObsMs(context, dueAtMs)
                 logSchedulerEvent(
                     context = context,
                     tag = "CURR_FETCH_WORK_REQUESTED",

@@ -567,4 +567,26 @@
     <string name="hindcast_guard_description" formatted="false">Protection contre les prévisions rétroactives : une fois une heure commencée (ou le minimum du jour après 6 h / le maximum après 16 h), la dernière prévision faite avant est conservée si son âge ne dépasse pas cette limite. Plus ancienne ou absente : la première mise à jour après le début est utilisée. Réglage temporaire pour les tests.</string>
     <string name="hindcast_guard_value">Âge max. de la prévision %1$d h</string>
     <string name="hindcast_guard_off">Désactivé — les heures passées prennent la mise à jour la plus récente</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Météo plein écran</string>
+    <string name="obs_age_title_just_now">Âge de l\'observation : 0m (à l\'instant)</string>
+    <string name="obs_age_title">Âge de l\'observation : %1$s</string>
+    <string name="obs_age_calculation">Heure système %1$s − Observé %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Dernier chargement : %1$s (n\'affecte pas ce calcul)</string>
+    <string name="obs_age_next_fetch_countdown">Prochain chargement d\'observation : %1$s (dans %2$s)</string>
+    <string name="obs_age_next_fetch_due">Prochain chargement d\'observation : %1$s (maintenant)</string>
+    <string name="obs_age_next_fetch_paused">Prochain chargement d\'observation : en pause (batterie faible / écran éteint)</string>
+    <string name="obs_age_body_generic">Indique le temps écoulé depuis la dernière observation de température enregistrée. La ligne rose pleine se termine à ce relevé et la prévision prend le relais.</string>
+    <string name="obs_age_body_single_station">Indique le temps écoulé depuis le dernier relevé de la station dominante (%1$s). La ligne rose pleine se termine à ce relevé et la prévision prend le relais.</string>
+    <string name="obs_age_body_two_stations">Indique le temps écoulé depuis les derniers relevés des stations %1$s et %2$s. La ligne rose pleine se termine à ce relevé et la prévision prend le relais.</string>
+    <string name="obs_age_body_many_stations">Indique le temps écoulé depuis les derniers relevés des stations %1$s, %2$s et %3$d autres. La ligne rose pleine se termine à ce relevé et la prévision prend le relais.</string>
+    <string name="schedule_section_observations">Observations</string>
+    <string name="schedule_section_forecast">Prévisions</string>
+    <string name="schedule_next_countdown">Prochain : %1$s (dans %2$s)</string>
+    <string name="schedule_next_due">Prochain : %1$s (maintenant)</string>
+    <string name="schedule_next_paused">Prochain : en pause (batterie faible / écran éteint)</string>
+    <string name="schedule_next_unknown">Prochain : —</string>
+    <string name="schedule_last">Dernier : %1$s</string>
+    <string name="schedule_switch_hint">Touchez la source pour changer</string>
 </resources>

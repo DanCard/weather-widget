@@ -204,7 +204,7 @@ internal object TemperatureFetchDotRenderer {
         // The provisional age rectangle reserved space for earlier label stages. It must not
         // participate in final placement or it collides with itself.
         obstacles.remove(TemperatureGraphObstacleType.FETCH_DOT_AGE_RESERVATION)
-        val finalAgeY = drawStaleness(plan, input, obstacles)
+        val stalenessResult = drawStaleness(plan, input, obstacles)
 
         input.onResolved?.invoke(
             FetchDotDebug(
@@ -220,7 +220,9 @@ internal object TemperatureFetchDotRenderer {
                     },
                 valueColor = input.paints.fetchDotValueTextPaint.color,
                 stalenessColor = plan.staleness?.let { input.paints.stalenessTextPaint.color },
-                stalenessLabelY = finalAgeY,
+                stalenessLabelY = stalenessResult?.first,
+                dotRadius = plan.dotRadius,
+                stalenessBounds = stalenessResult?.second,
             ),
         )
     }
@@ -229,7 +231,7 @@ internal object TemperatureFetchDotRenderer {
         plan: Plan,
         input: Input,
         obstacles: TemperatureGraphObstacleRegistry,
-    ): Float? {
+    ): Pair<Float, RectF>? {
         val staleness = plan.staleness ?: return null
         val externalBounds = obstacles.bounds()
         val initial =
@@ -295,7 +297,7 @@ internal object TemperatureFetchDotRenderer {
             finalType = TemperatureGraphObstacleType.FETCH_DOT_AGE,
             bounds = bounds,
         )
-        return ageBaselineY
+        return ageBaselineY to RectF(bounds)
     }
 
     private fun resolveStalenessPlan(

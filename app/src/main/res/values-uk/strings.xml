@@ -567,4 +567,26 @@
     <string name="hindcast_guard_description" formatted="false">Захист від ретропрогнозів: коли година почалася (або сьогоднішній мінімум після 6:00 / максимум після 16:00), зберігається останній прогноз, зроблений до неї, якщо він не старший за цю межу. Якщо старший або відсутній, використовується перше оновлення після початку. Тимчасове налаштування для тестування.</string>
     <string name="hindcast_guard_value">Макс. вік прогнозу %1$d год</string>
     <string name="hindcast_guard_off">Вимк. — минулі години беруть найновіше оновлення</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Погода на весь екран</string>
+    <string name="obs_age_title_just_now">Вік спостереження: 0m (щойно)</string>
+    <string name="obs_age_title">Вік спостереження: %1$s</string>
+    <string name="obs_age_calculation">Системний час %1$s − Спостереження %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Останнє завантаження: %1$s (не впливає на цей розрахунок)</string>
+    <string name="obs_age_next_fetch_countdown">Наступне завантаження спостережень: %1$s (через %2$s)</string>
+    <string name="obs_age_next_fetch_due">Наступне завантаження спостережень: %1$s (зараз)</string>
+    <string name="obs_age_next_fetch_paused">Наступне завантаження спостережень: пауза (низький заряд / екран вимк.)</string>
+    <string name="obs_age_body_generic">Показує, скільки часу минуло з останнього вимірювання температури. Суцільна рожева лінія закінчується на цьому значенні, а далі триває прогноз.</string>
+    <string name="obs_age_body_single_station">Показує, скільки часу минуло з останнього вимірювання основної станції (%1$s). Суцільна рожева лінія закінчується там, далі йде прогноз.</string>
+    <string name="obs_age_body_two_stations">Показує, скільки часу минуло з останніх вимірювань станцій %1$s та %2$s. Суцільна рожева лінія закінчується там, далі йде прогноз.</string>
+    <string name="obs_age_body_many_stations">Показує, скільки часу минуло з останніх вимірювань станцій %1$s, %2$s та ще %3$d. Суцільна рожева лінія закінчується там, далі йде прогноз.</string>
+    <string name="schedule_section_observations">Спостереження</string>
+    <string name="schedule_section_forecast">Прогноз</string>
+    <string name="schedule_next_countdown">Далі: %1$s (через %2$s)</string>
+    <string name="schedule_next_due">Далі: %1$s (зараз)</string>
+    <string name="schedule_next_paused">Далі: пауза (низький заряд / екран вимк.)</string>
+    <string name="schedule_next_unknown">Далі: —</string>
+    <string name="schedule_last">Останнє: %1$s</string>
+    <string name="schedule_switch_hint">Торкніться джерела, щоб змінити</string>
 </resources>

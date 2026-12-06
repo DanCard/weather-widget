@@ -460,6 +460,29 @@ class ForecastRepository
             return com.weatherwidget.data.remote.ForecastSchedule.next(plan.sources.mapNotNull { it.nextDue })
         }
 
+        /** Per-source next forecast due instants from the exact same sync plan as [nextForecastDue]. */
+        internal suspend fun forecastDueBySource(
+            latitude: Double,
+            longitude: Double,
+            fetchContext: ForecastFetchContext,
+        ): Map<String, Long> {
+            val gate = com.weatherwidget.widget.SourceFetchGateLoader.load(context, widgetStateManager, latitude, longitude)
+            val plan = fetchCoordinator.planSync(
+                cachedForecasts = emptyList(),
+                forceRefresh = false,
+                targetSourceId = null,
+                fetchContext = fetchContext,
+                backgroundSources = gate?.forecasts,
+                latitude = latitude,
+                longitude = longitude,
+            )
+            return buildMap {
+                plan.sources.forEach { entry ->
+                    entry.nextDue?.atMs?.takeIf { it > 0L }?.let { put(entry.sourceId, it) }
+                }
+            }
+        }
+
         internal suspend fun dailyHistoryUpkeepIfDue(latitude: Double, longitude: Double, isCharging: Boolean) =
             dailyHistorySnapshotter.upkeepIfDue(latitude, longitude, isCharging)
 

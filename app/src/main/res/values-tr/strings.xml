@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Geriye dönük tahmin koruması: bir saat başladıktan sonra (veya bugünün en düşüğü 06:00 sonrası / en yükseği 16:00 sonrası), ondan önce yapılan son tahmin bu süreden eski değilse korunur. Daha eski veya yoksa başlangıçtan sonraki ilk güncelleme kullanılır. Test için geçici ayar.</string>
     <string name="hindcast_guard_value">Maks. tahmin yaşı %1$d sa</string>
     <string name="hindcast_guard_off">Kapalı — geçmiş saatler en yeni güncellemeyi alır</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Tam ekran hava durumu</string>
+    <string name="obs_age_title_just_now">Gözlem yaşı: 0m (şimdi)</string>
+    <string name="obs_age_title">Gözlem yaşı: %1$s</string>
+    <string name="obs_age_calculation">Sistem saati %1$s − Gözlenen %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Son alım: %1$s (bu hesaplamayı etkilemez)</string>
+    <string name="obs_age_next_fetch_countdown">Sonraki gözlem alımı: %1$s (%2$s sonra)</string>
+    <string name="obs_age_next_fetch_due">Sonraki gözlem alımı: %1$s (şimdi)</string>
+    <string name="obs_age_next_fetch_paused">Sonraki gözlem alımı: duraklatıldı (düşük pil / ekran kapalı)</string>
+    <string name="obs_age_body_generic">Son sıcaklık gözleminin üzerinden ne kadar süre geçtiğini gösterir. Düz pembe çizgi bu ölçümde biter ve tahmin buradan devam eder.</string>
+    <string name="obs_age_body_single_station">Ana istasyondaki (%1$s) son sıcaklık ölçümünden bu yana geçen süreyi gösterir. Düz pembe çizgi bu ölçümde biter ve tahmin devam eder.</string>
+    <string name="obs_age_body_two_stations">%1$s ve %2$s istasyonlarının son sıcaklık ölçümlerinden bu yana geçen süreyi gösterir. Düz pembe çizgi burada biter ve tahmin devam eder.</string>
+    <string name="obs_age_body_many_stations">%1$s, %2$s ve %3$d diğer istasyonun son ölçümlerinden bu yana geçen süreyi gösterir. Düz pembe çizgi burada biter ve tahmin devam eder.</string>
+    <string name="schedule_section_observations">Gözlemler</string>
+    <string name="schedule_section_forecast">Tahmin</string>
+    <string name="schedule_next_countdown">Sonraki: %1$s (%2$s sonra)</string>
+    <string name="schedule_next_due">Sonraki: %1$s (şimdi)</string>
+    <string name="schedule_next_paused">Sonraki: duraklatıldı (düşük pil / ekran kapalı)</string>
+    <string name="schedule_next_unknown">Sonraki: —</string>
+    <string name="schedule_last">Son: %1$s</string>
+    <string name="schedule_switch_hint">Kaynağı değiştirmek için dokunun</string>
 </resources>

@@ -54,6 +54,8 @@ data class FetchDotDebug(
     val valueColor: Int? = null,
     val stalenessColor: Int? = null,
     val stalenessLabelY: Float? = null,
+    val dotRadius: Float? = null,
+    val stalenessBounds: RectF? = null,
 )
 
 data class GhostLineDebug(

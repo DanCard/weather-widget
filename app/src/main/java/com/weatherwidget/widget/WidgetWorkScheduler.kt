@@ -168,8 +168,13 @@ object WidgetWorkScheduler {
 
     /** Whether a due-time sync is planned for the future ([enqueueDueWakeSync]). */
     fun dueWakePending(context: Context): Boolean =
+        (plannedDueWakeAtMs(context) ?: 0L) > System.currentTimeMillis()
+
+    /** Epoch millis of the last planned due-time sync, or null when unset. */
+    internal fun plannedDueWakeAtMs(context: Context): Long? =
         com.weatherwidget.util.SharedPreferencesUtil.getPrefs(context, DUE_WAKE_PREFS)
-            .getLong(KEY_DUE_WAKE_AT_MS, 0L) > System.currentTimeMillis()
+            .getLong(KEY_DUE_WAKE_AT_MS, 0L)
+            .takeIf { it > 0L }
 
     /**
      * REPLACE for a pending delayed sync, so a moved due time moves it — but APPEND_OR_REPLACE when the

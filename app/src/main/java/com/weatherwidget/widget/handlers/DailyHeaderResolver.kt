@@ -216,6 +216,7 @@ internal object DailyHeaderResolver {
             observationsInView = observationsInView,
             home = homeAction != null,
             months = useGraph && stateManager.showDailyZoomOutButton(),
+            fullscreen = useGraph && !dimensions.isIconWidth,
         )
         val measured = HeaderWidthChecker.measureHeader(
             context = context,
@@ -236,6 +237,7 @@ internal object DailyHeaderResolver {
             baseButtons = if (dimensions.isIconWidth) 0 else buttons.baseButtons,
             wantHome = buttons.wantHome,
             wantMonths = buttons.wantMonths,
+            wantFullscreen = buttons.wantFullscreen,
             allApiSourceLabels = allApiSourceLabels,
         )
         val fit = HeaderFit.resolve(measured)

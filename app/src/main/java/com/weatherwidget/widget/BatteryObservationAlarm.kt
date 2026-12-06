@@ -28,6 +28,7 @@ object BatteryObservationAlarm {
     private const val REQUEST_CODE = 1003
     private const val PREFS_NAME = "battery_observation_alarm"
     private const val KEY_LATEST_DELIVERY_MS = "latest_delivery_ms"
+    private const val KEY_NOMINAL_AT_MS = "nominal_at_ms"
 
     /**
      * Half-width of the delivery window around the nominal time: the user chose 15-25 minutes for
@@ -73,7 +74,10 @@ object BatteryObservationAlarm {
         val alarmManager = context.getSystemService(Context.ALARM_SERVICE) as AlarmManager
         val pendingIntent = pendingIntent(context, PendingIntent.FLAG_UPDATE_CURRENT) ?: return false
         alarmManager.setAndAllowWhileIdle(AlarmManager.RTC, timing.triggerMs, pendingIntent)
-        prefs(context).edit().putLong(KEY_LATEST_DELIVERY_MS, timing.latestMs).apply()
+        prefs(context).edit()
+            .putLong(KEY_LATEST_DELIVERY_MS, timing.latestMs)
+            .putLong(KEY_NOMINAL_AT_MS, nominalAtMs)
+            .apply()
         Log.d(
             TAG,
             "arm: trigger ${(timing.triggerMs - nowMs) / 1000}s, delivered by ${(timing.latestMs - nowMs) / 1000}s from now",
@@ -86,12 +90,25 @@ object BatteryObservationAlarm {
             (context.getSystemService(Context.ALARM_SERVICE) as AlarmManager).cancel(pendingIntent)
             pendingIntent.cancel()
         }
-        prefs(context).edit().remove(KEY_LATEST_DELIVERY_MS).apply()
+        prefs(context).edit()
+            .remove(KEY_LATEST_DELIVERY_MS)
+            .remove(KEY_NOMINAL_AT_MS)
+            .apply()
     }
 
     /** Called by the receiver when the alarm fires: it is no longer pending. */
     internal fun markFired(context: Context) {
-        prefs(context).edit().remove(KEY_LATEST_DELIVERY_MS).apply()
+        prefs(context).edit()
+            .remove(KEY_LATEST_DELIVERY_MS)
+            .remove(KEY_NOMINAL_AT_MS)
+            .apply()
+    }
+
+    /** Nominal target instant of the pending battery observation alarm, or null when none is armed. */
+    internal fun pendingNominalAtMs(context: Context): Long? {
+        if (pendingLatestDeliveryMs(context) == null) return null
+        return prefs(context).getLong(KEY_NOMINAL_AT_MS, 0L).takeIf { it > 0L }
+            ?: pendingLatestDeliveryMs(context)
     }
 
     @VisibleForTesting

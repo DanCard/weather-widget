@@ -61,7 +61,7 @@ object DesktopDailyForecastModel {
      * user's priority for zoom-out, so this is generous; the true limit is usually the available data.
      * Tunable — raise/lower if columns feel too cramped at full zoom-out.
      */
-    private const val DAILY_MAX_EXTRA_HISTORY = 14
+    private const val DAILY_MAX_EXTRA_HISTORY = com.weatherwidget.shared.ui.InteractiveWeatherController.DAILY_MAX_EXTRA_HISTORY
     internal val priorBarChangeLog = com.weatherwidget.shared.daily.PriorBarChangeLog()
 
     fun dimensions(widthDp: Int, heightDp: Int): DesktopWidgetDimensions {

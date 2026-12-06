@@ -1,0 +1,311 @@
+<?xml version="1.0" encoding="utf-8"?>
+<LinearLayout xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:tools="http://schemas.android.com/tools"
+    android:id="@+id/fullscreen_root"
+    android:layout_width="match_parent"
+    android:layout_height="match_parent"
+    android:background="#121212"
+    android:fitsSystemWindows="true"
+    android:orientation="vertical"
+    tools:ignore="UseAppTint">
+
+    <!-- Interactive header bar mirroring Desktop's WidgetHeader -->
+    <LinearLayout
+        android:id="@+id/fullscreen_header"
+        android:layout_width="match_parent"
+        android:layout_height="wrap_content"
+        android:minHeight="48dp"
+        android:gravity="center_vertical"
+        android:orientation="horizontal"
+        android:paddingStart="8dp"
+        android:paddingTop="4dp"
+        android:paddingEnd="6dp"
+        android:paddingBottom="4dp">
+
+        <!-- Left cluster: icon, current temp, yesterday delta, rain % -->
+        <ImageView
+            android:id="@+id/fullscreen_weather_icon"
+            android:layout_width="28dp"
+            android:layout_height="28dp"
+            android:layout_marginEnd="4dp"
+            android:contentDescription="@string/weather_icon_desc"
+            android:scaleType="fitCenter"
+            android:visibility="gone" />
+
+        <LinearLayout
+            android:id="@+id/fullscreen_temp_cluster"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center_vertical"
+            android:orientation="horizontal"
+            android:paddingEnd="4dp">
+
+            <TextView
+                android:id="@+id/fullscreen_current_temp"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:includeFontPadding="false"
+                android:textColor="#E6FFFFFF"
+                android:textSize="22sp"
+                android:textStyle="bold"
+                tools:text="68°" />
+
+            <TextView
+                android:id="@+id/fullscreen_temp_delta"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="4dp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:textColor="#FFFF6B35"
+                android:textSize="13sp"
+                android:visibility="gone"
+                tools:text="+2.1" />
+
+            <TextView
+                android:id="@+id/fullscreen_temp_delta_label"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginStart="2dp"
+                android:includeFontPadding="false"
+                android:maxLines="1"
+                android:text="@string/header_delta_from_yesterday"
+                android:textColor="#B3FF6B35"
+                android:textSize="9sp"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <TextView
+            android:id="@+id/fullscreen_precip_prob"
+            android:layout_width="wrap_content"
+            android:layout_height="40dp"
+            android:gravity="center_vertical"
+            android:paddingStart="4dp"
+            android:paddingEnd="6dp"
+            android:textColor="#CC5AC8FA"
+            android:textSize="18sp"
+            android:textStyle="bold"
+            android:visibility="gone"
+            tools:text="45%" />
+
+        <!-- Flexible middle: centered date/range title -->
+        <TextView
+            android:id="@+id/fullscreen_header_date"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:ellipsize="end"
+            android:gravity="center"
+            android:maxLines="1"
+            android:paddingHorizontal="4dp"
+            android:textColor="#B3FFFFFF"
+            android:textSize="14sp"
+            tools:text="Sun 6" />
+
+        <!-- Action buttons in HeaderButtons.ORDER -->
+        <ImageButton
+            android:id="@+id/fullscreen_btn_home"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/home_forecast"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_home"
+            android:tint="#CCFFFFFF"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/fullscreen_btn_observations"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/current_observations_title"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_thermometer"
+            android:tint="#CCFFFFFF"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/fullscreen_btn_graph_selector"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:gravity="center"
+            android:textColor="#FFFFFFFF"
+            android:textSize="16sp"
+            android:visibility="gone"
+            tools:text="☁️" />
+
+        <ImageButton
+            android:id="@+id/fullscreen_btn_months"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/months_view_open"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_months_view"
+            android:tint="#CCFFFFFF"
+            android:visibility="gone" />
+
+        <ImageButton
+            android:id="@+id/fullscreen_btn_comparison"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/forecast_comparison"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_forecast_comparison_line"
+            android:tint="#CCFFFFFF"
+            android:visibility="visible" />
+
+        <!-- Source pill: tap to cycle source, long-press for live fetch schedule -->
+        <TextView
+            android:id="@+id/fullscreen_source_pill"
+            android:layout_width="wrap_content"
+            android:layout_height="30dp"
+            android:layout_marginStart="4dp"
+            android:gravity="center"
+            android:minWidth="42dp"
+            android:paddingHorizontal="8dp"
+            android:textColor="#E6FFFFFF"
+            android:textSize="12sp"
+            android:textStyle="bold"
+            tools:text="NWS" />
+
+        <ImageButton
+            android:id="@+id/fullscreen_btn_settings"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/settings"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_settings_gear"
+            android:tint="#CCFFFFFF" />
+
+        <ImageButton
+            android:id="@+id/fullscreen_btn_close"
+            android:layout_width="34dp"
+            android:layout_height="38dp"
+            android:background="?attr/selectableItemBackgroundBorderless"
+            android:contentDescription="@string/close"
+            android:padding="7dp"
+            android:scaleType="fitCenter"
+            android:src="@drawable/ic_close"
+            android:tint="#AAFFFFFF" />
+    </LinearLayout>
+
+    <!-- Main interactive graph surface + floating overlays -->
+    <FrameLayout
+        android:id="@+id/fullscreen_graph_container"
+        android:layout_width="match_parent"
+        android:layout_height="0dp"
+        android:layout_weight="1">
+
+        <com.weatherwidget.ui.FullscreenWeatherView
+            android:id="@+id/fullscreen_graph_view"
+            android:layout_width="match_parent"
+            android:layout_height="match_parent" />
+
+        <!-- Left / right edge nav arrows mirroring Desktop's NavArrow -->
+        <ImageButton
+            android:id="@+id/fullscreen_nav_left"
+            android:layout_width="36dp"
+            android:layout_height="96dp"
+            android:layout_gravity="start|center_vertical"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/nav_previous"
+            android:paddingStart="0dp"
+            android:paddingEnd="12dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_chevron_left_edge" />
+
+        <ImageButton
+            android:id="@+id/fullscreen_nav_right"
+            android:layout_width="36dp"
+            android:layout_height="96dp"
+            android:layout_gravity="end|center_vertical"
+            android:background="@android:color/transparent"
+            android:contentDescription="@string/nav_next"
+            android:paddingStart="12dp"
+            android:paddingEnd="0dp"
+            android:scaleType="centerInside"
+            android:src="@drawable/ic_chevron_right_edge" />
+
+        <!-- Transient / on-demand hourly fetch banner -->
+        <TextView
+            android:id="@+id/fullscreen_banner"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|center_horizontal"
+            android:layout_marginHorizontal="16dp"
+            android:layout_marginTop="8dp"
+            android:background="@drawable/bg_floating_card"
+            android:gravity="center"
+            android:paddingHorizontal="14dp"
+            android:paddingVertical="6dp"
+            android:textColor="#FFFFFFFF"
+            android:textSize="13sp"
+            android:visibility="gone" />
+
+        <!-- Empty / unconfigured state -->
+        <LinearLayout
+            android:id="@+id/fullscreen_empty_container"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center"
+            android:gravity="center"
+            android:orientation="vertical"
+            android:padding="24dp"
+            android:visibility="gone">
+
+            <TextView
+                android:id="@+id/fullscreen_empty_message"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:gravity="center"
+                android:textColor="#CCFFFFFF"
+                android:textSize="16sp" />
+
+            <Button
+                android:id="@+id/fullscreen_configure_button"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_marginTop="16dp"
+                android:text="@string/settings"
+                android:textAllCaps="false"
+                android:visibility="gone" />
+        </LinearLayout>
+
+        <!-- Floating inspection card (Now-dot station / 20m age / header source schedule) -->
+        <LinearLayout
+            android:id="@+id/fullscreen_floating_card"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="top|start"
+            android:background="@drawable/bg_floating_card"
+            android:elevation="6dp"
+            android:orientation="vertical"
+            android:paddingHorizontal="12dp"
+            android:paddingVertical="10dp"
+            android:visibility="gone" />
+
+        <!-- Months view "more history" hint -->
+        <TextView
+            android:id="@+id/fullscreen_more_history"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:layout_gravity="bottom"
+            android:background="#B3121212"
+            android:gravity="center"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp"
+            android:textColor="#93C5FD"
+            android:textSize="13sp"
+            android:visibility="gone" />
+    </FrameLayout>
+</LinearLayout>

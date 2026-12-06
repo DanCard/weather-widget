@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">事后预报防护：某个小时开始后（或今天的最低温在早上6点后／最高温在下午4点后），若此前最后一次预报不超过此时长，则保留它。若更旧或缺失，则使用开始后的第一次更新。用于测试的临时设置。</string>
     <string name="hindcast_guard_value">预报最长时效 %1$d 小时</string>
     <string name="hindcast_guard_off">关闭 — 过去的小时使用最新更新</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">全屏天气</string>
+    <string name="obs_age_title_just_now">观测时长: 0m (刚刚)</string>
+    <string name="obs_age_title">观测时长: %1$s</string>
+    <string name="obs_age_calculation">系统时间 %1$s − 观测时间 %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">上次获取: %1$s (不影响此计算)</string>
+    <string name="obs_age_next_fetch_countdown">下次观测获取: %1$s (%2$s 后)</string>
+    <string name="obs_age_next_fetch_due">下次观测获取: %1$s (即将执行)</string>
+    <string name="obs_age_next_fetch_paused">下次观测获取: 已暂停 (低电量 / 息屏)</string>
+    <string name="obs_age_body_generic">显示自最新气温观测记录以来经过的时间。粉色实线在该读数处结束，随后由预报曲线衔接。</string>
+    <string name="obs_age_body_single_station">显示自主要观测站 (%1$s) 最新气温读数以来经过的时间。粉色实线在该读数处结束，随后由预报衔接。</string>
+    <string name="obs_age_body_two_stations">显示自观测站 %1$s 和 %2$s 最新气温读数以来经过的时间。粉色实线在该读数处结束，随后由预报衔接。</string>
+    <string name="obs_age_body_many_stations">显示自观测站 %1$s、%2$s 及其他 %3$d 个站点最新读数以来经过的时间。粉色实线在该读数处结束，随后由预报衔接。</string>
+    <string name="schedule_section_observations">观测</string>
+    <string name="schedule_section_forecast">预报</string>
+    <string name="schedule_next_countdown">下次: %1$s (%2$s 后)</string>
+    <string name="schedule_next_due">下次: %1$s (现在)</string>
+    <string name="schedule_next_paused">下次: 已暂停 (低电量 / 息屏)</string>
+    <string name="schedule_next_unknown">下次: —</string>
+    <string name="schedule_last">上次: %1$s</string>
+    <string name="schedule_switch_hint">点击来源切换数据源</string>
 </resources>

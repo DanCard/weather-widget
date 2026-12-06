@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">Chặn dự báo hồi tố: khi một giờ đã bắt đầu (hoặc nhiệt độ thấp nhất hôm nay sau 6:00 / cao nhất sau 16:00), giữ dự báo cuối cùng được đưa ra trước đó nếu nó không cũ hơn mức này. Nếu cũ hơn hoặc không có, dùng lần cập nhật đầu tiên sau khi bắt đầu. Cài đặt tạm thời để thử nghiệm.</string>
     <string name="hindcast_guard_value">Tuổi dự báo tối đa %1$d giờ</string>
     <string name="hindcast_guard_off">Tắt — các giờ đã qua dùng lần cập nhật mới nhất</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Thời tiết toàn màn hình</string>
+    <string name="obs_age_title_just_now">Tuổi quan trắc: 0m (vừa xong)</string>
+    <string name="obs_age_title">Tuổi quan trắc: %1$s</string>
+    <string name="obs_age_calculation">Giờ hệ thống %1$s − Quan trắc %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Tải gần nhất: %1$s (không ảnh hưởng phép tính này)</string>
+    <string name="obs_age_next_fetch_countdown">Lần tải quan trắc tiếp theo: %1$s (sau %2$s)</string>
+    <string name="obs_age_next_fetch_due">Lần tải quan trắc tiếp theo: %1$s (đến hạn)</string>
+    <string name="obs_age_next_fetch_paused">Lần tải quan trắc tiếp theo: tạm dừng (pin yếu / tắt màn hình)</string>
+    <string name="obs_age_body_generic">Hiển thị thời gian đã trôi qua kể từ lần quan trắc nhiệt độ mới nhất. Đường màu hồng liền nét kết thúc tại điểm đó và đường dự báo tiếp nối.</string>
+    <string name="obs_age_body_single_station">Hiển thị thời gian từ lần đo mới nhất của trạm chính (%1$s). Đường màu hồng liền nét kết thúc tại đó và đường dự báo tiếp nối.</string>
+    <string name="obs_age_body_two_stations">Hiển thị thời gian từ các lần đo mới nhất của trạm %1$s và %2$s. Đường màu hồng liền nét kết thúc tại đó và đường dự báo tiếp nối.</string>
+    <string name="obs_age_body_many_stations">Hiển thị thời gian từ các lần đo mới nhất của trạm %1$s, %2$s và %3$d trạm khác. Đường màu hồng liền nét kết thúc tại đó và đường dự báo tiếp nối.</string>
+    <string name="schedule_section_observations">Quan trắc</string>
+    <string name="schedule_section_forecast">Dự báo</string>
+    <string name="schedule_next_countdown">Tiếp theo: %1$s (sau %2$s)</string>
+    <string name="schedule_next_due">Tiếp theo: %1$s (ngay bây giờ)</string>
+    <string name="schedule_next_paused">Tiếp theo: tạm dừng (pin yếu / tắt màn hình)</string>
+    <string name="schedule_next_unknown">Tiếp theo: —</string>
+    <string name="schedule_last">Gần nhất: %1$s</string>
+    <string name="schedule_switch_hint">Chạm vào nguồn để chuyển</string>
 </resources>

@@ -1879,6 +1879,27 @@
                 android:tint="#AAFFFFFF" />
         </FrameLayout>
 
+        <!-- Full-screen interactive viewer -->
+        <FrameLayout
+            android:id="@+id/fullscreen_touch_zone"
+            android:layout_width="24dp"
+            android:layout_height="48dp"
+            android:background="@android:color/transparent"
+            android:clickable="true"
+            android:focusable="true"
+            android:visibility="gone">
+            <ImageView
+                android:id="@+id/fullscreen_icon"
+                android:layout_width="wrap_content"
+                android:layout_height="wrap_content"
+                android:layout_gravity="center"
+                android:layout_marginTop="-10dp"
+                android:paddingTop="-4dp"
+                android:src="@drawable/ic_fullscreen"
+                android:contentDescription="@string/fullscreen_open"
+                android:tint="#AAFFFFFF" />
+        </FrameLayout>
+
     </LinearLayout>
 
     <!-- Dual-source toggle touch target — overlay covers the ‖ glyph drawn into the

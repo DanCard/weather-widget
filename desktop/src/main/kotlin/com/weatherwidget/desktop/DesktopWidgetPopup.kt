@@ -1,7 +1,10 @@
 package com.weatherwidget.desktop
 
+import com.weatherwidget.shared.months.MonthsSpan
 import com.weatherwidget.shared.months.MonthsZoomAction
 import com.weatherwidget.shared.months.MonthsZoomController
+import com.weatherwidget.shared.ui.InteractiveWeatherController
+import com.weatherwidget.shared.ui.InteractiveWeatherState
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -279,57 +282,38 @@ internal fun WidgetPopup(
                         }
                     } else if (isHourly) {
                         Box(modifier = Modifier.fillMaxWidth().weight(1f).testTag("hourly_temperature_surface")) {
-                            // Shared scroll-zoom + drag-pan handlers for all three hourly graphs.
+                            // Shared scroll-zoom + drag-pan handlers for all three hourly graphs (delegated to :shared InteractiveWeatherController).
+                            val interactiveState = config.toInteractiveState()
+                            val applyInteractive: (InteractiveWeatherState) -> Unit = { next ->
+                                val updated = config.withInteractiveState(next)
+                                if (updated != config) onUpdateConfig(updated)
+                            }
                             val handleZoomScroll: (Float, Int) -> Unit = { deltaZoom, cursorOffset ->
-                                val newFactor = (config.zoomFactor + deltaZoom).coerceIn(0f, 1f)
-                                if (newFactor != config.zoomFactor) {
-                                    // Zooming in re-centers on the cursor; zooming out keeps the current center.
-                                    val newOffset = if (deltaZoom < 0f) {
-                                        cursorOffset.coerceIn(NavigationUtils.MIN_HOURLY_OFFSET, NavigationUtils.MAX_HOURLY_OFFSET)
-                                    } else {
-                                        config.hourlyOffset
-                                    }
-                                    onUpdateConfig(config.copy(zoomFactor = newFactor, hourlyOffset = newOffset))
-                                }
+                                applyInteractive(InteractiveWeatherController.zoomHourly(interactiveState, deltaZoom, cursorOffset))
                             }
                             val handlePan: (Int) -> Unit = { deltaHours ->
-                                val newOffset = (config.hourlyOffset + deltaHours).coerceIn(NavigationUtils.MIN_HOURLY_OFFSET, NavigationUtils.MAX_HOURLY_OFFSET)
-                                if (newOffset != config.hourlyOffset) {
-                                    onUpdateConfig(config.copy(hourlyOffset = newOffset))
-                                }
+                                applyInteractive(InteractiveWeatherController.panHourly(interactiveState, deltaHours))
                             }
-                            // Body-tap zoom toggle, shared by all three hourly graphs: advance one zoom
-                            // stage, matching Android, and re-center on the tapped hour. The cycle is
-                            // WIDE↔NARROW, or WIDE→NARROW→TWO_DAY→WIDE when the 2-day setting is on.
-                            //
-                            // The snap is deliberately ungated: the wheel can park the view at a
-                            // multi-day span even with the setting off, and snapping that to TWO_DAY is
-                            // what lets the next() below return it to WIDE in a single click.
                             val handleToggleZoom: (Int) -> Unit = { clickedOffset ->
-                                val current = ZoomStage.nearestByTotalSpan(
-                                    DesktopGraphUtils.totalSpanHoursFor(config.zoomFactor),
-                                    config.settings.narrowZoomSpanHours,
-                                )
-                                val next = current.next(config.settings.multiDayZoomEnabled)
-                                onUpdateConfig(
-                                    config.copy(
-                                        zoomFactor = DesktopGraphUtils.zoomFactorForStage(
-                                            next,
-                                            config.settings.narrowZoomSpanHours,
-                                        ),
-                                        hourlyOffset = clickedOffset.coerceIn(NavigationUtils.MIN_HOURLY_OFFSET, NavigationUtils.MAX_HOURLY_OFFSET),
-                                    )
+                                applyInteractive(
+                                    InteractiveWeatherController.toggleHourlyZoomStage(
+                                        state = interactiveState,
+                                        tappedOffsetHours = clickedOffset,
+                                        narrowSpanHours = config.settings.narrowZoomSpanHours,
+                                        multiDayZoomEnabled = config.settings.multiDayZoomEnabled,
+                                    ),
                                 )
                             }
                             // ←/→ pan the hourly window by the same nav-jump the arrow buttons use.
                             SideEffect {
                                 onRegisterArrowKeyHandler { left ->
-                                    val jump = DesktopGraphUtils.navJumpHours(config.zoomFactor)
-                                    if (left && config.hourlyOffset > NavigationUtils.MIN_HOURLY_OFFSET) {
-                                        handlePan(-jump); true
-                                    } else if (!left && config.hourlyOffset < NavigationUtils.MAX_HOURLY_OFFSET) {
-                                        handlePan(jump); true
-                                    } else false
+                                    val next = InteractiveWeatherController.navHourly(interactiveState, if (left) -1 else 1)
+                                    if (next != interactiveState) {
+                                        applyInteractive(next)
+                                        true
+                                    } else {
+                                        false
+                                    }
                                 }
                             }
                             // Whenever zoom or pan changes, ask for deeper history if the left edge of the
@@ -380,9 +364,7 @@ internal fun WidgetPopup(
                                 }
                             }
                             LaunchedEffect(config.zoomFactor, config.hourlyOffset) {
-                                val earliestVisibleHoursBack =
-                                    DesktopGraphUtils.backHoursFor(config.zoomFactor) - config.hourlyOffset
-                                onNeedHistory(earliestVisibleHoursBack)
+                                onNeedHistory(InteractiveWeatherController.earliestVisibleHoursBack(config.toInteractiveState()))
                             }
                             if (config.viewMode == ViewMode.CLOUD_COVER) {
                                 CloudCoverGraph(
@@ -597,16 +579,18 @@ internal fun WidgetPopup(
                                 }
                             }
 
-                            // Snap-step horizontal drag → day offset; direction-gated by the same bounds
-                            // the nav arrows use. A fast flick may emit >1 step; over-panning a column or
-                            // two is harmless (model tolerates empty edge columns) and self-heals next gesture.
+                            // Snap-step horizontal drag → day offset; delegated to :shared InteractiveWeatherController.
+                            val dailyInteractive = config.toInteractiveState()
                             val handleDailyPan: (Int) -> Unit = { steps ->
-                                val blocked = (steps < 0 && !dailyState.canNavigateLeft) ||
-                                    (steps > 0 && !dailyState.canNavigateRight)
-                                if (!blocked) {
-                                    val target = dailyState.clampedDateOffset + steps
-                                    if (target != config.dateOffset) onUpdateConfig(config.copy(dateOffset = target))
-                                }
+                                val next = InteractiveWeatherController.panDaily(
+                                    state = dailyInteractive,
+                                    steps = steps,
+                                    canNavigateLeft = dailyState.canNavigateLeft,
+                                    canNavigateRight = dailyState.canNavigateRight,
+                                    clampedDateOffset = dailyState.clampedDateOffset,
+                                )
+                                val updated = config.withInteractiveState(next)
+                                if (updated != config) onUpdateConfig(updated)
                             }
                             // Months view (line-graph zoom-out): the shared zoom rules decide; this only
                             // maps their actions onto config.
@@ -621,21 +605,22 @@ internal fun WidgetPopup(
                             // Scroll-wheel zoom → extra history days; clamped to model-computed bounds.
                             // Out past the densest daily view (or the end of its history) → months view.
                             val handleDailyZoom: (Int) -> Unit = { delta ->
-                                val zoomOutAction = if (delta > 0) {
-                                    MonthsZoomController.dailyZoomOut(
+                                when (
+                                    val res = InteractiveWeatherController.zoomDaily(
+                                        state = dailyInteractive,
+                                        delta = delta,
                                         graphWidthDp = maxWidth.value,
                                         columns = dailyState.days.size,
-                                        canAddColumn = dailyState.canZoomOut,
+                                        canZoomOut = dailyState.canZoomOut,
+                                        canZoomIn = dailyState.canZoomIn,
+                                        clampedExtraHistory = dailyState.clampedExtraHistory,
                                         rightEdge = dailyState.days.lastOrNull()?.date ?: monthsToday,
                                     )
-                                } else null
-                                val blocked = (delta < 0 && !dailyState.canZoomIn)
-                                if (zoomOutAction is MonthsZoomAction.OpenMonths) {
-                                    applyMonthsAction(zoomOutAction)
-                                } else if (!blocked) {
-                                    val target = (dailyState.clampedExtraHistory + delta).coerceAtLeast(0)
-                                    if (target != config.dailyExtraHistory) {
-                                        onUpdateConfig(config.copy(dailyExtraHistory = target))
+                                ) {
+                                    is InteractiveWeatherController.DailyZoomResult.OpenMonths -> applyMonthsAction(res.action)
+                                    is InteractiveWeatherController.DailyZoomResult.Updated -> {
+                                        val updated = config.withInteractiveState(res.state)
+                                        if (updated != config) onUpdateConfig(updated)
                                     }
                                 }
                             }
@@ -1145,3 +1130,27 @@ private fun CenteredMessage(text: String, fontSize: androidx.compose.ui.unit.Tex
         Text(text, style = MaterialTheme.typography.bodyMedium, fontSize = fontSize)
     }
 }
+
+internal fun DesktopConfig.toInteractiveState(): InteractiveWeatherState =
+    InteractiveWeatherState(
+        viewMode = viewMode,
+        monthsView = monthsView,
+        monthsSpan = MonthsSpan.fromMonths(monthsSpan),
+        monthsEnd = monthsEnd?.let { runCatching { LocalDate.parse(it) }.getOrNull() },
+        dateOffset = dateOffset,
+        dailyExtraHistory = dailyExtraHistory,
+        hourlyOffset = hourlyOffset,
+        zoomFactor = zoomFactor,
+    )
+
+internal fun DesktopConfig.withInteractiveState(state: InteractiveWeatherState): DesktopConfig =
+    copy(
+        viewMode = state.viewMode,
+        monthsView = state.monthsView,
+        monthsSpan = state.monthsSpan.months,
+        monthsEnd = state.monthsEnd?.toString(),
+        dateOffset = state.dateOffset,
+        dailyExtraHistory = state.dailyExtraHistory,
+        hourlyOffset = state.hourlyOffset,
+        zoomFactor = state.zoomFactor,
+    )

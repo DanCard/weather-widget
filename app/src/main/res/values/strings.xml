@@ -605,4 +605,26 @@
     <string name="hindcast_guard_description" formatted="false">Hindcast guard: once an hour has started (or today\'s low after 6 AM, high after 4 PM), keep the last forecast made before it if it is at most this old. If it is older or missing, the first fetch after the start is used. Temporary setting for testing.</string>
     <string name="hindcast_guard_value">Max forecast age %1$d h</string>
     <string name="hindcast_guard_off">Off — past hours take the newest fetch</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">Full-screen weather</string>
+    <string name="obs_age_title_just_now">Observation age: 0m (just now)</string>
+    <string name="obs_age_title">Observation age: %1$s</string>
+    <string name="obs_age_calculation">System time %1$s − Observed %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">Last fetched: %1$s (does not affect this calculation)</string>
+    <string name="obs_age_next_fetch_countdown">Next observation fetch: %1$s (in %2$s)</string>
+    <string name="obs_age_next_fetch_due">Next observation fetch: %1$s (due now)</string>
+    <string name="obs_age_next_fetch_paused">Next observation fetch: paused (low battery / screen off)</string>
+    <string name="obs_age_body_generic">This shows how much time has passed since the latest temperature observation was recorded. The solid pink observed line ends at that reading (the white-and-pink dot), and the forecast line takes over from there to NOW and into the future.</string>
+    <string name="obs_age_body_single_station">This shows how much time has passed since the latest temperature reading from the dominant station (%1$s). The solid pink observed line ends at that reading (the white-and-pink dot), and the forecast line takes over from there to NOW and into the future.</string>
+    <string name="obs_age_body_two_stations">This shows how much time has passed since the latest temperature readings from stations %1$s and %2$s. The solid pink observed line ends at that reading (the white-and-pink dot), and the forecast line takes over from there to NOW and into the future.</string>
+    <string name="obs_age_body_many_stations">This shows how much time has passed since the latest temperature readings from stations %1$s, %2$s, and %3$d more. The solid pink observed line ends at that reading (the white-and-pink dot), and the forecast line takes over from there to NOW and into the future.</string>
+    <string name="schedule_section_observations">Observations</string>
+    <string name="schedule_section_forecast">Forecast</string>
+    <string name="schedule_next_countdown">Next: %1$s (in %2$s)</string>
+    <string name="schedule_next_due">Next: %1$s (due now)</string>
+    <string name="schedule_next_paused">Next: paused (low battery / screen off)</string>
+    <string name="schedule_next_unknown">Next: —</string>
+    <string name="schedule_last">Last: %1$s</string>
+    <string name="schedule_switch_hint">Tap source pill to switch source</string>
 </resources>

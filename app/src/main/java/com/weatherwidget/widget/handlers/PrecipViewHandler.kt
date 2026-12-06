@@ -320,6 +320,7 @@ object PrecipViewHandler {
                 forwardHours = zoom.forwardHours,
                 today = LocalDateTime.now().toLocalDate(),
             ),
+            fullscreen = !isIconWidth,
         )
 
         val headerResult = HourlyHeaderBinder.bindHourlyHeader(
@@ -359,6 +360,18 @@ object PrecipViewHandler {
             currentViewMode = com.weatherwidget.widget.ViewMode.PRECIPITATION,
             scale = buttonScale,
         )
+        if (fit.fullscreenShown) {
+            setupFullscreenShortcut(
+                context = context,
+                views = views,
+                appWidgetId = appWidgetId,
+                viewMode = com.weatherwidget.widget.ViewMode.PRECIPITATION,
+                displaySource = displaySource,
+                hourlyOffset = stateManager.getHourlyOffset(appWidgetId),
+                zoomStage = zoom.stage,
+                scale = buttonScale,
+            )
+        }
 
         // Setup API toggle (skipped at 1 icon wide — target is hidden)
         if (!isIconWidth) {

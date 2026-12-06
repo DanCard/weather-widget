@@ -206,6 +206,10 @@ class WeatherRepository
         suspend fun nextForecastDue(latitude: Double, longitude: Double, fetchContext: com.weatherwidget.widget.ForecastFetchContext) =
             forecastRepository.nextForecastDue(latitude, longitude, fetchContext)
 
+        /** [ForecastRepository.forecastDueBySource]. */
+        suspend fun forecastDueBySource(latitude: Double, longitude: Double, fetchContext: com.weatherwidget.widget.ForecastFetchContext) =
+            forecastRepository.forecastDueBySource(latitude, longitude, fetchContext)
+
         /** The month-wide daily-history passes, once a day on a charger (DailyHistoryRun.upkeepIfDue). */
         suspend fun dailyHistoryUpkeepIfDue(latitude: Double, longitude: Double, isCharging: Boolean) =
             forecastRepository.dailyHistoryUpkeepIfDue(latitude, longitude, isCharging)

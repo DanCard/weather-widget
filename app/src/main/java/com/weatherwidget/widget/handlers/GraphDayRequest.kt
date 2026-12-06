@@ -50,4 +50,6 @@ data class GraphDayRequest(
         ?: com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     /** What radar saw per date (shared RadarRain.dayNightByDate), as desktop's daily model. */
     val radarByDate: Map<LocalDate, com.weatherwidget.shared.radar.RadarRain.DayNight> = emptyMap(),
+    /** Extra history days prepended on the left when zoomed out in full-screen daily mode. */
+    val extraHistoryDays: Int = 0,
 )

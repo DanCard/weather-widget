@@ -492,6 +492,23 @@ tests.
 The desktop popup mirrors the shared views and state but uses Compose and desktop navigation/window
 hosts. Settings and behavior changes normally require both platform UIs.
 
+Android also ships a full-screen interactive viewer (`FullscreenWidgetActivity` + `FullscreenWeatherView`
++ `FullscreenOverlayCardBuilder`, opened directly from `MainActivity` or from the optional lowest-priority
+`HeaderButton.FULLSCREEN` expand icon on the home-screen widget; `plans/261206-fullscreen-interactive-widget-desktop-parity.md`)
+for desktop interactive parity on touch devices. Both desktop (`DesktopWidgetPopup`, `NowDotStationsPopup`,
+`CloudCoverGraph`, `PrecipitationGraph`) and Android full-screen share the pure `:shared` interactive
+modules:
+- `HourlyZoomCurve`: continuous `zoomFactor in 0f..1f` span curve (~4 h tight to 30 d back / 7 d forward),
+  anchored to `ZoomStage` (`NARROW`, `WIDE`, `TWO_DAY`).
+- `InteractiveWeatherState` & `InteractiveWeatherController`: pan, continuous zoom, body-tap `ZoomStage`
+  cycling, history-biased daily zoom-out with seamless `DAILY ↔ MONTHS` transitions (`MonthsZoomController`),
+  header tap routing, Home, and Back rules.
+- `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, and `RadarStripHitTest`: shared
+  hit-testing, station selection, scrub-readout clamping, and floating overlay placement (Now-dot nearest
+  official station card, live 1-second `20m` observation age card, live 1-second header source schedule
+  card backed on Android by `AndroidFetchScheduleReader` → `FetchScheduleSnapshot`, Cloud Cover scrub pill,
+  and Precipitation inline radar-strip shower detail pill).
+
 ## Desktop process model
 
 The packaged desktop app uses a long-lived daemon and an ephemeral UI process:

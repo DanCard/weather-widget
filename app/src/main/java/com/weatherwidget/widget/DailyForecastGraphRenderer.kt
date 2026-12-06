@@ -252,6 +252,16 @@ object DailyForecastGraphRenderer {
         val highIsClimateNormal: Boolean = false,
     ) : CloudCoverDiagnosticRow, PriorBarDiagnosticRow
 
+    /** Drawn column hit-test box for direct touch routing in full-screen mode. */
+    data class DailyColumnHitBox(
+        val date: java.time.LocalDate,
+        val leftPx: Float,
+        val rightPx: Float,
+        val midYPx: Float,
+        val bottomBandTopPx: Float,
+        val iconRes: Int? = null,
+    )
+
     fun renderGraph(
         context: Context,
         days: List<DayData>,
@@ -274,6 +284,7 @@ object DailyForecastGraphRenderer {
         todayOverlayData: TodayOverlayRenderData? = null,
         useCelsius: Boolean,
         errorRetryAtMs: Long? = null,
+        onColumnsPlaced: ((List<DailyColumnHitBox>) -> Unit)? = null,
     ): DailyGraphRenderResult {
         job?.ensureActive()
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -409,6 +420,22 @@ object DailyForecastGraphRenderer {
             if (day.isToday) todayColumnBounds = drawnColumnBounds
             columnBoundsByColumn[columnIndex] = drawnColumnBounds
         }
+        onColumnsPlaced?.invoke(
+            normalized.days.map { nd ->
+                val colIdx = nd.resolvedColumn
+                val left = layout.columnLefts[colIdx]
+                val right = left + layout.columnWidth(colIdx)
+                val bottomTop = columnBoundsByColumn[colIdx]?.icon?.top ?: (heightPx * 0.72f)
+                DailyColumnHitBox(
+                    date = nd.day.date,
+                    leftPx = left,
+                    rightPx = right,
+                    midYPx = heightPx / 2f,
+                    bottomBandTopPx = bottomTop,
+                    iconRes = nd.day.iconRes,
+                )
+            },
+        )
         // Second pass: night rain labels sit between two columns, so they are placed once both
         // neighbours' low labels and icons are drawn.
         DailyForecastRainLabelRenderer.drawNightRainLabels(

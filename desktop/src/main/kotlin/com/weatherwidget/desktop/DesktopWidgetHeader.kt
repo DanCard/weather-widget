@@ -455,6 +455,7 @@ internal fun WidgetHeader(
                     HeaderButton.COMPARISON -> {
                         { onOpenComparison(if (!isHourly && todayInView) LocalDate.now() else targetHour.toLocalDate()) }
                     }
+                    HeaderButton.FULLSCREEN -> ({})
                 }
                 fun onSecondaryClick(button: HeaderButton): (() -> Unit)? = when (button) {
                     HeaderButton.GRAPH_SELECTOR -> {
@@ -543,6 +544,7 @@ internal fun headerButtonTag(button: HeaderButton, isHourly: Boolean): String = 
     HeaderButton.GRAPH_SELECTOR -> "graph_selector"
     HeaderButton.MONTHS -> "open_months_view_daily"
     HeaderButton.COMPARISON -> if (isHourly) "open_forecast_comparison" else "open_forecast_comparison_daily"
+    HeaderButton.FULLSCREEN -> "open_fullscreen"
 }
 
 /** One header button's icon, drawn centred in its zone (the zone is the click target). */
@@ -596,6 +598,7 @@ private fun HeaderButtonGlyph(
             tint = Color.White.copy(alpha = 0.6f),
             modifier = iconModifier,
         )
+        HeaderButton.FULLSCREEN -> Unit
     }
 }
 

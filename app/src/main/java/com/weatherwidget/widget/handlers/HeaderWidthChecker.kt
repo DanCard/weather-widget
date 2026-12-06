@@ -73,6 +73,7 @@ object HeaderWidthChecker {
         baseButtons: Int,
         wantHome: Boolean,
         wantMonths: Boolean,
+        wantFullscreen: Boolean = false,
         /** All enabled sources' labels so rightCluster (and button positions) stay pinned across API toggles. */
         allApiSourceLabels: List<String> = emptyList(),
     ): HeaderFit.Measured {
@@ -98,6 +99,7 @@ object HeaderWidthChecker {
             baseButtons = baseButtons,
             wantHome = wantHome,
             wantMonths = wantMonths,
+            wantFullscreen = wantFullscreen,
             buttonWidth = dpToPx(context, centerIconZoneWidthDp(widthDp)),
             minButtonWidth = dpToPx(context, minCenterIconZoneWidthDp()),
         )

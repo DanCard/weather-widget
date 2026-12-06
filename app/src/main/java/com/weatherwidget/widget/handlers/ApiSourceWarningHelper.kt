@@ -145,6 +145,8 @@ object ApiSourceWarningHelper {
         views.setViewVisibility(R.id.weather_stations_touch_zone, View.GONE)
         views.setViewVisibility(R.id.graph_selector_icon, View.GONE)
         views.setViewVisibility(R.id.graph_selector_touch_zone, View.GONE)
+        views.setViewVisibility(R.id.fullscreen_icon, View.GONE)
+        views.setViewVisibility(R.id.fullscreen_touch_zone, View.GONE)
         HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, false)
         views.setOnClickPendingIntent(
             R.id.widget_warning_container,

@@ -106,40 +106,32 @@ object DesktopMonthsModel {
         dimensions: DesktopWidgetDimensions,
     ): DesktopConfig {
         val skipYesterday = NavigationUtils.shouldSkipYesterday(dimensions.cols)
-        fun columnsAt(extraHistory: Int) = { offset: Int ->
+        val next = com.weatherwidget.shared.ui.InteractiveWeatherController.applyMonthsAction(
+            state = config.toInteractiveState(),
+            action = action,
+            today = today,
+            skipYesterday = skipYesterday,
+        ) { extraHistory, offset ->
             DesktopDailyForecastModel.displayColumns(
                 config.copy(dateOffset = offset, dailyExtraHistory = extraHistory), dimensions, today,
             )
         }
-        return when (action) {
-            MonthsZoomAction.None, MonthsZoomAction.AddHistoryColumn -> config
-            is MonthsZoomAction.OpenMonths ->
-                config.copy(monthsView = true, monthsSpan = action.span.months, monthsEnd = action.endDate.toString())
-            is MonthsZoomAction.SetSpan -> config.copy(monthsSpan = action.span.months)
-            // Back in: keep the zoom-out history the user scrolled through; only the right edge moves
-            // (zoom-out history is prepended on the left, so it never moves the right edge).
-            is MonthsZoomAction.BackToDaily -> config.copy(
-                monthsView = false,
-                dateOffset = MonthsDailyJump.offsetWithRightEdge(
-                    action.rightEdge, today, skipYesterday, columnsAt(config.dailyExtraHistory),
-                ),
-            )
-            is MonthsZoomAction.OpenDaily -> config.copy(
-                monthsView = false,
-                dailyExtraHistory = 0,
-                dateOffset = MonthsDailyJump.offsetCentring(action.date, today, skipYesterday, columnsAt(0)),
-            )
-        }
+        return config.withInteractiveState(next)
     }
 
     /** Pans by [days], clamped to the data. */
     fun pan(config: DesktopConfig, state: DesktopMonthsState, days: Int): DesktopConfig {
-        val end = MonthsViewport.pan(state.window.end, days, state.span, state.bounds)
-        return if (end == state.window.end) config else config.copy(monthsEnd = end.toString())
+        val next = com.weatherwidget.shared.ui.InteractiveWeatherController.panMonths(
+            state = config.toInteractiveState(),
+            currentWindowEnd = state.window.end,
+            days = days,
+            bounds = state.bounds,
+        )
+        return config.withInteractiveState(next)
     }
 
     /** Days the ←/→ keys and nav arrows move the view. */
-    const val KEY_PAN_DAYS = 7
+    const val KEY_PAN_DAYS = com.weatherwidget.shared.ui.InteractiveWeatherController.MONTHS_KEY_PAN_DAYS
 }
 
 /**

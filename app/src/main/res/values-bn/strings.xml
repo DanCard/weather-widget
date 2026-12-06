@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">হিন্ডকাস্ট সুরক্ষা: একটি ঘণ্টা শুরু হলে (বা সকাল ৬টার পর আজকের সর্বনিম্ন / বিকেল ৪টার পর সর্বোচ্চ), তার আগে করা শেষ পূর্বাভাসটি রাখা হয় যদি তা এর চেয়ে পুরোনো না হয়। পুরোনো বা অনুপস্থিত হলে শুরুর পরের প্রথম আপডেট ব্যবহৃত হয়। পরীক্ষার জন্য অস্থায়ী সেটিং।</string>
     <string name="hindcast_guard_value">পূর্বাভাসের সর্বোচ্চ বয়স %1$d ঘ</string>
     <string name="hindcast_guard_off">বন্ধ — অতীত ঘণ্টাগুলো নতুনতম আপডেট নেয়</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">পূর্ণ-স্ক্রিন আবহাওয়া</string>
+    <string name="obs_age_title_just_now">পর্যবেক্ষণের বয়স: 0m (এইমাত্র)</string>
+    <string name="obs_age_title">পর্যবেক্ষণের বয়স: %1$s</string>
+    <string name="obs_age_calculation">সিস্টেম সময় %1$s − পর্যবেক্ষণ %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">শেষ সংগ্রহ: %1$s (এই হিসাবে প্রভাব ফেলে না)</string>
+    <string name="obs_age_next_fetch_countdown">পরবর্তী পর্যবেক্ষণ: %1$s (%2$s পর)</string>
+    <string name="obs_age_next_fetch_due">পরবর্তী পর্যবেক্ষণ: %1$s (এখনই)</string>
+    <string name="obs_age_next_fetch_paused">পরবর্তী পর্যবেক্ষণ: বিরত (কম ব্যাটারি / স্ক্রিন বন্ধ)</string>
+    <string name="obs_age_body_generic">সর্বশেষ তাপমাত্রা পর্যবেক্ষণের পর কত সময় পেরিয়েছে তা দেখায়। গোলাপি রেখাটি সেই পাঠে শেষ হয় এবং এরপর পূর্বাভাস শুরু হয়।</string>
+    <string name="obs_age_body_single_station">প্রধান স্টেশন (%1$s) থেকে সর্বশেষ পাঠের পর কত সময় পেরিয়েছে তা দেখায়। গোলাপি রেখাটি সেখানে শেষ হয় এবং এরপর পূর্বাভাস শুরু হয়।</string>
+    <string name="obs_age_body_two_stations">%1$s এবং %2$s স্টেশনের সর্বশেষ পাঠের পর কত সময় পেরিয়েছে তা দেখায়। গোলাপি রেখাটি সেখানে শেষ হয় এবং এরপর পূর্বাভাস শুরু হয়।</string>
+    <string name="obs_age_body_many_stations">%1$s, %2$s এবং আরও %3$dটি স্টেশনের সর্বশেষ পাঠের পর কত সময় পেরিয়েছে তা দেখায়। গোলাপি রেখাটি সেখানে শেষ হয় এবং এরপর পূর্বাভাস শুরু হয়।</string>
+    <string name="schedule_section_observations">পর্যবেক্ষণ</string>
+    <string name="schedule_section_forecast">পূর্বাভাস</string>
+    <string name="schedule_next_countdown">পরবর্তী: %1$s (%2$s পর)</string>
+    <string name="schedule_next_due">পরবর্তী: %1$s (এখনই)</string>
+    <string name="schedule_next_paused">পরবর্তী: বিরত (কম ব্যাটারি / স্ক্রিন বন্ধ)</string>
+    <string name="schedule_next_unknown">পরবর্তী: —</string>
+    <string name="schedule_last">শেষ: %1$s</string>
+    <string name="schedule_switch_hint">উৎস বদলাতে ট্যাপ করুন</string>
 </resources>

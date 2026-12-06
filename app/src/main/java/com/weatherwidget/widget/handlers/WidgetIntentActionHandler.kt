@@ -271,6 +271,7 @@ internal object WidgetIntentActionHandler {
         RESET(SourceViewTrigger.HOME, "reset_source", "reset_source_stale", "RESET_SOURCE", "widget_reset_source"),
         COMPARISON(SourceViewTrigger.COMPARISON, "toggle_api", "toggle_api_stale", "TOGGLE_API", "comparison_source"),
         OBSERVATIONS(SourceViewTrigger.OBSERVATIONS, "toggle_api", "toggle_api_stale", "TOGGLE_API", "observations_source"),
+        FULLSCREEN(SourceViewTrigger.TOGGLE, "toggle_api", "toggle_api_stale", "TOGGLE_API", "fullscreen_source"),
     }
 
     /**
@@ -285,7 +286,7 @@ internal object WidgetIntentActionHandler {
         kind: SwitchKind,
         target: WeatherSource,
     ) {
-        require(kind == SwitchKind.COMPARISON || kind == SwitchKind.OBSERVATIONS) { "not a screen switch: $kind" }
+        require(kind == SwitchKind.COMPARISON || kind == SwitchKind.OBSERVATIONS || kind == SwitchKind.FULLSCREEN) { "not a screen switch: $kind" }
         val startMs = SystemClock.elapsedRealtime()
         val stateManager = WidgetStateManager(context)
         switchSource(context, appWidgetId, repository, startMs, kind) {

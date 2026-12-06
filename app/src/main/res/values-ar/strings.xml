@@ -582,4 +582,26 @@
     <string name="hindcast_guard_description" formatted="false">حماية التنبؤ اللاحق: بعد بدء ساعة (أو صغرى اليوم بعد 6 ص / كبرى اليوم بعد 4 م) يُحتفظ بآخر توقع صدر قبلها إذا لم يتجاوز عمره هذا الحد. إذا كان أقدم أو مفقودًا يُستخدم أول تحديث بعد البدء. إعداد مؤقت للاختبار.</string>
     <string name="hindcast_guard_value">أقصى عمر للتوقع %1$d س</string>
     <string name="hindcast_guard_off">متوقف — الساعات الماضية تأخذ أحدث تحديث</string>
+
+    <!-- Full-screen interactive viewer & inspection cards -->
+    <string name="fullscreen_open">الطقس بملء الشاشة</string>
+    <string name="obs_age_title_just_now">عمر الرصد: 0m (الآن)</string>
+    <string name="obs_age_title">عمر الرصد: %1$s</string>
+    <string name="obs_age_calculation">وقت النظام %1$s − وقت الرصد %2$s = %3$s</string>
+    <string name="obs_age_last_fetched">آخر جلب: %1$s (لا يؤثر في هذا الحساب)</string>
+    <string name="obs_age_next_fetch_countdown">جلب الرصد التالي: %1$s (خلال %2$s)</string>
+    <string name="obs_age_next_fetch_due">جلب الرصد التالي: %1$s (الآن)</string>
+    <string name="obs_age_next_fetch_paused">جلب الرصد التالي: متوقف (بطارية منخفضة / الشاشة مطفأة)</string>
+    <string name="obs_age_body_generic">يعرض الوقت المنقضي منذ آخر رصد مسجل لدرجة الحرارة. ينتهي الخط الوردي المتصل عند تلك القراءة ثم يكمل خط التوقعات.</string>
+    <string name="obs_age_body_single_station">يعرض الوقت المنقضي منذ آخر قراءة لدرجة الحرارة من المحطة الرئيسية (%1$s). ينتهي الخط الوردي عندها ثم يكمل خط التوقعات.</string>
+    <string name="obs_age_body_two_stations">يعرض الوقت المنقضي منذ آخر قراءات من المحطتين %1$s و%2$s. ينتهي الخط الوردي عندها ثم يكمل خط التوقعات.</string>
+    <string name="obs_age_body_many_stations">يعرض الوقت المنقضي منذ آخر قراءات من المحطات %1$s و%2$s و%3$d أخرى. ينتهي الخط الوردي عندها ثم يكمل خط التوقعات.</string>
+    <string name="schedule_section_observations">الرصد</string>
+    <string name="schedule_section_forecast">التوقعات</string>
+    <string name="schedule_next_countdown">التالي: %1$s (خلال %2$s)</string>
+    <string name="schedule_next_due">التالي: %1$s (الآن)</string>
+    <string name="schedule_next_paused">التالي: متوقف (بطارية منخفضة / الشاشة مطفأة)</string>
+    <string name="schedule_next_unknown">التالي: —</string>
+    <string name="schedule_last">الأخير: %1$s</string>
+    <string name="schedule_switch_hint">اضغط على المصدر للتبديل</string>
 </resources>
