@@ -111,6 +111,17 @@ data class BlendObservationResult(
     val breakdowns: List<BlendBreakdown> = emptyList(),
     /** Latest dominant contribution at/before the requested cutoff; null unless requested. */
     val latestDominantContribution: DominantBlend? = null,
+    /**
+     * Per emitted timestamp, the non-synthetic dominant contributor's own reading timestamp
+     * (`anchorTs`). Independent of `nowMs`, so `BlendSeriesCache` stays cacheable while
+     * `ActualsAggregator` anchors current observations to the dominant station's latest reading.
+     */
+    val dominantReadingMsByTimestamp: Map<Long, Long> = emptyMap(),
+    /**
+     * Per emitted timestamp (at/before `captureLatestDominantAtOrBeforeMs`), the dominant
+     * contribution; empty unless `captureLatestDominantAtOrBeforeMs` was requested.
+     */
+    val dominantByTimestamp: Map<Long, DominantBlend> = emptyMap(),
 )
 
 data class ActualTemperatureSeriesResult(
@@ -409,6 +420,8 @@ object ActualTemperatureSeriesBuilder {
             }
         val breakdowns = if (captureBreakdowns > 0) ArrayDeque<BlendBreakdown>() else null
         var latestDominantContribution: DominantBlend? = null
+        val dominantReadingMsByTimestamp = linkedMapOf<Long, Long>()
+        val dominantByTimestamp = if (captureLatestDominantAtOrBeforeMs != null) linkedMapOf<Long, DominantBlend>() else null
         val timePattern = if (onBlendDebug != null) DateTimeFormatter.ofPattern("HH:mm") else null
         // Dominance is per LOCAL day of the raw readings, so the daily aggregate (day-only obs)
         // and the hourly graph (multi-day context window) compute the same dominant station and
@@ -443,7 +456,7 @@ object ActualTemperatureSeriesBuilder {
                     val isPersonal = resolved.stationType.isDiscounted
                     val isSynthetic = ObservationSourceMatcher.isSyntheticBackfillStation(stationId, displaySourceId)
                     if (isSynthetic) syntheticStationIds.add(stationId)
-                    candidates.add(DecayBlendInput(resolved.distanceKm, resolved.temperature, ageMs, isPersonal, isSynthetic))
+                    candidates.add(DecayBlendInput(resolved.distanceKm, resolved.temperature, ageMs, isPersonal, isSynthetic, resolved.anchorTs))
                     captureMeta?.add(
                         ContributionMeta(
                             stationId = stationId,
@@ -529,17 +542,21 @@ object ActualTemperatureSeriesBuilder {
                         api = displaySourceId,
                     ),
                 )
-                if (
-                    captureLatestDominantAtOrBeforeMs != null &&
-                    targetTs <= captureLatestDominantAtOrBeforeMs &&
-                    captureMeta != null
-                ) {
-                    val dominantIndex = weighted.weights.indices.maxByOrNull { weighted.weights[it] }
-                    val dominantWeight = dominantIndex?.let { weighted.weights[it] } ?: 0.0
-                    val weightSum = weighted.weights.sum()
-                    if (dominantIndex != null && dominantWeight > 0.0) {
+                val dominantIndex = weighted.weights.indices.maxByOrNull { weighted.weights[it] }
+                val dominantWeight = dominantIndex?.let { weighted.weights[it] } ?: 0.0
+                if (dominantIndex != null && dominantWeight > 0.0) {
+                    val dominantCandidate = candidates[dominantIndex]
+                    if (!dominantCandidate.isSynthetic && dominantCandidate.anchorTs > 0L) {
+                        dominantReadingMsByTimestamp[targetTs] = dominantCandidate.anchorTs
+                    }
+                    if (
+                        captureLatestDominantAtOrBeforeMs != null &&
+                        targetTs <= captureLatestDominantAtOrBeforeMs &&
+                        captureMeta != null
+                    ) {
+                        val weightSum = weighted.weights.sum()
                         val meta = captureMeta[dominantIndex]
-                        latestDominantContribution =
+                        val dominant =
                             DominantBlend(
                                 targetMs = targetTs,
                                 contribution =
@@ -559,6 +576,8 @@ object ActualTemperatureSeriesBuilder {
                                         api = meta.api,
                                     ),
                             )
+                        latestDominantContribution = dominant
+                        dominantByTimestamp?.put(targetTs, dominant)
                     }
                 }
                 if (breakdowns != null && captureMeta != null) {
@@ -622,6 +641,8 @@ object ActualTemperatureSeriesBuilder {
             // Newest first — the tab leads with the point the user is looking at on the graph.
             breakdowns = breakdowns?.reversed().orEmpty(),
             latestDominantContribution = latestDominantContribution,
+            dominantReadingMsByTimestamp = dominantReadingMsByTimestamp,
+            dominantByTimestamp = dominantByTimestamp.orEmpty(),
         )
     }
 
@@ -663,6 +684,7 @@ object ActualTemperatureSeriesBuilder {
         val ageMs: Long,
         val isPersonal: Boolean = false,
         val isSynthetic: Boolean = false,
+        val anchorTs: Long = 0L,
     )
 
     private data class ResolvedStationValue(

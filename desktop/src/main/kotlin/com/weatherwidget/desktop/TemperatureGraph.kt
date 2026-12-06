@@ -180,6 +180,7 @@ fun TemperatureGraph(
     useCelsius: Boolean,
     nowMs: Long? = null,
     onForecastDeltaPlaced: ((ForecastDeltaLabel.Outcome) -> Unit)? = null,
+    onFetchDotAgePlaced: ((ageBounds: Rect?, dotCenter: Offset?) -> Unit)? = null,
 ) {
     val textMeasurer = rememberTextMeasurer()
     val now = nowMs ?: System.currentTimeMillis()
@@ -219,12 +220,14 @@ fun TemperatureGraph(
 
     if (points.size < 2) return
 
-    // Hover plumbing for the now-dot stations overlay. `nowDotTarget` is a plain holder written
-    // during draw (see NowDotTarget); `nowDotHovered` is passed to the popup as the MutableState
-    // itself so only the popup reads it — reading `.value` here would invalidate this composable on
-    // every mouse move and re-run the blend below.
+    // Hover plumbing for the now-dot stations overlay and fetch-dot age (`20m`) explanation.
+    // Both targets are plain holders written during draw (see NowDotTarget / FetchDotAgeTarget);
+    // `hoverTarget` is passed to the sibling popups as the MutableState itself so only the popups
+    // read it — reading `.value` here would invalidate this composable on every mouse move and
+    // re-run the blend below.
     val nowDotTarget = remember { NowDotTarget() }
-    val nowDotHovered = remember { mutableStateOf(false) }
+    val fetchDotAgeTarget = remember { FetchDotAgeTarget() }
+    val hoverTarget = remember { mutableStateOf(TemperatureGraphHover.NONE) }
     // Remembered per-minute and on data/window inputs so unrelated recompositions (hover, header
     // updates, redundant reloads) do not re-run the blend on the Compose UI thread.
     val nowMinuteBucket = now / 60_000L
@@ -238,6 +241,7 @@ fun TemperatureGraph(
         backHours,
         forwardHours,
         nowMinuteBucket,
+        currentObservedAt,
         zoneId,
         personalStationWeight,
         hourlyActuals,
@@ -261,8 +265,9 @@ fun TemperatureGraph(
             smoothedForecasts = null, // raw: builder uses forecast.temperature, matching the line + Android
             personalStationWeight = personalStationWeight,
             // Names the thermometer behind the observed line for the dominant-station label below. The
-            // blend runs either way; this only asks it to keep the top-weight row for the newest point.
-            captureLatestDominantAtOrBeforeMs = now,
+            // blend runs either way; anchoring to currentObservedAt (when set) keeps the dominant
+            // label aligned with the fetch dot when a distant low-weight station reported newer.
+            captureLatestDominantAtOrBeforeMs = currentObservedAt ?: now,
             // Every contributor behind the newest point, for the now-dot hover overlay. captureMeta is
             // already on for the dominant label above, so this only retains rows already computed.
             captureBreakdowns = 1,
@@ -275,7 +280,7 @@ fun TemperatureGraph(
     Box(modifier.semantics { set(HourlyDominantStationId, dominantStationId) }) {
     Canvas(
         modifier = Modifier.fillMaxSize()
-            .nowDotHoverInput(nowDotTarget, nowDotHovered)
+            .temperatureGraphHoverInput(nowDotTarget, fetchDotAgeTarget, hoverTarget)
             .hourlyGraphTapInput(
             start = start,
             cutoff = cutoff,
@@ -326,6 +331,9 @@ fun TemperatureGraph(
             }
         }
         val transitionMs = currentObservedAt
+            ?: actualSeries.latestDominantContribution?.contribution
+                ?.takeUnless { it.isSynthetic }
+                ?.lastReadingMs
             ?: actualSeries.points.lastOrNull { it.isObservedActual }?.timeMs
             ?: actualSeries.points.lastOrNull { it.isActual }?.timeMs
         val actualLinePoints = actualSeries.points
@@ -336,7 +344,7 @@ fun TemperatureGraph(
                     point.timeMs <= transitionMs
             }
 
-        val lastActualPoint = actualSeries.points.lastOrNull { it.isActual && it.actualTemp != null }
+        val lastActualPoint = actualLinePoints.lastOrNull()
         val ghostDelta = ForecastDeltaLine.effectiveDelta(appliedDelta)
 
         val expectedTemps = ForecastDeltaLine.expectedTemps(forecastTemps, appliedDelta).filter { !it.isNaN() }
@@ -528,6 +536,7 @@ fun TemperatureGraph(
         val fetchDotPoint = if (tMs != null) actualSeries.points.firstOrNull { it.timeMs == tMs && it.actualTemp != null } else null
         var fetchDotXVal: Float? = null
         var fetchDotYVal: Float? = null
+        fetchDotAgeTarget.clear()
 
         if (tMs != null && fetchDotPoint != null && tMs in windowStart..windowEnd) {
             val fetchDotX = xAtTime(tMs)
@@ -606,6 +615,7 @@ fun TemperatureGraph(
                 drawText(ageTextLayout, topLeft = finalAgeRect.topLeft)
                 drawnLabels.add(finalAgeRect)
                 fetchDotHardBounds.add(finalAgeRect)
+                fetchDotAgeTarget.set(finalAgeRect, tMs)
             }
         }
 
@@ -804,6 +814,10 @@ fun TemperatureGraph(
             // Dot is off-window (panned away): nothing to hover.
             nowDotTarget.clear()
         }
+        onFetchDotAgePlaced?.invoke(
+            fetchDotAgeTarget.bounds,
+            if (fetchDotXVal != null && fetchDotYVal != null) Offset(fetchDotXVal, fetchDotYVal) else null,
+        )
 
         // "+0.4 from forecast" label: the resolver's delta, the same one the daily view shows, in
         // empty space, at the staleness/age font size and shadow, in thermostat color. Placement +
@@ -1235,19 +1249,30 @@ fun TemperatureGraph(
         }
     }
 
-    // Sibling of the Canvas, never inside it: the popup reads the hover state, the Canvas must not.
-    // The cards are built from the same `observations` the blend above consumed.
+    // Siblings of the Canvas, never inside it: the popups read the hover state, the Canvas must not.
+    // The cards and newest-station attribution are built from the same `observations` the blend above consumed.
+    val weatherSource = WeatherSource.fromId(displaySourceId)
     NowDotStationsPopup(
-        hovered = nowDotHovered,
+        hovered = hoverTarget,
         cards = nowDotStationCards(
             breakdowns = actualSeries.blendBreakdowns,
             observations = observations,
-            source = WeatherSource.fromId(displaySourceId),
+            source = weatherSource,
         ),
         target = nowDotTarget,
         scale = scale,
         nowMs = now,
         useCelsius = useCelsius,
+    )
+    FetchDotAgePopup(
+        hovered = hoverTarget,
+        target = fetchDotAgeTarget,
+        observations = observations,
+        source = weatherSource,
+        scale = scale,
+        nowMs = now,
+        zoneId = zoneId,
+        dominantContribution = actualSeries.latestDominantContribution?.contribution,
     )
     }
 }

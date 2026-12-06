@@ -185,13 +185,23 @@ object ActualsAggregator {
 
         val pastBlended = result.observations.filter { it.timestamp <= nowMs }
 
-        val latestObs = pastBlended
+        val newestObserved = pastBlended
             .filter { it.condition == "observed" }
             .maxByOrNull { it.timestamp }
             ?: pastBlended
                 .filter { it.condition == "interpolated" }
                 .maxByOrNull { it.timestamp }
 
+        // Anchor the current observation to the dominant station's latest reading so a distant,
+        // low-weight station reporting more recently does not pull the dot and age label forward
+        // over forecast-extrapolated readings from the station actually driving the blend.
+        val dominantAnchorMs = newestObserved?.let { result.dominantReadingMsByTimestamp[it.timestamp] }
+        val latestObs =
+            if (dominantAnchorMs != null && dominantAnchorMs < newestObserved.timestamp) {
+                pastBlended.firstOrNull { it.timestamp == dominantAnchorMs } ?: newestObserved
+            } else {
+                newestObserved
+            }
 
         return latestObs?.let {
             CurrentObservationResolution(
@@ -199,9 +209,10 @@ object ActualsAggregator {
                 observedAt = it.timestamp,
                 rowFetchedAt = it.fetchedAt,
                 dominantContribution =
-                    result.latestDominantContribution?.takeIf { dominant ->
-                        dominant.targetMs == it.timestamp
-                    },
+                    result.dominantByTimestamp[it.timestamp]
+                        ?: result.latestDominantContribution?.takeIf { dominant ->
+                            dominant.targetMs == it.timestamp
+                        },
             )
         }
     }

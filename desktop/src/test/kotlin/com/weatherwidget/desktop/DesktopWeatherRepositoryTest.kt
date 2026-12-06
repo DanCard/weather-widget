@@ -401,11 +401,13 @@ class DesktopWeatherRepositoryTest {
                 distanceKm = km, stationType = type, fetchedAt = ts, api = WeatherSource.NWS.id,
             )
         val knuqTs = now - 5 * 60_000L
+        val kpaoTs = now - 20 * 60_000L
         dao.upsertObservations(
             listOf(
                 row("KNUQ", knuqTs, 68f, "Clear", km = 3.8f),
-                // Nearest station: its condition is the blend's condition.
-                row("KPAO", now - 20 * 60_000L, 67f, "Sunny", km = 2.0f),
+                // Nearest & dominant station (2.0 km): its condition is the blend's condition and
+                // its timestamp anchors currentObservedAt (plans/261206-anchor-current-observation-to-dominant-station.md).
+                row("KPAO", kpaoTs, 67f, "Sunny", km = 2.0f),
                 // Stored by an older build at the previous fetch.
                 row("NWS_BLEND", now - 3 * 3600_000L, 61f, "Stale blend", km = 0f, type = StationType.BLENDED),
             ),
@@ -415,7 +417,7 @@ class DesktopWeatherRepositoryTest {
             val result = nwsRepository.loadCached(now)
 
             assertNotNull(result)
-            assertEquals(knuqTs, result!!.resolved.currentObservedAt)
+            assertEquals(kpaoTs, result!!.resolved.currentObservedAt)
             assertEquals("Sunny", result.resolved.currentCondition)
         } finally {
             service.close()

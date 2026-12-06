@@ -2,6 +2,7 @@ package com.weatherwidget.desktop
 
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.assertIsNotEnabled
 import androidx.compose.ui.test.assertIsDisplayed
@@ -1517,5 +1518,101 @@ currentCondition = "Sunny"),
                 com.weatherwidget.shared.observations.RadarNowSample(stubConfig.lat, stubConfig.lon, now, 255, 255, 255, 0),
             )
         }
+    }
+
+    @Test
+    fun testHoveringFetchDotAgeShowsExplanationAndYieldsToDot() {
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.of(2026, 12, 6, 10, 40).atZone(zone).toInstant().toEpochMilli()
+        val ksjcObsAt = now - 20 * 60 * 1000L // 10:20 am (farther, low weight)
+        val knuqObsAt = now - 25 * 60 * 1000L // 10:15 am (closer, dominant -> "25m")
+        val fetchedAt = now - 4 * 60 * 1000L // 10:36 am
+        var ageBounds: androidx.compose.ui.geometry.Rect? = null
+        var dotCenter: androidx.compose.ui.geometry.Offset? = null
+
+        composeTestRule.setContent {
+            TemperatureGraph(
+                hourly = (-3..4).map { offset ->
+                    val hourMs = java.time.LocalDateTime.of(2026, 12, 6, 10 + offset, 0)
+                        .atZone(zone).toInstant().toEpochMilli()
+                    HourlyForecast(hourMs, 50f + offset * 2f, "Clear", source = WeatherSource.NWS.id)
+                },
+                currentTemp = 52f,
+                appliedDelta = 0.3f,
+                currentObservedAt = knuqObsAt,
+                observations = listOf(
+                    ObservationReading(
+                        stationId = "KNUQ",
+                        stationName = "Moffett Field",
+                        timestamp = knuqObsAt,
+                        temperature = 51.8f,
+                        condition = "Clear",
+                        locationLat = 37.4220,
+                        locationLon = -122.0841,
+                        distanceKm = 3.8f,
+                        api = WeatherSource.NWS.id,
+                        fetchedAt = fetchedAt,
+                    ),
+                    ObservationReading(
+                        stationId = "KSJC",
+                        stationName = "San Jose Airport",
+                        timestamp = ksjcObsAt,
+                        temperature = 51.8f,
+                        condition = "Clear",
+                        locationLat = 37.4220,
+                        locationLon = -122.0841,
+                        distanceKm = 15.9f,
+                        api = WeatherSource.NWS.id,
+                        fetchedAt = fetchedAt,
+                    ),
+                ),
+                displaySourceId = WeatherSource.NWS.id,
+                latitude = 37.4220,
+                longitude = -122.0841,
+                zoomFactor = 0.0f, // zoomed-in (<= 12h span) so "25m" is drawn
+                modifier = Modifier.size(640.dp, 360.dp).testTag("temp_graph_host"),
+                useCelsius = false,
+                nowMs = now,
+                onFetchDotAgePlaced = { bounds, dot ->
+                    ageBounds = bounds
+                    dotCenter = dot
+                },
+            )
+        }
+
+        composeTestRule.waitForIdle()
+        val rect = requireNotNull(ageBounds) { "Expected 25m age label to be placed in zoomed-in graph" }
+        val dot = requireNotNull(dotCenter) { "Expected fetch dot to be placed in zoomed-in graph" }
+
+        composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
+
+        // Hover over the "25m" label: explanation popup names dominant KNUQ and dot card stays hidden.
+        composeTestRule.onNodeWithTag("temp_graph_host").performMouseInput {
+            moveTo(rect.center)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Observation age: 25m", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("System time 10:40 am \u2212 Observed 10:15 am = 25m", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("Last fetched: 10:36 am (does not affect this calculation)", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithText("dominant station (KNUQ)", substring = true).assertIsDisplayed()
+        composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
+
+        // Move onto the dot: dot card appears and age explanation disappears.
+        composeTestRule.onNodeWithTag("temp_graph_host").performMouseInput {
+            moveTo(dot)
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertIsDisplayed()
+
+        // Move away: both overlays disappear.
+        composeTestRule.onNodeWithTag("temp_graph_host").performMouseInput {
+            moveTo(androidx.compose.ui.geometry.Offset(5f, 5f))
+        }
+        composeTestRule.waitForIdle()
+        composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertDoesNotExist()
+        composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
     }
 }

@@ -243,6 +243,18 @@ The hourly graph's ghost — the forecast shifted by the observed-minus-forecast
 faint dotted stroke over a grey gradient fill — projects forward from the latest observation: both
 stroke and fill are clipped to the right of the fetch dot and share `GhostLineGate` on both platforms
 (`TemperatureGraphGhostFutureOnlyRoboTest`). The past shows only the forecast and actual lines.
+The current observation (`ActualsAggregator.resolveCurrentObservation` on both Android and desktop)
+anchors to the dominant station's latest reading timestamp rather than a farther, low-weight station
+that happened to report more recently, keeping the header extrapolation, daily overlay, observed line
+end, fetch dot, and staleness age label aligned (failing over automatically when a stalled station's
+decayed IDW weight is overtaken; `plans/261206-anchor-current-observation-to-dominant-station.md`).
+On desktop, hovering the fetch dot opens `NowDotStationsPopup` (nearest official station card), and
+hovering the zoomed-in staleness age label (`20m`, shown at spans `<= FetchDotLabel.AGE_LABEL_MAX_HOURS_SPAN`)
+opens `FetchDotAgePopup` with desktop copy built from shared `FetchDotLabel.ageDetails` showing the
+system-time difference calculation, last-fetched time (noted as not affecting the calculation),
+dominant station, and observed-to-forecast transition; both share one mutually exclusive hover
+target (`TemperatureGraphHover`) and `NowDotPopupPositioner`
+(`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`).
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
 no placer carries its own exception. Value and ghost labels do not check for collision with the header

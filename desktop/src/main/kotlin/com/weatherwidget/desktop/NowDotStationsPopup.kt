@@ -5,21 +5,27 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.MutableState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.layout.Layout
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
@@ -29,6 +35,10 @@ import androidx.compose.ui.unit.sp
 import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.actuals.BlendBreakdown
+import com.weatherwidget.shared.actuals.BlendContribution
+import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.observations.ObservationSourceMatcher
+import java.time.ZoneId
 import kotlin.math.roundToInt
 import kotlin.math.sqrt
 
@@ -76,6 +86,40 @@ class NowDotTarget {
 /** Extra slop around the painted dot so a ~5 px target is comfortable to hit with a mouse. */
 const val NOW_DOT_HOVER_SLOP_PX: Float = 7f
 
+/** Extra slop around the painted fetch-dot age label (`20m`), kept smaller than the dot's slop. */
+const val FETCH_DOT_AGE_HOVER_SLOP_PX: Float = 4f
+
+/** Test tags for the hourly temperature graph hover overlays. */
+const val NOW_DOT_POPUP_TAG: String = "now_dot_stations_popup"
+const val FETCH_DOT_AGE_POPUP_TAG: String = "fetch_dot_age_popup"
+
+/**
+ * Where the fetch-dot staleness age label (`20m`) was last painted, in Canvas-local pixels.
+ *
+ * Deliberately **not** Compose state — same non-recomposition discipline as [NowDotTarget].
+ */
+class FetchDotAgeTarget {
+    var bounds: Rect? = null
+    var observedAtMs: Long? = null
+
+    fun clear() {
+        bounds = null
+        observedAtMs = null
+    }
+
+    fun set(rect: Rect, observedAt: Long) {
+        bounds = rect
+        observedAtMs = observedAt
+    }
+}
+
+/** Which hover overlay is currently active on [TemperatureGraph]; mutually exclusive by design. */
+enum class TemperatureGraphHover {
+    NONE,
+    NOW_DOT,
+    FETCH_DOT_AGE,
+}
+
 /**
  * True when [pointer] is within the dot's painted radius plus [NOW_DOT_HOVER_SLOP_PX].
  *
@@ -89,26 +133,86 @@ fun nowDotHitTest(target: NowDotTarget, pointer: Offset): Boolean {
     return sqrt(dx * dx + dy * dy) <= target.radius + NOW_DOT_HOVER_SLOP_PX
 }
 
+/** True when [pointer] is inside the age label's painted bounds inflated by [slopPx]. */
+fun fetchDotAgeHitTest(
+    target: FetchDotAgeTarget,
+    pointer: Offset,
+    slopPx: Float = FETCH_DOT_AGE_HOVER_SLOP_PX,
+): Boolean {
+    val rect = target.bounds ?: return false
+    return rect.inflate(slopPx).contains(pointer)
+}
+
 /**
- * Tracks whether the pointer is over the now dot.
+ * Arbitrates hover between the now dot and the staleness age label (`20m`) sitting right above it.
  *
- * [hovered] is passed as the `MutableState` itself rather than its value: only the popup reads
- * `.value`, which confines recomposition to the popup. If the graph's own body read it, every mouse
- * move would invalidate the graph and re-run the blend it performs while composing.
+ * The dot's [NOW_DOT_HOVER_SLOP_PX] extends close enough to reach the bottom pixels of the age
+ * label at 1x scale, so exact hits inside the age label's painted text bounds take priority first;
+ * otherwise the dot (center + slop) wins before the age label's outer slop.
+ */
+fun resolveTemperatureGraphHover(
+    dotTarget: NowDotTarget,
+    ageTarget: FetchDotAgeTarget,
+    pointer: Offset,
+): TemperatureGraphHover = when {
+    ageTarget.bounds?.contains(pointer) == true -> TemperatureGraphHover.FETCH_DOT_AGE
+    nowDotHitTest(dotTarget, pointer) -> TemperatureGraphHover.NOW_DOT
+    fetchDotAgeHitTest(ageTarget, pointer) -> TemperatureGraphHover.FETCH_DOT_AGE
+    else -> TemperatureGraphHover.NONE
+}
+
+/**
+ * Tracks whether the pointer is over the now dot or its staleness age label (`20m`).
+ *
+ * [hovered] is passed as the `MutableState` itself rather than its value: only the sibling popups
+ * read `.value`, which confines recomposition to the popups. If the graph's own body read it,
+ * every mouse move would invalidate the graph and re-run the blend it performs while composing.
  */
 @OptIn(ExperimentalComposeUiApi::class)
-fun Modifier.nowDotHoverInput(
-    target: NowDotTarget,
-    hovered: MutableState<Boolean>,
+fun Modifier.temperatureGraphHoverInput(
+    dotTarget: NowDotTarget,
+    ageTarget: FetchDotAgeTarget,
+    hovered: MutableState<TemperatureGraphHover>,
 ): Modifier = this
+    .onPointerEvent(PointerEventType.Enter) { event ->
+        val position = event.changes.lastOrNull()?.position ?: return@onPointerEvent
+        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position)
+        if (hovered.value != next) hovered.value = next
+    }
     .onPointerEvent(PointerEventType.Move) { event ->
         val position = event.changes.lastOrNull()?.position ?: return@onPointerEvent
-        val isOver = nowDotHitTest(target, position)
-        if (hovered.value != isOver) hovered.value = isOver
+        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position)
+        if (hovered.value != next) hovered.value = next
     }
     .onPointerEvent(PointerEventType.Exit) {
-        if (hovered.value) hovered.value = false
+        if (hovered.value != TemperatureGraphHover.NONE) hovered.value = TemperatureGraphHover.NONE
     }
+
+/**
+ * Real (non-synthetic, non-QC-failed) station IDs whose latest reading matches [observedAtMs],
+ * ordered nearest-first via the same [visibleStationRows] selection used by Current Observations.
+ */
+fun newestStationsAt(
+    observedAtMs: Long,
+    observations: List<ObservationReading>,
+    source: WeatherSource,
+): List<String> =
+    visibleStationRows(observations.filterNot { it.qcFailed }, source)
+        .filter { it.timestamp == observedAtMs }
+        .map { it.stationId }
+
+/**
+ * Most recent `fetchedAt` timestamp among observations belonging to [source]'s actuals provider,
+ * or null when none carry a positive fetch time.
+ */
+fun lastObservationFetchedAtMs(
+    observations: List<ObservationReading>,
+    source: WeatherSource,
+): Long? =
+    observations
+        .asSequence()
+        .filter { it.fetchedAt > 0L && ObservationSourceMatcher.matchesActualSource(it.stationId, it.api, source) }
+        .maxOfOrNull { it.fetchedAt }
 
 /**
  * What the overlay shows: station cards, nothing else (a header naming the blended figure was tried
@@ -210,7 +314,7 @@ object NowDotPopupPositioner {
 }
 
 /**
- * The overlay itself. Reads [hovered] internally — see [nowDotHoverInput] for why that matters.
+ * The overlay itself. Reads [hovered] internally — see [temperatureGraphHoverInput] for why that matters.
  *
  * A `Layout` filling the graph measures the card column with [NowDotPopupPositioner.fitWidth] as
  * its maximum (it wraps to its content below that) and places it where
@@ -220,14 +324,14 @@ object NowDotPopupPositioner {
  */
 @Composable
 fun NowDotStationsPopup(
-    hovered: MutableState<Boolean>,
+    hovered: MutableState<TemperatureGraphHover>,
     cards: NowDotStationCards?,
     target: NowDotTarget,
     scale: Float,
     nowMs: Long,
     useCelsius: Boolean,
 ) {
-    if (!hovered.value || cards == null) return
+    if (hovered.value != TemperatureGraphHover.NOW_DOT || cards == null) return
     val dotX = target.centerX ?: return
     val dotY = target.centerY ?: return
 
@@ -247,7 +351,8 @@ fun NowDotStationsPopup(
                     .width(IntrinsicSize.Max)
                     .clip(RoundedCornerShape(8.dp))
                     .background(Color(0xF01C1C1E))
-                    .padding(horizontal = 4.dp, vertical = 6.dp),
+                    .padding(horizontal = 4.dp, vertical = 6.dp)
+                    .testTag(NOW_DOT_POPUP_TAG),
             ) {
                 cards.shown.forEach { obs ->
                     ObservationCard(
@@ -274,8 +379,161 @@ fun NowDotStationsPopup(
     }
 }
 
+/** Desktop English copy rendered inside [FetchDotAgePopup] from shared [FetchDotLabel.AgeDetails]. */
+data class FetchDotAgeExplanation(
+    val title: String,
+    val calculation: String,
+    val fetchedNote: String?,
+    val body: String,
+)
+
+/**
+ * Formats shared [FetchDotLabel.AgeDetails] into desktop English prose. Keeps user-facing copy at
+ * the platform boundary while `:shared` owns the timing/seconds/station rules.
+ */
+fun formatFetchDotAgeExplanation(details: FetchDotLabel.AgeDetails): FetchDotAgeExplanation {
+    val title = if (details.ageMinutes == 0L) {
+        "Observation age: 0m (just now)"
+    } else {
+        "Observation age: ${details.ageLabel}"
+    }
+    val calculation =
+        "System time ${details.nowTimeText} \u2212 Observed ${details.observedTimeText} = ${details.ageLabel}"
+    val fetchedNote = details.fetchedTimeText?.let { fetchedTime ->
+        "Last fetched: $fetchedTime (does not affect this calculation)"
+    }
+    val stations = details.newestStations
+    val sourceClause = when (stations.size) {
+        0 -> "the latest temperature observation was recorded"
+        1 -> "the latest temperature reading from the dominant station (${stations[0]})"
+        2 -> "the latest temperature readings from stations ${stations[0]} and ${stations[1]}"
+        else -> "the latest temperature readings from stations ${stations[0]}, ${stations[1]}, and ${stations.size - 2} more"
+    }
+    val body =
+        "This shows how much time has passed since $sourceClause. " +
+            "The solid pink observed line ends at that reading (the white-and-pink dot), " +
+            "and the forecast line takes over from there to NOW and into the future."
+    return FetchDotAgeExplanation(
+        title = title,
+        calculation = calculation,
+        fetchedNote = fetchedNote,
+        body = body,
+    )
+}
+
+/**
+ * Hover explanation for the fetch-dot staleness age label (`20m` above the observation dot in
+ * zoomed-in temperature views). Shares the sibling-`Layout` pattern and [NowDotPopupPositioner]
+ * with [NowDotStationsPopup] so it never causes Compose `Popup` pointer-Exit flicker, stays inside
+ * the graph bounds, and never covers the hovered label.
+ */
+@Composable
+fun FetchDotAgePopup(
+    hovered: MutableState<TemperatureGraphHover>,
+    target: FetchDotAgeTarget,
+    observations: List<ObservationReading>,
+    source: WeatherSource,
+    scale: Float,
+    nowMs: Long,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+    dominantContribution: BlendContribution? = null,
+) {
+    if (hovered.value != TemperatureGraphHover.FETCH_DOT_AGE) return
+    val bounds = target.bounds ?: return
+    val observedAtMs = target.observedAtMs ?: return
+    val anchorStations =
+        dominantContribution
+            ?.takeUnless { it.isSynthetic }
+            ?.takeIf { it.lastReadingMs == observedAtMs }
+            ?.let { listOf(it.stationId) }
+            ?: newestStationsAt(observedAtMs, observations, source)
+    val details = FetchDotLabel.ageDetails(
+        observedAtMs = observedAtMs,
+        nowMs = nowMs,
+        newestStations = anchorStations,
+        fetchedAtMs = lastObservationFetchedAtMs(observations, source),
+        zoneId = zoneId,
+    ) ?: return
+    val explanation = formatFetchDotAgeExplanation(details)
+
+    val anchor = IntRect(
+        left = bounds.left.roundToInt(),
+        top = bounds.top.roundToInt(),
+        right = bounds.right.roundToInt(),
+        bottom = bounds.bottom.roundToInt(),
+    )
+    val preferredWidthPx = with(LocalDensity.current) { (AGE_POPUP_WIDTH_DP * scale).dp.roundToPx() }
+    val hPad = (8f * scale).dp
+    val vPad = (6f * scale).dp
+    val titleSp = (AGE_POPUP_TITLE_SP * scale).sp
+    val calcSp = (AGE_POPUP_CALC_SP * scale).sp
+    val calcLineHeightSp = (AGE_POPUP_CALC_LINE_HEIGHT_SP * scale).sp
+    val bodySp = (AGE_POPUP_BODY_SP * scale).sp
+    val bodyLineHeightSp = (AGE_POPUP_BODY_LINE_HEIGHT_SP * scale).sp
+
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xF01C1C1E))
+                    .padding(horizontal = hPad, vertical = vPad)
+                    .testTag(FETCH_DOT_AGE_POPUP_TAG),
+            ) {
+                Text(
+                    text = explanation.title,
+                    fontSize = titleSp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                Spacer(Modifier.height((3f * scale).dp))
+                Text(
+                    text = explanation.calculation,
+                    fontSize = calcSp,
+                    lineHeight = calcLineHeightSp,
+                    fontWeight = FontWeight.Medium,
+                    color = Color(0xFFFF8AA8),
+                )
+                explanation.fetchedNote?.let { fetchedNote ->
+                    Spacer(Modifier.height((2f * scale).dp))
+                    Text(
+                        text = fetchedNote,
+                        fontSize = bodySp,
+                        lineHeight = bodyLineHeightSp,
+                        color = Color(0xFFD6DBE2),
+                    )
+                }
+                Spacer(Modifier.height((4f * scale).dp))
+                Text(
+                    text = explanation.body,
+                    fontSize = bodySp,
+                    lineHeight = bodyLineHeightSp,
+                    color = Color(0xFFCCCCCC),
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val container = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val width = NowDotPopupPositioner.fitWidth(anchor, container.width, preferredWidthPx)
+        val placeable = measurables.single().measure(
+            Constraints(maxWidth = width, maxHeight = container.height),
+        )
+        val pos = NowDotPopupPositioner.calculate(anchor, container, IntSize(placeable.width, placeable.height))
+        layout(container.width, container.height) { placeable.place(pos) }
+    }
+}
+
 /** Upper bound; the column wraps to its content below this. */
 private const val POPUP_WIDTH_DP = 220f
+
+/** Upper bound for the fetch-dot age explanation card. */
+private const val AGE_POPUP_WIDTH_DP = 260f
+private const val AGE_POPUP_TITLE_SP = 9.5f
+private const val AGE_POPUP_CALC_SP = 8.5f
+private const val AGE_POPUP_CALC_LINE_HEIGHT_SP = 11.5f
+private const val AGE_POPUP_BODY_SP = 8.2f
+private const val AGE_POPUP_BODY_LINE_HEIGHT_SP = 11.2f
 
 /** Card text = Observations-tab size × uiScale × this (0.5 read as a list, not a glance). */
 private const val CARD_FONT_SCALE_PER_UI_SCALE = 0.36f

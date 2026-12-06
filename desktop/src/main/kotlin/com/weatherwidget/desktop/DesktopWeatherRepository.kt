@@ -207,7 +207,7 @@ class DesktopWeatherRepository(
             resolved = ResolvedView(
                 currentTemp = resolved.displayTemp,
                 currentCondition = raw.providerCurrentCondition,
-                currentObservedAt = raw.providerCurrentObservedAt.takeIf {
+                currentObservedAt = resolved.observedAt ?: raw.providerCurrentObservedAt.takeIf {
                     displaySource.supportsTemperatureActuals
                 },
                 appliedDelta = resolved.appliedDelta,
@@ -313,7 +313,7 @@ class DesktopWeatherRepository(
             resolved = ResolvedView(
                 currentTemp = resolved.displayTemp,
                 currentCondition = latestObs?.condition ?: hourly.firstOrNull()?.condition,
-                currentObservedAt = newestObs?.timestamp,
+                currentObservedAt = resolved.observedAt ?: newestObs?.timestamp,
                 appliedDelta = resolved.appliedDelta,
                 deltaFromYesterday = resolved.deltaFromYesterday,
             ),
@@ -1107,8 +1107,8 @@ class DesktopWeatherRepository(
                 resolved = ResolvedView(
                     currentTemp = resolvedCached.displayTemp,
                     currentCondition = result.providerCurrentCondition ?: cached.resolved.currentCondition,
-                    currentObservedAt = result.providerCurrentObservedAt
-                        .takeIf { displaySource.supportsTemperatureActuals }
+                    currentObservedAt = resolvedCached.observedAt
+                        ?: result.providerCurrentObservedAt.takeIf { displaySource.supportsTemperatureActuals }
                         ?: cached.resolved.currentObservedAt,
                     appliedDelta = resolvedCached.appliedDelta,
                     deltaFromYesterday = resolvedCached.deltaFromYesterday,

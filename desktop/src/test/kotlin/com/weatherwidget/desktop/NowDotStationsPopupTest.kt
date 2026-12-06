@@ -2,6 +2,7 @@ package com.weatherwidget.desktop
 
 import com.weatherwidget.data.model.StationType
 import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.IntRect
 import androidx.compose.ui.unit.IntSize
@@ -9,6 +10,7 @@ import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.actuals.BlendContribution
+import com.weatherwidget.shared.graph.FetchDotLabel
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -244,5 +246,123 @@ class NowDotStationsPopupTest {
                 assertTrue("popup $r inside graph", r.left >= 0 && r.right <= graph.width)
             }
         }
+    }
+
+    // ---- fetch-dot age label hit test & arbitration ----
+
+    private fun ageTarget(rect: Rect?, observedAtMs: Long = targetMs) = FetchDotAgeTarget().apply {
+        if (rect != null) set(rect, observedAtMs)
+    }
+
+    @Test
+    fun `fetchDotAgeHitTest matches inside bounds and slop, misses outside or cleared`() {
+        val rect = Rect(left = 80f, top = 20f, right = 120f, bottom = 36f)
+        val t = ageTarget(rect)
+        assertTrue("inside text bounds", fetchDotAgeHitTest(t, Offset(100f, 28f)))
+        assertTrue("within slop above", fetchDotAgeHitTest(t, Offset(100f, 20f - FETCH_DOT_AGE_HOVER_SLOP_PX + 0.5f)))
+        assertFalse("outside slop", fetchDotAgeHitTest(t, Offset(100f, 20f - FETCH_DOT_AGE_HOVER_SLOP_PX - 1f)))
+        assertFalse("cleared target never hits", fetchDotAgeHitTest(ageTarget(null), Offset(100f, 28f)))
+    }
+
+    @Test
+    fun `resolveTemperatureGraphHover arbitrates mutually exclusively between dot and age label`() {
+        // Real 1x geometry: dot at y=50 (r=4.5, slop=7 -> reaches y=38.5), age label sits right above it (bottom=41.5).
+        val dot = target(100f, 50f, r = 4.5f)
+        val age = ageTarget(Rect(left = 84f, top = 26f, right = 116f, bottom = 41.5f))
+
+        // Inside the exact age text bounds — even on its bottom edge where the dot's slop overlaps — wins FETCH_DOT_AGE.
+        assertEquals(TemperatureGraphHover.FETCH_DOT_AGE, resolveTemperatureGraphHover(dot, age, Offset(100f, 40f)))
+        // Center of the dot wins NOW_DOT.
+        assertEquals(TemperatureGraphHover.NOW_DOT, resolveTemperatureGraphHover(dot, age, Offset(100f, 50f)))
+        // In the narrow gap between age bottom (41.5) and dot top (45.5), dot slop wins over age slop.
+        assertEquals(TemperatureGraphHover.NOW_DOT, resolveTemperatureGraphHover(dot, age, Offset(100f, 43f)))
+        // Above the age label within age slop wins FETCH_DOT_AGE.
+        assertEquals(TemperatureGraphHover.FETCH_DOT_AGE, resolveTemperatureGraphHover(dot, age, Offset(100f, 24f)))
+        // Away from both yields NONE.
+        assertEquals(TemperatureGraphHover.NONE, resolveTemperatureGraphHover(dot, age, Offset(10f, 10f)))
+    }
+
+    @Test
+    fun `newestStationsAt returns nearest-first real stations at observedAtMs and skips synthetic or qcFailed`() {
+        val t1015 = targetMs - 5 * 60_000L
+        val t1020 = targetMs
+        val rows = listOf(
+            obs("NWS_BLEND", distanceKm = 0f, timestamp = t1020),
+            obs("KSJC", distanceKm = 15.9f, timestamp = t1020),
+            obs("KPAO", distanceKm = 6.1f, timestamp = t1020),
+            obs("KNUQ", distanceKm = 3.8f, timestamp = t1015),
+            obs("BAD1", distanceKm = 1.0f, timestamp = t1020).copy(qcFailed = true),
+        )
+        assertEquals(listOf("KPAO", "KSJC"), newestStationsAt(t1020, rows, WeatherSource.NWS))
+    }
+
+    @Test
+    fun `lastObservationFetchedAtMs picks max positive fetchedAt for matching actuals provider only`() {
+        val f1 = targetMs + 60_000L
+        val f2 = targetMs + 180_000L
+        val fOther = targetMs + 300_000L
+        val rows = listOf(
+            obs("KNUQ", api = WeatherSource.NWS.id).copy(fetchedAt = f1),
+            obs("KSJC", api = WeatherSource.NWS.id).copy(fetchedAt = f2),
+            obs("WEATHER_API_MAIN", api = WeatherSource.WEATHER_API.id).copy(fetchedAt = fOther),
+        )
+        assertEquals(f2, lastObservationFetchedAtMs(rows, WeatherSource.NWS))
+        assertNull(lastObservationFetchedAtMs(listOf(obs("KNUQ").copy(fetchedAt = 0L)), WeatherSource.NWS))
+    }
+
+    @Test
+    fun `formatFetchDotAgeExplanation formats calculation, fetched note, and station counts`() {
+        val one = formatFetchDotAgeExplanation(
+            FetchDotLabel.AgeDetails(
+                ageMinutes = 20L,
+                ageLabel = "20m",
+                nowTimeText = "10:40 am",
+                observedTimeText = "10:20 am",
+                fetchedTimeText = "10:36 am",
+                newestStations = listOf("KSJC"),
+            ),
+        )
+        assertEquals("Observation age: 20m", one.title)
+        assertEquals("System time 10:40 am \u2212 Observed 10:20 am = 20m", one.calculation)
+        assertEquals("Last fetched: 10:36 am (does not affect this calculation)", one.fetchedNote)
+        assertTrue(one.body.contains("dominant station (KSJC)."))
+
+        val zero = formatFetchDotAgeExplanation(
+            FetchDotLabel.AgeDetails(
+                ageMinutes = 0L,
+                ageLabel = "0m",
+                nowTimeText = "10:40 am",
+                observedTimeText = "10:40 am",
+                fetchedTimeText = null,
+                newestStations = emptyList(),
+            ),
+        )
+        assertEquals("Observation age: 0m (just now)", zero.title)
+        assertNull(zero.fetchedNote)
+        assertTrue(zero.body.contains("latest temperature observation was recorded"))
+
+        val two = formatFetchDotAgeExplanation(
+            FetchDotLabel.AgeDetails(
+                ageMinutes = 15L,
+                ageLabel = "15m",
+                nowTimeText = "10:50 am",
+                observedTimeText = "10:35 am",
+                fetchedTimeText = "10:46 am",
+                newestStations = listOf("KSJC", "KNUQ"),
+            ),
+        )
+        assertTrue(two.body.contains("from stations KSJC and KNUQ."))
+
+        val many = formatFetchDotAgeExplanation(
+            FetchDotLabel.AgeDetails(
+                ageMinutes = 15L,
+                ageLabel = "15m",
+                nowTimeText = "10:50 am",
+                observedTimeText = "10:35 am",
+                fetchedTimeText = "10:46 am",
+                newestStations = listOf("KSJC", "KNUQ", "KPAO", "AW020"),
+            ),
+        )
+        assertTrue(many.body.contains("from stations KSJC, KNUQ, and 2 more."))
     }
 }

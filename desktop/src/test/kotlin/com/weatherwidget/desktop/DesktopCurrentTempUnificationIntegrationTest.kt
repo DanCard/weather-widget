@@ -149,4 +149,72 @@ class DesktopCurrentTempUnificationIntegrationTest {
             0.01f
         )
     }
+
+    @Test
+    fun `Desktop loadCached anchors currentObservedAt to dominant station rather than newer distant station`() = runTest {
+        val zoneId = ZoneId.systemDefault()
+        val now = LocalDateTime.of(2026, 12, 6, 10, 58)
+        val nowMs = now.atZone(zoneId).toInstant().toEpochMilli()
+        val knuqMs = LocalDateTime.of(2026, 12, 6, 10, 35).atZone(zoneId).toInstant().toEpochMilli()
+        val ksjcMs = LocalDateTime.of(2026, 12, 6, 10, 53).atZone(zoneId).toInstant().toEpochMilli()
+
+        val nwsService = DesktopWeatherService(testLat, testLon, WeatherSource.NWS.id)
+        val nwsRepo = DesktopWeatherRepository(nwsService, dao, testLat, testLon, WeatherSource.NWS.id)
+
+        val hourly = (-12..12).map { i ->
+            val dt = now.plusHours(i.toLong()).withMinute(0).withSecond(0).withNano(0)
+            HourlyForecast(
+                dateTime = dt.atZone(zoneId).toInstant().toEpochMilli(),
+                temperature = 52f + i * 0.5f,
+                condition = "Clear",
+                source = WeatherSource.NWS.id,
+                fetchedAt = System.currentTimeMillis(),
+            )
+        }
+        dao.upsertHourlyForecasts(testLat, testLon, WeatherSource.NWS.id, hourly)
+        dao.upsertForecasts(
+            testLat,
+            testLon,
+            WeatherSource.NWS.id,
+            listOf(com.weatherwidget.data.model.DailyForecast(now.toLocalDate().toString(), 60f, 45f, "Clear")),
+        )
+        dao.upsertObservations(
+            listOf(
+                DesktopObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    timestamp = knuqMs,
+                    temperature = 53.6f,
+                    condition = "Clear",
+                    locationLat = testLat,
+                    locationLon = testLon,
+                    distanceKm = 3.8f,
+                    stationType = StationType.OFFICIAL,
+                    fetchedAt = nowMs - 60_000L,
+                    api = WeatherSource.NWS.id,
+                ),
+                DesktopObservationEntity(
+                    stationId = "KSJC",
+                    stationName = "San Jose Airport",
+                    timestamp = ksjcMs,
+                    temperature = 55.0f,
+                    condition = "Clear",
+                    locationLat = testLat,
+                    locationLon = testLon,
+                    distanceKm = 15.9f,
+                    stationType = StationType.OFFICIAL,
+                    fetchedAt = nowMs - 60_000L,
+                    api = WeatherSource.NWS.id,
+                ),
+            ),
+        )
+
+        val snapshot = nwsRepo.loadCached(nowMs)
+        assertNotNull(snapshot)
+        assertEquals(
+            "currentObservedAt must anchor to dominant KNUQ (10:35), not newer distant KSJC (10:53)",
+            knuqMs,
+            snapshot!!.resolved.currentObservedAt,
+        )
+    }
 }
