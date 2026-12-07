@@ -406,19 +406,37 @@ settings = DesktopSettings(visibleSources = listOf("NWS")),
 
     @Test
     fun bottomStrip_isTheMeasuredStackOnly() {
-        // The strip below the bars holds exactly icon + low label + day name and their gaps. The old
-        // reserve padded each band (font x1.4 + 4, font x1.5 + 6, + 6) and left ~50 px unused under
-        // the coldest bar at the user's window (plans/261029-shared-daily-bottom-stack.md).
+        // The strip below the bars holds exactly icon + low label + day name and their gaps on a
+        // compact canvas (< DailyDateSubLabel.MIN_CANVAS_HEIGHT_DP). The old reserve padded each
+        // band (font x1.4 + 4, font x1.5 + 6, + 6) and left ~50 px unused under the coldest bar
+        // (plans/261029-shared-daily-bottom-stack.md).
+        val start = LocalDate.of(2026, 11, 2)
+        val days = (0 until 4).map { futureGraphDay(start.plusDays(it.toLong()), high = 70f - it, low = 50f - it) }
+        val layout = computeDailyGraphTapLayout(
+            days, canvasWidth = 800f, canvasHeight = 250f, scale = 1f, density = 1f, useCelsius = false,
+            measureLowLabelHeight = { _, _ -> 20f },
+            measureDayLabelHeight = { _, _ -> 15f },
+        )
+        val margin = 1f
+        val gaps = 3f + 0f + 1f
+        assertEquals(margin + 15f + gaps + layout.iconSize + 20f, layout.bottomStripHeightPx, 0.001f)
+    }
+
+    @Test
+    fun bottomStrip_includesDateSubRowOnTallCanvas() {
+        // Tall canvases (>= DailyDateSubLabel.MIN_CANVAS_HEIGHT_DP) add the day-of-month sub-row
+        // and its row gap to the bottom stack, keeping bars and tap zones aligned.
         val start = LocalDate.of(2026, 11, 2)
         val days = (0 until 4).map { futureGraphDay(start.plusDays(it.toLong()), high = 70f - it, low = 50f - it) }
         val layout = computeDailyGraphTapLayout(
             days, canvasWidth = 800f, canvasHeight = 600f, scale = 1f, density = 1f, useCelsius = false,
             measureLowLabelHeight = { _, _ -> 20f },
-            measureDayLabelHeight = { _, _ -> 15f },
+            measureDayLabelHeight = { text, _ -> if (text == "28") 11f else 15f },
         )
-        val margin = 6f
+        val margin = 1f
         val gaps = 3f + 0f + 1f
-        assertEquals(margin + 15f + gaps + layout.iconSize + 20f, layout.bottomStripHeightPx, 0.001f)
+        val dateRow = 11f + com.weatherwidget.shared.graph.DailyDateSubLabel.ROW_GAP_DP
+        assertEquals(margin + 15f + dateRow + gaps + layout.iconSize + 20f, layout.bottomStripHeightPx, 0.001f)
     }
 
     @Test
@@ -462,7 +480,7 @@ settings = DesktopSettings(visibleSources = listOf("NWS")),
             measureLowLabelHeight = { _, _ -> 20f },
             measureDayLabelHeight = { _, _ -> 15f },
             measureLowLabelBlankBelow = { _, _ -> blankBelow },
-            measureDayLabelBlankAbove = { _, _ -> blankAbove },
+            measureDayLabelBlankAbove = { text, _ -> if (text == "Wed") blankAbove else 0f },
         ).bottomStripHeightPx
         val topUp = DailyBottomStack.LOW_DAY_INK_GAP_DP - DailyBottomStack.LOW_DAY_GAP_DP
         assertEquals(strip(0f, 0f) - (7f + 3f - topUp), strip(7f, 3f), 0.001f)

@@ -4,6 +4,7 @@ import android.graphics.Paint
 import android.graphics.Typeface
 import androidx.annotation.VisibleForTesting
 import com.weatherwidget.shared.graph.DailyBarWidths
+import com.weatherwidget.shared.graph.DailyDateSubLabel
 import com.weatherwidget.shared.graph.TodayColumnHighlight
 import com.weatherwidget.shared.graph.TodayThermostat
 import com.weatherwidget.widget.handlers.HeaderConstants
@@ -24,6 +25,8 @@ internal class DailyGraphPaintSet(
     val gapFallbackBarPaint: Paint,
     val textPaint: Paint,
     val todayTextPaint: Paint,
+    val dateSubLabelPaint: Paint,
+    val todayDateSubLabelPaint: Paint,
     val tempTextPaint: Paint,
     val pastTempTextPaint: Paint,
     val todayTempTextPaint: Paint,
@@ -157,6 +160,16 @@ internal object DailyGraphPaintCache {
                         COLOR_TODAY_TEXT,
                         layout.dayLabelHeight / DailyGraphLayoutResolver.DAY_LABEL_SIZE_MULTIPLIER,
                         bold = true,
+                    ),
+                dateSubLabelPaint =
+                    createTextPaint(
+                        DailyDateSubLabel.COLOR_REGULAR_ARGB,
+                        layout.dateSubLabelTextSizePx,
+                    ),
+                todayDateSubLabelPaint =
+                    createTextPaint(
+                        (COLOR_TODAY_TEXT and 0x00FFFFFF) or (DailyDateSubLabel.TODAY_ALPHA_255 shl 24),
+                        layout.dateSubLabelTextSizePx,
                     ),
                 tempTextPaint = createTextPaint(COLOR_WHITE, layout.tempLabelHeight),
                 pastTempTextPaint =

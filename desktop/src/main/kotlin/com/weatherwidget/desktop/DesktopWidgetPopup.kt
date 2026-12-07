@@ -177,7 +177,7 @@ internal fun WidgetPopup(
                                 DesktopSourceSwitch.onFrameRendered(snapshot.sourceId)
                             }
                         }
-                        .padding(start = 12.dp, top = 12.dp, end = 12.dp, bottom = 2.dp),
+                        .padding(start = 12.dp, top = 0.dp, end = 12.dp, bottom = 0.dp),
                 ) {
                     // Measured for the daily graph's DailyTopStack: its top labels may overlap the
                     // header by a shared fraction of this height.

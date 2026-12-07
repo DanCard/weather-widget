@@ -134,7 +134,7 @@ internal object TodayColumnOverlayRenderer {
                 columnLeft = columnLeft,
                 columnRight = columnRight,
                 graphTop = layout.graphTop,
-                graphBottom = layout.heightPx - layout.dayLabelHeight,
+                graphBottom = layout.bottomStack.dayLabelTop,
                 barTop = barTop,
                 barBottom = barBottom,
                 hardObstacles = hardObstacles,
@@ -180,7 +180,7 @@ internal object TodayColumnOverlayRenderer {
                 "blocks=${activeSpecs.map(TextBlockSpec::key)} " +
                 "lines=${linesFor(activeSpecs, paints).map { "${it.key}:${it.width}x${it.height}" }} " +
                 "rowSpacing=$rowSpacing " +
-                "column=$columnLeft..$columnRight graph=${layout.graphTop}..${layout.heightPx - layout.dayLabelHeight} " +
+                "column=$columnLeft..$columnRight graph=${layout.graphTop}..${layout.bottomStack.dayLabelTop} " +
                 "headerInkBottom=$headerInkBottom aboveCeiling=${plannerInput.aboveCeiling} " +
                 "bars=$barTop..$barBottom " +
                 "obstacles=${hardObstacles.map { "${it.left},${it.top},${it.right},${it.bottom}" }} " +

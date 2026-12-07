@@ -8,6 +8,7 @@ import com.weatherwidget.shared.daily.DailyAxisRange
 import com.weatherwidget.shared.daily.DailyAxisTemps
 import com.weatherwidget.shared.graph.DailyBarWidths
 import com.weatherwidget.shared.graph.DailyBottomStack
+import com.weatherwidget.shared.graph.DailyDateSubLabel
 import com.weatherwidget.shared.graph.TodayColumnHighlight
 import com.weatherwidget.shared.graph.LargeTodayOverlayPolicy
 import com.weatherwidget.shared.graph.WeightedColumnLayout
@@ -49,6 +50,10 @@ internal data class DailyGraphLayoutInfo(
     /** Icon, low label and day-name geometry under the bars (shared with desktop). */
     val bottomStack: DailyBottomStack,
     val dayLabelHeight: Float,
+    /** Whether the optional day-of-month sub-row is drawn beneath the weekday labels. */
+    val showDateSubLabel: Boolean,
+    val dateSubLabelTextSizePx: Float,
+    val dateSubLabelTextByDate: Map<LocalDate, String>,
     val tempLabelHeight: Float,
     val bulbRadius: Float,
     val bitmapScale: Float,
@@ -86,6 +91,7 @@ internal object DailyGraphLayoutResolver {
     private const val TAG = "DailyGraphLayout"
 
     internal const val DAY_LABEL_SIZE_MULTIPLIER = 1.15f
+    private const val DATE_SUB_LABEL_HEIGHT_MULTIPLIER = 1.0f
     private const val DAY_LABEL_TEXT_SCALE = 1.5f
     private const val BASE_DAY_WIDTH_DP = 70f
     private const val MIN_DAY_LABEL_WIDTH_SCALE = 0.96f
@@ -183,6 +189,30 @@ internal object DailyGraphLayoutResolver {
                 minScale = MIN_DYNAMIC_DAY_LABEL_SCALE,
             )
         val dayLabelHeight = dayLabelLayout.textSizePx * DAY_LABEL_SIZE_MULTIPLIER
+        val pxPerDp = labelScale.dp(density)
+        val logicalHeightDp = if (pxPerDp > 0f) heightPx / pxPerDp else 0f
+        val showDateSubLabel = DailyDateSubLabel.shouldShow(logicalHeightDp)
+        val dateSubLabelTextSizePx = dayLabelLayout.textSizePx * DailyDateSubLabel.TEXT_SIZE_SCALE
+        val dateSubLabelHeight =
+            if (showDateSubLabel) dateSubLabelTextSizePx * DATE_SUB_LABEL_HEIGHT_MULTIPLIER else 0f
+        val dateSubLabelTextByDate =
+            if (showDateSubLabel) {
+                val maxDateWidthPx =
+                    (dayWidth - (DAY_LABEL_HORIZONTAL_GAP_DP * labelScale).dp(density))
+                        .coerceAtLeast(1f)
+                val dateMeasurePaint = dayLabelMeasurePaint(dateSubLabelTextSizePx, bold = false)
+                days.associate { day ->
+                    day.date to DailyDateSubLabel.formatFitting(
+                        date = day.date,
+                        maxWidthPx = maxDateWidthPx,
+                        measureWidth = { text ->
+                            DailyTemperatureLabelRenderer.measureTextWidth(dateMeasurePaint, text)
+                        },
+                    )
+                }
+            } else {
+                emptyMap()
+            }
         val tempLabelHeight =
             dailyForecastTempLabelSizePx(density, heightScaleFactor, bitmapScale)
         val iconSize = (ICON_BASE_SIZE_DP * labelScale).dp(density).toInt()
@@ -190,13 +220,14 @@ internal object DailyGraphLayoutResolver {
         val bottomStack =
             DailyBottomStack.resolve(
                 canvasHeightPx = heightPx.toFloat(),
-                pxPerDp = labelScale.dp(density),
+                pxPerDp = pxPerDp,
                 iconSizePx = iconSize.toFloat(),
                 lowLabelHeightPx = tempLabelHeight,
                 dayLabelHeightPx = dayLabelHeight,
                 dayLabelBottomMarginPx = 0f,
                 graphBottomFloorPx = graphTop + 1f,
                 platform = "android",
+                dateSubLabelHeightPx = dateSubLabelHeight,
             )
         val requestedGraphBottom = bottomStack.requestedGraphBottom
         val graphBottom = bottomStack.graphBottom
@@ -284,6 +315,9 @@ internal object DailyGraphLayoutResolver {
             iconSize = iconSize,
             bottomStack = bottomStack,
             dayLabelHeight = dayLabelHeight,
+            showDateSubLabel = showDateSubLabel,
+            dateSubLabelTextSizePx = dateSubLabelTextSizePx,
+            dateSubLabelTextByDate = dateSubLabelTextByDate,
             tempLabelHeight = tempLabelHeight,
             bulbRadius = tripleBarWidth * com.weatherwidget.shared.graph.TodayThermostat.BULB_RADIUS_SCALE,
             bitmapScale = bitmapScale,

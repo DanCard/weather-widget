@@ -128,6 +128,8 @@ object DailyForecastGraphRenderer {
         val leftX: Float,
         val rightX: Float,
         val textSize: Float,
+        val dateSubLabel: String? = null,
+        val dateSubLabelBaselineY: Float? = null,
     )
 
     /** Renderer-owned precipitation inputs: visible label text and its sizing probability. */

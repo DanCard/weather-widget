@@ -204,7 +204,8 @@
         android:id="@+id/fullscreen_graph_container"
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:layout_weight="1">
+        android:layout_weight="1"
+        android:paddingBottom="6dp">
 
         <com.weatherwidget.ui.FullscreenWeatherView
             android:id="@+id/fullscreen_graph_view"

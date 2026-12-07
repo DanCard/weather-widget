@@ -20,6 +20,7 @@ import androidx.compose.ui.input.pointer.PointerButton
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.platform.testTag
@@ -327,7 +328,23 @@ internal fun WidgetHeader(
                                 .testTag("current_temp_toggle")
                         ) {
                             if (fit.showTemp) {
-                                Text(text = content.tempText ?: "—", style = tempStyle)
+                                val tempDisplayText = content.tempText ?: "—"
+                                val tempMeasured = remember(tempDisplayText, tempStyle) {
+                                    headerTextMeasurer.measure(tempDisplayText, tempStyle)
+                                }
+                                val trimTop = tempMeasured.blankAboveInk().toInt()
+                                val trimBottom = tempMeasured.blankBelowInk().toInt()
+                                Text(
+                                    text = tempDisplayText,
+                                    style = tempStyle,
+                                    modifier = Modifier.layout { measurable, constraints ->
+                                        val placeable = measurable.measure(constraints)
+                                        val tightH = (placeable.height - trimTop - trimBottom).coerceAtLeast(1)
+                                        layout(placeable.width, tightH) {
+                                            placeable.place(0, -trimTop)
+                                        }
+                                    },
+                                )
                             }
                             content.deltaText?.takeIf { fit.showDelta }?.let { deltaText ->
                                 Spacer(Modifier.width(DELTA_MARGIN_DP.dp))
@@ -413,7 +430,7 @@ internal fun WidgetHeader(
                 val zoneDp = fit.buttonZone.takeIf { it > 0f } ?: measured.buttonWidth
                 val shownButtons = HeaderButtons.shown(buttonsWant, fit)
                 // A little taller than the icons, so a click just above or below one still lands.
-                val buttonHeightDp = iconSizeDp + 8 * scale
+                val buttonHeightDp = iconSizeDp + 3 * scale
                 fun onClick(button: HeaderButton): () -> Unit = when (button) {
                     HeaderButton.HOME -> homeClick ?: {}
                     // The date only scopes the window's Refresh (a previous day's Google history

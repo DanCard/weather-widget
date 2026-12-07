@@ -4,6 +4,7 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.RectF
 import androidx.core.content.ContextCompat
+import com.weatherwidget.shared.graph.DailyDateSubLabel
 import com.weatherwidget.shared.graph.DailyRainLabelPlanner
 import com.weatherwidget.shared.util.DailyDayValueResolver
 import com.weatherwidget.widget.DailyForecastGraphRenderer.DailyRainLabelPlacement
@@ -42,8 +43,43 @@ internal object DailyColumnRenderer {
     ): DrawnBounds {
         val labelPaint = if (day.isToday) paints.todayTextPaint else paints.textPaint
         val dayLabel = layout.dayLabelTextByDate[day.date] ?: day.label
-        val dayLabelBaseline =
-            layout.heightPx - DAY_LABEL_BOTTOM_MARGIN_DP.dp(layout.density)
+        val dateSubLabel: String?
+        val dateSubLabelBaseline: Float?
+        val dateSubLabelInk: DailyRainLabelPlanner.Box?
+        val dayLabelBaseline: Float
+        if (layout.showDateSubLabel) {
+            val datePaint = if (day.isToday) paints.todayDateSubLabelPaint else paints.dateSubLabelPaint
+            val text = layout.dateSubLabelTextByDate[day.date]
+                ?: DailyDateSubLabel.format(day.date, showMonthOnFirst = false)
+            val bottomMarginPx =
+                (DAY_LABEL_BOTTOM_MARGIN_DP * layout.bitmapScale.coerceAtMost(1f)).dp(layout.density)
+            val subBaseline =
+                layout.heightPx - bottomMarginPx - TemperatureGraphStyle.fontDescent(datePaint).coerceAtLeast(0f)
+            canvas.drawText(text, centerX, subBaseline, datePaint)
+            val subWidth = DailyTemperatureLabelRenderer.measureTextWidth(datePaint, text)
+            val subBounds =
+                RectF(
+                    centerX - subWidth / 2f,
+                    subBaseline + TemperatureGraphStyle.fontAscent(datePaint),
+                    centerX + subWidth / 2f,
+                    subBaseline + TemperatureGraphStyle.fontDescent(datePaint),
+                )
+            dateSubLabelInk =
+                TextInk.bounds(datePaint, text)?.let {
+                    val left = centerX - subWidth / 2f
+                    DailyRainLabelPlanner.Box(left + it.left, subBaseline + it.top, left + it.right, subBaseline + it.bottom)
+                } ?: subBounds.toBox()
+            dateSubLabel = text
+            dateSubLabelBaseline = subBaseline
+            dayLabelBaseline =
+                (layout.bottomStack.dayLabelTop + layout.dayLabelHeight) -
+                    TemperatureGraphStyle.fontDescent(labelPaint).coerceAtLeast(0f)
+        } else {
+            dateSubLabel = null
+            dateSubLabelBaseline = null
+            dateSubLabelInk = null
+            dayLabelBaseline = layout.heightPx - DAY_LABEL_BOTTOM_MARGIN_DP.dp(layout.density)
+        }
         canvas.drawText(dayLabel, centerX, dayLabelBaseline, labelPaint)
         val labelWidth = DailyTemperatureLabelRenderer.measureTextWidth(labelPaint, dayLabel)
         val dayLabelBounds =
@@ -68,6 +104,8 @@ internal object DailyColumnRenderer {
                 leftX = centerX - labelWidth / 2f,
                 rightX = centerX + labelWidth / 2f,
                 textSize = labelPaint.textSize,
+                dateSubLabel = dateSubLabel,
+                dateSubLabelBaselineY = dateSubLabelBaseline,
             ),
         )
 
@@ -174,7 +212,7 @@ internal object DailyColumnRenderer {
             dayLabel = dayLabelBounds,
             icon = iconBounds,
             lowLabel = lowLabelBounds,
-            nightObstacles = iconInk + lowLabelObstacles + dayNameInk,
+            nightObstacles = iconInk + lowLabelObstacles + listOfNotNull(dayNameInk, dateSubLabelInk),
             lowInk =
                 lowLabelObstacles.takeIf { it.isNotEmpty() }?.let { boxes ->
                     DailyRainLabelPlanner.Box(

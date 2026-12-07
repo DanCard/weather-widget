@@ -221,4 +221,90 @@ class DailyForecastGraphRendererSizingTest {
         assertEquals(258.601f, cover.first, 0.01f)
         assertEquals(420.851f, cover.second!!, 0.01f)
     }
+
+    @Test
+    fun `tall canvas renders day-of-month sub-row below weekday and shows month on 1st`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val dec31 = LocalDate.of(2026, 12, 31)
+        val labels = mutableListOf<DailyForecastGraphRenderer.DayLabelDrawnDebug>()
+
+        runBlocking {
+            DailyForecastGraphRenderer.renderGraph(
+                context = context,
+                days = listOf(
+                    DailyForecastGraphRenderer.DayData(dec31, "Thu", solidLineHigh = 58f, solidLineLow = 42f, isToday = true),
+                    DailyForecastGraphRenderer.DayData(dec31.plusDays(1), "Fri", solidLineHigh = 60f, solidLineLow = 44f),
+                    DailyForecastGraphRenderer.DayData(dec31.plusDays(2), "Sat", solidLineHigh = 61f, solidLineLow = 45f),
+                ),
+                widthPx = 540,
+                heightPx = 420,
+                onDayLabelDrawn = labels::add,
+                useCelsius = false,
+            )
+        }
+
+        assertEquals(3, labels.size)
+        assertEquals("31", labels[0].dateSubLabel)
+        assertEquals("Jan 1", labels[1].dateSubLabel)
+        assertEquals("2", labels[2].dateSubLabel)
+        labels.forEach { label ->
+            val subBaseline = requireNotNull(label.dateSubLabelBaselineY)
+            assertTrue(
+                "Expected date sub-row below weekday label: $label",
+                subBaseline > label.baselineY,
+            )
+        }
+    }
+
+    @Test
+    fun `compact canvas omits day-of-month sub-row`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val today = LocalDate.of(2026, 12, 7)
+        val labels = mutableListOf<DailyForecastGraphRenderer.DayLabelDrawnDebug>()
+
+        runBlocking {
+            DailyForecastGraphRenderer.renderGraph(
+                context = context,
+                days = listOf(
+                    DailyForecastGraphRenderer.DayData(today, "Today", solidLineHigh = 58f, solidLineLow = 42f, isToday = true),
+                    DailyForecastGraphRenderer.DayData(today.plusDays(1), "Tue", solidLineHigh = 60f, solidLineLow = 44f),
+                ),
+                widthPx = 400,
+                heightPx = 220,
+                onDayLabelDrawn = labels::add,
+                useCelsius = false,
+            )
+        }
+
+        assertEquals(2, labels.size)
+        labels.forEach { label ->
+            assertEquals(null, label.dateSubLabel)
+            assertEquals(null, label.dateSubLabelBaselineY)
+        }
+    }
+
+    @Test
+    fun `downscaled tall widget still enables day-of-month sub-row`() {
+        val today = LocalDate.of(2026, 12, 7)
+        val days = listOf(
+            DailyForecastGraphRenderer.DayData(today, "Today", solidLineHigh = 58f, solidLineLow = 42f, isToday = true, columnIndex = 0),
+            DailyForecastGraphRenderer.DayData(today.plusDays(1), "Tue", solidLineHigh = 60f, solidLineLow = 44f, columnIndex = 1),
+        )
+        // 465dp tall widget downscaled to 0.5x bitmap scale at density 2.625 => heightPx = 610
+        val layout = DailyGraphLayoutResolver.resolve(
+            days = days,
+            widthPx = 868,
+            heightPx = 610,
+            columns = 2,
+            bitmapScale = 0.5f,
+            density = 2.625f,
+            useCelsius = false,
+            todayColumnIndex = 0,
+        )
+
+        assertTrue(layout.showDateSubLabel)
+        assertTrue(layout.bottomStack.hasDateSubLabel)
+        assertEquals("7", layout.dateSubLabelTextByDate[today])
+        assertEquals("8", layout.dateSubLabelTextByDate[today.plusDays(1)])
+    }
 }

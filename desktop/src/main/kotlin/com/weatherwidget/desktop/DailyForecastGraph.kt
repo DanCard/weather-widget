@@ -49,6 +49,7 @@ import com.weatherwidget.shared.graph.WeightedColumnLayout
 import com.weatherwidget.shared.actuals.TodayColumnOverlayContent
 import com.weatherwidget.shared.util.DayClickResolver
 import com.weatherwidget.shared.graph.DailyBottomStack
+import com.weatherwidget.shared.graph.DailyDateSubLabel
 import com.weatherwidget.shared.graph.DailyTopStack
 import com.weatherwidget.shared.util.Log
 import kotlin.math.roundToInt
@@ -66,7 +67,7 @@ private const val DESKTOP_TEMP_LABEL_BASE_SP = 14f
 
 /** Base size of the desktop daily low temperature labels (+30%); see the `DESKTOP_LOW_TEMP_LABEL_BASE_SP * scale` call sites. */
 private const val DESKTOP_LOW_TEMP_LABEL_BASE_SP = 14f
-private const val DAY_LABEL_BOTTOM_MARGIN = 6f
+private const val DAY_LABEL_BOTTOM_MARGIN = 1f
 private const val PLATFORM = "desktop"
 /** Day-rain base size (sp); the night label's base is the low-temp size. */
 private const val DESKTOP_RAIN_LABEL_BASE_SP = 11.7f
@@ -186,6 +187,9 @@ fun DailyForecastGraph(
             measureDayLabelBlankAbove = { text, sp ->
                 textMeasurer.measure(text, TextStyle(fontSize = sp.sp)).blankAboveInk()
             },
+            measureDateSubLabelBlankBelow = { text, sp ->
+                textMeasurer.measure(text, TextStyle(fontSize = sp.sp)).blankBelowInk()
+            },
         )
         // Height of the day-name row plus its bottom margin; rain labels and the Today overlay stop above it.
         val dayLabelBand = size.height - bottomStack.dayLabelTop
@@ -259,6 +263,27 @@ fun DailyForecastGraph(
 
         // Each column's unclamped topmost label, for the DailyTopStack comparison logged after the loop.
         val topHeadroom = mutableListOf<DailyTopStack.ColumnHeadroom>()
+
+        // Pre-measure the date sub-row once so every column shares one flush baseline and the
+        // lowest ink in the row sits DAY_LABEL_BOTTOM_MARGIN px above the bottom edge without
+        // clipping descenders ("Apr 1", "May 1", "Aug 1", "Sep 1").
+        val dateSubLayouts = if (bottomStack.hasDateSubLabel) {
+            displayDays.mapIndexed { index, day ->
+                val colWidth = columns.widths[index]
+                val dateStyle = TextStyle(
+                    fontSize = (labelSizeFor(colWidth) * scale * DailyDateSubLabel.TEXT_SIZE_SCALE).sp,
+                    color = if (day.isToday) Color.Yellow.copy(alpha = DailyDateSubLabel.TODAY_ALPHA) else Color(DailyDateSubLabel.COLOR_REGULAR_ARGB),
+                )
+                val maxDateWidth = (colWidth - 4.dp.toPx() * scale).coerceAtLeast(1f)
+                val dateLabel = DailyDateSubLabel.formatFitting(day.date, maxDateWidth) { candidate ->
+                    textMeasurer.measure(candidate, dateStyle).size.width.toFloat()
+                }
+                textMeasurer.measure(dateLabel, dateStyle)
+            }
+        } else {
+            emptyList()
+        }
+        val dateSubRowBlankBelow = dateSubLayouts.minOfOrNull { it.blankBelowInk() } ?: 0f
 
         displayDays.forEachIndexed { index, day ->
             val columnWidth = columns.widths[index]
@@ -657,7 +682,12 @@ fun DailyForecastGraph(
                 day.label,
                 TextStyle(fontSize = (labelSizeFor(columnWidth) * scale).sp, color = if (day.isToday) Color.Yellow else COLOR_LABEL_GRAY)
             )
-            val dayTextTopLeft = Offset(centerX - dayText.size.width / 2f, size.height - dayText.size.height - DAY_LABEL_BOTTOM_MARGIN * scale)
+            val dayTextY = if (bottomStack.hasDateSubLabel) {
+                bottomStack.dateSubLabelTop - bottomStack.dateSubLabelGapPx - dayText.size.height
+            } else {
+                size.height - dayText.size.height - DAY_LABEL_BOTTOM_MARGIN
+            }
+            val dayTextTopLeft = Offset(centerX - dayText.size.width / 2f, dayTextY)
             drawText(dayText, topLeft = dayTextTopLeft)
             dayNameInkTops[index] = dayTextTopLeft.y + dayText.blankAboveInk()
             dayText.inkBox()?.let {
@@ -670,6 +700,24 @@ fun DailyForecastGraph(
                 dayTextTopLeft.x + dayText.size.width,
                 dayTextTopLeft.y + dayText.size.height,
             )
+            if (bottomStack.hasDateSubLabel) {
+                val dateText = dateSubLayouts[index]
+                val dateTopLeft = Offset(
+                    centerX - dateText.size.width / 2f,
+                    size.height - dateText.size.height - DAY_LABEL_BOTTOM_MARGIN + dateSubRowBlankBelow,
+                )
+                drawText(dateText, topLeft = dateTopLeft)
+                dateText.inkBox()?.let {
+                    nightLabelObstacles.getOrPut(index, ::mutableListOf) +=
+                        DailyRainLabelPlanner.Box(dateTopLeft.x + it.left, dateTopLeft.y + it.top, dateTopLeft.x + it.right, dateTopLeft.y + it.bottom)
+                }
+                recordTodayObstacle(
+                    dateTopLeft.x,
+                    dateTopLeft.y,
+                    dateTopLeft.x + dateText.size.width,
+                    dateTopLeft.y + dateText.size.height,
+                )
+            }
 
             // Day rain chance above the high label, peak hour above that, radar on top: shared rule.
             val rainText = day.dailyRainLabelText
@@ -813,6 +861,9 @@ fun DailyForecastGraph(
                     },
                     measureDayLabelBlankAbove = { text, sp ->
                         textMeasurer.measure(text, TextStyle(fontSize = sp.sp)).blankAboveInk()
+                    },
+                    measureDateSubLabelBlankBelow = { text, sp ->
+                        textMeasurer.measure(text, TextStyle(fontSize = sp.sp)).blankBelowInk()
                     },
                     graphTop = drawnGraphTop[0].takeUnless { it.isNaN() },
                 )
@@ -1105,20 +1156,34 @@ internal fun desktopBottomStack(
     measureLowLabelBlankBelow: (text: String, baseSp: Float) -> Float = { _, _ -> 0f },
     /** Blank line-box space above the day name's ink ([blankAboveInk]). */
     measureDayLabelBlankAbove: (text: String, sp: Float) -> Float = { _, _ -> 0f },
+    /** Blank line-box space below the date sub-row's ink ([blankBelowInk]). */
+    measureDateSubLabelBlankBelow: (text: String, sp: Float) -> Float = { _, _ -> 0f },
 ): DailyBottomStack {
     val lowSp = DESKTOP_LOW_TEMP_LABEL_BASE_SP * scale
     val daySp = labelSizeFor(dayWidth) * scale
+    val logicalHeightDp = if (density > 0f) canvasHeight / density else 0f
+    val dateSubLabelHeightPx =
+        if (DailyDateSubLabel.shouldShow(logicalHeightDp)) {
+            val dateSubSp = daySp * DailyDateSubLabel.TEXT_SIZE_SCALE
+            (measureDayLabelHeight("28", dateSubSp) -
+                measureDayLabelBlankAbove("28", dateSubSp) -
+                measureDateSubLabelBlankBelow("28", dateSubSp))
+                .coerceAtLeast(0f)
+        } else {
+            0f
+        }
     return DailyBottomStack.resolve(
         canvasHeightPx = canvasHeight,
         pxPerDp = density * scale,
         iconSizePx = iconSize,
         lowLabelHeightPx = measureLowLabelHeight("00°", lowSp),
         dayLabelHeightPx = measureDayLabelHeight("Wed", daySp),
-        dayLabelBottomMarginPx = DAY_LABEL_BOTTOM_MARGIN * scale,
+        dayLabelBottomMarginPx = DAY_LABEL_BOTTOM_MARGIN,
         graphBottomFloorPx = canvasHeight * 0.4f,
         platform = "desktop",
         lowLabelBlankBelowPx = measureLowLabelBlankBelow("00°", lowSp),
         dayLabelBlankAbovePx = measureDayLabelBlankAbove("Wed", daySp),
+        dateSubLabelHeightPx = dateSubLabelHeightPx,
     )
 }
 
@@ -1211,6 +1276,7 @@ internal fun computeDailyGraphTapLayout(
     measureDayLabelHeight: (text: String, sp: Float) -> Float = { _, sp -> sp * 1.4f },
     measureLowLabelBlankBelow: (text: String, baseSp: Float) -> Float = { _, _ -> 0f },
     measureDayLabelBlankAbove: (text: String, sp: Float) -> Float = { _, _ -> 0f },
+    measureDateSubLabelBlankBelow: (text: String, sp: Float) -> Float = { _, _ -> 0f },
     /** The drawn graph top (DailyTopStack solve); null = the provisional top. */
     graphTop: Float? = null,
 ): DailyGraphTapLayout {
@@ -1232,7 +1298,7 @@ internal fun computeDailyGraphTapLayout(
     val iconSize = (30f * density * scale).coerceAtMost(dayWidth * 0.6f)
     val bottomStack = desktopBottomStack(
         canvasHeight, dayWidth, iconSize, scale, density, measureLowLabelHeight, measureDayLabelHeight,
-        measureLowLabelBlankBelow, measureDayLabelBlankAbove,
+        measureLowLabelBlankBelow, measureDayLabelBlankAbove, measureDateSubLabelBlankBelow,
     )
     val top = graphTop ?: (2f * scale)
     val bottom = bottomStack.graphBottom

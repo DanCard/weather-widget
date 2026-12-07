@@ -70,7 +70,7 @@ internal object DailyBarRenderer {
                 layout.todayColumnIndex?.let(layout::columnWidth) ?: layout.dayWidth,
             graphTopPx = layout.graphTop,
             canvasHeightPx = layout.heightPx.toFloat(),
-            dayLabelBandPx = layout.dayLabelHeight,
+            dayLabelBandPx = layout.heightPx - layout.bottomStack.dayLabelTop,
             horizontalPaddingPx = TodayColumnHighlight.PANEL_HORIZONTAL_PADDING_DP.dp(density),
             topMarginPx = TodayColumnHighlight.PANEL_TOP_MARGIN_DP.dp(density),
         )

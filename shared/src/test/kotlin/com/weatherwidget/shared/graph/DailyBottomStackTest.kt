@@ -2,6 +2,7 @@ package com.weatherwidget.shared.graph
 
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -15,6 +16,7 @@ class DailyBottomStackTest {
         floor: Float = 0f,
         blankBelow: Float = 0f,
         blankAbove: Float = 0f,
+        dateSubLabelHeight: Float = 0f,
     ) = DailyBottomStack(
         canvasHeightPx = canvasHeight,
         pxPerDp = 2f,
@@ -25,6 +27,7 @@ class DailyBottomStackTest {
         graphBottomFloorPx = floor,
         lowLabelBlankBelowPx = blankBelow,
         dayLabelBlankAbovePx = blankAbove,
+        dateSubLabelHeightPx = dateSubLabelHeight,
     )
 
     @Test
@@ -89,5 +92,26 @@ class DailyBottomStackTest {
     fun `icon clamp follows the reclaim`() {
         val s = stack(canvasHeight = 200f, floor = 80f, blankBelow = 19f, blankAbove = 8f)
         assertEquals(s.dayLabelTop - s.lowDayGapPx + s.reclaimPx - 40f - 60f, s.iconTop(s.graphBottom), 0.001f)
+    }
+
+    @Test
+    fun `date sub-row shifts weekday top, graph bottom, and tap strip by its height plus gap`() {
+        val single = stack()
+        val withDate = stack(dateSubLabelHeight = 22f)
+        val extra = 22f + DailyDateSubLabel.ROW_GAP_DP * 2f
+
+        assertFalse(single.hasDateSubLabel)
+        assertEquals(0f, single.dateSubLabelGapPx, 0.001f)
+
+        assertTrue(withDate.hasDateSubLabel)
+        assertEquals(600f - 10f - 22f, withDate.dateSubLabelTop, 0.001f)
+        assertEquals(single.dayLabelTop - extra, withDate.dayLabelTop, 0.001f)
+        assertEquals(single.graphBottom - extra, withDate.graphBottom, 0.001f)
+        assertEquals(single.tapStripHeightPx + extra, withDate.tapStripHeightPx, 0.001f)
+        assertEquals(
+            withDate.dayLabelTop - withDate.lowDayGapPx - 40f - 60f,
+            withDate.iconTop(withDate.graphBottom),
+            0.001f,
+        )
     }
 }

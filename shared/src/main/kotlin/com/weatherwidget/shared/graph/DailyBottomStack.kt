@@ -27,10 +27,14 @@ data class DailyBottomStack(
     val lowLabelBlankBelowPx: Float = 0f,
     /** Blank line-box space above the day name's capitals; 0 = none measured. */
     val dayLabelBlankAbovePx: Float = 0f,
+    /** Height of the optional day-of-month sub-row below the weekday row (0 when hidden). */
+    val dateSubLabelHeightPx: Float = 0f,
 ) {
     val barIconGapPx: Float get() = BAR_ICON_GAP_DP * pxPerDp
     val iconLowGapPx: Float get() = ICON_LOW_GAP_DP * pxPerDp
     val lowDayGapPx: Float get() = LOW_DAY_GAP_DP * pxPerDp
+    val hasDateSubLabel: Boolean get() = dateSubLabelHeightPx > 0f
+    val dateSubLabelGapPx: Float get() = if (hasDateSubLabel) DailyDateSubLabel.ROW_GAP_DP * pxPerDp else 0f
 
     /**
      * How far the low label's line box may run into the day name's: the blank space on both sides of
@@ -44,7 +48,13 @@ data class DailyBottomStack(
     val stackHeightPx: Float get() =
         barIconGapPx + iconSizePx + iconLowGapPx + lowLabelHeightPx + lowDayGapPx - reclaimPx
 
-    val dayLabelTop: Float get() = canvasHeightPx - dayLabelBottomMarginPx - dayLabelHeightPx
+    /** Top of the optional day-of-month sub-row (equals the bottom margin edge when hidden). */
+    val dateSubLabelTop: Float get() = canvasHeightPx - dayLabelBottomMarginPx - dateSubLabelHeightPx
+
+    /** Combined height of the weekday row and optional day-of-month sub-row (excluding bottom margin). */
+    val dayLabelBandHeightPx: Float get() = dayLabelHeightPx + dateSubLabelGapPx + dateSubLabelHeightPx
+
+    val dayLabelTop: Float get() = canvasHeightPx - dayLabelBottomMarginPx - dayLabelBandHeightPx
 
     val requestedGraphBottom: Float get() = dayLabelTop - stackHeightPx
 
@@ -66,7 +76,7 @@ data class DailyBottomStack(
 
     fun describe(): String =
         "canvasH=${canvasHeightPx.r()} icon=${iconSizePx.r()} lowLabelH=${lowLabelHeightPx.r()} " +
-            "dayLabelH=${dayLabelHeightPx.r()} blankBelow=${lowLabelBlankBelowPx.r()} " +
+            "dayLabelH=${dayLabelHeightPx.r()} dateSubH=${dateSubLabelHeightPx.r()} blankBelow=${lowLabelBlankBelowPx.r()} " +
             "blankAbove=${dayLabelBlankAbovePx.r()} reclaim=${reclaimPx.r()} stack=${stackHeightPx.r()} dayLabelTop=${dayLabelTop.r()} " +
             "graphBottom=${graphBottom.r()} floored=${requestedGraphBottom < graphBottomFloorPx}"
 
@@ -91,10 +101,12 @@ data class DailyBottomStack(
             platform: String,
             lowLabelBlankBelowPx: Float = 0f,
             dayLabelBlankAbovePx: Float = 0f,
+            dateSubLabelHeightPx: Float = 0f,
         ): DailyBottomStack =
             DailyBottomStack(
                 canvasHeightPx, pxPerDp, iconSizePx, lowLabelHeightPx, dayLabelHeightPx,
                 dayLabelBottomMarginPx, graphBottomFloorPx, lowLabelBlankBelowPx, dayLabelBlankAbovePx,
+                dateSubLabelHeightPx,
             ).also { stack -> Log.v(TAG) { "$platform ${stack.describe()}" } }
 
         private fun Float.r(): String = "%.1f".format(this)
