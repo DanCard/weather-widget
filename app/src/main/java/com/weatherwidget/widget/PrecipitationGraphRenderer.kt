@@ -201,8 +201,20 @@ object PrecipitationGraphRenderer {
         textMeasurer: TextMeasurer,
         onDebugLog: ((String) -> Unit)? = null,
         nowLabelText: String = "NOW",
+        hourLabelTextHeightPx: Float = footerIconSize,
+        stackedFooter: Boolean? = null,
+        textBlankAboveInkPx: Float = 0f,
     ): PrecipGraphLayout {
         val labelScale = bitmapScale.coerceAtMost(1f)
+        val effectiveStackedFooter = stackedFooter ?: (
+            showHourlyIcons && com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner.shouldStack(
+                com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner.logicalHeightDp(
+                    heightPx = heightPx.toFloat(),
+                    density = textMeasurer.dpToPx(1f),
+                    scale = labelScale,
+                ),
+            )
+        )
         val geometry = PrecipGraphGeometry.compute(
             widthPx = widthPx,
             heightPx = heightPx,
@@ -211,6 +223,9 @@ object PrecipitationGraphRenderer {
             footerIconSize = footerIconSize,
             dpToPx = { textMeasurer.dpToPx(it) },
             topPaddingDp = GRAPH_TOP_PADDING_DP,
+            hourLabelTextHeightPx = hourLabelTextHeightPx,
+            stackedFooter = effectiveStackedFooter,
+            textBlankAboveInkPx = textBlankAboveInkPx,
         )
         val footerBottomInset = geometry.footerBottomInset
         val graphTop = geometry.graphTop
@@ -246,18 +261,28 @@ object PrecipitationGraphRenderer {
         // renderer-specific "first labeled positive" index is computed here and passed in.
         val firstLabeledPositive = hours.indexOfFirst { it.precipProbability > 0 && it.showLabel }
 
-        // Pre-calculate icon bounds for collision detection. Icons now sit in the inline footer
-        // band at the very bottom (see HourlyFooterRenderer), so reserve that band.
+        // Pre-calculate icon bounds for collision detection using the shared vertical band so
+        // inline and stacked modes reserve the exact icon row.
         val drawnIconBounds = footerIconBounds?.toMutableList() ?: mutableListOf()
         if (footerIconBounds == null && showHourlyIcons) {
-            val iconTop = heightPx - footerIconSize - footerBottomInset
-            val iconBottom = heightPx - footerBottomInset
+            val band = com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner.verticalBand(
+                heightPx = heightPx.toFloat(),
+                textAscent = -hourLabelTextHeightPx,
+                textDescent = 0f,
+                iconSizePx = footerIconSize,
+                stackedIconGapPx = textMeasurer.dpToPx(HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale),
+                footerBottomInsetPx = footerBottomInset,
+                stacked = effectiveStackedFooter,
+                drawsIcons = true,
+                textBlankAboveInkPx = textBlankAboveInkPx,
+            )
+            val obstacleBottom = if (effectiveStackedFooter) band.textBottomPx else band.iconBottomPx
             hours.forEachIndexed { index, hour ->
                 if (hour.iconRes != null) {
                     val x = hourWidth * index
                     val clampedX = x.coerceIn(footerIconSize / 2f, widthPx - footerIconSize / 2f)
                     val iconX = clampedX - footerIconSize / 2f
-                    drawnIconBounds.add(PrecipRect(iconX, iconTop, iconX + footerIconSize, iconBottom))
+                    drawnIconBounds.add(PrecipRect(iconX, band.iconTopPx, iconX + footerIconSize, obstacleBottom))
                 }
             }
         }
@@ -613,6 +638,8 @@ object PrecipitationGraphRenderer {
         val paints = ensurePaints(context, heightDp, labelScale)
         val showHourlyIcons = hours.any { it.iconRes != null } && widthPx >= HourlyGraphDefaults.MIN_ICON_GRAPH_WIDTH_PX
         val footerIconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint)
+        val footerTextHeight = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint)
+        val stackedCandidate = showHourlyIcons && HourlyFooterRenderer.shouldStack(heightPx, density, labelScale)
         val footerHourWidth = widthPx.toFloat() / (hours.size - 1).coerceAtLeast(1)
         val footerPoints = hours.indices.map { index -> footerHourWidth * index to 0f }
         val minHourLabelSpacing = dpToPx(context, hourLabelSpacingDp)
@@ -631,10 +658,12 @@ object PrecipitationGraphRenderer {
             hasIcon = { showHourlyIcons && it.iconRes != null },
             isDateLabel = { it.isDateLabel },
             iconsAvailable = showHourlyIcons,
+            stacked = stackedCandidate,
+            stackedIconGapDp = HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale,
         )
         val footerIconBounds =
             footerPlan.placements.mapNotNull { placement ->
-                placement.iconBounds?.let {
+                placement.obstacleBounds(footerPlan.stacked)?.let {
                     PrecipRect(it.left, it.top, it.right, it.bottom)
                 }
             }
@@ -691,6 +720,9 @@ object PrecipitationGraphRenderer {
             textMeasurer = textMeasurer,
             onDebugLog = onDebugLog,
             nowLabelText = nowLabelText,
+            hourLabelTextHeightPx = footerTextHeight,
+            stackedFooter = footerPlan.stacked,
+            textBlankAboveInkPx = if (footerPlan.stacked) HourlyFooterRenderer.paintBlankAboveInk(paints.hourLabelTextPaint) else 0f,
         )
 
         paints.gradientPaint.shader = LinearGradient(

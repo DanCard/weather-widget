@@ -114,22 +114,40 @@ class PrecipitationGraphRendererLogRoboTest {
                 )
             }
 
-        val iconDrawnIndices = mutableListOf<Int>()
+        val tallIconDrawnIndices = mutableListOf<Int>()
 
         PrecipitationGraphRenderer.renderGraph(
             context = context,
             hours = hours,
             widthPx = 800,
-            heightPx = 320,
+            heightPx = 600,
             currentTime = start,
             hourLabelSpacingDp = 18f,
-            onHourIconDrawn = { iconDrawnIndices.add(it) },
+            onHourIconDrawn = { tallIconDrawnIndices.add(it) },
         )
 
         assertEquals(
-            "Expected one icon callback per hourly point except the last (skipped to avoid crowding)",
+            "Very tall canvas (>=450dp) stacks icons above labels and keeps every hourly icon including the last",
+            hours.indices.toList(),
+            tallIconDrawnIndices,
+        )
+
+        val compactIconDrawnIndices = mutableListOf<Int>()
+
+        PrecipitationGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 800,
+            heightPx = 341,
+            currentTime = start,
+            hourLabelSpacingDp = 18f,
+            onHourIconDrawn = { compactIconDrawnIndices.add(it) },
+        )
+
+        assertEquals(
+            "Inline canvas (<450dp) omits the last hourly icon to avoid right-edge crowding",
             hours.indices.toList().dropLast(1),
-            iconDrawnIndices,
+            compactIconDrawnIndices,
         )
     }
 

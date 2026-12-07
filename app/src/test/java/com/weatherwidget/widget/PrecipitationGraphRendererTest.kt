@@ -791,4 +791,62 @@ class PrecipitationGraphRendererTest {
         val box = PrecipitationGraphRenderer.PrecipRect(day.bounds.left, day.bounds.top, day.bounds.right, day.bounds.bottom)
         assertFalse("Day block $box crossed by the curve", curveThrough(box, layout.points))
     }
+
+    @Test
+    fun `tall precipitation graph reserves stacked footer band while compact graph stays inline`() {
+        val start = LocalDateTime.of(2026, 12, 7, 6, 0)
+        val hours = (0..12).map { i ->
+            PrecipitationGraphRenderer.PrecipHourData(
+                dateTime = start.plusHours(i.toLong()),
+                precipProbability = if (i == 6) 60 else 10,
+                label = "${(6 + i) % 12}h",
+                iconRes = com.weatherwidget.R.drawable.ic_weather_partly_cloudy,
+                showLabel = i % 3 == 0,
+            )
+        }
+
+        val tallStacked = PrecipitationGraphRenderer.calculateLayout(
+            hours = hours,
+            widthPx = 600,
+            heightPx = 600,
+            currentTime = start.plusHours(3),
+            showHourlyIcons = true,
+            footerIconSize = 21f,
+            textMeasurer = mockTextMeasurer,
+        )
+        val tallInline = PrecipitationGraphRenderer.calculateLayout(
+            hours = hours,
+            widthPx = 600,
+            heightPx = 600,
+            currentTime = start.plusHours(3),
+            showHourlyIcons = true,
+            footerIconSize = 21f,
+            textMeasurer = mockTextMeasurer,
+            stackedFooter = false,
+        )
+        val compact = PrecipitationGraphRenderer.calculateLayout(
+            hours = hours,
+            widthPx = 600,
+            heightPx = 341,
+            currentTime = start.plusHours(3),
+            showHourlyIcons = true,
+            footerIconSize = 21f,
+            textMeasurer = mockTextMeasurer,
+        )
+
+        assertTrue(
+            "Tall stacked graphBottom (${tallStacked.graphBottom}) must clear stacked icon row above inline (${tallInline.graphBottom})",
+            tallStacked.graphBottom < tallInline.graphBottom - 20f,
+        )
+        assertTrue(
+            "Stacked icon bounds top (${tallStacked.iconBounds.first().top}) must sit above inline (${tallInline.iconBounds.first().top})",
+            tallStacked.iconBounds.first().top < tallInline.iconBounds.first().top - 20f,
+        )
+        assertEquals(
+            "3-row widget (<450dp) graphBottom stays inline",
+            341f - 21f - com.weatherwidget.shared.graph.HourlyGraphDefaults.FOOTER_BOTTOM_INSET_DP,
+            compact.graphBottom,
+            0.01f,
+        )
+    }
 }

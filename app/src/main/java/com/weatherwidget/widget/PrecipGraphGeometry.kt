@@ -1,5 +1,6 @@
 package com.weatherwidget.widget
 
+import com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner
 import com.weatherwidget.shared.graph.HourlyGraphDefaults
 
 /**
@@ -23,15 +24,27 @@ data class PrecipGraphGeometry(
             footerIconSize: Float,
             dpToPx: (Float) -> Float,
             topPaddingDp: Float,
+            hourLabelTextHeightPx: Float = footerIconSize,
+            stackedFooter: Boolean = false,
+            textBlankAboveInkPx: Float = 0f,
         ): PrecipGraphGeometry {
             val topPadding = dpToPx(topPaddingDp * labelScale)
             val labelHeight = dpToPx(HourlyGraphDefaults.BOTTOM_LABEL_HEIGHT_DP * labelScale)
             val footerBottomInset = dpToPx(HourlyGraphDefaults.FOOTER_BOTTOM_INSET_DP)
+            val stackedIconGapPx = dpToPx(HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale)
 
             val graphTop = topPadding
             val graphBottom =
                 if (showHourlyIcons) {
-                    heightPx - footerIconSize - footerBottomInset
+                    val footerBandHeight = HourlyFooterLayoutPlanner.bandHeightPx(
+                        stacked = stackedFooter,
+                        drawsIcons = true,
+                        textHeightPx = hourLabelTextHeightPx,
+                        iconSizePx = footerIconSize,
+                        stackedIconGapPx = stackedIconGapPx,
+                        textBlankAboveInkPx = textBlankAboveInkPx,
+                    )
+                    heightPx - footerBandHeight - footerBottomInset
                 } else {
                     heightPx - labelHeight
                 }

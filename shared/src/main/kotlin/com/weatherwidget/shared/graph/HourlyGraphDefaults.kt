@@ -9,6 +9,18 @@ object HourlyGraphDefaults {
     const val FOOTER_ICON_GAP_NARROW_DP = -1f
     const val FOOTER_ICON_GAP_WIDE_DP = 0f
     const val FOOTER_BOTTOM_INSET_DP = 1f
+    /**
+     * Logical canvas height (dp) at or above which the hourly footer stacks the weather icon
+     * vertically above the time/date label. Keeps compact/medium home-screen widgets (including
+     * Fold 4's 341dp 3-row widget) and default/medium desktop windows single-row so the plot keeps
+     * maximum height, while stacking on very tall widgets (e.g. tablet 482dp / Fold 4 465dp),
+     * Android fullscreen (~600–850dp), and tall desktop windows.
+     */
+    const val STACKED_FOOTER_MIN_HEIGHT_DP = 450f
+    /** Vertical gap (dp) between the weather icon bottom and the time/date label ink top when stacked. */
+    const val FOOTER_STACKED_ICON_GAP_DP = 0f
+    /** Vertical clearance (dp) between the plot bottom and the stacked icon top. */
+    const val FOOTER_STACKED_TOP_GAP_DP = 2f
     const val NARROW_WIDGET_MAX_COLUMNS = 6
     const val NARROW_WIDE_LABEL_INTERVAL = 6
 

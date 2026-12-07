@@ -27,6 +27,7 @@ import com.weatherwidget.shared.graph.ForecastEvolutionStyle
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.HourlyGraphDefaults
 import com.weatherwidget.shared.graph.HourlyFooterLabels
+import com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner
 import com.weatherwidget.shared.graph.HourlyZoomCurve
 import com.weatherwidget.shared.graph.HourlyZoomRules
 import com.weatherwidget.shared.graph.NavArrowGeometry
@@ -286,36 +287,86 @@ internal fun DrawScope.drawOutlinedText(
 // owned by the shared NowIndicatorGeometry; this file only does the Compose drawing.
 
 /**
- * Footer-band metrics: the bottom strip is sized to the actual hour-label height so labels sit
- * flush against the canvas bottom instead of floating with dead space above them.
+ * Footer-band metrics: compact/medium canvases (`< HourlyGraphDefaults.STACKED_FOOTER_MIN_HEIGHT_DP`,
+ * shared [HourlyFooterLayoutPlanner]) keep a single inline row sized to the hour-label height; very
+ * tall canvases stack the weather icon above the time/date label so both platforms stay consistent.
  */
 internal class HourlyFooter(
     val labelFontSize: TextUnit,
     val iconPx: Float,
     val bandHeight: Float,
     val margin: Float,
+    val labelHeightPx: Float = bandHeight,
+    val stacked: Boolean = false,
+    val stackedIconGapPx: Float = 0f,
+    val textBlankAboveInkPx: Float = 0f,
 ) {
     /** Bottom y of the plot area: canvas height minus the footer band (plus a small gap above it). */
     fun graphBottom(heightPx: Float, scale: Float): Float = heightPx - (margin + bandHeight + 8f * scale)
 
-    /** Vertical center of the footer band, where labels and icons are anchored. */
+    /** Vertical center of the footer band, where inline labels and icons are anchored. */
     fun bandCenterY(heightPx: Float): Float = heightPx - margin - bandHeight / 2f
 }
 
-/** Measures the footer band once (12sp label vs 12dp icon, whichever is taller). */
-internal fun DrawScope.hourlyFooter(textMeasurer: TextMeasurer, scale: Float): HourlyFooter {
+/** Pure desktop footer sizing (shared policy via [HourlyFooterLayoutPlanner]), used by [hourlyFooter]. */
+internal fun computeHourlyFooter(
+    labelFontSize: TextUnit,
+    iconPx: Float,
+    labelHeightPx: Float,
+    canvasHeightPx: Float,
+    density: Float,
+    scale: Float,
+    textBlankAboveInkPx: Float = 0f,
+): HourlyFooter {
+    val stacked = HourlyFooterLayoutPlanner.shouldStack(
+        HourlyFooterLayoutPlanner.logicalHeightDp(canvasHeightPx, density),
+    )
+    val stackedIconGapPx = HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * density * scale
+    val bandHeight = HourlyFooterLayoutPlanner.bandHeightPx(
+        stacked = stacked,
+        drawsIcons = true,
+        textHeightPx = labelHeightPx,
+        iconSizePx = iconPx,
+        stackedIconGapPx = stackedIconGapPx,
+        textBlankAboveInkPx = textBlankAboveInkPx,
+    )
+    return HourlyFooter(
+        labelFontSize = labelFontSize,
+        iconPx = iconPx,
+        bandHeight = bandHeight,
+        margin = 0f * scale,
+        labelHeightPx = labelHeightPx,
+        stacked = stacked,
+        stackedIconGapPx = stackedIconGapPx,
+        textBlankAboveInkPx = textBlankAboveInkPx,
+    )
+}
+
+/** Measures the footer band once, selecting inline vs. stacked mode from [canvasHeightPx]. */
+internal fun DrawScope.hourlyFooter(
+    textMeasurer: TextMeasurer,
+    scale: Float,
+    canvasHeightPx: Float = size.height,
+): HourlyFooter {
     val labelFontSize = (12f * scale).sp
     val iconPx = 12.dp.toPx() * scale
-    val labelH = textMeasurer.measure("12p", TextStyle(fontSize = labelFontSize)).size.height.toFloat()
-    return HourlyFooter(labelFontSize, iconPx, maxOf(labelH, iconPx), 0f * scale)
+    val sample = textMeasurer.measure("12p", TextStyle(fontSize = labelFontSize))
+    return computeHourlyFooter(
+        labelFontSize = labelFontSize,
+        iconPx = iconPx,
+        labelHeightPx = sample.size.height.toFloat(),
+        canvasHeightPx = canvasHeightPx,
+        density = density,
+        scale = scale,
+        textBlankAboveInkPx = sample.blankAboveInk(),
+    )
 }
 
 /**
- * Minimum horizontal room one clock-hour footer label needs: its (short) text plus the gap and the
- * day/night weather icon drawn beside it, plus breathing room. This footprint — icon included — is
- * what keeps the pixel-budget cadence from crowding icons; clock-hour mode has no post-hoc overlap
- * guard (unlike date mode), so the icon term must stay in the budget. Uses a representative "12p"
- * measure so both footer callers agree without re-measuring every label first.
+ * Minimum horizontal room one clock-hour footer label needs: its (short) text plus any inline
+ * icon footprint (via shared [HourlyFooterLayoutPlanner.slotWidthPx]), plus breathing room.
+ * Uses a representative "12p" measure so both footer callers agree without re-measuring every
+ * label first.
  */
 internal fun DrawScope.footerMinLabelSpacingPx(
     footer: HourlyFooter,
@@ -325,7 +376,12 @@ internal fun DrawScope.footerMinLabelSpacingPx(
     val sampleTextW = textMeasurer.measure("12p", TextStyle(fontSize = footer.labelFontSize)).size.width.toFloat()
     val gap = 2.dp.toPx() * scale
     val breathing = 12.dp.toPx() * scale
-    return sampleTextW + gap + footer.iconPx + breathing
+    return HourlyFooterLayoutPlanner.slotWidthPx(
+        textWidthPx = sampleTextW,
+        iconSizePx = footer.iconPx,
+        inlineGapPx = gap,
+        stacked = footer.stacked,
+    ) + breathing
 }
 
 /**
@@ -418,6 +474,19 @@ internal fun DrawScope.drawHourlyFooterStrip(
         return
     }
 
+    val band = HourlyFooterLayoutPlanner.verticalBand(
+        heightPx = heightPx,
+        textAscent = -footer.labelHeightPx,
+        textDescent = 0f,
+        iconSizePx = footer.iconPx,
+        stackedIconGapPx = footer.stackedIconGapPx,
+        footerBottomInsetPx = footer.margin,
+        stacked = footer.stacked,
+        drawsIcons = true,
+        textBlankAboveInkPx = footer.textBlankAboveInkPx,
+    )
+    val inlineGap = 2.dp.toPx() * scale
+
     for ((label, textLayout) in measured) {
         val i = label.index
         val p = points[i]
@@ -427,24 +496,28 @@ internal fun DrawScope.drawHourlyFooterStrip(
         val textW = textLayout.size.width.toFloat()
         val textH = textLayout.size.height.toFloat()
 
-        val yOffset = footer.bandCenterY(heightPx)
-        val textY = yOffset - textH / 2f
+        // Inline mode drops the rightmost icon so it doesn't spill past the right edge;
+        // stacked mode centers the icon over the label so every tick keeps its icon.
+        val isLastInline = !footer.stacked &&
+            (i == points.lastIndex || (x + (textW + 14.dp.toPx() * scale) / 2f > widthPx))
+        val drawIcon = !isLastInline && painters[i] != null
+        val edgeMargin = if (drawIcon && !footer.stacked) 2f * scale else 4f * scale
+        val slot = HourlyFooterLayoutPlanner.placeSlot(
+            centerX = x,
+            textWidthPx = textW,
+            textHeightPx = textH,
+            iconSizePx = footer.iconPx,
+            inlineGapPx = inlineGap,
+            widthPx = widthPx,
+            edgeMarginPx = edgeMargin,
+            band = band,
+            stacked = footer.stacked,
+            drawIcon = drawIcon,
+        )
 
-        val isLast = i == points.lastIndex || (x + (textW + 14.dp.toPx() * scale) / 2f > widthPx)
+        drawText(textLayout, topLeft = Offset(slot.textLeftPx, slot.textTopPx))
 
-        if (!isLast && painters[i] != null) {
-            val iconSize = footer.iconPx
-            val gap = 2.dp.toPx() * scale
-            val totalW = textW + gap + iconSize
-
-            // Clamp the whole label+icon group to the left edge together so the icon is derived from
-            // the same clamped x as the text (otherwise they collide at the edge).
-            val startX = (x - totalW / 2f).coerceAtLeast(2f * scale)
-            drawText(textLayout, topLeft = Offset(startX, textY))
-
-            val iconLeft = startX + textW + gap
-            val iconTop = yOffset - iconSize / 2f
-
+        slot.iconBounds?.let { iconBounds ->
             painters[i]?.let { painter ->
                 val sunInfo = SunPositionUtils.getSunInfo(localZdt, latitude, longitude)
                 val flags = WeatherIcon.getConditionFlags(p.condition, isNight = sunInfo.isNight).copy(
@@ -452,33 +525,28 @@ internal fun DrawScope.drawHourlyFooterStrip(
                 )
                 val filter = if (!flags.isRainy && !flags.isMixed) {
                     val tint = when {
-                        flags.isNight -> Color(0xFFBBBBBB)
-                        flags.isTwilight -> Color(0xFFFFA726)
-                        flags.isSunny -> Color(0xFFFFD60A)
-                        else -> Color(0xFFBBBBBB)
+                        flags.isNight -> Color(HourlyGraphDefaults.ICON_TINT_NIGHT)
+                        flags.isTwilight -> Color(HourlyGraphDefaults.ICON_TINT_TWILIGHT)
+                        flags.isSunny -> Color(HourlyGraphDefaults.ICON_TINT_SUNNY)
+                        else -> Color(HourlyGraphDefaults.ICON_TINT_DEFAULT)
                     }
                     ColorFilter.tint(tint)
                 } else {
                     null
                 }
-                translate(iconLeft, iconTop) {
-                    with(painter) { draw(size = Size(iconSize, iconSize), colorFilter = filter) }
+                translate(iconBounds.left, iconBounds.top) {
+                    with(painter) { draw(size = Size(iconBounds.width, iconBounds.height), colorFilter = filter) }
                 }
             }
-        } else {
-            // Clamped inside the strip: labels count from the window start, so the last one can land
-            // exactly on the right edge (18 h at 3 h: 10a … 4a) and was drawn half off-canvas.
-            val edge = 4f * scale
-            val left = (x - textW / 2f).coerceIn(edge, (widthPx - textW - edge).coerceAtLeast(edge))
-            drawText(textLayout, topLeft = Offset(left, textY))
         }
     }
 }
 
 /**
  * Whether the horizontal date-label strip (each label centered on its day, with its weather icon
- * beside it) would collide. Compares each label's full footprint — text + gap + icon — against the
- * spacing between adjacent day positions. True triggers the slanted, icon-less fallback.
+ * beside or stacked above it) would collide. Compares each label's full horizontal footprint via
+ * shared [HourlyFooterLayoutPlanner.slotWidthPx] against the spacing between adjacent day
+ * positions. True triggers the slanted, icon-less fallback.
  */
 private fun DrawScope.footerLabelsWouldOverlap(
     measured: List<Pair<DesktopGraphUtils.FooterLabel, TextLayoutResult>>,
@@ -490,7 +558,14 @@ private fun DrawScope.footerLabelsWouldOverlap(
     val gap = 2.dp.toPx() * scale
     val pad = 4.dp.toPx() * scale
     val entries = measured
-        .map { (label, layout) -> xAt(label.index) to (layout.size.width + gap + footer.iconPx) }
+        .map { (label, layout) ->
+            xAt(label.index) to HourlyFooterLayoutPlanner.slotWidthPx(
+                textWidthPx = layout.size.width.toFloat(),
+                iconSizePx = footer.iconPx,
+                inlineGapPx = gap,
+                stacked = footer.stacked,
+            )
+        }
         .sortedBy { it.first }
     for (k in 0 until entries.size - 1) {
         val (x1, fp1) = entries[k]

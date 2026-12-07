@@ -253,8 +253,10 @@ object CloudCoverGraphRenderer {
         val topPadding = dpToPx(context, GRAPH_TOP_PADDING_DP * labelScale)
         val hasHourlyIcons = hours.any { it.iconRes != null }
         val showHourlyIcons = hasHourlyIcons && widthPx >= HourlyGraphDefaults.MIN_ICON_GRAPH_WIDTH_PX
-        // Inline footer row sized to the hour-label text.
         val footerIconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint)
+        val footerTextHeight = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint)
+        val stackedFooter = showHourlyIcons && HourlyFooterRenderer.shouldStack(heightPx, density, labelScale)
+        val stackedIconGapPx = dpToPx(context, HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale)
         val labelHeight = dpToPx(context, HourlyGraphDefaults.BOTTOM_LABEL_HEIGHT_DP * labelScale)
         val bottomPadding = dpToPx(context, GRAPH_BOTTOM_PADDING_DP * labelScale)
         val bottomInset = dpToPx(context, HourlyGraphDefaults.FOOTER_BOTTOM_INSET_DP)
@@ -262,7 +264,15 @@ object CloudCoverGraphRenderer {
         val graphTop = topPadding
         val graphBottom =
             if (showHourlyIcons) {
-                heightPx - footerIconSize - bottomInset
+                val footerBandHeight = com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner.bandHeightPx(
+                    stacked = stackedFooter,
+                    drawsIcons = true,
+                    textHeightPx = footerTextHeight,
+                    iconSizePx = footerIconSize,
+                    stackedIconGapPx = stackedIconGapPx,
+                    textBlankAboveInkPx = if (stackedFooter) HourlyFooterRenderer.paintBlankAboveInk(paints.hourLabelTextPaint) else 0f,
+                )
+                heightPx - footerBandHeight - bottomInset
             } else {
                 heightPx - labelHeight - bottomPadding
             }
@@ -522,6 +532,8 @@ object CloudCoverGraphRenderer {
             hasIcon = { showHourlyIcons && it.iconRes != null },
             isDateLabel = { it.isDateLabel },
             iconsAvailable = true,
+            stacked = stackedFooter,
+            stackedIconGapDp = HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale,
         )
         HourlyFooterRenderer.drawPlan(
             canvas = canvas,
@@ -530,12 +542,16 @@ object CloudCoverGraphRenderer {
         ) { index, iconRect ->
             val hour = hours[index]
             val iconRes = hour.iconRes ?: return@drawPlan
-            drawnIconBounds.add(iconRect)
             HourlyFooterRenderer.drawHourIcon(
                 context, canvas, iconRes, iconRect,
                 isRainy = hour.isRainy, isMixed = hour.isMixed,
                 isNight = hour.isNight, isTwilight = hour.isTwilight, isSunny = hour.isSunny,
             )
+        }
+        footerPlan.placements.forEach { placement ->
+            placement.obstacleBounds(footerPlan.stacked)?.let { b ->
+                drawnIconBounds.add(RectF(b.left, b.top, b.right, b.bottom))
+            }
         }
 
         // --- Percentage labels (peak / dip / start / end) via the shared ValueLabelEngine ---

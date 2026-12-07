@@ -10,6 +10,7 @@ import com.weatherwidget.shared.graph.DominantStationLabel
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.NavArrowGeometry
 import com.weatherwidget.shared.graph.HourData
+import com.weatherwidget.shared.graph.HourlyGraphDefaults
 import com.weatherwidget.shared.graph.LabelPlacementDebug
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.ensureActive
@@ -37,6 +38,7 @@ object TemperatureGraphRenderer {
         paints: PaintSet,
         iconSize: Int,
         numColumns: Int,
+        stackedFooter: Boolean,
     ): List<RectF> {
         val drawnIconBounds = mutableListOf<RectF>()
         val minHourLabelSpacing =
@@ -59,6 +61,8 @@ object TemperatureGraphRenderer {
             hasIcon = { it.iconRes != null },
             isDateLabel = { it.isDateLabel },
             iconsAvailable = true,
+            stacked = stackedFooter,
+            stackedIconGapDp = HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale,
         )
         HourlyFooterRenderer.drawPlan(
             canvas = canvas,
@@ -67,7 +71,6 @@ object TemperatureGraphRenderer {
         ) { index, iconRect ->
             val hour = hours[index]
             val iconRes = hour.iconRes ?: return@drawPlan
-            drawnIconBounds.add(iconRect)
             HourlyFooterRenderer.drawHourIcon(
                 context = context,
                 canvas = canvas,
@@ -79,6 +82,11 @@ object TemperatureGraphRenderer {
                 isTwilight = hour.isTwilight,
                 isSunny = hour.isSunny,
             )
+        }
+        footerPlan.placements.forEach { placement ->
+            placement.obstacleBounds(footerPlan.stacked)?.let { b ->
+                drawnIconBounds.add(RectF(b.left, b.top, b.right, b.bottom))
+            }
         }
         return drawnIconBounds
     }
@@ -158,7 +166,18 @@ object TemperatureGraphRenderer {
 
         val (minTemp, maxTemp, tempRange) = GraphLayout.computeScaling(hours)
         val footerIconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint)
-        val layout = GraphLayout.computeLayout(context, heightPx, labelScale, footerIconSize)
+        val footerTextHeight = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint)
+        val stackedFooter = hours.any { it.iconRes != null } &&
+            HourlyFooterRenderer.shouldStack(heightPx, density, labelScale)
+        val layout = GraphLayout.computeLayout(
+            context = context,
+            heightPx = heightPx,
+            labelScale = labelScale,
+            footerIconSize = footerIconSize,
+            hourLabelTextHeightPx = footerTextHeight,
+            stackedFooter = stackedFooter,
+            textBlankAboveInkPx = if (stackedFooter) HourlyFooterRenderer.paintBlankAboveInk(paints.hourLabelTextPaint) else 0f,
+        )
         timings.mark("layout")
 
         val minTimeEpoch = hours.firstOrNull()?.dateTime?.toEpochSecond(ZoneOffset.UTC) ?: 0L
@@ -244,6 +263,7 @@ object TemperatureGraphRenderer {
                 paints = paints,
                 iconSize = layout.iconSize,
                 numColumns = numColumns,
+                stackedFooter = layout.stackedFooter,
             )
         obstacles.addAll(TemperatureGraphObstacleType.ICON, drawnIconBounds)
         timings.mark("icons")

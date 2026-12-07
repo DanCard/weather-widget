@@ -272,6 +272,14 @@ data from X" — search only below Android's header band (`TemperatureHeaderFit.
 desktop's header sits above the canvas). Both shrink (`1.0/0.8/0.6`) and are omitted when nothing
 fits; the actuals-source annotation also tries two lines before it is omitted
 (`DominantStationLabel.placeWrapped`).
+The hourly footer (time/date labels plus weather icons, shared across Android widgets, Android
+fullscreen, and desktop via `:shared` `HourlyFooterLayoutPlanner`) stays a single inline row on
+compact/medium home-screen widgets and desktop windows (`< HourlyGraphDefaults.STACKED_FOOTER_MIN_HEIGHT_DP`,
+450 dp logical height) so the curve keeps maximum vertical height, and vertically stacks each
+weather icon centered above its time/date label on very tall widgets (e.g. tablet 482 dp),
+fullscreen, and tall desktop canvases (`>= 450 dp` via `logicalHeightDp`), keeping the rightmost
+tick's icon and trimming per-slot horizontal width to `max(textWidth, iconSize)`
+(`plans/261207-stacked-hourly-footer-tall-widgets.md`).
 
 The daily view's rain chance for a day (8am–8pm) or night (8pm–8am) window is the window's max
 hourly chance (`DailyRainLabels.periodMaxima`, stored on the forecast row by `DailyHourlySummaries` so

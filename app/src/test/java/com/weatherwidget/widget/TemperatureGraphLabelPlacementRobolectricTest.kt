@@ -1364,4 +1364,60 @@ class TemperatureGraphLabelPlacementRobolectricTest {
         // Check that layout runs successfully, and the icons are either dropped or some labels skipped.
         assertTrue("Icon draw count should be limited to prevent crowding", iconDrawCount == 0 || iconDrawCount < items.size)
     }
+
+    @Test
+    fun `tall and downscaled tall temperature graphs stack footer icons and keep trough above footer`() {
+        val start = LocalDateTime.of(2026, 12, 7, 3, 0)
+        val iconRes = com.weatherwidget.R.drawable.ic_weather_clear
+        val hours = (0..18).map { i ->
+            HourData(
+                dateTime = start.plusHours(i.toLong()),
+                temperature = if (i == 4) 38.8f else 58f,
+                label = "${(3 + i) % 12}a",
+                showLabel = i % 4 == 0 || i == 18,
+                iconRes = iconRes,
+            )
+        }
+
+        // Very tall canvas (600dp @ density 1f): stacks footer and reserves taller footerTop than inline.
+        val tallHeightPx = 600
+        var tallPoints: PointsDebug? = null
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 600,
+            heightPx = tallHeightPx,
+            currentTime = start.plusHours(9),
+            onPointsResolved = { tallPoints = it },
+            useCelsius = false,
+        )
+        val paints = TemperatureGraphStyle.ensurePaints(context, 1f)
+        val iconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint)
+        val textHeight = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint)
+        val tallLayout = GraphLayout.computeLayout(context, tallHeightPx, 1f, iconSize, textHeight)
+        val inlineLayout = GraphLayout.computeLayout(context, tallHeightPx, 1f, iconSize, textHeight, stackedFooter = false)
+        assertTrue("Expected very tall graph (>=550dp) to enable stacked footer", tallLayout.stackedFooter)
+        assertTrue(
+            "Stacked footerTop (${tallLayout.footerTop}) must sit above inline footerTop (${inlineLayout.footerTop})",
+            tallLayout.footerTop < inlineLayout.footerTop - iconSize * 0.5f,
+        )
+        val lowestY = requireNotNull(tallPoints).original.maxOf { it.second }
+        assertTrue("Lowest plotted point ($lowestY) must stay above stacked footerTop (${tallLayout.footerTop})", lowestY < tallLayout.footerTop)
+
+        // Downscaled very tall widget (e.g. 600dp logical height downscaled to 210px @ bitmapScale=0.35, density=1f).
+        val downscaledScale = 0.35f
+        val downscaledPaints = TemperatureGraphStyle.ensurePaints(context, downscaledScale)
+        val downscaledLayout = GraphLayout.computeLayout(
+            context = context,
+            heightPx = 210,
+            labelScale = downscaledScale,
+            footerIconSize = HourlyFooterRenderer.iconSize(downscaledPaints.hourLabelTextPaint),
+            hourLabelTextHeightPx = HourlyFooterRenderer.textHeight(downscaledPaints.hourLabelTextPaint),
+        )
+        assertTrue("Downscaled very tall canvas (>=550dp) should still stack footer", downscaledLayout.stackedFooter)
+
+        // Regular/3-row widgets (<450dp, including 341dp Fold 4 widget #345) stay inline for maximum plot height.
+        val widgetLayout = GraphLayout.computeLayout(context, 341, 1f, iconSize, textHeight)
+        assertFalse("3-row home-screen widget (<450dp) should keep inline footer", widgetLayout.stackedFooter)
+    }
 }
