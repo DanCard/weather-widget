@@ -331,4 +331,29 @@ class DailyForecastGraphRendererSizingTest {
         assertFalse(layout.bottomStack.hasDateSubLabel)
         assertTrue(layout.dateSubLabelTextByDate.isEmpty())
     }
+
+    @Test
+    fun `foldable emulator widget at 392dp enables day-of-month sub-row`() {
+        val today = LocalDate.of(2026, 12, 7)
+        val days = listOf(
+            DailyForecastGraphRenderer.DayData(today, "Today", solidLineHigh = 58f, solidLineLow = 42f, isToday = true, columnIndex = 0),
+            DailyForecastGraphRenderer.DayData(today.plusDays(1), "Tue", solidLineHigh = 60f, solidLineLow = 44f, columnIndex = 1),
+        )
+        // Generic foldable emulator widget: 594x392dp at density 2.625 downscaled to 584x385px
+        val layout = DailyGraphLayoutResolver.resolve(
+            days = days,
+            widthPx = 584,
+            heightPx = 385,
+            columns = 2,
+            bitmapScale = 385f / (392f * 2.625f),
+            density = 2.625f,
+            useCelsius = false,
+            todayColumnIndex = 0,
+        )
+
+        assertTrue(layout.showDateSubLabel)
+        assertTrue(layout.bottomStack.hasDateSubLabel)
+        assertEquals("7", layout.dateSubLabelTextByDate[today])
+        assertEquals("8", layout.dateSubLabelTextByDate[today.plusDays(1)])
+    }
 }

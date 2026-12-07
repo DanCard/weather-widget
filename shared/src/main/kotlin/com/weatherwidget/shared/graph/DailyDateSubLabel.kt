@@ -17,10 +17,11 @@ object DailyDateSubLabel {
      * Minimum logical canvas height (dp) to add the day-of-month sub-row.
      *
      * Above compact 1–2 row phone widgets (~93–230dp), desktop's default 320dp window (~276dp
-     * canvas), and Fold 4's 3-row cover (313dp) and inner (341dp) widgets; below Fold 4's 4-row
-     * inner widget (465dp), Android fullscreen (~650–800dp), and tall desktop windows.
+     * canvas), and Fold 4's 3-row cover (313dp) and inner (341dp) widgets; below tall foldable
+     * widgets (emulator 392dp, Fold 4 inner 4-row 465dp), Android fullscreen (~650–800dp), and
+     * tall desktop windows.
      */
-    const val MIN_CANVAS_HEIGHT_DP = 400f
+    const val MIN_CANVAS_HEIGHT_DP = 370f
 
     /** Font size of the date sub-row relative to the resolved weekday label size. */
     const val TEXT_SIZE_SCALE = 0.72f
