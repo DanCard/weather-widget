@@ -349,6 +349,22 @@ class FullscreenWidgetRoboTest {
         assertEquals(narrowPillLp.marginStart, narrowPillLp.marginEnd)
     }
 
+    @Test
+    fun `Theme WeatherWidget is dark and opts out of force-dark inversion`() {
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(app, appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID),
+        )
+        val activity = controller.get()
+        controller.create()
+
+        val tv = android.util.TypedValue()
+        assertTrue(activity.theme.resolveAttribute(androidx.appcompat.R.attr.isLightTheme, tv, true))
+        assertEquals("Theme.WeatherWidget must not report isLightTheme=true", 0, tv.data)
+
+        assertTrue(activity.theme.resolveAttribute(android.R.attr.forceDarkAllowed, tv, true))
+        assertEquals("Theme.WeatherWidget must disable forceDarkAllowed", 0, tv.data)
+    }
+
     private fun buildFullscreenActivity(intent: Intent): org.robolectric.android.controller.ActivityController<FullscreenWidgetActivity> {
         val controller = Robolectric.buildActivity(FullscreenWidgetActivity::class.java, intent)
         openedControllers += controller

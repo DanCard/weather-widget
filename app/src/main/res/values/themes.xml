@@ -1,9 +1,15 @@
 <?xml version="1.0" encoding="utf-8"?>
-<resources>
-    <style name="Theme.WeatherWidget" parent="Theme.AppCompat.Light.NoActionBar">
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Every activity in the app paints a dark UI (#121212 / @color/background / #000000).
+         Inheriting from Theme.AppCompat.NoActionBar (isLightTheme=false) with forceDarkAllowed=false
+         prevents Android 16/17 Expanded Dark Theme (accessibility_force_invert_color_enabled) and
+         OEM force-dark engines from inverting our dark UI into white. -->
+    <style name="Theme.WeatherWidget" parent="Theme.AppCompat.NoActionBar">
         <item name="colorPrimary">@color/primary</item>
         <item name="colorPrimaryDark">@color/primary_dark</item>
         <item name="colorAccent">@color/accent</item>
+        <item name="android:windowBackground">@color/background</item>
+        <item name="android:forceDarkAllowed" tools:targetApi="q">false</item>
         <!-- Press "squish" on every button (plans/261113-button-press-feedback.md). AppCompat
              widgets read the unprefixed attrs; framework-inflated ones read android:. -->
         <item name="buttonStyle">@style/Widget.WeatherWidget.Button</item>
