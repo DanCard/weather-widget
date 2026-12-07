@@ -18,9 +18,9 @@
         android:gravity="center_vertical"
         android:orientation="horizontal"
         android:paddingStart="8dp"
-        android:paddingTop="4dp"
+        android:paddingTop="2dp"
         android:paddingEnd="6dp"
-        android:paddingBottom="4dp">
+        android:paddingBottom="2dp">
 
         <!-- Left cluster: icon, current temp, yesterday delta, rain % -->
         <ImageView
@@ -102,14 +102,17 @@
             android:textSize="14sp"
             tools:text="Sun 6" />
 
-        <!-- Action buttons in HeaderButtons.ORDER -->
+        <!-- Action buttons in HeaderButtons.ORDER (width & padding widened dynamically via FullscreenHeaderSpacing) -->
         <ImageButton
             android:id="@+id/fullscreen_btn_home"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/home_forecast"
-            android:padding="7dp"
+            android:paddingStart="7dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_home"
             android:tint="#CCFFFFFF"
@@ -118,10 +121,13 @@
         <ImageButton
             android:id="@+id/fullscreen_btn_observations"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/current_observations_title"
-            android:padding="7dp"
+            android:paddingStart="7dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_thermometer"
             android:tint="#CCFFFFFF"
@@ -130,7 +136,7 @@
         <TextView
             android:id="@+id/fullscreen_btn_graph_selector"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:gravity="center"
             android:textColor="#FFFFFFFF"
@@ -141,10 +147,13 @@
         <ImageButton
             android:id="@+id/fullscreen_btn_months"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/months_view_open"
-            android:padding="7dp"
+            android:paddingStart="7dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_months_view"
             android:tint="#CCFFFFFF"
@@ -153,10 +162,13 @@
         <ImageButton
             android:id="@+id/fullscreen_btn_comparison"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/forecast_comparison"
-            android:padding="7dp"
+            android:paddingStart="7dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_forecast_comparison_line"
             android:tint="#CCFFFFFF"
@@ -168,6 +180,7 @@
             android:layout_width="wrap_content"
             android:layout_height="30dp"
             android:layout_marginStart="4dp"
+            android:layout_marginEnd="4dp"
             android:gravity="center"
             android:minWidth="42dp"
             android:paddingHorizontal="8dp"
@@ -179,10 +192,13 @@
         <ImageButton
             android:id="@+id/fullscreen_btn_settings"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/settings"
-            android:padding="7dp"
+            android:paddingStart="7dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_settings_gear"
             android:tint="#CCFFFFFF" />
@@ -190,10 +206,13 @@
         <ImageButton
             android:id="@+id/fullscreen_btn_close"
             android:layout_width="34dp"
-            android:layout_height="38dp"
+            android:layout_height="44dp"
             android:background="?attr/selectableItemBackgroundBorderless"
             android:contentDescription="@string/close"
-            android:padding="7dp"
+            android:paddingStart="7dp"
+            android:paddingTop="12dp"
+            android:paddingEnd="7dp"
+            android:paddingBottom="12dp"
             android:scaleType="fitCenter"
             android:src="@drawable/ic_close"
             android:tint="#AAFFFFFF" />

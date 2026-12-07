@@ -522,6 +522,10 @@ modules:
   official station card, live 1-second `20m` observation age card, live 1-second header source schedule
   card backed on Android by `AndroidFetchScheduleReader` → `FetchScheduleSnapshot`, Cloud Cover scrub pill,
   and Precipitation inline radar-strip shower detail pill).
+- `FullscreenHeaderSpacing` (built on `HeaderButtonZone`): width-responsive right-side header button zones
+  and symmetric source-pill margins (`52 dp × 44 dp` touch targets with `10 dp` pill margins on wide screens
+  such as Fold inner displays, clamping smoothly toward `26 dp` / `2 dp` on narrow cover screens;
+  `plans/261207-fullscreen-header-button-spacing.md`).
 
 ## Desktop process model
 

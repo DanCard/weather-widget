@@ -80,6 +80,7 @@ import com.weatherwidget.shared.ui.InteractiveWeatherState
 import com.weatherwidget.shared.util.DayClickResolver
 import com.weatherwidget.shared.util.DayTap
 import com.weatherwidget.shared.util.FetchScheduleSnapshot
+import com.weatherwidget.shared.util.FullscreenHeaderSpacing
 import com.weatherwidget.shared.util.GraphSelector
 import com.weatherwidget.shared.util.HeaderContent
 import com.weatherwidget.shared.util.HeaderTapRouting
@@ -179,6 +180,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private lateinit var moreHistoryView: TextView
 
     // Header views
+    private lateinit var fullscreenHeaderView: LinearLayout
     private lateinit var weatherIconView: ImageView
     private lateinit var tempClusterView: View
     private lateinit var currentTempView: TextView
@@ -217,6 +219,16 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     }
 
     private var activeOverlay: ActiveOverlay = ActiveOverlay.NONE
+
+    private data class AppliedHeaderSpacing(
+        val zonePx: Int,
+        val heightPx: Int,
+        val hPadPx: Int,
+        val vPadPx: Int,
+        val pillMarginPx: Int,
+    )
+
+    private var lastAppliedHeaderSpacing: AppliedHeaderSpacing? = null
 
     private class LoadedData(
         val lat: Double,
@@ -284,6 +296,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
         bindViews()
         restoreOrInitState(savedInstanceState)
+        applyHeaderButtonSpacing()
         setupListeners()
         onBackPressedDispatcher.addCallback(
             this,
@@ -359,6 +372,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         configureButton = findViewById(R.id.fullscreen_configure_button)
         moreHistoryView = findViewById(R.id.fullscreen_more_history)
 
+        fullscreenHeaderView = findViewById(R.id.fullscreen_header)
         weatherIconView = findViewById(R.id.fullscreen_weather_icon)
         tempClusterView = findViewById(R.id.fullscreen_temp_cluster)
         currentTempView = findViewById(R.id.fullscreen_current_temp)
@@ -376,6 +390,12 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         btnClose = findViewById(R.id.fullscreen_btn_close)
 
         DataScreenStyler.pillButton(sourcePillView)
+        fullscreenHeaderView.addOnLayoutChangeListener { _, left, _, right, _, oldLeft, _, oldRight, _ ->
+            val width = right - left
+            if (width > 0 && width != (oldRight - oldLeft)) {
+                fullscreenHeaderView.post { applyHeaderButtonSpacing() }
+            }
+        }
         graphView.listener = this
     }
 
@@ -957,6 +977,111 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             btnGraphSelector.visibility = View.GONE
             btnMonths.visibility = if (s.isMonths) View.GONE else View.VISIBLE
         }
+        applyHeaderButtonSpacing()
+    }
+
+    internal fun applyHeaderButtonSpacing(headerWidthPxOverride: Int? = null) {
+        val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
+        val headerWidthPx = headerWidthPxOverride
+            ?: fullscreenHeaderView.width.takeIf { it > 0 }
+            ?: resources.displayMetrics.widthPixels
+        val headerWidthDp = headerWidthPx / density
+        val headerHorizontalPaddingDp =
+            (fullscreenHeaderView.paddingStart + fullscreenHeaderView.paddingEnd) / density
+
+        val leftClusterPx = measureLeftClusterWidthPx()
+        val dateText = headerDateView.text?.toString().orEmpty()
+        val dateWidthPx = if (dateText.isNotBlank()) {
+            headerDateView.paint.measureText(dateText) + headerDateView.paddingStart + headerDateView.paddingEnd
+        } else {
+            0f
+        }
+        val sourceLabels = (widgetStateManager.getVisibleSourcesOrder().map { it.shortDisplayName } +
+            sourcePillView.text?.toString().orEmpty()).filter { it.isNotBlank() }.distinct()
+        val pillHorizontalPad = sourcePillView.paddingStart + sourcePillView.paddingEnd
+        val minPillPx = sourcePillView.minimumWidth.toFloat()
+        val sourcePillWidthPx = sourceLabels.maxOfOrNull { label ->
+            maxOf(minPillPx, sourcePillView.paint.measureText(label) + pillHorizontalPad)
+        } ?: minPillPx
+
+        val iconButtons = listOf(btnHome, btnObservations, btnMonths, btnComparison, btnSettings, btnClose)
+        val visibleIconCount = iconButtons.count { it.visibility == View.VISIBLE } +
+            (if (btnGraphSelector.visibility == View.VISIBLE) 1 else 0)
+
+        val spec = FullscreenHeaderSpacing.resolve(
+            headerWidthDp = headerWidthDp,
+            leftClusterWidthDp = leftClusterPx / density,
+            dateWidthDp = dateWidthPx / density,
+            sourcePillWidthDp = sourcePillWidthPx / density,
+            iconButtonCount = visibleIconCount,
+            headerHorizontalPaddingDp = headerHorizontalPaddingDp,
+        )
+
+        val applied = AppliedHeaderSpacing(
+            zonePx = (spec.buttonZoneWidthDp * density).roundToInt(),
+            heightPx = (spec.buttonHeightDp * density).roundToInt(),
+            hPadPx = (spec.iconHorizontalPaddingDp * density).roundToInt(),
+            vPadPx = (spec.iconVerticalPaddingDp * density).roundToInt(),
+            pillMarginPx = (spec.pillHorizontalMarginDp * density).roundToInt(),
+        )
+        if (applied == lastAppliedHeaderSpacing) return
+        lastAppliedHeaderSpacing = applied
+
+        for (btn in iconButtons) {
+            val lp = btn.layoutParams
+            lp.width = applied.zonePx
+            lp.height = applied.heightPx
+            btn.layoutParams = lp
+            btn.setPadding(applied.hPadPx, applied.vPadPx, applied.hPadPx, applied.vPadPx)
+        }
+        val selectorLp = btnGraphSelector.layoutParams
+        selectorLp.width = applied.zonePx
+        selectorLp.height = applied.heightPx
+        btnGraphSelector.layoutParams = selectorLp
+
+        val pillLp = sourcePillView.layoutParams as? ViewGroup.MarginLayoutParams
+        if (pillLp != null) {
+            pillLp.marginStart = applied.pillMarginPx
+            pillLp.marginEnd = applied.pillMarginPx
+            sourcePillView.layoutParams = pillLp
+        }
+
+        Log.d(
+            TAG,
+            "headerSpacing widthDp=${"%.0f".format(headerWidthDp)} buttons=$visibleIconCount " +
+                "zoneDp=${"%.1f".format(spec.buttonZoneWidthDp)} pillMarginDp=${"%.1f".format(spec.pillHorizontalMarginDp)}",
+        )
+    }
+
+    private fun measureLeftClusterWidthPx(): Float {
+        var total = 0f
+        if (weatherIconView.visibility == View.VISIBLE) {
+            val lp = weatherIconView.layoutParams as? ViewGroup.MarginLayoutParams
+            val w = weatherIconView.layoutParams?.width?.takeIf { it > 0 } ?: 0
+            total += w + (lp?.marginStart ?: 0) + (lp?.marginEnd ?: 0)
+        }
+        if (tempClusterView.visibility == View.VISIBLE) {
+            total += tempClusterView.paddingStart + tempClusterView.paddingEnd
+            val tempText = currentTempView.text?.toString().orEmpty()
+            if (currentTempView.visibility == View.VISIBLE && tempText.isNotBlank()) {
+                total += currentTempView.paint.measureText(tempText)
+            }
+            val deltaText = tempDeltaView.text?.toString().orEmpty()
+            if (tempDeltaView.visibility == View.VISIBLE && deltaText.isNotBlank()) {
+                val lp = tempDeltaView.layoutParams as? ViewGroup.MarginLayoutParams
+                total += (lp?.marginStart ?: 0) + tempDeltaView.paint.measureText(deltaText)
+            }
+            val labelText = tempDeltaLabelView.text?.toString().orEmpty()
+            if (tempDeltaLabelView.visibility == View.VISIBLE && labelText.isNotBlank()) {
+                val lp = tempDeltaLabelView.layoutParams as? ViewGroup.MarginLayoutParams
+                total += (lp?.marginStart ?: 0) + tempDeltaLabelView.paint.measureText(labelText)
+            }
+        }
+        val precipText = precipProbView.text?.toString().orEmpty()
+        if (precipProbView.visibility == View.VISIBLE && precipText.isNotBlank()) {
+            total += precipProbView.paddingStart + precipProbView.paddingEnd + precipProbView.paint.measureText(precipText)
+        }
+        return total
     }
 
     private fun renderMonthsView(data: LoadedData) {

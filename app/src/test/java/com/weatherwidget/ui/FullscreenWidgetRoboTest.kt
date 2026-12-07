@@ -276,6 +276,79 @@ class FullscreenWidgetRoboTest {
         )
     }
 
+    @Test
+    fun `header right-side buttons widen on Fold-4 inner width and clamp on cover width`() {
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(app, appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID),
+        )
+        val activity = controller.get()
+        controller.create().start().resume().visible()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        val density = activity.resources.displayMetrics.density
+        val btnHome = activity.findViewById<android.widget.ImageButton>(R.id.fullscreen_btn_home)
+        val btnObs = activity.findViewById<android.widget.ImageButton>(R.id.fullscreen_btn_observations)
+        val btnGraph = activity.findViewById<TextView>(R.id.fullscreen_btn_graph_selector)
+        val btnComp = activity.findViewById<android.widget.ImageButton>(R.id.fullscreen_btn_comparison)
+        val pill = activity.findViewById<TextView>(R.id.fullscreen_source_pill)
+        val btnSettings = activity.findViewById<android.widget.ImageButton>(R.id.fullscreen_btn_settings)
+        val btnClose = activity.findViewById<android.widget.ImageButton>(R.id.fullscreen_btn_close)
+        val dateView = activity.findViewById<TextView>(R.id.fullscreen_header_date)
+        val tempView = activity.findViewById<TextView>(R.id.fullscreen_current_temp)
+        val weatherIcon = activity.findViewById<android.widget.ImageView>(R.id.fullscreen_weather_icon)
+
+        // Simulate hourly header with all 6 right-side icon buttons + source pill visible.
+        weatherIcon.visibility = View.VISIBLE
+        tempView.text = "59.4°"
+        dateView.text = "Mon, Dec 7"
+        btnHome.visibility = View.VISIBLE
+        btnObs.visibility = View.VISIBLE
+        btnGraph.visibility = View.VISIBLE
+        btnComp.visibility = View.VISIBLE
+        pill.text = "NWS"
+
+        // Unfolded Fold-4 inner width (690 dp): full 52 dp button zones, 10 dp symmetric pill margins, 20 dp icon glyph.
+        activity.applyHeaderButtonSpacing(headerWidthPxOverride = (690f * density).toInt())
+        val expectedWideZonePx = (52f * density).toInt()
+        val expectedHeightPx = (44f * density).toInt()
+        val expectedWidePillMarginPx = (10f * density).toInt()
+        for (btn in listOf(btnHome, btnObs, btnComp, btnSettings, btnClose)) {
+            assertEquals("Wide zone width for ${btn.id}", expectedWideZonePx, btn.layoutParams.width)
+            assertEquals("Button height for ${btn.id}", expectedHeightPx, btn.layoutParams.height)
+            assertEquals(
+                "Icon glyph width remains 20dp",
+                (20f * density).toInt(),
+                btn.layoutParams.width - btn.paddingLeft - btn.paddingRight,
+            )
+            assertEquals(
+                "Icon glyph height remains 20dp",
+                (20f * density).toInt(),
+                btn.layoutParams.height - btn.paddingTop - btn.paddingBottom,
+            )
+        }
+        assertEquals(expectedWideZonePx, btnGraph.layoutParams.width)
+        val widePillLp = pill.layoutParams as android.view.ViewGroup.MarginLayoutParams
+        assertEquals(expectedWidePillMarginPx, widePillLp.marginStart)
+        assertEquals(expectedWidePillMarginPx, widePillLp.marginEnd)
+
+        // Narrow Fold-4 cover width (344 dp): clamps smoothly well below 52 dp so date is not crushed.
+        activity.applyHeaderButtonSpacing(headerWidthPxOverride = (344f * density).toInt())
+        assertTrue(
+            "Expected cover-screen button zone <= 28dp, got ${btnSettings.layoutParams.width / density}dp",
+            btnSettings.layoutParams.width <= (28f * density).toInt() + 1,
+        )
+        assertTrue(
+            "Expected cover-screen button zone >= 26dp, got ${btnSettings.layoutParams.width / density}dp",
+            btnSettings.layoutParams.width >= (26f * density).toInt(),
+        )
+        val narrowPillLp = pill.layoutParams as android.view.ViewGroup.MarginLayoutParams
+        assertTrue(
+            "Expected cover-screen pill margin <= 3dp, got ${narrowPillLp.marginStart / density}dp",
+            narrowPillLp.marginStart <= (3f * density).toInt() + 1,
+        )
+        assertEquals(narrowPillLp.marginStart, narrowPillLp.marginEnd)
+    }
+
     private fun buildFullscreenActivity(intent: Intent): org.robolectric.android.controller.ActivityController<FullscreenWidgetActivity> {
         val controller = Robolectric.buildActivity(FullscreenWidgetActivity::class.java, intent)
         openedControllers += controller
