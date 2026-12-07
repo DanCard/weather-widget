@@ -131,6 +131,11 @@ object TemperatureGraphRenderer {
          */
         headerBandBottomPx: Float = 0f,
         /**
+         * True when Android's RemoteViews header overlays the bitmap top (home-screen widget);
+         * false when the header sits in a separate row above the canvas (FullscreenWidgetActivity).
+         */
+        hasHeaderOverlay: Boolean = true,
+        /**
          * Which nav arrows the launcher composites over this bitmap, so free-floating labels are not
          * drawn underneath them. Defaults to BOTH: the hourly path shows both unconditionally
          * (`TemperatureTouchTargets.setupNavigationButtons`), and over-reserving a 36dp edge band is
@@ -164,7 +169,6 @@ object TemperatureGraphRenderer {
         val density = context.resources.displayMetrics.density
         timings.mark("paints")
 
-        val (minTemp, maxTemp, tempRange) = GraphLayout.computeScaling(hours)
         val footerIconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint)
         val footerTextHeight = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint)
         val stackedFooter = hours.any { it.iconRes != null } &&
@@ -177,13 +181,63 @@ object TemperatureGraphRenderer {
             hourLabelTextHeightPx = footerTextHeight,
             stackedFooter = stackedFooter,
             textBlankAboveInkPx = if (stackedFooter) HourlyFooterRenderer.paintBlankAboveInk(paints.hourLabelTextPaint) else 0f,
+            hasHeaderOverlay = hasHeaderOverlay,
         )
-        timings.mark("layout")
 
         val minTimeEpoch = hours.firstOrNull()?.dateTime?.toEpochSecond(ZoneOffset.UTC) ?: 0L
         val maxTimeEpoch = hours.lastOrNull()?.dateTime?.toEpochSecond(ZoneOffset.UTC) ?: 0L
         val timeRangeHours = if (maxTimeEpoch > minTimeEpoch) (maxTimeEpoch - minTimeEpoch) / SECONDS_PER_HOUR else hours.size.toFloat() - 1f
         val hourWidth = widthPx.toFloat() / timeRangeHours.coerceAtLeast(1f)
+
+        val xPoints = hours.map {
+            val epoch = it.dateTime.toEpochSecond(ZoneOffset.UTC)
+            ((epoch - minTimeEpoch) / SECONDS_PER_HOUR) * hourWidth to 0f
+        }
+        val fetchTime = observedAt?.let {
+            java.time.Instant.ofEpochMilli(it).atZone(java.time.ZoneId.systemDefault()).toLocalDateTime()
+        }
+        val nowX = com.weatherwidget.shared.graph.HourlyTimelineGeometry.computeNowX(
+            hours, xPoints, currentTime, hourWidth, { it.isCurrentHour }, { it.dateTime },
+        )
+        val fetchDotX = fetchTime?.let {
+            com.weatherwidget.shared.graph.HourlyTimelineGeometry.computeXForTime(it, hours, xPoints, hourWidth) { h -> h.dateTime }
+        }
+        val includeGhost = TemperatureGraphSeriesRenderer.shouldRenderGhostLine(
+            TemperatureGraphSeriesRenderer.GhostGateInput(
+                hours = hours,
+                currentTime = currentTime,
+                fetchDotX = fetchDotX,
+                widthPx = widthPx,
+                nowIndicatorVisible = nowX != null && nowX in 0f..widthPx.toFloat(),
+                appliedDelta = appliedDelta,
+            ),
+        )
+        val extraTemps = buildList {
+            if (fetchTime != null && lastObservedTemp != null && lastObservedTemp.isFinite() &&
+                hours.isNotEmpty() && !fetchTime.isBefore(hours.first().dateTime) && !fetchTime.isAfter(hours.last().dateTime)
+            ) {
+                add(lastObservedTemp)
+            }
+        }
+        val tempLabelHeightPx =
+            TemperatureGraphStyle.fontDescent(paints.forecastTempLabelTextPaint) -
+                TemperatureGraphStyle.fontAscent(paints.forecastTempLabelTextPaint)
+        val unitScalePx = density * labelScale
+        val (minTemp, maxTemp, tempRange) = GraphLayout.computeScaling(
+            hours = hours,
+            graphHeightPx = layout.graphHeight,
+            topHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.topHeadroomPx(
+                labelHeightPx = tempLabelHeightPx,
+                unitScalePx = unitScalePx,
+                graphTopPx = layout.graphTop,
+            ),
+            bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(tempLabelHeightPx, unitScalePx),
+            appliedDelta = appliedDelta,
+            includeGhost = includeGhost,
+            ghostFrom = fetchTime,
+            extraTemps = extraTemps,
+        )
+        timings.mark("layout")
 
         val series =
             TemperatureGraphSeriesResolver.resolve(

@@ -349,19 +349,6 @@ fun TemperatureGraph(
         val lastActualPoint = actualLinePoints.lastOrNull()
         val ghostDelta = ForecastDeltaLine.effectiveDelta(appliedDelta)
 
-        val expectedTemps = ForecastDeltaLine.expectedTemps(forecastTemps, appliedDelta).filter { !it.isNaN() }
-        val allTemps = (forecastTemps + actualLinePoints.mapNotNull { it.actualTemp } + expectedTemps).filter { !it.isNaN() }
-        val rawMin = allTemps.minOrNull() ?: 0f
-        val rawMax = allTemps.maxOrNull() ?: 100f
-        val fMin = forecastTemps.filter { !it.isNaN() }.minOrNull() ?: 0f
-        val fMax = forecastTemps.filter { !it.isNaN() }.maxOrNull() ?: 100f
-        val rawRange = (rawMax - rawMin).coerceAtLeast(1f)
-        val topBuffer = (rawRange * 0.1f).coerceAtLeast(3f)
-        val bottomBuffer = (rawRange * 0.03f).coerceAtLeast(2.5f)
-        val minTemp = rawMin - bottomBuffer
-        val maxTemp = rawMax + topBuffer
-        val range = (maxTemp - minTemp).coerceAtLeast(1f)
-
         val w = size.width
         val h = size.height
         val n = points.size
@@ -369,9 +356,7 @@ fun TemperatureGraph(
         // Bottom strip (hour labels + day-night icons): size the reserve to the actual label so it
         // sits tight against the canvas bottom (shared with the precip/cloud graphs via hourlyFooter).
         val footer = hourlyFooter(textMeasurer, scale)
-        // Curve runs high to the top; the footer band (+gap) clears the trough off the hour labels.
-        // Top still allows a little overlap (peak label on top).
-        val top = 2f * scale
+        val top = com.weatherwidget.shared.graph.TemperatureAxisScale.HEADER_ABOVE_TOP_PADDING_DP * scale
         val graphHeight = (footer.graphBottom(h, scale) - top).coerceAtLeast(1f)
 
         // Map by the actual data span (first..last point) rather than the window, so the rightmost
@@ -385,6 +370,51 @@ fun TemperatureGraph(
         val dragResidualPx = DesktopGraphUtils.dragResidualPx(dragHours.value, w * 3_600_000f / dataSpan)
         fun xAtTime(t: Long): Float = (((t - dataStart).toFloat() / dataSpan * w) + dragResidualPx).coerceIn(-w, 2 * w)
         fun xAt(i: Int): Float = xAtTime(points[i].dateTime)
+
+        // Ghost gate (shifted forecast curve = expected path). Hoisted above scaling & fill so
+        // only a painted future ghost line expands the Y-axis range.
+        val transitionX = lastActualPoint?.let { xAtTime(it.timeMs) }
+        val ghostSpanHours = (windowEnd - windowStart) / 3_600_000L
+        val hoursFromNowToWindowStart = (windowStart - now) / 3_600_000L
+        val nowInWindow = now in windowStart..windowEnd
+        val ghostLineDrawn = transitionX != null && ForecastDeltaLine.drawsGhost(appliedDelta) &&
+            com.weatherwidget.shared.graph.GhostLineGate.shouldProcess(
+                fetchDotX = transitionX,
+                graphWidthPx = w,
+                spanHours = ghostSpanHours,
+                nowIndicatorVisible = nowInWindow,
+                hoursFromNowToWindowStart = hoursFromNowToWindowStart,
+            )
+
+        val visibleActualTemps = com.weatherwidget.shared.graph.TemperatureAxisScale.visibleSeriesTemps(
+            samples = actualLinePoints.mapNotNull { pt -> pt.actualTemp?.let { pt.timeMs to it } },
+            windowStartMs = dataStart,
+            windowEndMs = dataEnd,
+        )
+        val visibleExpectedTemps = if (ghostLineDrawn) {
+            points.indices
+                .filter { transitionMs == null || points[it].dateTime >= transitionMs }
+                .map { forecastTemps[it] + ghostDelta }
+                .filter { it.isFinite() }
+        } else {
+            emptyList()
+        }
+        val fMin = forecastTemps.filter { !it.isNaN() }.minOrNull() ?: 0f
+        val fMax = forecastTemps.filter { !it.isNaN() }.maxOrNull() ?: 100f
+        val tempLabelHeight = textMeasurer.measure(
+            "80°",
+            TextStyle(fontSize = (TEMP_VALUE_LABEL_SP * scale).sp),
+        ).size.height.toFloat()
+        val axisRange = com.weatherwidget.shared.graph.TemperatureAxisScale.compute(
+            temps = forecastTemps + visibleActualTemps + visibleExpectedTemps,
+            graphHeightPx = graphHeight,
+            topHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.topHeadroomPx(tempLabelHeight, scale, top),
+            bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(tempLabelHeight, scale),
+        )
+        val minTemp = axisRange.minTemp
+        val maxTemp = axisRange.maxTemp
+        val range = axisRange.tempRange
+
         fun yAt(t: Float): Float = top + graphHeight * (1f - (t - minTemp) / range)
 
         val coords = points.mapIndexed { i, _ -> Offset(xAt(i), yAt(forecastTemps[i])) }
@@ -404,22 +434,6 @@ fun TemperatureGraph(
 
         drawCloudAndPrecipOverlays(points, scale, ::xAt)
 
-        // Ghost gate (shifted forecast curve = expected path). Hoisted above the fill: the fill and the
-        // dotted stroke are both the ghost and share this gate and the future-only clip.
-        val transitionX = lastActualPoint?.let { xAtTime(it.timeMs) }
-        val ghostSpanHours = (windowEnd - windowStart) / 3_600_000L
-        val hoursFromNowToWindowStart = (windowStart - now) / 3_600_000L
-        val nowInWindow = now in windowStart..windowEnd
-        // Hoisted: the free-floating labels below must know whether this line is actually painted before
-        // they reserve clearance from it.
-        val ghostLineDrawn = transitionX != null && ForecastDeltaLine.drawsGhost(appliedDelta) &&
-            com.weatherwidget.shared.graph.GhostLineGate.shouldProcess(
-                fetchDotX = transitionX,
-                graphWidthPx = w,
-                spanHours = ghostSpanHours,
-                nowIndicatorVisible = nowInWindow,
-                hoursFromNowToWindowStart = hoursFromNowToWindowStart,
-            )
         // The ghost projects forward from the latest observation: fill only right of the fetch dot,
         // so the past shows just the forecast and actual lines (same clip as the stroke and Android).
         if (transitionX != null && ghostLineDrawn) {

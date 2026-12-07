@@ -1420,4 +1420,74 @@ class TemperatureGraphLabelPlacementRobolectricTest {
         val widgetLayout = GraphLayout.computeLayout(context, 341, 1f, iconSize, textHeight)
         assertFalse("3-row home-screen widget (<450dp) should keep inline footer", widgetLayout.stackedFooter)
     }
+
+    @Test
+    fun `testTallFullscreenGraphStretchesVerticallyWithPixelHeadroomAndKeepsGhostInBounds`() {
+        val start = LocalDateTime.of(2026, 12, 7, 11, 0)
+        // Zoomed-in 4h window (54°..58° forecast, +2.1° ghost -> 60.1° expected): previously 3°+2.5°
+        // degree buffers left ~47% empty vertical space on a 750dp Fold-4 fullscreen canvas.
+        val hours = (0..4).map { i ->
+            val temp = 54f + i * 1.0f // 54, 55, 56, 57, 58
+            HourData(
+                dateTime = start.plusHours(i.toLong()),
+                temperature = temp,
+                label = "${11 + i}",
+                showLabel = true,
+                isActual = i <= 2,
+                isObservedActual = i <= 2,
+                actualTemperature = if (i <= 2) temp + 2.0f else null,
+                isCurrentHour = i == 2,
+                iconRes = com.weatherwidget.R.drawable.ic_weather_clear,
+            )
+        }
+        val heightPx = 750
+        val observedAtMs = start.plusHours(2).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        var points: PointsDebug? = null
+        val labels = mutableListOf<LabelPlacementDebug>()
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 690,
+            heightPx = heightPx,
+            currentTime = start.plusHours(2),
+            appliedDelta = 2.1f,
+            observedAt = observedAtMs,
+            lastObservedTemp = 58.0f,
+            headerBandBottomPx = 0f, // Fullscreen header sits above the canvas
+            hasHeaderOverlay = false,
+            onPointsResolved = { points = it },
+            onLabelPlaced = { labels.add(it) },
+            useCelsius = false,
+        )
+
+        val resolved = requireNotNull(points)
+        val paints = TemperatureGraphStyle.ensurePaints(context, 1f)
+        val ascent = TemperatureGraphStyle.fontAscent(paints.forecastTempLabelTextPaint)
+        val descent = TemperatureGraphStyle.fontDescent(paints.forecastTempLabelTextPaint)
+        val layout = GraphLayout.computeLayout(
+            context = context,
+            heightPx = heightPx,
+            labelScale = 1f,
+            footerIconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint),
+            hourLabelTextHeightPx = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint),
+            hasHeaderOverlay = false,
+        )
+        val allPlottedYs = (resolved.forecast + resolved.expected.drop(2)).map { it.second }
+        val highestY = allPlottedYs.min()
+        val lowestY = allPlottedYs.max()
+        val verticalUtilization = (lowestY - highestY) / layout.graphHeight
+        assertTrue(
+            "Expected tall fullscreen zoomed curve to use >80% of plot height (got ${(verticalUtilization * 100).toInt()}%)",
+            verticalUtilization > 0.80f,
+        )
+        assertTrue("Ghost curve top ($highestY) must stay below graphTop (${layout.graphTop})", highestY > layout.graphTop)
+        assertTrue("Curve bottom ($lowestY) must stay above footerTop (${layout.footerTop})", lowestY < layout.footerTop)
+        assertTrue("Expected at least one temperature label to be placed", labels.isNotEmpty())
+        for (lbl in labels) {
+            val top = lbl.y + ascent
+            val bottom = lbl.y + descent
+            assertTrue("Label ${lbl.role} (${lbl.temperature}) top ($top) clipped above canvas", top >= 0f)
+            assertTrue("Label ${lbl.role} (${lbl.temperature}) bottom ($bottom) overlapped footerTop (${layout.footerTop})", bottom <= layout.footerTop)
+        }
+    }
 }

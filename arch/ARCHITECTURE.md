@@ -281,6 +281,11 @@ weather icon centered above its time/date label on very tall widgets (e.g. table
 fullscreen, and tall desktop canvases (`>= 450 dp` via `logicalHeightDp`), keeping the rightmost
 tick's icon and trimming per-slot horizontal width to `max(textWidth, iconSize)`
 (`plans/261207-stacked-hourly-footer-tall-widgets.md`).
+The hourly temperature Y-axis uses shared pixel-based label headroom (`:shared` `TemperatureAxisScale`:
+mapping the visible span — forecast, in-window actuals via `visibleSeriesTemps`, and painted future
+ghost curve, expanded to `MIN_SPAN_DEGREES` = 4 °F only when nearly flat — so peak and trough labels
+keep exact clearance above/below the curve while tall canvases and zoomed-in windows stretch vertically
+instead of losing space to fixed degree buffers; `plans/261207-hourly-temp-vertical-stretch.md`).
 
 The daily view's rain chance for a day (8am–8pm) or night (8pm–8am) window is the window's max
 hourly chance (`DailyRainLabels.periodMaxima`, stored on the forecast row by `DailyHourlySummaries` so

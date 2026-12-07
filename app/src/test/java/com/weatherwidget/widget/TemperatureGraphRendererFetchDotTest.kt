@@ -235,6 +235,7 @@ class TemperatureGraphRendererFetchDotTest {
         val observedAtMs = start.plusMinutes(37).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         var fetchDotDebug: FetchDotDebug? = null
+        var pointsDebug: PointsDebug? = null
         TemperatureGraphRenderer.renderGraph(
             context = context,
             hours = hours,
@@ -243,15 +244,14 @@ class TemperatureGraphRendererFetchDotTest {
             currentTime = start.plusMinutes(40),
             observedAt = observedAtMs,
             lastObservedTemp = 52.5f,
+            onPointsResolved = { pointsDebug = it },
             onFetchDotResolved = { fetchDotDebug = it }, useCelsius = false
         )
 
-        // The dot should represent exactly 52.5 (lastObservedTemp).
-        // Manually calculate where 52.5 should sit on the graph:
-        // tempRange = 55 - 50 = 5 (min=50, max=55)
-        // Y = graphTop + graphHeight * (1 - (52.5 - 50) / 5) = middle of graph
-        // Using 157.14287f which is the exact derived Y value for 52.5f in this layout scenario after increasing bottom buffer.
-        val expectedY = 157.14287f
+        // The dot should represent exactly 52.5 (lastObservedTemp): the exact linear midpoint
+        // between the 50° start and 55° end points (no smoothing or asymmetric bias).
+        val points = requireNotNull(pointsDebug) { "PointsDebug should be emitted" }
+        val expectedY = (points.original.first().second + points.original.last().second) / 2f
 
         org.junit.Assert.assertNotNull("FetchDotDebug should be emitted", fetchDotDebug)
         org.junit.Assert.assertEquals(

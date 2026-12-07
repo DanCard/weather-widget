@@ -1317,6 +1317,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 useCelsius = widgetStateManager.useCelsius(),
                 dominantStationLabel = domLabel,
                 headerBandBottomPx = 0f,
+                hasHeaderOverlay = false,
             )
             TempRenderOut(bmp, dotDebug, built.breakdowns, built.dominantStation)
         }

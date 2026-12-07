@@ -229,7 +229,7 @@ class TemperatureActualsSourceLabelRoboTest {
     fun `dominant station label stays below the header band`() {
         val unbounded = render(dominantStationLabel = dominantLabel(), actualsSourceLabel = null).dominant
         println("dominant unbounded: reason=${unbounded.reason} box=${unbounded.box}")
-        val headerBottom = 120f
+        val headerBottom = 150f
         assertTrue(
             "fixture must reproduce the bug: without a ceiling the label sits in the header band. box=${unbounded.box}",
             requireNotNull(unbounded.box).top < headerBottom,
