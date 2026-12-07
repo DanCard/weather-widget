@@ -252,13 +252,11 @@ On desktop, hovering the fetch dot opens `NowDotStationsPopup` (nearest official
 hovering the zoomed-in staleness age label (`20m`, shown at spans `<= FetchDotLabel.AGE_LABEL_MAX_HOURS_SPAN`)
 opens `FetchDotAgePopup` with desktop copy built from shared `FetchDotLabel.ageDetails` showing the
 system-time difference calculation, last-fetched time (noted as not affecting the calculation), next
-observation fetch time with a live second-accurate countdown, dominant station, and observed-to-forecast
-transition; both share one mutually exclusive hover target (`TemperatureGraphHover`) and
-`NowDotPopupPositioner` (`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`). Hovering the header's
-source label (`NWS`, `WAPI`, etc.) in any view opens `HeaderSourceSchedulePopup`, reading both
-observation and per-source forecast next-fetch times (with live seconds) from the daemon's atomic
+observation fetch time with a live second-accurate countdown read from the daemon's atomic
 `~/.cache/weather-widget/fetch-schedule.txt` (`DesktopFetchSchedule`, shared `FetchScheduleSnapshot` /
-`FetchScheduleFormatter`; `plans/261206-desktop-next-fetch-time-popups.md`).
+`FetchScheduleFormatter`), dominant station, and observed-to-forecast transition; both share one
+mutually exclusive hover target (`TemperatureGraphHover`) and `NowDotPopupPositioner`
+(`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`).
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
 no placer carries its own exception. Value and ghost labels do not check for collision with the header

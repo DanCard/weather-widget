@@ -371,7 +371,7 @@ class NowDotStationsPopupTest {
     }
 
     @Test
-    fun `formatNextObservationFetchNote and formatHeaderSourceSchedule include seconds`() {
+    fun `formatNextObservationFetchNote includes seconds`() {
         val zone = ZoneId.of("America/Los_Angeles")
         fun ms(h: Int, m: Int, s: Int) =
             LocalDateTime.of(2026, 12, 6, h, m, s).atZone(zone).toInstant().toEpochMilli()
@@ -406,23 +406,5 @@ class NowDotStationsPopupTest {
             ),
         )
         assertNull(formatNextObservationFetchNote(null, now, zone, Locale.US))
-
-        val header = formatHeaderSourceSchedule(
-            sourceName = "WeatherAPI",
-            sourceId = "WEATHER_API",
-            lastObservationFetchedAtMs = ms(12, 35, 56),
-            lastForecastFetchedAtMs = ms(10, 15, 12),
-            schedule = schedule,
-            nowMs = now,
-            canSwitchSource = true,
-            zoneId = zone,
-            locale = Locale.US,
-        )
-        assertEquals("WeatherAPI", header.title)
-        assertEquals("Next: 12:45:55 pm (in 5m 45s)", header.observationNextLine)
-        assertEquals("Last: 12:35:56 pm", header.observationLastLine)
-        assertEquals("Next: 8:15:30 pm (in 7h 35m 20s)", header.forecastNextLine)
-        assertEquals("Last: 10:15:12 am", header.forecastLastLine)
-        assertEquals("Click to switch source", header.switchHint)
     }
 }

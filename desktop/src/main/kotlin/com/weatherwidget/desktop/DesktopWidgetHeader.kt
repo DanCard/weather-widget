@@ -7,7 +7,6 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.onClick
 import androidx.compose.material3.*
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.SideEffect
@@ -15,14 +14,11 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
-import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerButton
-import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.isPrimaryPressed
 import androidx.compose.ui.input.pointer.isSecondaryPressed
-import androidx.compose.ui.input.pointer.onPointerEvent
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalWindowInfo
@@ -77,8 +73,6 @@ internal fun WidgetHeader(
     onRegisterHomeKeyHandler: ((() -> Unit)?) -> Unit = {},
     /** Bumped on daemon data/radar pushes so rain-now re-reads immediately mid-minute. */
     dataUpdateCount: Int = 0,
-    /** Hover state for the source label (`NWS`/`WAPI`), read only by [HeaderSourceSchedulePopup]. */
-    sourceLabelHovered: MutableState<Boolean>? = null,
 ) {
     val showWeatherSummary = config.viewMode.isHourly
     val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()) }
@@ -402,14 +396,6 @@ internal fun WidgetHeader(
                     softWrap = false,
                     modifier = Modifier
                         .offset(y = (-1.5f * scale).dp)
-                        .then(
-                            if (sourceLabelHovered != null) {
-                                @OptIn(ExperimentalComposeUiApi::class)
-                                Modifier
-                                    .onPointerEvent(PointerEventType.Enter) { sourceLabelHovered.value = true }
-                                    .onPointerEvent(PointerEventType.Exit) { sourceLabelHovered.value = false }
-                            } else Modifier,
-                        )
                         .switchSourceOnPress(enabled = visibleSources.size > 1)
                         .testTag("header_source_label"),
                 )

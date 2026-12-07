@@ -1624,7 +1624,7 @@ currentCondition = "Sunny"),
     }
 
     @Test
-    fun testHoveringHeaderSourceLabelShowsNextFetchSchedule() {
+    fun testHoveringHeaderSourceLabelDoesNotShowSchedulePopup() {
         val zone = java.time.ZoneId.systemDefault()
         val now = java.time.LocalDateTime.of(2026, 12, 6, 10, 40, 0).atZone(zone).toInstant().toEpochMilli()
         val nextObsAt = java.time.LocalDateTime.of(2026, 12, 6, 10, 46, 15).atZone(zone).toInstant().toEpochMilli()
@@ -1651,20 +1651,12 @@ currentCondition = "Sunny"),
             )
         }
 
-        composeTestRule.onNodeWithTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG).assertDoesNotExist()
-
         composeTestRule.onNodeWithTag("header_source_label").performMouseInput {
             enter(center)
         }
         composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Next: 10:46:15 am (in 6m 15s)", substring = true).assertIsDisplayed()
-        composeTestRule.onNodeWithText("Next: 6:15:30 pm (in 7h 35m 30s)", substring = true).assertIsDisplayed()
-
-        composeTestRule.onNodeWithTag("header_source_label").performMouseInput {
-            exit()
-        }
-        composeTestRule.waitForIdle()
-        composeTestRule.onNodeWithTag(HEADER_SOURCE_SCHEDULE_POPUP_TAG).assertDoesNotExist()
+        composeTestRule.onNodeWithTag("header_source_schedule_popup").assertDoesNotExist()
+        composeTestRule.onNodeWithText("Next: 10:46:15 am", substring = true).assertDoesNotExist()
+        composeTestRule.onNodeWithText("Click to switch source", substring = true).assertDoesNotExist()
     }
 }
