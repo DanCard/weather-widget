@@ -307,4 +307,28 @@ class DailyForecastGraphRendererSizingTest {
         assertEquals("7", layout.dateSubLabelTextByDate[today])
         assertEquals("8", layout.dateSubLabelTextByDate[today.plusDays(1)])
     }
+
+    @Test
+    fun `three-row inner widget below threshold stays single-row`() {
+        val today = LocalDate.of(2026, 12, 7)
+        val days = listOf(
+            DailyForecastGraphRenderer.DayData(today, "Today", solidLineHigh = 58f, solidLineLow = 42f, isToday = true, columnIndex = 0),
+            DailyForecastGraphRenderer.DayData(today.plusDays(1), "Tue", solidLineHigh = 60f, solidLineLow = 44f, columnIndex = 1),
+        )
+        // Fold 4 3-row inner widget: 662x341dp at density 2.625 downscaled to 661x340px (scale ≈ 0.3799)
+        val layout = DailyGraphLayoutResolver.resolve(
+            days = days,
+            widthPx = 661,
+            heightPx = 340,
+            columns = 2,
+            bitmapScale = 340f / (341f * 2.625f),
+            density = 2.625f,
+            useCelsius = false,
+            todayColumnIndex = 0,
+        )
+
+        assertFalse(layout.showDateSubLabel)
+        assertFalse(layout.bottomStack.hasDateSubLabel)
+        assertTrue(layout.dateSubLabelTextByDate.isEmpty())
+    }
 }

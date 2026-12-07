@@ -235,11 +235,12 @@ Canvas/RemoteViews and desktop Compose execute those plans with platform text me
 This keeps label and layout decisions testable on the JVM and minimizes platform-specific drift.
 
 In the daily view, `DailyBottomStack` reserves the icon, low label, and bottom x-axis labels under the
-coldest bar on both platforms. On tall canvases (`>= DailyDateSubLabel.MIN_CANVAS_HEIGHT_DP`, 300 dp
-logical height — Fold cover 3-row+, Fold inner 4-row, Android fullscreen, and tall desktop windows),
+coldest bar on both platforms. On tall canvases (`>= DailyDateSubLabel.MIN_CANVAS_HEIGHT_DP`, 400 dp
+logical height — Fold inner 4-row, Android fullscreen, and tall desktop windows),
 `DailyDateSubLabel` adds a compact muted day-of-month sub-row beneath the weekday names (`6`, `7`, …,
-`14`, or `Jan 1` on the 1st of a month when the column fits, falling back to `1`). Compact 1–2 row
-widgets and desktop's default window stay single-row (`plans/261207-daily-tall-date-row.md`).
+`14`, or `Jan 1` on the 1st of a month when the column fits, falling back to `1`). Compact 1–3 row
+widgets (including Fold cover 3-row at 313 dp and Fold inner 3-row at 341 dp) and desktop's default
+window stay single-row (`plans/261207-daily-tall-date-row.md`).
 
 The Android widget's graph fills the widget edge to edge: `widget_weather.xml` has no root padding
 and no `graph_view` side margins (`plans/261118-remove-widget-edge-padding.md`). The bitmap size,

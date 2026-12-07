@@ -17,10 +17,11 @@ class DailyDateSubLabelTest {
         assertFalse(DailyDateSubLabel.shouldShow(93f))
         assertFalse(DailyDateSubLabel.shouldShow(228.5f))
         assertFalse(DailyDateSubLabel.shouldShow(276f))
-        assertFalse(DailyDateSubLabel.shouldShow(299.9f))
+        assertFalse(DailyDateSubLabel.shouldShow(313f))
+        assertFalse(DailyDateSubLabel.shouldShow(341f))
+        assertFalse(DailyDateSubLabel.shouldShow(399.9f))
 
-        assertTrue(DailyDateSubLabel.shouldShow(300f))
-        assertTrue(DailyDateSubLabel.shouldShow(313f))
+        assertTrue(DailyDateSubLabel.shouldShow(400f))
         assertTrue(DailyDateSubLabel.shouldShow(465f))
         assertTrue(DailyDateSubLabel.shouldShow(770f))
     }

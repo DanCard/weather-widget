@@ -8,7 +8,7 @@ import java.util.Locale
  * Shared policy, formatting, and styling for the optional day-of-month sub-row drawn beneath the
  * weekday names on tall daily views (Android widgets, Android fullscreen, and desktop).
  *
- * Keeps compact 1–2 row widgets and default-sized desktop windows single-row so their vertical
+ * Keeps compact 1–3 row widgets and default-sized desktop windows single-row so their vertical
  * temperature bar range stays untouched, while tall canvases (>= [MIN_CANVAS_HEIGHT_DP]) show the
  * day number ("6", "7", …, "14") — and "Jan 1" on the 1st of a month when column width allows.
  */
@@ -16,11 +16,11 @@ object DailyDateSubLabel {
     /**
      * Minimum logical canvas height (dp) to add the day-of-month sub-row.
      *
-     * Above compact 1–2 row phone widgets (~93–230dp) and desktop's default 320dp window (~276dp
-     * canvas), and below Fold 4's 3-row cover widget (313dp), 4-row inner widget (465dp), Android
-     * fullscreen (~650–800dp), and tall desktop windows.
+     * Above compact 1–2 row phone widgets (~93–230dp), desktop's default 320dp window (~276dp
+     * canvas), and Fold 4's 3-row cover (313dp) and inner (341dp) widgets; below Fold 4's 4-row
+     * inner widget (465dp), Android fullscreen (~650–800dp), and tall desktop windows.
      */
-    const val MIN_CANVAS_HEIGHT_DP = 300f
+    const val MIN_CANVAS_HEIGHT_DP = 400f
 
     /** Font size of the date sub-row relative to the resolved weekday label size. */
     const val TEXT_SIZE_SCALE = 0.72f
