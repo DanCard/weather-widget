@@ -107,6 +107,31 @@ object PartialForecastDays {
     ): Pair<Float?, Float?> =
         (dailyHigh ?: todayHourlyTemps.maxOrNull()) to (dailyLow ?: todayHourlyTemps.minOrNull())
 
+    /**
+     * Today's forecast range, gating each hourly fallback on diurnal coverage ([com.weatherwidget.data.remote.OwmDailyCoverage]):
+     * an afternoon-only hourly series (e.g. a first-time OWM fetch at 12:46 whose slots start at
+     * 13:00) must not fabricate today's morning low from evening temperatures, and an evening-only
+     * series must not fabricate today's afternoon high.
+     */
+    fun <T> todayForecastRange(
+        dailyHigh: Float?,
+        dailyLow: Float?,
+        todayHourly: List<T>,
+        hourOf: (T) -> Int,
+        temperature: (T) -> Float,
+    ): Pair<Float?, Float?> {
+        if (todayHourly.isEmpty()) return dailyHigh to dailyLow
+        val minHour = todayHourly.minOf(hourOf)
+        val maxHour = todayHourly.maxOf(hourOf)
+        val high = dailyHigh ?: todayHourly.takeIf {
+            com.weatherwidget.data.remote.OwmDailyCoverage.coversHigh(minHour, maxHour)
+        }?.maxOf(temperature)
+        val low = dailyLow ?: todayHourly.takeIf {
+            com.weatherwidget.data.remote.OwmDailyCoverage.coversLow(minHour, maxHour)
+        }?.minOf(temperature)
+        return high to low
+    }
+
     /** A partial future day after [fillPartial]: its values and which of them came from the climate normal. */
     data class FutureValues(
         val high: Float?,

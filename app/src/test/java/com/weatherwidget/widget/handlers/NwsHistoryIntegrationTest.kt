@@ -140,7 +140,7 @@ class NwsHistoryIntegrationTest {
         )
 
         val hourly = listOf(
-            HourlyForecastEntity(today.atTime(12, 0).toMs(), 37.42, -122.08, 62f, "Sunny", WeatherSource.NWS.id, fetchedAt = 1000L),
+            HourlyForecastEntity(today.atTime(6, 0).toMs(), 37.42, -122.08, 62f, "Sunny", WeatherSource.NWS.id, fetchedAt = 1000L),
             HourlyForecastEntity(today.atTime(14, 0).toMs(), 37.42, -122.08, 66f, "Sunny", WeatherSource.NWS.id, fetchedAt = 1000L)
         )
 

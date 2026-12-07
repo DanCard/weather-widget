@@ -333,6 +333,28 @@ class DailyForecastGraphRendererRoboTest {
     }
 
     @Test
+    fun renderGraph_todayMissingForecastLow_drawsObservedBarAndSkipsTodayForecastBar() {
+        val dec07 = LocalDate.of(2026, 12, 7)
+        val days = listOf(
+            DailyForecastGraphRenderer.DayData(
+                date = dec07,
+                label = "Today",
+                solidLineHigh = 59.3f,
+                solidLineLow = 38.8f,
+                dashedLineHigh = 59.0f,
+                dashedLineLow = null,
+                isToday = true,
+            ),
+        )
+
+        val bars = render(days)
+        println("today missing forecast low bars=${bars.map { "${it.barType} y=${it.highY}..${it.lowY}" }}")
+
+        assertTrue("observed thermostat still draws", bars.any { it.date == dec07 && it.barType == "TODAY" })
+        assertTrue("incomplete forecast bar does not borrow observed solidLineLow", bars.none { it.barType == "TODAY_FORECAST" })
+    }
+
+    @Test
     fun today_singleMode_forecastLeftOfThermostat_snapshotRight() {
         // Three-bar flip: in single-source mode, today's live forecast bar sits RIGHT of
         // the observed thermostat and the yesterday-snapshot sits LEFT.

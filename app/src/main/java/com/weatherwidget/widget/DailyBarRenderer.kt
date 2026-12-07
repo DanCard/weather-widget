@@ -443,34 +443,38 @@ internal object DailyBarRenderer {
             onBarDrawn = onBarDrawn,
         )
 
-        val fHigh = day.dashedLineHigh ?: day.solidLineHigh ?: return
-        val fLow = day.dashedLineLow ?: day.solidLineLow ?: return
-        val fHighY = layout.tempToY(fHigh)
-        val fLowY = layout.tempToY(fLow)
-        val effectiveFLowY = clampMinBarHeight(fHighY, fLowY, layout.minBarHeightPx)
+        // Require both forecast endpoints (matches desktop DailyForecastGraph): a first-time
+        // afternoon fetch with no morning low must not borrow solidLineLow (the observed actual).
+        val fHigh = day.dashedLineHigh
+        val fLow = day.dashedLineLow
+        if (fHigh != null && fLow != null) {
+            val fHighY = layout.tempToY(fHigh)
+            val fLowY = layout.tempToY(fLow)
+            val effectiveFLowY = clampMinBarHeight(fHighY, fLowY, layout.minBarHeightPx)
 
-        val condColor = forecastArgb(day)
-        val forecastPaint = paints.todayForecastForColor(condColor)
-        val todayForecastX = centerX + layout.tripleBarOffset
-        drawWeatherAdaptiveBar(
-            canvas = canvas,
-            centerX = todayForecastX,
-            topY = fHighY,
-            bottomY = effectiveFLowY,
-            paint = forecastPaint,
-            day = day,
-            logPrefix = "today_forecast",
-        )
-        onBarDrawn?.invoke(
-            BarDrawnDebug(
-                day.date,
-                "TODAY_FORECAST",
-                fHighY,
-                effectiveFLowY,
-                todayForecastX,
-                forecastPaint.color,
-            ),
-        )
+            val condColor = forecastArgb(day)
+            val forecastPaint = paints.todayForecastForColor(condColor)
+            val todayForecastX = centerX + layout.tripleBarOffset
+            drawWeatherAdaptiveBar(
+                canvas = canvas,
+                centerX = todayForecastX,
+                topY = fHighY,
+                bottomY = effectiveFLowY,
+                paint = forecastPaint,
+                day = day,
+                logPrefix = "today_forecast",
+            )
+            onBarDrawn?.invoke(
+                BarDrawnDebug(
+                    day.date,
+                    "TODAY_FORECAST",
+                    fHighY,
+                    effectiveFLowY,
+                    todayForecastX,
+                    forecastPaint.color,
+                ),
+            )
+        }
 
         canvas.drawLine(
             centerX,

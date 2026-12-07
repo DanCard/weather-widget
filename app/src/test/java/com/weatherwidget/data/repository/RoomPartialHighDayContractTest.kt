@@ -71,20 +71,29 @@ class RoomPartialHighDayContractTest : PartialHighDayContract() {
                     lon,
                     source.id,
                 )
+                val todayEpoch = today.toEpochDay() * WidgetConstants.MS_IN_A_DAY
+                val allStored = db.forecastDao().getForecastsInRangeBySource(
+                    todayEpoch - WidgetConstants.MS_IN_A_DAY,
+                    todayEpoch + 10L * WidgetConstants.MS_IN_A_DAY,
+                    lat,
+                    lon,
+                    source.id,
+                )
+                val snapshotsByDate = allStored.groupBy { LocalDate.ofEpochDay(it.targetDate / WidgetConstants.MS_IN_A_DAY) }
                 println("android weatherByDate: ${weatherByDate.toSortedMap().map { (d, e) -> "$d ${e.source} ${e.highTemp}/${e.lowTemp}" }}")
 
                 val graph = DailyViewLogic.prepareGraphDayInputs(
                     GraphDayRequest(
                         now = now, centerDate = today, today = today, weatherByDate = weatherByDate,
-                        forecastSnapshots = emptyMap(), numColumns = 10, displaySource = source,
+                        forecastSnapshots = snapshotsByDate, numColumns = 10, displaySource = source,
                         skipYesterday = false, skipHistory = false, hourlyForecasts = hourly,
                         climateNormals = normals, todayLabel = "Today", centerLat = lat, centerLon = lon,
                         showFuturePriorBar = false, rainLookaheadHours = 3,
                     ),
                 ).map { it.renderDay }
-                println("android columns: ${graph.map { "${it.date} ${it.solidLineHigh}/${it.solidLineLow} highNormal=${it.highIsClimateNormal} climate=${it.isClimateNormal} gap=${it.isSourceGapFallback}" }}")
+                println("android columns: ${graph.map { "${it.date} ${it.solidLineHigh}/${it.solidLineLow} fcst=${it.dashedLineHigh}/${it.dashedLineLow} highNormal=${it.highIsClimateNormal} climate=${it.isClimateNormal} gap=${it.isSourceGapFallback}" }}")
                 val day = graph.firstOrNull { it.date == date } ?: return null
-                if (day.solidLineHigh == null && day.solidLineLow == null) return null
+                if (day.solidLineHigh == null && day.solidLineLow == null && day.dashedLineHigh == null && day.dashedLineLow == null) return null
                 val text = DailyViewLogic.prepareTextDays(
                     now = now, centerDate = today, today = today, weatherByDate = weatherByDate,
                     hourlyForecasts = hourly, numColumns = 8, displaySource = source,
@@ -98,6 +107,8 @@ class RoomPartialHighDayContractTest : PartialHighDayContract() {
                     lowLabel = text.lowLabel,
                     highIsClimateNormal = day.highIsClimateNormal,
                     climateDay = day.isClimateNormal || day.isSourceGapFallback,
+                    forecastHigh = day.dashedLineHigh,
+                    forecastLow = day.dashedLineLow,
                 )
             }
         }

@@ -36,7 +36,7 @@ abstract class PartialHighDayContract {
     /** A stored `forecasts` row, newest first. */
     data class Raw(val high: Float?, val low: Float?, val precipProbability: Int?)
 
-    /** The future column the daily view shows, as each platform builds it. */
+    /** The column the daily view shows, as each platform builds it. */
     data class Shown(
         val high: Float?,
         val low: Float?,
@@ -46,6 +46,9 @@ abstract class PartialHighDayContract {
         val highIsClimateNormal: Boolean,
         /** A whole climate-normal day (both values from the normal). */
         val climateDay: Boolean,
+        /** Today's forecast bar endpoints (null on future days). */
+        val forecastHigh: Float? = null,
+        val forecastLow: Float? = null,
     )
 
     interface Platform {
@@ -203,6 +206,84 @@ abstract class PartialHighDayContract {
         assertEquals(lastDayLocalSlots(fixture).minOf { OwmForecastFixture.diurnal(it) }.toFloat(), shown.low!!, 0.01f)
         assertFalse(shown.highIsClimateNormal)
         assertFalse(shown.climateDay)
+    }
+
+    // --- Head-cut today (Fold-4 2026-12-07 12:46 replay; plans/261207-owm-today-partial-coverage.md) ---
+
+    @Test
+    fun `an afternoon fetch with a stale previous-evening prior keeps the real morning low instead of the evening min`() = runBlocking {
+        val platform = open()
+        val prevEvening = today.minusDays(1).atTime(20, 52)
+        val priorFixture = fetchAndPersist(platform, prevEvening)
+        val fullTodaySlots = priorFixture.slotTimes.map(priorFixture::local).filter { it.toLocalDate() == today }
+        val trueMorningLow = fullTodaySlots.minOf { OwmForecastFixture.diurnal(it) }.toFloat()
+
+        // 12:46 fetch is > 6 h after 06:00 and its slots start at 13:00+ (no morning low).
+        val afternoon = today.atTime(12, 46)
+        val afternoonFixture = fetchAndPersist(platform, afternoon)
+        val afternoonSlots = afternoonFixture.slotTimes.map(afternoonFixture::local).filter { it.toLocalDate() == today }
+        assertTrue("afternoon slots start after the morning low window: ${afternoonSlots.map { it.hour }}", afternoonSlots.minOf { it.hour } > 7)
+        val afternoonHigh = afternoonSlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
+        val eveningMin = afternoonSlots.minOf { OwmForecastFixture.diurnal(it) }.toFloat()
+        assertTrue("precondition: evening min ($eveningMin) sits well above morning low ($trueMorningLow)", eveningMin > trueMorningLow + 5f)
+
+        val raw = platform.rawDaily(LAT, LON, owm, today)
+        println("raw today (stale prior + 12:46): $raw")
+        assertEquals("keeps today's new afternoon high", afternoonHigh, raw.first().high!!, 0.01f)
+        assertEquals("keeps yesterday evening's real morning low", trueMorningLow, raw.first().low!!, 0.01f)
+
+        val shown = platform.shownDay(LAT, LON, owm, today, afternoon.plusMinutes(1))
+        println("shown today (stale prior + 12:46): $shown")
+        assertNotNull(shown)
+        assertEquals(afternoonHigh, shown!!.forecastHigh!!, 0.01f)
+        assertEquals(trueMorningLow, shown.forecastLow!!, 0.01f)
+    }
+
+    @Test
+    fun `an evening-only fetch omits today and leaves the earlier stored today row standing`() = runBlocking {
+        val platform = open()
+        val morning = today.atTime(4, 30)
+        val morningFixture = fetchAndPersist(platform, morning)
+        val fullTodaySlots = morningFixture.slotTimes.map(morningFixture::local).filter { it.toLocalDate() == today }
+        val expectedHigh = fullTodaySlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
+        val expectedLow = fullTodaySlots.minOf { OwmForecastFixture.diurnal(it) }.toFloat()
+
+        val evening = today.atTime(20, 52)
+        val eveningFixture = fetchAndPersist(platform, evening)
+        val eveningSlots = eveningFixture.slotTimes.map(eveningFixture::local).filter { it.toLocalDate() == today }
+        assertTrue("20:52 slots start after the afternoon high window: ${eveningSlots.map { it.hour }}", eveningSlots.all { it.hour > 17 })
+
+        val raw = platform.rawDaily(LAT, LON, owm, today)
+        println("raw today (04:30 + 20:52): $raw")
+        assertEquals("20:52 wrote no bogus evening row for today", 1, raw.size)
+        assertEquals(expectedHigh, raw.single().high!!, 0.01f)
+        assertEquals(expectedLow, raw.single().low!!, 0.01f)
+
+        val shown = platform.shownDay(LAT, LON, owm, today, evening.plusMinutes(1))
+        println("shown today (04:30 + 20:52): $shown")
+        assertNotNull(shown)
+        assertEquals(expectedHigh, shown!!.forecastHigh!!, 0.01f)
+        assertEquals(expectedLow, shown.forecastLow!!, 0.01f)
+    }
+
+    @Test
+    fun `a first-time afternoon fetch with no prior stores null low and does not fabricate an evening-only forecast low`() = runBlocking {
+        val platform = open()
+        val afternoon = today.atTime(12, 46)
+        val afternoonFixture = fetchAndPersist(platform, afternoon)
+        val afternoonSlots = afternoonFixture.slotTimes.map(afternoonFixture::local).filter { it.toLocalDate() == today }
+        val afternoonHigh = afternoonSlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
+
+        val raw = platform.rawDaily(LAT, LON, owm, today)
+        println("raw today (first-time 12:46): $raw")
+        assertEquals(afternoonHigh, raw.first().high!!, 0.01f)
+        assertNull("no morning low covered -> stored low is null", raw.first().low)
+
+        val shown = platform.shownDay(LAT, LON, owm, today, afternoon.plusMinutes(1))
+        println("shown today (first-time 12:46): $shown")
+        assertNotNull(shown)
+        assertEquals(afternoonHigh, shown!!.forecastHigh!!, 0.01f)
+        assertNull("afternoon-only hourly must not fabricate today's forecast low", shown.forecastLow)
     }
 
     companion object {

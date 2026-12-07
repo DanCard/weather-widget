@@ -93,7 +93,7 @@ class OpenWeatherMapApiTest {
                     "name": "Mountain View",
                     "coord": { "lat": 37.42, "lon": -122.08 },
                     "country": "US",
-                    "timezone": -25200
+                    "timezone": -43200
                   },
                   "list": [
                     {
@@ -103,7 +103,7 @@ class OpenWeatherMapApiTest {
                       "clouds": { "all": 64 },
                       "pop": 0.3,
                       "rain": { "3h": 1.2 },
-                      "dt_txt": "2026-02-23 17:00:00"
+                      "dt_txt": "2026-02-23 13:00:00"
                     },
                     {
                       "dt": 1771905600,
@@ -111,7 +111,7 @@ class OpenWeatherMapApiTest {
                       "weather": [ { "id": 800, "main": "Clear", "description": "clear sky", "icon": "01d" } ],
                       "clouds": { "all": 10 },
                       "pop": 0.0,
-                      "dt_txt": "2026-02-23 20:00:00"
+                      "dt_txt": "2026-02-23 16:00:00"
                     }
                   ]
                 }
@@ -127,7 +127,7 @@ class OpenWeatherMapApiTest {
             assertEquals(1, forecast.daily.size)
             assertEquals("2026-02-23", forecast.daily[0].date)
             assertEquals(70.8f, forecast.daily[0].highTemp!!, 0.001f)
-            assertEquals(67.4f, forecast.daily[0].lowTemp!!, 0.001f)
+            assertNull("afternoon-only slots (13:00, 16:00) do not cover the morning low", forecast.daily[0].lowTemp)
             assertEquals(30, forecast.daily[0].precipProbability)
             assertEquals(1.2f, forecast.daily[0].precipAmountMm!!, 0.001f)
 
@@ -171,7 +171,7 @@ class OpenWeatherMapApiTest {
                   "city": { "timezone": 0 },
                   "list": [
                     {
-                      "dt": 1771902000,
+                      "dt": 1771909200,
                       "main": { "temp": 65.0 },
                       "weather": [ { "main": "Clear" } ]
                     }
@@ -302,9 +302,8 @@ class OpenWeatherMapApiTest {
         }
         assertEquals(
             listOf(
-                // 19:00 and 22:00 local are still the 23rd; in UTC they would fall on the 24th.
-                "2026-02-23 high=60.0 low=54.0 Clear icon=01n pop=70 mm=3.6",
-                // The 13:00 period has no icon, so the condition stands in for it.
+                // Day 23 has only evening periods (19:00, 22:00) -> omitted by OwmDailyCoverage.
+                // Day 24 spans 01:00..16:00 (FULL); the 13:00 period has no icon, so the condition stands in.
                 "2026-02-24 high=70.0 low=51.0 Clear icon=Clear pop=20 mm=0.0",
             ),
             daily,
@@ -376,7 +375,7 @@ class OpenWeatherMapApiTest {
             """{ "dt": ${t + 21600}, "main": { "temp": 66.0 }, "weather": [ { "main": "Clear" } ] }""",
         )
         assertEquals(listOf(t * 1000 to 60f, (t + 21600) * 1000 to 66f), forecast.hourly.map { it.dateTime to it.temperature })
-        assertEquals(listOf(66f to 60f), forecast.daily.map { it.highTemp to it.lowTemp })
+        assertEquals(listOf(null to 60f), forecast.daily.map { it.highTemp to it.lowTemp })
     }
 
     // --- Cut-off later days (OwmDailyCoverage). plans/261124-partial-high-days-shared-row-choice-claude.md
@@ -436,5 +435,64 @@ class OpenWeatherMapApiTest {
             listOf("OMIT", "OMIT", "LOW_ONLY", "LOW_ONLY", "LOW_ONLY", "FULL", "FULL"),
             listOf(2, 4, 5, 7, 14, 15, 17).map { OwmDailyCoverage.classify(it).name },
         )
+    }
+
+    @Test
+    fun `coverage tiers classify both head-cut and tail-cut slot spans`() {
+        // Head-cut today (ends at 21/22/23):
+        assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 1, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 5, maxHour = 23))
+        assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 7, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 8, maxHour = 23))
+        assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 13, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 16, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 17, maxHour = 23))
+        assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 18, maxHour = 21))
+        assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 19, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 22, maxHour = 22))
+        // Middle-only span missing both low (5..7) and high (15..17):
+        assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 10, maxHour = 13))
+    }
+
+    @Test
+    fun `today's head-cut slots emit FULL, HIGH_ONLY or OMIT across all fetch hours and 3h alignments`() = runBlocking {
+        // Sweep every fetch hour of the day across all three 3 h UTC alignments (-6, -7, -8).
+        for (offsetHours in listOf(-6, -7, -8)) {
+            val offset = java.time.ZoneOffset.ofHours(offsetHours)
+            val date = java.time.LocalDate.of(2026, 12, 7)
+            for (fetchHour in 0..23) {
+                val fetchInstant = date.atTime(fetchHour, 30).toInstant(offset)
+                val fixture = com.weatherwidget.shared.contract.OwmForecastFixture(
+                    fetchedAt = fetchInstant,
+                    offsetSeconds = offsetHours * 3600,
+                )
+                val todaySlots = fixture.slotTimes.map(fixture::local).filter { it.toLocalDate() == date }
+                val todayRow = fixture.api().getForecast(37.417, -122.089).daily.firstOrNull { it.date == date.toString() }
+                if (todaySlots.isEmpty()) {
+                    assertNull("offset=$offsetHours fetchHour=$fetchHour no slots", todayRow)
+                    continue
+                }
+                val minHour = todaySlots.minOf { it.hour }
+                val maxHour = todaySlots.maxOf { it.hour }
+                val slotTemps = todaySlots.map {
+                    com.weatherwidget.shared.contract.OwmForecastFixture.diurnal(it)
+                }
+                val where = "offset=$offsetHours fetch=$fetchHour:30 slots=${todaySlots.map { it.hour }} row=$todayRow"
+                when (OwmDailyCoverage.classify(minHour, maxHour)) {
+                    OwmDailyCoverage.Coverage.OMIT -> assertNull(where, todayRow)
+                    OwmDailyCoverage.Coverage.HIGH_ONLY -> {
+                        assertNotNull(where, todayRow)
+                        assertEquals(where, slotTemps.max().toFloat(), todayRow!!.highTemp!!, 0.01f)
+                        assertNull("must not emit evening/afternoon min as today's low: $where", todayRow.lowTemp)
+                    }
+                    OwmDailyCoverage.Coverage.FULL -> {
+                        assertNotNull(where, todayRow)
+                        assertEquals(where, slotTemps.max().toFloat(), todayRow!!.highTemp!!, 0.01f)
+                        assertEquals(where, slotTemps.min().toFloat(), todayRow.lowTemp!!, 0.01f)
+                    }
+                    OwmDailyCoverage.Coverage.LOW_ONLY -> error("40-slot window cannot tail-cut today: $where")
+                }
+            }
+        }
     }
 }

@@ -163,12 +163,12 @@ object DailyForecastWrite {
             for ((name, settled, sent) in listOf(Triple("high", highSettled, high), Triple("low", lowSettled, low))) {
                 val ageH = settled.priorAgeMs?.let { String.format(java.util.Locale.US, "%.1f", it / 3_600_000.0) }
                 when {
-                    settled.held && sent != settled.value -> lines += Line(
+                    settled.held && sent != null && sent != settled.value -> lines += Line(
                         "SNAPSHOT_SKIP_HINDCAST",
                         "date=${day.date} source=$sourceId froze=$name kept=${settled.value} sent=$sent " +
                             "reason=${settled.reason} prior_age_h=$ageH neighbour_rows=$neighbourRows",
                     )
-                    settled.reason == SameDayExtremeCutoff.Reason.THIS_FETCH_FIRST -> lines += Line(
+                    settled.reason == SameDayExtremeCutoff.Reason.THIS_FETCH_FIRST && sent != null -> lines += Line(
                         "SNAPSHOT_HINDCAST_ACCEPTED",
                         "date=${day.date} source=$sourceId $name=${settled.value} prior_age_h=$ageH " +
                             "max_age_h=${HindcastGuard.maxPriorAgeHours} neighbour_rows=$neighbourRows",

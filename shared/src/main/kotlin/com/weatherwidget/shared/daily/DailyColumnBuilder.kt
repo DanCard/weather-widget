@@ -387,7 +387,11 @@ object DailyColumnBuilder {
                     temperature = { it.temperature },
                 ).settled
                 val (todayForecastHigh, todayForecastLow) = PartialForecastDays.todayForecastRange(
-                    forecast?.highTemp, forecast?.lowTemp, todayHourly.map { it.temperature },
+                    dailyHigh = forecast?.highTemp,
+                    dailyLow = forecast?.lowTemp,
+                    todayHourly = todayHourly,
+                    hourOf = { Instant.ofEpochMilli(it.dateTime).atZone(zone).hour },
+                    temperature = { it.temperature },
                 )
                 val todayValues = com.weatherwidget.shared.util.DailyDayValueResolver.resolveTodayLineValues(
                     actualHigh = actual?.computedHighTemp,

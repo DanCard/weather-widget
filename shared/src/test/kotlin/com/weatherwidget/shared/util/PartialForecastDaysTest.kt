@@ -84,6 +84,39 @@ class PartialForecastDaysTest {
     }
 
     @Test
+    fun `coverage-aware today range refuses to fabricate a missing low or high from partial-day hourly`() {
+        val fullDay = listOf(1 to 47f, 7 to 41.2f, 13 to 59f, 16 to 58.4f, 22 to 52.3f)
+        val afternoonOnly = listOf(13 to 59f, 16 to 58.4f, 19 to 55.5f, 22 to 52.3f)
+        val eveningOnly = listOf(19 to 55.5f, 22 to 52.3f)
+        val morningOnly = listOf(1 to 47f, 7 to 41.2f, 10 to 49.9f)
+
+        assertEquals(
+            59f to 41.2f,
+            PartialForecastDays.todayForecastRange(59f, null, fullDay, { it.first }, { it.second }),
+        )
+        assertEquals(
+            "afternoon-only hourly (13..22) must not fabricate today's low",
+            59f to null,
+            PartialForecastDays.todayForecastRange(59f, null, afternoonOnly, { it.first }, { it.second }),
+        )
+        assertEquals(
+            "afternoon-only hourly still covers the afternoon high",
+            59f to null,
+            PartialForecastDays.todayForecastRange(null, null, afternoonOnly, { it.first }, { it.second }),
+        )
+        assertEquals(
+            "evening-only hourly (19..22) covers neither extreme",
+            null to null,
+            PartialForecastDays.todayForecastRange(null, null, eveningOnly, { it.first }, { it.second }),
+        )
+        assertEquals(
+            "morning-only hourly (1..10) covers the low but not the afternoon high",
+            null to 41.2f,
+            PartialForecastDays.todayForecastRange(null, null, morningOnly, { it.first }, { it.second }),
+        )
+    }
+
+    @Test
     fun `a low-only future day keeps its low and takes the normal's high`() {
         // Was the NWS-only terminal exemption (drawn low alone) or a whole climate day; now every
         // source's low-only day: plans/261124-partial-high-days-shared-row-choice-claude.md

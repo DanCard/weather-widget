@@ -219,4 +219,33 @@ class DailyForecastWriteTest {
         assertEquals(listOf(tomorrow), q.write.map { it.date })
         assertTrue(q.restamp.isEmpty())
     }
+
+    /**
+     * Fold-4, OWM 2026-12-07 12:46: OWM was fetched the previous evening (20:52, 9.1 h before 06:00
+     * > 6 h max prior age), then fetched at 12:46 with HIGH_ONLY (low = null). Keeping the stale
+     * prior low preserves 41.2° and emits no misleading hindcast log lines.
+     */
+    @Test
+    fun `today HIGH_ONLY after 6 am with a stale prior keeps the prior low without hindcast log noise`() {
+        val prevEvening = at(6) - 9 * 3_600_000L - 8 * 60_000L // 20:52 yesterday (9.1 h before 06:00)
+        val prior = stored(today, 57.4f, 41.2f, fetchedAt = prevEvening, predicted = today.minusDays(1))
+        val p = plan(listOf(day(today, 59.0f, null)), listOf(prior), nowMs = at(12) + 46 * 60_000L)
+        p.lines.forEach { println("${it.tag} ${it.message}") }
+        val v = p.write.single().values
+        assertEquals(59.0f, v.highTemp)
+        assertEquals(41.2f, v.lowTemp)
+        assertNull(v.hindcastLowTemp)
+        assertTrue("null sent is not a hindcast accepted", p.lines.none { it.tag == "SNAPSHOT_HINDCAST_ACCEPTED" })
+        assertTrue("null sent is not a hindcast skipped", p.lines.none { it.tag == "SNAPSHOT_SKIP_HINDCAST" })
+    }
+
+    /** MST/PDT 05:30 fetch (before 06:00 cutoff) after the 05:00 slot elapsed sends HIGH_ONLY (low = null). */
+    @Test
+    fun `today HIGH_ONLY before 6 am keeps the earlier morning low via keptTodayLow`() {
+        val earlier = stored(today, 58f, 41.2f, fetchedAt = at(2))
+        val p = plan(listOf(day(today, 59.5f, null)), listOf(earlier), nowMs = at(5) + 30 * 60_000L)
+        val v = p.write.single().values
+        assertEquals(59.5f, v.highTemp)
+        assertEquals(41.2f, v.lowTemp)
+    }
 }

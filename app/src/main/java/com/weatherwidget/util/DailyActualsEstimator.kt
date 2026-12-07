@@ -78,7 +78,11 @@ object DailyActualsEstimator {
         val hourlyMax = todayHourly.maxOfOrNull { it.temperature }
         val hourlyMin = todayHourly.minOfOrNull { it.temperature }
         val (dashedLineHigh, dashedLineLow) = PartialForecastDays.todayForecastRange(
-            fallbackWeather?.highTemp, fallbackWeather?.lowTemp, todayHourly.map { it.temperature },
+            dailyHigh = fallbackWeather?.highTemp,
+            dailyLow = fallbackWeather?.lowTemp,
+            todayHourly = todayHourly,
+            hourOf = { Instant.ofEpochMilli(it.dateTime).atZone(zoneId).hour },
+            temperature = { it.temperature },
         )
         val resolved = DailyDayValueResolver.resolveTodayLineValues(
             actualHigh = actual?.computedHighTemp,

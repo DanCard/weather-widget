@@ -440,13 +440,24 @@ One shared rule per step, both platforms (`plans/261124-partial-high-days-shared
   - a high and no low takes both values from the normal (`isClimateNormal`);
   - with no normals cached yet, a low-only day draws its low alone (`PartialForecastDays.isDrawableFuture`)
     until the normals repaint it.
-- **OpenWeatherMap's last day** (`OwmDailyCoverage`): the free `/2.5/forecast` is 40 three-hour
-  slots from fetch time, so its last date is cut off at a different hour every fetch. Every date after
-  the batch's first is classified by its latest local slot hour: before 05:00 no row is stored (the
-  normal fills the date); 05:00–14:00 a low-only row (`highTemp` NULL, rain chance as parsed); 15:00 or
-  later a complete row. Daily reads take each date's newest row, so a later fetch that reaches the
-  afternoon replaces a low-only row. `OWM_PARTIAL_DAY date=… maxHour=… action=…` (`:shared` `Log.d`) goes
-  to logcat on Android and the console on desktop, not to `app_logs`.
+- **OpenWeatherMap's partial days** (`OwmDailyCoverage`): the free `/2.5/forecast` is 40
+  forward-only three-hour slots from fetch time, so both ends of the batch are cut off at a
+  different hour on every fetch. Every date (including today) is classified by its local slot hour
+  span `[minHour..maxHour]` against the morning low (`05/06/07`, `minHour <= 7 && maxHour >= 5`)
+  and afternoon high (`15/16/17`, `minHour <= 17 && maxHour >= 15`) windows:
+  - neither covered → `OMIT` (no row stored: the climate normal fills a cut-off last day; an
+    earlier stored row stands for today on evening fetches);
+  - morning low only (`maxHour` 05–14 on the cut-off last day) → `LOW_ONLY` (`highTemp` NULL,
+    filled at read time, rain chance as parsed);
+  - afternoon high only (`minHour` 08–17 on today after the morning low slot passes) → `HIGH_ONLY`
+    (`lowTemp` NULL, so `SameDayExtremeCutoff` / `keptTodayLow` keep the stored morning low rather
+    than replacing it with an afternoon/evening minimum);
+  - both covered → `FULL`.
+  `OWM_PARTIAL_DAY date=… minHour=… maxHour=… action=…` (`:shared` `Log.d`) goes to logcat on
+  Android and the console on desktop, not to `app_logs`. Similarly,
+  `PartialForecastDays.todayForecastRange` only falls back to today's hourly max/min when the
+  hourly series covers the corresponding diurnal window (`coversHigh` / `coversLow`), so a
+  first-time afternoon fetch with no prior daily row never fabricates an evening-only low.
 
 ### Interaction cache and the stored-data version
 

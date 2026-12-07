@@ -205,21 +205,19 @@ class OpenWeatherMapApi(
 
     private fun buildDailyForecasts(periods: List<OwmPeriod>): List<DailyForecast> {
         val groupedByDate = periods.groupBy { it.localDate }
-        val firstDate = periods.minByOrNull { it.dtMs }?.localDate
         return groupedByDate.mapNotNull { (date, dayPeriods) ->
-            // A later date the 40-slot window cuts off before the afternoon has no real high
-            // (OwmDailyCoverage). Today is left to the today-row rules.
-            val coverage = if (date == firstDate) {
-                OwmDailyCoverage.Coverage.FULL
-            } else {
-                OwmDailyCoverage.classify(dayPeriods.maxOf { it.hourOfDay })
-            }
+            // The 40-slot forward window cuts off BOTH ends: today after the morning low slot has
+            // no real low (HIGH_ONLY) or neither extreme in the evening (OMIT), and the last day
+            // cut off before the afternoon has no real high (LOW_ONLY / OMIT).
+            val minHour = dayPeriods.minOf { it.hourOfDay }
+            val maxHour = dayPeriods.maxOf { it.hourOfDay }
+            val coverage = OwmDailyCoverage.classify(minHour, maxHour)
             if (coverage != OwmDailyCoverage.Coverage.FULL) {
-                Log.d(TAG, "OWM_PARTIAL_DAY date=$date maxHour=${dayPeriods.maxOf { it.hourOfDay }} action=$coverage")
+                Log.d(TAG, "OWM_PARTIAL_DAY date=$date minHour=$minHour maxHour=$maxHour action=$coverage")
             }
             if (coverage == OwmDailyCoverage.Coverage.OMIT) return@mapNotNull null
             val highTemp = if (coverage == OwmDailyCoverage.Coverage.LOW_ONLY) null else dayPeriods.maxOf { it.temp }
-            val lowTemp = dayPeriods.minOf { it.temp }
+            val lowTemp = if (coverage == OwmDailyCoverage.Coverage.HIGH_ONLY) null else dayPeriods.minOf { it.temp }
             val precipProbability = dayPeriods.mapNotNull { it.popPercent }.maxOrNull()
             val precipAmountMm = dayPeriods.sumOf { it.precipMm.toDouble() }.toFloat()
 

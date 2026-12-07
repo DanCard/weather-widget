@@ -82,9 +82,9 @@ class DesktopPartialHighDayContractTest : PartialHighDayContract() {
                 val state = DesktopDailyForecastModel.build(
                     config, snapshot, DesktopDailyForecastModel.dimensions(1600, 300), now, currentTemp = null,
                 )
-                println("desktop columns: ${state.days.map { "${it.date} ${it.solidHigh}/${it.solidLow} highNormal=${it.highIsClimateNormal} climate=${it.isClimateNormal}" }}")
+                println("desktop columns: ${state.days.map { "${it.date} ${it.solidHigh}/${it.solidLow} fcst=${it.forecastHigh}/${it.forecastLow} highNormal=${it.highIsClimateNormal} climate=${it.isClimateNormal}" }}")
                 val day = state.days.firstOrNull { it.date == date } ?: return null
-                if (day.solidHigh == null && day.solidLow == null) return null
+                if (day.solidHigh == null && day.solidLow == null && day.forecastHigh == null && day.forecastLow == null) return null
                 // As DesktopWidgetPopup prints them.
                 val high = DailyColumnBuilder.textHigh(day)
                 val low = DailyColumnBuilder.textLow(day)
@@ -95,6 +95,8 @@ class DesktopPartialHighDayContractTest : PartialHighDayContract() {
                     lowLabel = TempUtils.formatDayTemp(low, false, day.printsWholeDegrees),
                     highIsClimateNormal = day.highIsClimateNormal,
                     climateDay = day.isClimateNormal,
+                    forecastHigh = day.forecastHigh,
+                    forecastLow = day.forecastLow,
                 )
             }
         }
