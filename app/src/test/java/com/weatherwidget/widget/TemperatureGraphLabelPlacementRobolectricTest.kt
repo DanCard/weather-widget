@@ -870,7 +870,7 @@ class TemperatureGraphLabelPlacementRobolectricTest {
     }
 
     @Test
-    fun `staleness time label stays below an unobstructed middle dot`() {
+    fun `staleness time label sits above an unobstructed middle dot`() {
         val start = LocalDateTime.of(2026, 4, 6, 10, 0)
         val hours =
             listOf(50f, 52f, 54f, 52f, 50f).mapIndexed { index, temp ->
@@ -908,11 +908,219 @@ class TemperatureGraphLabelPlacementRobolectricTest {
                 "stalenessLabelY must be captured"
             }
         val fetchY = requireNotNull(resolved.fetchY) { "fetchY must be captured" }
+        val stalenessBounds = requireNotNull(resolved.stalenessBounds) { "stalenessBounds must be captured" }
         assertTrue(
-            "Unobstructed staleness label ($labelY) should remain below " +
+            "Unobstructed staleness label ($labelY) should sit above " +
                 "the middle fetch dot ($fetchY)",
+            labelY < fetchY && stalenessBounds.bottom < fetchY,
+        )
+    }
+
+    @Test
+    fun `staleness time label flips below dot when top edge clips above`() {
+        val start = LocalDateTime.of(2026, 4, 6, 10, 0)
+        val hours =
+            (0..5).map { index ->
+                val time = start.plusHours(index.toLong())
+                HourData(
+                    dateTime = time,
+                    temperature = 50f,
+                    label = "${time.hour}h",
+                )
+            }
+        val observedAtMs =
+            start
+                .plusHours(2)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        var fetchDotDebug: FetchDotDebug? = null
+        val input =
+            TemperatureFetchDotRenderer.Input(
+                context = context,
+                canvas =
+                    android.graphics.Canvas(
+                        android.graphics.Bitmap.createBitmap(
+                            800,
+                            240,
+                            android.graphics.Bitmap.Config.ARGB_8888,
+                        ),
+                    ),
+                widthPx = 800,
+                heightPx = 240,
+                labelScale = 1f,
+                graphTop = 6f,
+                graphHeight = 200f,
+                minTemp = 40f,
+                tempRange = 10f,
+                fetchTime = start.plusHours(2),
+                fetchDotX = 400f,
+                lastObservedTemp = 50f, // lands right at graphTop = 6px -> above clips topLimit (0)
+                observedAt = observedAtMs,
+                currentTime = start.plusHours(2).plusMinutes(30),
+                hours = hours,
+                paints = TemperatureGraphStyle.ensurePaints(context, 1f),
+                useCelsius = false,
+                onResolved = { fetchDotDebug = it },
+            )
+        val plan = requireNotNull(TemperatureFetchDotRenderer.plan(input))
+        val obstacles = TemperatureGraphObstacleRegistry()
+        TemperatureFetchDotRenderer.reserve(plan, obstacles)
+        TemperatureFetchDotRenderer.draw(plan, input, obstacles)
+
+        val resolved = requireNotNull(fetchDotDebug) { "fetchDotDebug must be captured" }
+        val fetchY = requireNotNull(resolved.fetchY) { "fetchY must be captured" }
+        val labelY = requireNotNull(resolved.stalenessLabelY) { "stalenessLabelY must be captured" }
+        assertTrue(
+            "Staleness label ($labelY) should flip BELOW the dot ($fetchY) when above clips top edge",
             labelY > fetchY,
         )
+    }
+
+    @Test
+    fun `staleness time label flips below dot when obstacle occupies space above`() {
+        val start = LocalDateTime.of(2026, 4, 6, 10, 0)
+        val hours =
+            (0..5).map { index ->
+                val time = start.plusHours(index.toLong())
+                HourData(
+                    dateTime = time,
+                    temperature = 50f,
+                    label = "${time.hour}h",
+                )
+            }
+        val observedAtMs =
+            start
+                .plusHours(2)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        var fetchDotDebug: FetchDotDebug? = null
+        val input =
+            TemperatureFetchDotRenderer.Input(
+                context = context,
+                canvas =
+                    android.graphics.Canvas(
+                        android.graphics.Bitmap.createBitmap(
+                            800,
+                            300,
+                            android.graphics.Bitmap.Config.ARGB_8888,
+                        ),
+                    ),
+                widthPx = 800,
+                heightPx = 300,
+                labelScale = 1f,
+                graphTop = 20f,
+                graphHeight = 220f,
+                minTemp = 40f,
+                tempRange = 20f,
+                fetchTime = start.plusHours(2),
+                fetchDotX = 400f,
+                lastObservedTemp = 50f, // lands at fetchY = 130f (plenty of room both above and below)
+                observedAt = observedAtMs,
+                currentTime = start.plusHours(2).plusMinutes(30),
+                hours = hours,
+                paints = TemperatureGraphStyle.ensurePaints(context, 1f),
+                useCelsius = false,
+                onResolved = { fetchDotDebug = it },
+            )
+        val plan = requireNotNull(TemperatureFetchDotRenderer.plan(input))
+        val obstacles = TemperatureGraphObstacleRegistry()
+        TemperatureFetchDotRenderer.reserve(plan, obstacles)
+        // Simulate a temperature or day label occupying the space directly above the dot.
+        obstacles.add(
+            TemperatureGraphObstacleType.TEMPERATURE_LABEL,
+            android.graphics.RectF(360f, 95f, 440f, 125f),
+        )
+        TemperatureFetchDotRenderer.draw(plan, input, obstacles)
+
+        val resolved = requireNotNull(fetchDotDebug) { "fetchDotDebug must be captured" }
+        val fetchY = requireNotNull(resolved.fetchY) { "fetchY must be captured" }
+        val labelY = requireNotNull(resolved.stalenessLabelY) { "stalenessLabelY must be captured" }
+        assertTrue(
+            "Staleness label ($labelY) should flip BELOW the dot ($fetchY) when above is blocked",
+            labelY > fetchY,
+        )
+    }
+
+    @Test
+    fun `steeply rising observed curve places 30m staleness label above dot clear of other labels`() {
+        // Integration test reproducing Fold-4 4h narrow window (12p..4p): steep observed rise up to
+        // 62.6° at 12:55 pm with currentTime = 1:25 pm (30m age).
+        val start = LocalDateTime.of(2026, 12, 8, 12, 0)
+        val observedAtMs =
+            start
+                .plusMinutes(55)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        val hours =
+            listOf(
+                HourData(start.plusHours(0), temperature = 58.4f, actualTemperature = 59.8f, isActual = true, label = "12p", showLabel = true),
+                HourData(start.plusHours(1), temperature = 60.0f, actualTemperature = 62.6f, isActual = true, label = "1p", showLabel = true, isCurrentHour = true),
+                HourData(start.plusHours(2), temperature = 61.6f, label = "2p", showLabel = true),
+                HourData(start.plusHours(3), temperature = 61.7f, label = "3p", showLabel = true),
+                HourData(start.plusHours(4), temperature = 59.8f, label = "4p", showLabel = true),
+            )
+        var fetchDotDebug: FetchDotDebug? = null
+        val labelPlacements = mutableListOf<LabelPlacementDebug>()
+        val dayPlacements = mutableListOf<DayLabelPlacementDebug>()
+
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 1080,
+            heightPx = 900,
+            currentTime = start.plusHours(1).plusMinutes(25),
+            appliedDelta = 1.0f,
+            observedAt = observedAtMs,
+            lastObservedTemp = 62.6f,
+            onLabelPlaced = { labelPlacements.add(it) },
+            onDayLabelPlaced = { dayPlacements.add(it) },
+            onFetchDotResolved = { fetchDotDebug = it },
+            useCelsius = false,
+            hasHeaderOverlay = false,
+        )
+
+        val resolved = requireNotNull(fetchDotDebug) { "fetchDotDebug must be captured" }
+        val fetchY = requireNotNull(resolved.fetchY)
+        val stalenessBounds = requireNotNull(resolved.stalenessBounds)
+        assertTrue("Expected age text to include 30m, got ${resolved.ageText}", resolved.ageText?.contains("30m") == true)
+        assertTrue(
+            "30m label ($stalenessBounds) should sit cleanly above the fetch dot ($fetchY)",
+            stalenessBounds.bottom < fetchY,
+        )
+        assertTrue(
+            "30m label ($stalenessBounds) must stay inside top canvas limit",
+            stalenessBounds.top >= com.weatherwidget.shared.graph.GraphLabelArea.TOP,
+        )
+        val paints = TemperatureGraphStyle.ensurePaints(context, 1f)
+        val tempAscent = TemperatureGraphStyle.fontAscent(paints.forecastTempLabelTextPaint)
+        val tempDescent = TemperatureGraphStyle.fontDescent(paints.forecastTempLabelTextPaint)
+        labelPlacements.forEach { placement ->
+            val halfW = paints.forecastTempLabelTextPaint.measureText("${placement.temperature}°") / 2f
+            val box = android.graphics.RectF(
+                placement.x - halfW,
+                placement.y + tempAscent,
+                placement.x + halfW,
+                placement.y + tempDescent,
+            )
+            assertFalse(
+                "30m label ($stalenessBounds) must not intersect temp label ${placement.role} ($box)",
+                android.graphics.RectF.intersects(stalenessBounds, box),
+            )
+        }
+        val dayAscent = TemperatureGraphStyle.fontAscent(paints.dayLabelTextPaint)
+        val dayDescent = TemperatureGraphStyle.fontDescent(paints.dayLabelTextPaint)
+        dayPlacements.forEach { day ->
+            val w = paints.dayLabelTextPaint.measureText(day.dayText)
+            val left = if (day.side == "LEFT") day.x else day.x - w
+            val box = android.graphics.RectF(left, day.y + dayAscent, left + w, day.y + dayDescent)
+            assertFalse(
+                "30m label ($stalenessBounds) must not intersect day label ${day.dayText} ($box)",
+                android.graphics.RectF.intersects(stalenessBounds, box),
+            )
+        }
     }
 
     @Test

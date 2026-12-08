@@ -2,7 +2,9 @@ package com.weatherwidget.shared.graph
 
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import java.time.LocalDateTime
@@ -126,5 +128,124 @@ class FetchDotLabelTest {
     fun `ageDetails returns null for future or non-positive timestamps`() {
         assertNull(FetchDotLabel.ageDetails(observedAtMs = ms(10, 45), nowMs = ms(10, 40), zoneId = zone, locale = Locale.US))
         assertNull(FetchDotLabel.ageDetails(observedAtMs = 0L, nowMs = ms(10, 40), zoneId = zone, locale = Locale.US))
+    }
+
+    @Test
+    fun `valueSideGapPx clears wide age labels and falls back to baseSideGapPx when narrow or absent`() {
+        assertEquals(
+            4f,
+            FetchDotLabel.valueSideGapPx(baseSideGapPx = 4f, dotRadiusPx = 3f, ageLabelWidthPx = null, clearancePx = 1f),
+            0.001f,
+        )
+        assertEquals(
+            4f,
+            FetchDotLabel.valueSideGapPx(baseSideGapPx = 4f, dotRadiusPx = 3f, ageLabelWidthPx = 10f, clearancePx = 1f),
+            0.001f,
+        )
+        // ageWidth=30 -> half=15, minus dotRadius=3 + clearance=1 => 13 > baseSideGap=4
+        assertEquals(
+            13f,
+            FetchDotLabel.valueSideGapPx(baseSideGapPx = 4f, dotRadiusPx = 3f, ageLabelWidthPx = 30f, clearancePx = 1f),
+            0.001f,
+        )
+    }
+
+    @Test
+    fun `placeAgeLabel places unobstructed label above the dot by default`() {
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 120f,
+            dotRadius = 4f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+        )
+        assertTrue(placement.placeAbove)
+        assertEquals(0, placement.displacementSteps)
+        assertFalse(placement.drawLeaderLine)
+        assertEquals(120f - 4f - 4f - 4f, placement.baselineY, 0.001f)
+        assertEquals(182f, placement.bounds.left, 0.001f)
+        assertEquals(218f, placement.bounds.right, 0.001f)
+        assertTrue("Expected age bounds above dotY", placement.bounds.bottom < 120f)
+    }
+
+    @Test
+    fun `placeAgeLabel flips below when above clips topLimit`() {
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 14f,
+            dotRadius = 4f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+        )
+        assertFalse(placement.placeAbove)
+        assertEquals(0, placement.displacementSteps)
+        assertTrue("Expected age bounds below dotY", placement.bounds.top > 14f)
+        assertTrue("Expected age bounds inside bottomLimit", placement.bounds.bottom <= 260f)
+    }
+
+    @Test
+    fun `placeAgeLabel flips below when an obstacle blocks above`() {
+        // Obstacle occupies the exact above slot around x=200, y=92..112.
+        val obstacleAbove = GraphRect(175f, 88f, 225f, 114f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 120f,
+            dotRadius = 4f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            existingBounds = listOf(obstacleAbove),
+        )
+        assertFalse(placement.placeAbove)
+        assertEquals(0, placement.displacementSteps)
+        assertTrue("Expected flipped bounds below dotY", placement.bounds.top > 120f)
+    }
+
+    @Test
+    fun `placeAgeLabel bumps upward with leader line when above collides and below clips bottom`() {
+        // Dot sits near bottomLimit=200 so below clips; obstacle sits just above the dot.
+        val obstacleAbove = GraphRect(175f, 155f, 225f, 178f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 190f,
+            dotRadius = 4f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 200f,
+            existingBounds = listOf(obstacleAbove),
+            bumpStepPx = 6f,
+        )
+        assertTrue(placement.placeAbove)
+        assertTrue("Expected upward displacement steps > 2", placement.displacementSteps > FetchDotLabel.DEFAULT_LEADER_LINE_MIN_STEPS)
+        assertTrue(placement.drawLeaderLine)
+        assertTrue("Expected bumped box to clear obstacle above", placement.bounds.bottom <= obstacleAbove.top)
+        assertTrue("Expected bumped box to stay inside topLimit", placement.bounds.top >= GraphLabelArea.TOP)
+    }
+
+    @Test
+    fun `placeAgeLabel supports Compose top-left convention with ascent=-height and descent=0`() {
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 150f,
+            dotY = 100f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 28f,
+            ascent = -14f,
+            descent = 0f,
+            bottomLimit = 240f,
+        )
+        assertTrue(placement.placeAbove)
+        assertEquals(100f - 4.5f - 4f - 14f, placement.bounds.top, 0.001f)
+        assertEquals(100f - 4.5f - 4f, placement.bounds.bottom, 0.001f)
     }
 }

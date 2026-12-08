@@ -552,6 +552,7 @@ fun TemperatureGraph(
         val fetchDotPoint = if (tMs != null) actualSeries.points.firstOrNull { it.timeMs == tMs && it.actualTemp != null } else null
         var fetchDotXVal: Float? = null
         var fetchDotYVal: Float? = null
+        var pendingAgeTextLayout: TextLayoutResult? = null
         fetchDotAgeTarget.clear()
 
         if (tMs != null && fetchDotPoint != null && tMs in windowStart..windowEnd) {
@@ -559,7 +560,7 @@ fun TemperatureGraph(
             val fetchDotY = yAt(fetchDotPoint.actualTemp!!)
             fetchDotXVal = fetchDotX
             fetchDotYVal = fetchDotY
-            
+
             val tempVal = fetchDotPoint.actualTemp!!
             // Same formatting as Android's fetch-dot (TemperatureGraphStyle.formatTemp + "°").
             val tempText = TemperatureLabelResolver.formatTemp(tempVal, useCelsius) + "°"
@@ -569,38 +570,17 @@ fun TemperatureGraph(
             )
             val valueWidth = valueTextLayout.size.width.toFloat()
             val valueHeight = valueTextLayout.size.height.toFloat()
-            val sideGap = 4.dp.toPx() * scale
+            val baseSideGap = 4.dp.toPx() * scale
             val dotRadius = 4.5f * scale
-            
-            val rightX = fetchDotX + dotRadius + sideGap
-            val rightY = fetchDotY - valueHeight / 2f
-            
-            val leftX = fetchDotX - dotRadius - sideGap - valueWidth
-            val leftY = fetchDotY - valueHeight / 2f
-            
-            val aboveX = fetchDotX - valueWidth / 2f
-            val aboveY = fetchDotY - dotRadius - sideGap - valueHeight
-            
-            val rect = when {
-                rightX + valueWidth <= w -> Rect(Offset(rightX, rightY), Size(valueWidth, valueHeight))
-                leftX >= 0 -> Rect(Offset(leftX, leftY), Size(valueWidth, valueHeight))
-                else -> Rect(Offset(aboveX.coerceIn(0f, w - valueWidth), aboveY), Size(valueWidth, valueHeight))
-            }
-            
-            drawShadowedText(textMeasurer, valueTextLayout, rect.topLeft, scale)
-            drawnLabels.add(rect)
-            fetchDotHardBounds.add(rect)
-            
-            // Staleness age label (mirrors Android: any non-negative age, but only in a ≤12h window
-            // so it shows in the zoomed-in view and hides in the wide 24h view). Drawn in the actual
-            // line's pink (#FF3366) with a dark shadow, placed above the dot like Android — flipping
-            // below only on collision / if it would clip off the top.
+
+            // Measure the staleness age label first so the adjacent value label reserves horizontal
+            // clearance past the centered age label via shared FetchDotLabel.valueSideGapPx.
             val ageMinutes = (now - tMs) / 60000L
             val spanHours = (windowEnd - windowStart) / 3_600_000L
             val ageLabelText = formatAgeLabel(ageMinutes, spanHours)
-            if (ageLabelText != null) {
-                val ageTextLayout = textMeasurer.measure(
-                    ageLabelText,
+            pendingAgeTextLayout = ageLabelText?.let { text ->
+                textMeasurer.measure(
+                    text,
                     TextStyle(
                         fontSize = (11.25f * scale).sp,
                         color = COLOR_ACTUAL,
@@ -611,28 +591,39 @@ fun TemperatureGraph(
                         )
                     )
                 )
-                val ageWidth = ageTextLayout.size.width.toFloat()
-                val ageHeight = ageTextLayout.size.height.toFloat()
-                val padding = 4.dp.toPx() * scale
-
-                val aboveY = fetchDotY - dotRadius - padding - ageHeight
-                val aboveRect = Rect(Offset(fetchDotX - ageWidth / 2f, aboveY), Size(ageWidth, ageHeight))
-                val collisionAbove = drawnLabels.any { it.overlaps(aboveRect.inflate(2.dp.toPx() * scale)) } || (aboveY < 0f)
-
-                val finalAgeRect = if (collisionAbove) {
-                    val belowY = fetchDotY + dotRadius + padding
-                    val belowRect = Rect(Offset(fetchDotX - ageWidth / 2f, belowY), Size(ageWidth, ageHeight))
-                    val collisionBelow = drawnLabels.any { it.overlaps(belowRect.inflate(2.dp.toPx() * scale)) } || (belowY + ageHeight > footer.graphBottom(h, scale))
-                    if (collisionBelow) aboveRect else belowRect
-                } else {
-                    aboveRect
-                }
-
-                drawText(ageTextLayout, topLeft = finalAgeRect.topLeft)
-                drawnLabels.add(finalAgeRect)
-                fetchDotHardBounds.add(finalAgeRect)
-                fetchDotAgeTarget.set(finalAgeRect, tMs)
             }
+            val sideGap = FetchDotLabel.valueSideGapPx(
+                baseSideGapPx = baseSideGap,
+                dotRadiusPx = dotRadius,
+                ageLabelWidthPx = pendingAgeTextLayout?.size?.width?.toFloat(),
+                clearancePx = 1.dp.toPx() * scale,
+            )
+
+            val rightX = fetchDotX + dotRadius + sideGap
+            val rightY = fetchDotY - valueHeight / 2f
+
+            val leftX = fetchDotX - dotRadius - sideGap - valueWidth
+            val leftY = fetchDotY - valueHeight / 2f
+
+            val aboveX = fetchDotX - valueWidth / 2f
+            val aboveY = fetchDotY - dotRadius - baseSideGap - valueHeight
+
+            val rect = when {
+                rightX + valueWidth <= w -> Rect(Offset(rightX, rightY), Size(valueWidth, valueHeight))
+                leftX >= 0 -> Rect(Offset(leftX, leftY), Size(valueWidth, valueHeight))
+                else -> Rect(Offset(aboveX.coerceIn(0f, w - valueWidth), aboveY), Size(valueWidth, valueHeight))
+            }
+
+            drawShadowedText(textMeasurer, valueTextLayout, rect.topLeft, scale)
+            drawnLabels.add(rect)
+            fetchDotHardBounds.add(rect)
+            val dotRingRect = Rect(
+                left = fetchDotX - dotRadius,
+                top = fetchDotY - dotRadius,
+                right = fetchDotX + dotRadius,
+                bottom = fetchDotY + dotRadius,
+            )
+            fetchDotHardBounds.add(dotRingRect)
         }
 
         // TEMP DIAGNOSTIC (parity Phase 1): the sub-hour gap between the observation timestamp
@@ -817,8 +808,11 @@ fun TemperatureGraph(
         // Bottom strip (hour/date labels + weather icons) — shared with the precip/cloud graphs.
         drawHourlyFooterStrip(points, windowStart, painters, totalSpanHours, latitude, longitude, footer, w, h, textMeasurer, scale, ::xAt)
 
-        // Draw fetch dot (circle rings) if it exists
-        if (fetchDotXVal != null && fetchDotYVal != null && fetchDotPoint != null) {
+        // Draw fetch dot (circle rings) and staleness age label after primary temperature/day labels
+        // (matching Android's pipeline so a provisional age label never blocks a curve extreme from
+        // flipping above its curve; instead the age label checks all placed labels and flips below
+        // if above is occupied).
+        if (fetchDotXVal != null && fetchDotYVal != null && fetchDotPoint != null && tMs != null) {
             val dotRadius = 4.5f * scale
             // Publish the hover hit target. A plain holder, not state — see NowDotTarget.
             nowDotTarget.set(fetchDotXVal, fetchDotYVal, dotRadius)
@@ -826,6 +820,34 @@ fun TemperatureGraph(
             drawCircle(color = Color.Black.copy(alpha = 0.26f), radius = outerRadius, center = Offset(fetchDotXVal, fetchDotYVal))
             drawCircle(color = Color.White, radius = dotRadius, center = Offset(fetchDotXVal, fetchDotYVal))
             drawCircle(color = COLOR_ACTUAL, radius = dotRadius - 1.5f * scale, center = Offset(fetchDotXVal, fetchDotYVal))
+
+            val ageTextLayout = pendingAgeTextLayout
+            if (ageTextLayout != null) {
+                val ageWidth = ageTextLayout.size.width.toFloat()
+                val ageHeight = ageTextLayout.size.height.toFloat()
+                val padding = 4.dp.toPx() * scale
+                val agePlacement = FetchDotLabel.placeAgeLabel(
+                    centerX = fetchDotXVal,
+                    dotY = fetchDotYVal,
+                    dotRadius = dotRadius,
+                    padding = padding,
+                    labelWidth = ageWidth,
+                    ascent = -ageHeight,
+                    descent = 0f,
+                    bottomLimit = footer.graphBottom(h, scale),
+                    existingBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+                    topLimit = GraphLabelArea.TOP,
+                )
+                val finalAgeRect = Rect(
+                    left = agePlacement.bounds.left,
+                    top = agePlacement.bounds.top,
+                    right = agePlacement.bounds.right,
+                    bottom = agePlacement.bounds.bottom,
+                )
+                drawText(ageTextLayout, topLeft = finalAgeRect.topLeft)
+                drawnLabels.add(finalAgeRect)
+                fetchDotAgeTarget.set(finalAgeRect, tMs)
+            }
         } else {
             // Dot is off-window (panned away): nothing to hover.
             nowDotTarget.clear()

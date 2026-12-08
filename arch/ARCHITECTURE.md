@@ -257,6 +257,10 @@ anchors to the dominant station's latest reading timestamp rather than a farther
 that happened to report more recently, keeping the header extrapolation, daily overlay, observed line
 end, fetch dot, and staleness age label aligned (failing over automatically when a stalled station's
 decayed IDW weight is overtaken; `plans/261206-anchor-current-observation-to-dominant-station.md`).
+Both platforms reserve only the fixed fetch-dot ring and value label before primary temperature/day
+labels, then place the staleness age label through shared `FetchDotLabel.placeAgeLabel` (and
+`valueSideGapPx`): **above** the fetch dot by default, flipping below only on a `GraphLabelArea.TOP`
+clip or obstacle collision (`plans/261208-fetch-dot-age-label-above-dot.md`).
 On desktop, hovering the fetch dot opens `NowDotStationsPopup` (nearest official station card), and
 hovering the zoomed-in staleness age label (`20m`, shown at spans `<= FetchDotLabel.AGE_LABEL_MAX_HOURS_SPAN`)
 opens `FetchDotAgePopup` with desktop copy built from shared `FetchDotLabel.ageDetails` showing the

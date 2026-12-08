@@ -161,12 +161,6 @@ data class ValueLabelLayout(
     val align: android.graphics.Paint.Align,
 )
 
-data class StalenessInitialLayout(
-    val baselineY: Float,
-    val bounds: RectF,
-    val placeAbove: Boolean,
-)
-
 class RenderTimings {
     private val marks = mutableListOf<Pair<String, Long>>()
     fun mark(label: String) { marks.add(label to SystemClock.elapsedRealtime()) }

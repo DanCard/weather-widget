@@ -590,7 +590,18 @@ object TemperatureLabelEngine {
                                 flipDecided = true
                                 continue
                             }
-                            ValleyCascade.Outcome.None -> Unit
+                            ValleyCascade.Outcome.None -> {
+                                // Mirror ValleyCascade's flip-above-warmer rule when the valley's
+                                // below slot collides with the fetch-dot hard bound (whose value
+                                // label replaced the suppressed ACTUAL_LOW): pushing a warmer
+                                // forecast LOW further below a colder fetch dot inverts temperature
+                                // order (e.g. 63° below 61°), so commit to flipping above instead.
+                                val blockedByHard = obstacles.overlapsHard && !obstacles.allowMinorHardOverlap
+                                if (blockedByHard && lastObservedTemp != null && geometry.displayTemperature > lastObservedTemp) {
+                                    flipDecided = true
+                                    continue
+                                }
+                            }
                         }
                     }
 

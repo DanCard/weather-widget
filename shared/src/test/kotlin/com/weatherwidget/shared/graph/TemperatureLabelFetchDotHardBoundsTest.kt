@@ -191,4 +191,57 @@ class TemperatureLabelFetchDotHardBoundsTest {
             fixedHigh.placedAbove
         )
     }
+
+    @Test
+    fun `warmer forecast valley low flips above instead of dropping below colder fetch dot`() {
+        // Reproduces the 63° forecast valley directly over a 61° fetch dot with NO staleness label
+        // blocking below+1 (wide zoom or above-placed staleness): the warmer valley low must flip
+        // ABOVE its curve rather than landing at below+1 underneath the colder 61° fetch dot.
+        val forecast = listOf(75f, 70f, 66f, 63f, 66f, 70f, 73f, 75f)
+        val actual = listOf<Float?>(75f, 69f, 64f, 61f, null, null, null, null)
+        val hours = buildHours(forecast, actual)
+        val widthPx = 700
+        val heightPx = 220
+        val allTemps = hours.flatMap { listOf(it.temperature, it.actualTemperature ?: it.temperature) }
+        val tempToY = tempToYFor(heightPx, allTemps.min() - 5f, allTemps.max() + 5f)
+        val minTimeEpoch = hours.first().dateTime.toEpochSecond(ZoneOffset.UTC)
+        val hourWidth = widthPx.toFloat() / hours.size.toFloat()
+        val forecastPoints = hours.map { ((it.dateTime.toEpochSecond(ZoneOffset.UTC) - minTimeEpoch) / 3600f) * hourWidth to tempToY(it.temperature) }
+        val originalPoints = hours.map { ((it.dateTime.toEpochSecond(ZoneOffset.UTC) - minTimeEpoch) / 3600f) * hourWidth to tempToY(it.actualTemperature ?: it.temperature) }
+        val dotX = forecastPoints[3].first
+        val dotY = tempToY(61f)
+        // Compact hard bound for just the dot ring and adjacent value label (no below staleness box).
+        val dotRingAndValue = listOf(
+            GraphRect(dotX - 4f, dotY - 4f, dotX + 4f, dotY + 4f),
+            GraphRect(dotX + 8f, dotY - 8f, dotX + 36f, dotY + 6f),
+        )
+
+        val placements = TemperatureLabelEngine.computePlacements(
+            hours = hours,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            density = 1f,
+            originalPoints = originalPoints,
+            forecastPoints = forecastPoints,
+            actualVisiblePoints = originalPoints.take(4),
+            transitionX = dotX,
+            fetchDotX = dotX,
+            lastObservedTemp = 61f,
+            observedAt = hours[3].dateTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            effectiveActualEndIndex = 3,
+            fetchTime = hours[3].dateTime,
+            numColumns = hours.size,
+            tempToY = tempToY,
+            metrics = TestLabelTextMetrics(),
+            reservedHardBounds = dotRingAndValue,
+            useCelsius = false,
+        )
+
+        val low = placements.find { it.displayTemperature == 63f }
+        assertNotNull("Expected forecast LOW (63°) placement. placements=$placements", low)
+        assertTrue(
+            "Warmer forecast LOW (63°) must flip ABOVE rather than drop below colder fetch dot (61°): $low",
+            low!!.placedAbove,
+        )
+    }
 }

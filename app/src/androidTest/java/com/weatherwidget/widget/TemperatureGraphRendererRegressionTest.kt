@@ -20,7 +20,7 @@ class TemperatureGraphRendererRegressionTest {
     private val context: Context = ApplicationProvider.getApplicationContext()
 
     @Test
-    fun unobstructedFetchAgeStaysBelowDotAndBaseFillPaintRemainsImmutable() {
+    fun unobstructedFetchAgeStaysAboveDotAndBaseFillPaintRemainsImmutable() {
         val start = LocalDateTime.of(2026, 4, 6, 10, 0)
         val hours =
             listOf(50f, 52f, 54f, 52f, 50f).mapIndexed { index, temperature ->
@@ -82,11 +82,12 @@ class TemperatureGraphRendererRegressionTest {
         val resolved = requireNotNull(fetchDot)
         val fetchY = requireNotNull(resolved.fetchY)
         val ageY = requireNotNull(resolved.stalenessLabelY)
+        val ageBounds = requireNotNull(resolved.stalenessBounds)
         assertTrue(
-            "Unobstructed age label must remain below the fetch dot: " +
-                "ageY=$ageY fetchY=$fetchY plan=${fetchPlan.staleness} " +
+            "Unobstructed age label must sit above the fetch dot: " +
+                "ageY=$ageY ageBounds=$ageBounds fetchY=$fetchY plan=${fetchPlan.staleness} " +
                 "obstacles=${obstacles.snapshot()}",
-            ageY > fetchY,
+            ageY < fetchY && ageBounds.bottom < fetchY,
         )
         assertNull("Render-specific gradient leaked into cached PaintSet", cachedFillPaint.shader)
     }

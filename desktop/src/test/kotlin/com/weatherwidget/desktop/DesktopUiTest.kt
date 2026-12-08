@@ -1589,6 +1589,7 @@ currentCondition = "Sunny"),
         composeTestRule.waitForIdle()
         val rect = requireNotNull(ageBounds) { "Expected 25m age label to be placed in zoomed-in graph" }
         val dot = requireNotNull(dotCenter) { "Expected fetch dot to be placed in zoomed-in graph" }
+        assertTrue("Expected unobstructed 25m age label ($rect) above fetch dot ($dot)", rect.bottom < dot.y)
 
         composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertDoesNotExist()
         composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()

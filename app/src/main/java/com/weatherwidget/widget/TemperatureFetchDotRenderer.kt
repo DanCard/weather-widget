@@ -4,17 +4,15 @@ import android.content.Context
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.RectF
-import com.weatherwidget.shared.graph.GraphLabelPlacementUtils
+import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.graph.GraphLabelArea
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.HourData
 import java.time.Duration
 import java.time.LocalDateTime
-import kotlin.math.max
 
 internal object TemperatureFetchDotRenderer {
     private const val STALENESS_MINOR_OVERLAP_RATIO = 0.40f
-    private const val MAX_STALENESS_DISPLACEMENT_STEPS = 15
-    private const val STALENESS_LEADER_LINE_MIN_STEPS = 2
     private const val VALUE_LABEL_BASELINE_DIVISOR = 3f
 
     data class Input(
@@ -63,7 +61,6 @@ internal object TemperatureFetchDotRenderer {
                 buildList {
                     add(ringBounds())
                     valueLayout?.let { add(RectF(it.bounds)) }
-                    staleness?.let { add(RectF(it.provisional.bounds)) }
                 }
 
         internal fun ringBounds(): RectF =
@@ -82,7 +79,7 @@ internal object TemperatureFetchDotRenderer {
         val descent: Float,
         val padding: Float,
         val minorOverlapThreshold: Float,
-        val provisional: StalenessInitialLayout,
+        val provisional: FetchDotLabel.AgePlacement,
     )
 
     fun plan(input: Input): Plan? {
@@ -107,22 +104,20 @@ internal object TemperatureFetchDotRenderer {
                 input.context,
                 TemperatureGraphStyle.FETCH_DOT_SIDE_GAP_DP * input.labelScale,
             )
-        val ageValueSeparation =
-            ageLabel
-                ?.let(input.paints.stalenessTextPaint::measureText)
-                ?.let { ageWidth ->
-                    ageWidth / 2f -
-                        dotRadius +
-                        TemperatureGraphStyle.dpToPx(input.context, input.labelScale)
-                }
-                ?: 0f
+        val sideGap =
+            FetchDotLabel.valueSideGapPx(
+                baseSideGapPx = baseSideGap,
+                dotRadiusPx = dotRadius,
+                ageLabelWidthPx = ageLabel?.let(input.paints.stalenessTextPaint::measureText),
+                clearancePx = TemperatureGraphStyle.dpToPx(input.context, input.labelScale),
+            )
         val valueLayout =
             resolveValueLabelLayout(
                 clampedX = clampedX,
                 fetchY = fetchY,
                 dotRadius = dotRadius,
                 valueWidth = valuePaint.measureText(valueLabel),
-                sideGap = max(baseSideGap, ageValueSeparation),
+                sideGap = sideGap,
                 aboveGap =
                     TemperatureGraphStyle.dpToPx(
                         input.context,
@@ -171,12 +166,6 @@ internal object TemperatureFetchDotRenderer {
         obstacles.add(TemperatureGraphObstacleType.FETCH_DOT_RING, plan.ringBounds())
         plan.valueLayout?.let {
             obstacles.add(TemperatureGraphObstacleType.FETCH_DOT_VALUE, it.bounds)
-        }
-        plan.staleness?.let {
-            obstacles.add(
-                TemperatureGraphObstacleType.FETCH_DOT_AGE_RESERVATION,
-                it.provisional.bounds,
-            )
         }
     }
 
@@ -233,71 +222,51 @@ internal object TemperatureFetchDotRenderer {
         obstacles: TemperatureGraphObstacleRegistry,
     ): Pair<Float, RectF>? {
         val staleness = plan.staleness ?: return null
-        val externalBounds = obstacles.bounds()
-        val initial =
-            resolveStalenessInitialLayout(
-                clampedX = plan.clampedX,
-                fetchY = plan.fetchY,
-                dotRadius = plan.dotRadius,
-                padding = staleness.padding,
-                ageWidth = staleness.ageWidth,
-                ascent = staleness.ascent,
-                descent = staleness.descent,
-                heightPx = input.heightPx,
-                existingBounds = externalBounds,
-                minorOverlapThreshold = staleness.minorOverlapThreshold,
-            )
-        val placeAbove = initial.placeAbove
-        var ageBaselineY = initial.baselineY
-        val bounds = RectF(initial.bounds)
-        var collision =
-            maximumOverlap(bounds, externalBounds) > staleness.minorOverlapThreshold
-        var step = 0
+        val externalBounds = obstacles.bounds().map { it.toGraphRect() }
         val bump =
             TemperatureGraphStyle.dpToPx(
                 input.context,
                 TemperatureGraphStyle.FETCH_DOT_ABOVE_GAP_DP * input.labelScale,
             )
-        while (collision && step < MAX_STALENESS_DISPLACEMENT_STEPS) {
-            step++
-            ageBaselineY += if (placeAbove) -bump else bump
-            bounds.offsetTo(
-                plan.clampedX - staleness.ageWidth / 2f,
-                ageBaselineY + staleness.ascent,
+        val placement =
+            FetchDotLabel.placeAgeLabel(
+                centerX = plan.clampedX,
+                dotY = plan.fetchY,
+                dotRadius = plan.dotRadius,
+                padding = staleness.padding,
+                labelWidth = staleness.ageWidth,
+                ascent = staleness.ascent,
+                descent = staleness.descent,
+                bottomLimit = input.graphTop + input.graphHeight,
+                existingBounds = externalBounds,
+                topLimit = GraphLabelArea.TOP,
+                minorOverlapThreshold = staleness.minorOverlapThreshold,
+                bumpStepPx = bump,
             )
-            collision =
-                maximumOverlap(bounds, externalBounds) > staleness.minorOverlapThreshold
-        }
 
-        if (step > STALENESS_LEADER_LINE_MIN_STEPS) {
-            val lineEndY = if (placeAbove) bounds.bottom else bounds.top
-            val lineStartY =
-                if (placeAbove) {
-                    plan.fetchY - plan.dotRadius
-                } else {
-                    plan.fetchY + plan.dotRadius
-                }
+        if (placement.drawLeaderLine) {
             input.canvas.drawLine(
-                plan.clampedX,
-                lineStartY,
-                plan.clampedX,
-                lineEndY,
+                placement.centerX,
+                placement.leaderStartY,
+                placement.centerX,
+                placement.leaderEndY,
                 input.paints.actualLeaderLinePaint,
             )
         }
 
         input.canvas.drawText(
             staleness.ageLabel,
-            plan.clampedX,
-            ageBaselineY,
+            placement.centerX,
+            placement.baselineY,
             input.paints.stalenessTextPaint,
         )
+        val bounds = placement.bounds.toRectF()
         obstacles.replace(
             removedType = TemperatureGraphObstacleType.FETCH_DOT_AGE_RESERVATION,
             finalType = TemperatureGraphObstacleType.FETCH_DOT_AGE,
             bounds = bounds,
         )
-        return ageBaselineY to RectF(bounds)
+        return placement.baselineY to RectF(bounds)
     }
 
     private fun resolveStalenessPlan(
@@ -321,19 +290,20 @@ internal object TemperatureFetchDotRenderer {
             )
         val minorOverlapThreshold = paint.textSize * STALENESS_MINOR_OVERLAP_RATIO
         val provisional =
-            resolveStalenessInitialLayout(
-                clampedX = clampedX,
-                fetchY = fetchY,
+            FetchDotLabel.placeAgeLabel(
+                centerX = clampedX,
+                dotY = fetchY,
                 dotRadius = dotRadius,
                 padding = padding,
-                ageWidth = ageWidth,
+                labelWidth = ageWidth,
                 ascent = ascent,
                 descent = descent,
-                heightPx = input.heightPx,
+                bottomLimit = input.graphTop + input.graphHeight,
                 existingBounds = buildList {
-                    add(ringBounds)
-                    valueLayout?.let { add(it.bounds) }
+                    add(ringBounds.toGraphRect())
+                    valueLayout?.let { add(it.bounds.toGraphRect()) }
                 },
+                topLimit = GraphLabelArea.TOP,
                 minorOverlapThreshold = minorOverlapThreshold,
             )
         return StalenessPlan(
@@ -358,7 +328,8 @@ internal object TemperatureFetchDotRenderer {
     }
 
     /**
-     * Picks RIGHT, then LEFT, then ABOVE. BELOW is reserved for the staleness label.
+     * Picks RIGHT, then LEFT, then ABOVE. The staleness label prefers ABOVE and flips BELOW when
+     * ABOVE is occupied (including if the value label fell back to ABOVE) or clips the top.
      */
     private fun resolveValueLabelLayout(
         clampedX: Float,
@@ -405,43 +376,7 @@ internal object TemperatureFetchDotRenderer {
         return null
     }
 
-    private fun resolveStalenessInitialLayout(
-        clampedX: Float,
-        fetchY: Float,
-        dotRadius: Float,
-        padding: Float,
-        ageWidth: Float,
-        ascent: Float,
-        descent: Float,
-        heightPx: Int,
-        existingBounds: List<RectF>,
-        minorOverlapThreshold: Float,
-    ): StalenessInitialLayout {
-        var placeAbove = false
-        var baselineY = fetchY + dotRadius + padding - ascent
-        val bounds =
-            RectF(
-                clampedX - ageWidth / 2f,
-                baselineY + ascent,
-                clampedX + ageWidth / 2f,
-                baselineY + descent,
-            )
-        val collision =
-            maximumOverlap(bounds, existingBounds) > minorOverlapThreshold
-        if (collision || bounds.bottom > heightPx) {
-            placeAbove = true
-            baselineY = fetchY - dotRadius - padding - descent
-            bounds.offsetTo(clampedX - ageWidth / 2f, baselineY + ascent)
-        }
-        return StalenessInitialLayout(baselineY, bounds, placeAbove)
-    }
+    private fun GraphRect.toRectF(): RectF = RectF(left, top, right, bottom)
 
-    private fun maximumOverlap(
-        bounds: RectF,
-        existingBounds: List<RectF>,
-    ): Float =
-        GraphLabelPlacementUtils.maxVerticalOverlap(
-            GraphRect(bounds.left, bounds.top, bounds.right, bounds.bottom),
-            existingBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
-        )
+    private fun RectF.toGraphRect(): GraphRect = GraphRect(left, top, right, bottom)
 }
