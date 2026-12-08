@@ -1727,6 +1727,7 @@ class TemperatureGraphLabelPlacementRobolectricTest {
         val labels = mutableListOf<LabelPlacementDebug>()
         val dayLabels = mutableListOf<DayLabelPlacementDebug>()
         var forecastDelta: ForecastDeltaDebug? = null
+        var points: PointsDebug? = null
 
         TemperatureGraphRenderer.renderGraph(
             context = context,
@@ -1743,6 +1744,7 @@ class TemperatureGraphLabelPlacementRobolectricTest {
             onLabelPlaced = { labels.add(it) },
             onDayLabelPlaced = { dayLabels.add(it) },
             onForecastDeltaPlaced = { forecastDelta = it },
+            onPointsResolved = { points = it },
             useCelsius = false,
         )
 
@@ -1774,11 +1776,21 @@ class TemperatureGraphLabelPlacementRobolectricTest {
             )
         }
         assertEquals(2, dayLabels.size)
+        val resolvedPoints = requireNotNull(points)
+        val actualCurve = resolvedPoints.original.take(5)
         for (day in dayLabels) {
             val top = day.y + dayAscent
             val bottom = day.y + dayDescent
+            val halfW = paints.dayLabelTextPaint.measureText(day.dayText) / 2f
+            val dayBox = com.weatherwidget.shared.graph.GraphRect(day.x - halfW, top, day.x + halfW, bottom)
             assertTrue("Day label ${day.side} top ($top) must clear headerBandBottomPx ($headerBandBottomPx)", top >= headerBandBottomPx - 0.5f)
             assertTrue("Day label ${day.side} bottom ($bottom) must stay above graphBottom (${layout.graphBottom})", bottom <= layout.graphBottom + 0.5f)
+            if (day.side == "LEFT") {
+                val hitsActual = actualCurve.any { (px, py) ->
+                    px in dayBox.left..dayBox.right && py in dayBox.top..dayBox.bottom
+                }
+                assertFalse("Left day label ($dayBox) must not overlap actual curve points ($actualCurve)", hitsActual)
+            }
         }
     }
 }

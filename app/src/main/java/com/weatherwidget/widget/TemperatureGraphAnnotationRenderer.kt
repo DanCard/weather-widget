@@ -230,6 +230,20 @@ internal object TemperatureGraphAnnotationRenderer {
         hours: List<HourData>,
     ) {
         if (hours.isEmpty()) return
+        val ghostVisible = ghostLineVisible(input, hours)
+        val curves = buildList {
+            if (input.series.actualVisiblePoints.size >= 2) add(input.series.actualVisiblePoints)
+            if (input.series.forecastPoints.size >= 2) add(input.series.forecastPoints)
+            if (ghostVisible && input.series.expectedPoints.size >= 2) {
+                val fetchX = input.series.fetchDotX
+                val futureExpected = if (fetchX != null) {
+                    input.series.expectedPoints.filter { it.first >= fetchX }
+                } else {
+                    input.series.expectedPoints
+                }
+                if (futureExpected.size >= 2) add(futureExpected)
+            }
+        }
         val placements =
             HourlyDayLabelPlacer.computePlacements(
                 firstDateTime = hours.first().dateTime,
@@ -247,7 +261,9 @@ internal object TemperatureGraphAnnotationRenderer {
                         descent = TemperatureGraphStyle.fontDescent(paint),
                     )
                 },
-                obstacles = input.graphObstacles(),
+                obstacles = input.graphObstacles() + input.navArrowVeto(),
+                curveSeries = curves,
+                curvePadPx = input.scaledDpToPx(HourlyDayLabelPlacer.CURVE_PAD_DP),
             )
         placements.forEach { placement ->
             val paint = dayPaint(input, placement.isToday)

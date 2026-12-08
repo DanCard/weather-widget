@@ -72,6 +72,8 @@ internal object CloudCoverGraphLabels {
         drawnLabelBounds: MutableList<RectF>,
         drawnIconBounds: List<RectF>,
         dpToPx: (Float) -> Float,
+        curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
+        curvePadPx: Float = 0f,
         onDayLabelPlaced: ((CloudCoverGraphRenderer.DayLabelPlacementDebug) -> Unit)?,
     ) {
         val (today, leftDate, rightDate, leftText, rightText) =
@@ -91,6 +93,8 @@ internal object CloudCoverGraphLabels {
             todayDayLabelPaint = paints.todayDayLabelPaint,
             drawnLabelBounds = drawnLabelBounds,
             drawnIconBounds = drawnIconBounds,
+            curveSeries = curveSeries,
+            curvePadPx = curvePadPx,
             onDayLabelPlaced = if (onDayLabelPlaced != null) { side, text, date, x, y, placement, isToday ->
                 onDayLabelPlaced.invoke(CloudCoverGraphRenderer.DayLabelPlacementDebug(side, text, date, x, y, placement, isToday))
             } else null,

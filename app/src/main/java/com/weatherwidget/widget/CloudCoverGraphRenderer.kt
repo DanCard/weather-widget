@@ -483,6 +483,7 @@ object CloudCoverGraphRenderer {
         // The actual, on top: solid, brighter, independently timestamped, and gap-split.
         val actualPoints = mutableListOf<Pair<Float, Float>>()
         val actualValues = mutableListOf<Float>()
+        val actualPolylineSegments = mutableListOf<List<Pair<Float, Float>>>()
         if (hasActual) {
             actualSegments.filter { it.size >= 2 }.forEach { segment ->
                 val segmentPoints = segment.mapNotNull { actual ->
@@ -508,7 +509,9 @@ object CloudCoverGraphRenderer {
                     segmentPoints.drop(1).forEach { lineTo(it.first.first, it.first.second) }
                 }
                 canvas.drawPath(actualPath, paints.actualCurvePaint)
-                actualPoints += segmentPoints.map { it.first }
+                val segCoords = segmentPoints.map { it.first }
+                actualPolylineSegments += segCoords
+                actualPoints += segCoords
                 actualValues += segmentPoints.map { it.second }
             }
         }
@@ -597,6 +600,8 @@ object CloudCoverGraphRenderer {
             drawnLabelBounds = drawnLabelBounds,
             drawnIconBounds = drawnIconBounds,
             dpToPx = { dpToPx(context, it) },
+            curveSeries = listOf(points) + actualPolylineSegments,
+            curvePadPx = dpToPx(context, com.weatherwidget.shared.graph.HourlyDayLabelPlacer.CURVE_PAD_DP * labelScale),
             onDayLabelPlaced = onDayLabelPlaced,
         )
 

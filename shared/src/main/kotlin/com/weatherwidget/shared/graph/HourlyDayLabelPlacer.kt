@@ -40,6 +40,9 @@ object HourlyDayLabelPlacer {
         val isToday: Boolean,
     )
 
+    /** Vertical clearance (dp) between day labels and plotted curves. */
+    const val CURVE_PAD_DP = 2f
+
     private const val SCAN_STEPS = 25 // 0%, 4%, 8%, ..., 100%
 
     fun computePlacements(
@@ -55,6 +58,8 @@ object HourlyDayLabelPlacer {
         headerBandBottomPx: Float = 0f,
         topInsetPx: Float = 0f,
         obstaclePadPx: Float = 0f,
+        curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
+        curvePadPx: Float = 0f,
         locale: Locale = Locale.getDefault(),
     ): List<Placement> {
         val endpoints = HourlyTimelineGeometry.dayLabelEndpoints(
@@ -78,6 +83,8 @@ object HourlyDayLabelPlacer {
             headerBandBottomPx = headerBandBottomPx,
             topInsetPx = topInsetPx,
             obstaclePadPx = obstaclePadPx,
+            curveSeries = curveSeries,
+            curvePadPx = curvePadPx,
         )
     }
 
@@ -96,6 +103,8 @@ object HourlyDayLabelPlacer {
         headerBandBottomPx: Float = 0f,
         topInsetPx: Float = 0f,
         obstaclePadPx: Float = 0f,
+        curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
+        curvePadPx: Float = 0f,
     ): List<Placement> {
         data class Candidate(val side: Side, val date: LocalDate, val text: String)
 
@@ -105,15 +114,33 @@ object HourlyDayLabelPlacer {
         )
         val plotTop = maxOf(graphTop, headerBandBottomPx) + topInsetPx.coerceAtLeast(0f)
         val pad = obstaclePadPx.coerceAtLeast(0f)
+        val cPad = curvePadPx.coerceAtLeast(0f)
+        val nonEmptyCurves = curveSeries.filter { it.size >= 2 }
         val placedBounds = mutableListOf<GraphRect>()
 
-        fun collides(box: GraphRect): Boolean {
+        fun collidesObstacle(box: GraphRect): Boolean {
             val testBox = if (pad > 0f) {
                 GraphRect(box.left - pad, box.top - pad, box.right + pad, box.bottom + pad)
             } else {
                 box
             }
             return obstacles.any { it.intersects(testBox) } || placedBounds.any { it.intersects(testBox) }
+        }
+
+        fun collidesCurve(box: GraphRect): Boolean {
+            if (nonEmptyCurves.isEmpty()) return false
+            val testBox = if (cPad > 0f) {
+                GraphRect(box.left, box.top - cPad, box.right, box.bottom + cPad)
+            } else {
+                box
+            }
+            return nonEmptyCurves.any { !curveIntrusionInLabel(it, testBox).isEmpty }
+        }
+
+        fun placementTag(step: Int): String = when (step) {
+            0 -> "TOP"
+            SCAN_STEPS -> "BOTTOM"
+            else -> "yFrac=${(step * 100) / SCAN_STEPS}%"
         }
 
         return buildList(candidates.size) {
@@ -142,23 +169,29 @@ object HourlyDayLabelPlacer {
 
                 var chosenTop: Float? = null
                 var chosenTag = "BOTTOM_FALLBACK"
+                var obstacleOnlyTop: Float? = null
+                var obstacleOnlyTag = "BOTTOM_FALLBACK"
+
                 for (step in 0..SCAN_STEPS) {
                     val frac = step.toFloat() / SCAN_STEPS.toFloat()
                     val top = minTop + travel * frac
                     val box = boxAt(top)
-                    if (!collides(box)) {
-                        chosenTop = top
-                        chosenTag = when (step) {
-                            0 -> "TOP"
-                            SCAN_STEPS -> "BOTTOM"
-                            else -> "yFrac=${(frac * 100f).toInt()}%"
+                    if (!collidesObstacle(box)) {
+                        if (obstacleOnlyTop == null) {
+                            obstacleOnlyTop = top
+                            obstacleOnlyTag = placementTag(step)
                         }
-                        break
+                        if (!collidesCurve(box)) {
+                            chosenTop = top
+                            chosenTag = placementTag(step)
+                            break
+                        }
                     }
                     if (travel <= 0f) break
                 }
 
-                val finalTop = chosenTop ?: maxTop
+                val finalTop = chosenTop ?: obstacleOnlyTop ?: maxTop
+                val finalTag = if (chosenTop != null) chosenTag else obstacleOnlyTag
                 val finalBox = boxAt(finalTop)
                 val placement = Placement(
                     side = candidate.side,
@@ -167,7 +200,7 @@ object HourlyDayLabelPlacer {
                     x = x,
                     baselineY = finalTop - metrics.ascent,
                     bounds = finalBox,
-                    placement = chosenTag,
+                    placement = finalTag,
                     isToday = isToday,
                 )
                 add(placement)

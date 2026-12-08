@@ -707,6 +707,8 @@ internal fun DrawScope.drawDayLabels(
     occupied: MutableList<Rect>,
     scale: Float,
     dayLabelFontSp: Float,
+    extraObstacles: List<GraphRect> = emptyList(),
+    curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
 ) {
     fun styleFor(isToday: Boolean) = TextStyle(
         fontSize = (dayLabelFontSp * scale).sp,
@@ -728,8 +730,10 @@ internal fun DrawScope.drawDayLabels(
             val h = layoutFor("Wed", isToday).size.height.toFloat()
             HourlyDayLabelPlacer.FontMetrics(ascent = -h, descent = 0f)
         },
-        obstacles = occupied.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+        obstacles = occupied.map { GraphRect(it.left, it.top, it.right, it.bottom) } + extraObstacles,
         obstaclePadPx = 4f * scale,
+        curveSeries = curveSeries,
+        curvePadPx = HourlyDayLabelPlacer.CURVE_PAD_DP * scale,
     )
     placements.forEach { placement ->
         val layout = layoutFor(placement.text, placement.isToday)
@@ -771,21 +775,25 @@ internal fun DrawScope.drawDayLabelsFooterAndNow(
     windowEnd: Long,
     drawnLabels: MutableList<Rect>,
     xAt: (Int) -> Float,
+    curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
 ) {
     // Multi-day spans label the footer with dates instead of times; suppress the redundant interior
     // edge day-labels then (parity with the temperature graph).
     if (!DesktopGraphUtils.isDateMode(totalSpanHours)) {
         val zone = ZoneId.systemDefault()
+        val plotBottom = graphTop + graphHeight
         drawDayLabels(
             firstDateTime = Instant.ofEpochMilli(windowStart).atZone(zone).toLocalDateTime(),
             lastDateTime = Instant.ofEpochMilli(windowEnd).atZone(zone).toLocalDateTime(),
             currentTime = Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(),
             graphTop = graphTop,
-            graphBottom = graphTop + graphHeight,
+            graphBottom = plotBottom,
             textMeasurer = textMeasurer,
             occupied = drawnLabels,
             scale = scale,
             dayLabelFontSp = 10f,
+            extraObstacles = navArrowVetoBounds(GraphRect(0f, graphTop, widthPx, plotBottom), scale),
+            curveSeries = curveSeries,
         )
     }
     drawHourlyFooterStrip(points, windowStart, painters, totalSpanHours, latitude, longitude, footer, widthPx, heightPx, textMeasurer, scale, xAt)

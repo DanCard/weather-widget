@@ -620,6 +620,8 @@ fun CloudCoverGraph(
             windowEnd = windowEnd,
             drawnLabels = drawnLabels,
             xAt = xAt,
+            curveSeries = listOf(coords.map { it.x to it.y }) +
+                actualCoordSegments.map { seg -> seg.map { it.x to it.y } },
         )
 
         val currentHover = hoverPos

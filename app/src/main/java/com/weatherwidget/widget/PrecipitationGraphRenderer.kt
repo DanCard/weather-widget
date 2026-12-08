@@ -451,6 +451,10 @@ object PrecipitationGraphRenderer {
             measureDayText = textMeasurer.measureDayText,
             drawnLabelBounds = overlayBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
             drawnIconBounds = drawnIconBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+            curveSeries = listOf(points),
+            curvePadPx = textMeasurer.dpToPx(
+                com.weatherwidget.shared.graph.HourlyDayLabelPlacer.CURVE_PAD_DP * bitmapScale.coerceAtMost(1f),
+            ),
         )
         val dayPlacements = computedDayPlacements.map {
             DayLabelPlacementDebug(

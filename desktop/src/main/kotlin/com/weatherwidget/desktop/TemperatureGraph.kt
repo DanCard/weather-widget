@@ -796,6 +796,16 @@ fun TemperatureGraph(
         // day-of-week labels are then redundant, so only draw them at narrower (time-label) zooms.
         if (!DesktopGraphUtils.isDateMode(totalSpanHours)) {
             val zone = ZoneId.systemDefault()
+            val dayCurves = buildList {
+                if (actualVisiblePointsList.size >= 2) add(actualVisiblePointsList)
+                if (forecastPointsList.size >= 2) add(forecastPointsList)
+                if (ghostLineDrawn && expectedCoords.size >= 2) {
+                    val futureExpected = expectedCoords
+                        .filter { transitionX == null || it.x >= transitionX }
+                        .map { it.x to it.y }
+                    if (futureExpected.size >= 2) add(futureExpected)
+                }
+            }
             drawDayLabels(
                 firstDateTime = Instant.ofEpochMilli(windowStart).atZone(zone).toLocalDateTime(),
                 lastDateTime = Instant.ofEpochMilli(windowEnd).atZone(zone).toLocalDateTime(),
@@ -806,6 +816,8 @@ fun TemperatureGraph(
                 occupied = drawnLabels,
                 scale = scale,
                 dayLabelFontSp = 14f,
+                extraObstacles = navArrowVetoBounds(GraphRect(0f, top, w, footer.graphBottom(h, scale)), scale),
+                curveSeries = dayCurves,
             )
         }
 

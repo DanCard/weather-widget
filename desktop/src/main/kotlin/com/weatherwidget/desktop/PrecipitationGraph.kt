@@ -373,6 +373,7 @@ fun PrecipitationGraph(
             windowEnd = windowEnd,
             drawnLabels = drawnLabels,
             xAt = xAt,
+            curveSeries = listOf(coords.map { it.x to it.y }),
         )
 
         // "Radar" then "Sim loop" pills in the plot's empty space — same shared rule as Android's bitmap.

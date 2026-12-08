@@ -280,8 +280,10 @@ band (`GraphLabelArea.contextRect` / `GraphLabelArea.headerBandBottomPx`, wired 
 `widget_weather.xml`; desktop's header sits above the canvas). Both shrink (`1.0/0.8/0.6`) and are omitted when nothing fits; the actuals-source annotation also tries
 two lines before it is omitted (`DominantStationLabel.placeWrapped`). Left/right edge day-of-week
 labels across all Android and desktop hourly graphs share `:shared` `HourlyDayLabelPlacer`, searching
-top-to-bottom within `[max(graphTop, headerBandBottomPx), graphBottom]` so they clear both Android's
-header band and the bottom footer row.
+top-to-bottom within `[max(graphTop, headerBandBottomPx), graphBottom]` while avoiding plotted curves
+(`curveIntrusionInLabel`, `CURVE_PAD_DP = 2 dp`) and nav arrows before falling back to obstacle-only
+slots so they clear Android's header band, curves, and bottom footer row
+(`plans/261208-day-label-curve-and-arrow-avoidance.md`).
 The hourly footer (time/date labels plus weather icons, shared across Android widgets, Android
 fullscreen, and desktop via `:shared` `HourlyFooterLayoutPlanner`) stays a single inline row on
 compact/medium home-screen widgets and desktop windows (`< HourlyGraphDefaults.STACKED_FOOTER_MIN_HEIGHT_DP`,

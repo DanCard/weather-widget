@@ -118,6 +118,8 @@ internal object HourlyIndicatorRenderer {
         drawnLabelBounds: List<GraphRect>,
         drawnIconBounds: List<GraphRect>,
         headerBandBottomPx: Float = 0f,
+        curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
+        curvePadPx: Float = 0f,
     ): List<DayLabelPlacement> =
         HourlyDayLabelPlacer.computePlacements(
             leftDate = leftDate,
@@ -135,6 +137,8 @@ internal object HourlyIndicatorRenderer {
             },
             obstacles = drawnLabelBounds + drawnIconBounds,
             headerBandBottomPx = headerBandBottomPx,
+            curveSeries = curveSeries,
+            curvePadPx = curvePadPx,
         ).map { placement ->
             DayLabelPlacement(
                 side = placement.side.name,
@@ -163,6 +167,8 @@ internal object HourlyIndicatorRenderer {
         drawnLabelBounds: MutableList<RectF>,
         drawnIconBounds: List<RectF>,
         headerBandBottomPx: Float = 0f,
+        curveSeries: List<List<Pair<Float, Float>>> = emptyList(),
+        curvePadPx: Float = 0f,
         onDayLabelPlaced: ((
             side: String,
             text: String,
@@ -192,6 +198,8 @@ internal object HourlyIndicatorRenderer {
             drawnLabelBounds = drawnLabelBounds.map { it.toGraphRect() },
             drawnIconBounds = drawnIconBounds.map { it.toGraphRect() },
             headerBandBottomPx = headerBandBottomPx,
+            curveSeries = curveSeries,
+            curvePadPx = curvePadPx,
         )
         placements.forEach { placement ->
             val paint = if (placement.isToday) todayDayLabelPaint else dayLabelTextPaint

@@ -142,4 +142,64 @@ class HourlyDayLabelPlacerTest {
             left.bounds.top >= 26f,
         )
     }
+
+    @Test
+    fun `skips slots crossed by plotted curves and lands in open space below the curve`() {
+        val day = LocalDate.of(2026, 12, 8)
+        // Reproduces Fold-4 left edge: 63.7° obstacle occupies y=27..55, rising pink actual line
+        // runs through y=95 down to y=56 across x=0..40, open space below y=97.
+        val labelObstacle = GraphRect(5f, 27f, 55f, 55f)
+        val risingActualCurve = listOf(0f to 95f, 40f to 56f, 120f to 110f)
+        val placements = HourlyDayLabelPlacer.computePlacements(
+            leftDate = day,
+            rightDate = day,
+            leftText = "Tue",
+            rightText = "Tue",
+            today = day,
+            widthPx = 566f,
+            graphTop = 14f,
+            graphBottom = 352f,
+            headerBandBottomPx = 27f,
+            measureText = widthFn,
+            metricsFor = { metrics },
+            obstacles = listOf(labelObstacle),
+            curveSeries = listOf(risingActualCurve),
+            curvePadPx = 2f,
+        )
+        val left = placements.first { it.side == HourlyDayLabelPlacer.Side.LEFT }
+        val intrusion = curveIntrusionInLabel(risingActualCurve, left.bounds)
+        assertTrue(
+            "Left day label (${left.bounds}) must not intersect rising actual curve (intrusion=$intrusion)",
+            intrusion.isEmpty,
+        )
+        assertTrue(
+            "Left day label (${left.bounds}) should clear curve + pad below y=95",
+            left.bounds.top >= 95f,
+        )
+    }
+
+    @Test
+    fun `falls back to obstacle-free slot when curves span every vertical position`() {
+        val day = LocalDate.of(2026, 12, 8)
+        val topObstacle = GraphRect(0f, 10f, 50f, 40f)
+        // Vertical wall of curves covering the entire left edge.
+        val denseCurves = (20..340 step 15).map { y -> listOf(0f to y.toFloat(), 60f to y.toFloat()) }
+        val placements = HourlyDayLabelPlacer.computePlacements(
+            leftDate = day,
+            rightDate = day,
+            leftText = "Tue",
+            rightText = "Tue",
+            today = day,
+            widthPx = 566f,
+            graphTop = 14f,
+            graphBottom = 352f,
+            measureText = widthFn,
+            metricsFor = { metrics },
+            obstacles = listOf(topObstacle),
+            curveSeries = denseCurves,
+        )
+        val left = placements.first { it.side == HourlyDayLabelPlacer.Side.LEFT }
+        assertFalse("Should still avoid text obstacle even when falling back across curves", left.bounds.intersects(topObstacle))
+        assertTrue("Should stay inside plot bottom", left.bounds.bottom <= 352f + 0.01f)
+    }
 }
