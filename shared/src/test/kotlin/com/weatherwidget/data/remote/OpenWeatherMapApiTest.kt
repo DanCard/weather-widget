@@ -441,8 +441,10 @@ class OpenWeatherMapApiTest {
     fun `coverage tiers classify both head-cut and tail-cut slot spans`() {
         // Head-cut today (ends at 21/22/23):
         assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 1, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 4, maxHour = 22))
         assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 5, maxHour = 23))
-        assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 7, maxHour = 22))
+        assertEquals(OwmDailyCoverage.Coverage.FULL, OwmDailyCoverage.classify(minHour = 6, maxHour = 21))
+        assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 7, maxHour = 22))
         assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 8, maxHour = 23))
         assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 13, maxHour = 22))
         assertEquals(OwmDailyCoverage.Coverage.HIGH_ONLY, OwmDailyCoverage.classify(minHour = 16, maxHour = 22))
@@ -450,8 +452,62 @@ class OpenWeatherMapApiTest {
         assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 18, maxHour = 21))
         assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 19, maxHour = 22))
         assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 22, maxHour = 22))
-        // Middle-only span missing both low (5..7) and high (15..17):
+        // Tail-cut future day starting at 01:00 still covers morning low once 07:00 is reached:
+        assertEquals(OwmDailyCoverage.Coverage.LOW_ONLY, OwmDailyCoverage.classify(minHour = 1, maxHour = 7))
+        // Middle-only span missing both low (minHour <= 6 && maxHour >= 5) and high (15..17):
         assertEquals(OwmDailyCoverage.Coverage.OMIT, OwmDailyCoverage.classify(minHour = 10, maxHour = 13))
+    }
+
+    @Test
+    fun `positive temp_kf inflation is stripped via temp_min while negative, zero, and absent temp_kf keep temp`() {
+        // Live Mountain View 2026-12-08 shapes: positive temp_kf on slots 0..2 inflates main.temp
+        // above the unshifted model forecast in temp_min; negative temp_kf (e.g. Warsaw) has
+        // temp == temp_min < temp_max and keeps the cooler temp; absent temp_kf keeps temp.
+        val body =
+            """
+            {
+              "city": { "timezone": -28800 },
+              "list": [
+                { "dt": ${OffsetDateTime.parse("2026-12-08T01:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 47.3, "temp_min": 45.8, "temp_max": 47.3, "temp_kf": 0.83 },
+                  "weather": [ { "main": "Clear" } ] },
+                { "dt": ${OffsetDateTime.parse("2026-12-08T04:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 45.2, "temp_min": 43.8, "temp_max": 45.2, "temp_kf": 0.78 },
+                  "weather": [ { "main": "Clear" } ] },
+                { "dt": ${OffsetDateTime.parse("2026-12-08T07:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 48.7, "temp_min": 44.5, "temp_max": 48.7, "temp_kf": 2.33 },
+                  "weather": [ { "main": "Clear" } ] },
+                { "dt": ${OffsetDateTime.parse("2026-12-08T10:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 52.5, "temp_min": 52.5, "temp_max": 53.7, "temp_kf": -0.67 },
+                  "weather": [ { "main": "Clear" } ] },
+                { "dt": ${OffsetDateTime.parse("2026-12-08T13:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 61.0, "temp_min": 61.0, "temp_max": 61.0, "temp_kf": 0.0 },
+                  "weather": [ { "main": "Clear" } ] },
+                { "dt": ${OffsetDateTime.parse("2026-12-08T16:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 62.5, "temp_min": 60.0, "temp_max": 64.0 },
+                  "weather": [ { "main": "Clear" } ] },
+                { "dt": ${OffsetDateTime.parse("2026-12-08T19:00:00-08:00").toEpochSecond()},
+                  "main": { "temp": 59.81, "temp_min": 50.94, "temp_max": 59.81, "temp_kf": 4.93 },
+                  "weather": [ { "main": "Clear" } ] }
+              ]
+            }
+            """.trimIndent()
+        val forecast = runBlocking {
+            OpenWeatherMapApi(createMockClient("{}", body), json) { "test-key" }.getForecast(37.42, -122.08)
+        }
+        val slotTemps = forecast.hourly
+            .filter {
+                val h = java.time.Instant.ofEpochMilli(it.dateTime).atOffset(java.time.ZoneOffset.ofHours(-8)).hour
+                h in listOf(1, 4, 7, 10, 13, 16, 19)
+            }
+            .map { it.temperature }
+        assertEquals(
+            listOf(45.8f, 43.8f, 44.5f, 52.5f, 61.0f, 62.5f, 50.94f),
+            slotTemps,
+        )
+        val day = forecast.daily.single()
+        assertEquals(43.8f, day.lowTemp!!, 0.01f)
+        assertEquals(62.5f, day.highTemp!!, 0.01f)
     }
 
     @Test

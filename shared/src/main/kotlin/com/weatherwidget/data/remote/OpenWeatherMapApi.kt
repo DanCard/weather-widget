@@ -99,10 +99,24 @@ class OpenWeatherMapApi(
             val mainObj = obj["main"]?.jsonObject
             // A period with no temperature is dropped, not stored as 0°: the hours either side of the
             // gap are then left uninterpolated, like any other gap longer than three hours.
-            val temp = mainObj?.get("temp")?.jsonPrimitive?.floatOrNull
-            if (temp == null) {
+            val rawTemp = mainObj?.get("temp")?.jsonPrimitive?.floatOrNull
+            if (rawTemp == null) {
                 Log.w(TAG, "OWM_PERIOD_NO_TEMP: dropped period dt=$dtSec")
                 return@mapNotNull null
+            }
+            // On the first 1–3 slots of `/2.5/forecast`, OWM applies an internal Kalman-filter
+            // offset `temp_kf` to `main.temp` while leaving the unshifted model forecast in
+            // `temp_min` (when `temp_kf > 0`) or `temp_max` (when `temp_kf < 0`). Positive `temp_kf`
+            // routinely inflates near-term cooling/overnight slots by +2..+9°F (e.g. Mountain View
+            // 2026-12-08 14:35 PST: 19:00 slot `temp=59.81, temp_min=50.94, temp_kf=4.93`; overnight
+            // 04:00/07:00 slots inflated +1.4..+4.2°F). Strip positive `temp_kf` inflation by using
+            // `minOf(rawTemp, tempMin)`; keep `rawTemp` when `temp_kf <= 0` or absent.
+            val tempMin = mainObj["temp_min"]?.jsonPrimitive?.floatOrNull
+            val tempKf = mainObj["temp_kf"]?.jsonPrimitive?.floatOrNull
+            val temp = if (tempKf != null && tempKf > 0f && tempMin != null) {
+                minOf(rawTemp, tempMin)
+            } else {
+                rawTemp
             }
             val weatherObj = obj["weather"]?.jsonArray?.firstOrNull()?.jsonObject
             val condition = weatherObj?.get("main")?.jsonPrimitive?.content.orEmpty()

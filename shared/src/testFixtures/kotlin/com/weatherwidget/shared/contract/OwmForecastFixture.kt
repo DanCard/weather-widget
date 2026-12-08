@@ -29,6 +29,12 @@ class OwmForecastFixture(
     val temp: (LocalDateTime) -> Double = ::diurnal,
     /** Chance of rain 0..1 at a local time. */
     val pop: (LocalDateTime) -> Double = { 0.0 },
+    /**
+     * Optional OWM `temp_kf` bias in °C per `(slotIndex, localTime)`. When non-zero, mirrors real
+     * `/2.5/forecast` imperial payloads: `temp` is shifted by `1.8 * kf`, while the unshifted model
+     * value stays in `temp_min` (`kf > 0`) or `temp_max` (`kf < 0`).
+     */
+    val tempKfC: (Int, LocalDateTime) -> Double = { _, _ -> 0.0 },
 ) {
     /** The slot instants, on the 3 h UTC grid. */
     val slotTimes: List<Instant> = run {
@@ -47,7 +53,17 @@ class OwmForecastFixture(
             if (i > 0) append(',')
             val at = local(t)
             val p = pop(at)
-            append("""{"dt":${t.epochSecond},"main":{"temp":${"%.2f".format(java.util.Locale.ROOT, temp(at))}},""")
+            val modelTemp = temp(at)
+            val kf = tempKfC(i, at)
+            val shiftedTemp = modelTemp + kf * 1.8
+            val tempMin = minOf(modelTemp, shiftedTemp)
+            val tempMax = maxOf(modelTemp, shiftedTemp)
+            val mainJson = if (kf != 0.0) {
+                """"temp":${"%.2f".format(java.util.Locale.ROOT, shiftedTemp)},"temp_min":${"%.2f".format(java.util.Locale.ROOT, tempMin)},"temp_max":${"%.2f".format(java.util.Locale.ROOT, tempMax)},"temp_kf":${"%.2f".format(java.util.Locale.ROOT, kf)}"""
+            } else {
+                """"temp":${"%.2f".format(java.util.Locale.ROOT, modelTemp)}"""
+            }
+            append("""{"dt":${t.epochSecond},"main":{$mainJson},""")
             append(""""weather":[{"id":803,"main":"Clouds","description":"broken clouds","icon":"04d"}],""")
             append(""""clouds":{"all":60},"pop":${"%.2f".format(java.util.Locale.ROOT, p)}""")
             if (p >= 0.5) append(""","rain":{"3h":1.0}""")

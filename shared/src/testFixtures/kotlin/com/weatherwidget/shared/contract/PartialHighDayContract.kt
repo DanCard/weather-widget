@@ -73,15 +73,25 @@ abstract class PartialHighDayContract {
     private val monthlyLow = (1..12).associateWith { 40.6f + it }
     private val normals = ClimateNormals.expandMonthlyToDaily(monthlyHigh, monthlyLow)
 
-    private fun fixture(at: LocalDateTime, slots: Int = 40) = OwmForecastFixture(
+    private fun fixture(
+        at: LocalDateTime,
+        slots: Int = 40,
+        tempKfC: (Int, LocalDateTime) -> Double = { _, _ -> 0.0 },
+    ) = OwmForecastFixture(
         fetchedAt = at.atZone(zone).toInstant(),
         offsetSeconds = zone.rules.getOffset(at).totalSeconds,
         slots = slots,
         pop = { t -> if (t.toLocalDate() == lastDay) 0.05 else 0.0 },
+        tempKfC = tempKfC,
     )
 
-    private suspend fun fetchAndPersist(platform: Platform, at: LocalDateTime, slots: Int = 40): OwmForecastFixture {
-        val fixture = fixture(at, slots)
+    private suspend fun fetchAndPersist(
+        platform: Platform,
+        at: LocalDateTime,
+        slots: Int = 40,
+        tempKfC: (Int, LocalDateTime) -> Double = { _, _ -> 0.0 },
+    ): OwmForecastFixture {
+        val fixture = fixture(at, slots, tempKfC)
         val raw = fixture.api().getForecast(LAT, LON)
         println("fetch at $at: daily=${raw.daily.map { "${it.date} ${it.highTemp}/${it.lowTemp} pop=${it.precipProbability}" }}")
         @Suppress("UNCHECKED_CAST")
@@ -242,7 +252,8 @@ abstract class PartialHighDayContract {
     @Test
     fun `an evening-only fetch omits today and leaves the earlier stored today row standing`() = runBlocking {
         val platform = open()
-        val morning = today.atTime(4, 30)
+        // 03:30 has minHour <= 6 (04/05/06) in every 3h UTC alignment, so today is FULL.
+        val morning = today.atTime(3, 30)
         val morningFixture = fetchAndPersist(platform, morning)
         val fullTodaySlots = morningFixture.slotTimes.map(morningFixture::local).filter { it.toLocalDate() == today }
         val expectedHigh = fullTodaySlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
@@ -254,16 +265,70 @@ abstract class PartialHighDayContract {
         assertTrue("20:52 slots start after the afternoon high window: ${eveningSlots.map { it.hour }}", eveningSlots.all { it.hour > 17 })
 
         val raw = platform.rawDaily(LAT, LON, owm, today)
-        println("raw today (04:30 + 20:52): $raw")
+        println("raw today (03:30 + 20:52): $raw")
         assertEquals("20:52 wrote no bogus evening row for today", 1, raw.size)
         assertEquals(expectedHigh, raw.single().high!!, 0.01f)
         assertEquals(expectedLow, raw.single().low!!, 0.01f)
 
         val shown = platform.shownDay(LAT, LON, owm, today, evening.plusMinutes(1))
-        println("shown today (04:30 + 20:52): $shown")
+        println("shown today (03:30 + 20:52): $shown")
         assertNotNull(shown)
         assertEquals(expectedHigh, shown!!.forecastHigh!!, 0.01f)
         assertEquals(expectedLow, shown.forecastLow!!, 0.01f)
+    }
+
+    @Test
+    fun `a post-0600 morning fetch with a stale overnight prior keeps the overnight low instead of a 0700-only slot`() = runBlocking {
+        // Desktop 2026-12-08 06:14 PST replay: last fetch was 22:59 (prior_age_h=7 > 6); at 06:14
+        // the first OWM slot is 07:00 (07/08/09 across the three 3h alignments) and carries a
+        // positive temp_kf spike. Because minHour >= 7 is HIGH_ONLY, the overnight low stands.
+        val platform = open()
+        val prevNight = today.minusDays(1).atTime(22, 59)
+        val priorFixture = fetchAndPersist(platform, prevNight)
+        val fullTodaySlots = priorFixture.slotTimes.map(priorFixture::local).filter { it.toLocalDate() == today }
+        val overnightLow = fullTodaySlots.minOf { OwmForecastFixture.diurnal(it) }.toFloat()
+
+        val postCutoffMorning = today.atTime(6, 14)
+        val morningFixture = fetchAndPersist(
+            platform,
+            postCutoffMorning,
+            tempKfC = { idx, _ -> if (idx <= 1) 2.5 else 0.0 },
+        )
+        val morningSlots = morningFixture.slotTimes.map(morningFixture::local).filter { it.toLocalDate() == today }
+        assertTrue("06:14 slots start at 07:00 or later: ${morningSlots.map { it.hour }}", morningSlots.minOf { it.hour } >= 7)
+        val morningHigh = morningSlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
+
+        val raw = platform.rawDaily(LAT, LON, owm, today)
+        println("raw today (22:59 + 06:14): $raw")
+        assertEquals("takes the fresh morning high", morningHigh, raw.first().high!!, 0.01f)
+        assertEquals("keeps the overnight low instead of 07:00 slot", overnightLow, raw.first().low!!, 0.01f)
+
+        val shown = platform.shownDay(LAT, LON, owm, today, postCutoffMorning.plusMinutes(1))
+        println("shown today (22:59 + 06:14): $shown")
+        assertNotNull(shown)
+        assertEquals(morningHigh, shown!!.forecastHigh!!, 0.01f)
+        assertEquals(overnightLow, shown.forecastLow!!, 0.01f)
+    }
+
+    @Test
+    fun `overnight fetch with positive temp_kf stores the unshifted model low`() = runBlocking {
+        // Desktop 2026-12-07 01:45 PST replay: OWM slots 0..2 carry positive temp_kf (+2.5°C = +4.5°F)
+        // on the overnight low slots; stripping positive temp_kf via temp_min keeps the true model low.
+        val platform = open()
+        val overnight = today.atTime(1, 45)
+        val fixture = fetchAndPersist(
+            platform,
+            overnight,
+            tempKfC = { idx, _ -> if (idx <= 2) 2.5 else 0.0 },
+        )
+        val todaySlots = fixture.slotTimes.map(fixture::local).filter { it.toLocalDate() == today }
+        val expectedLow = todaySlots.minOf { OwmForecastFixture.diurnal(it) }.toFloat()
+        val expectedHigh = todaySlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
+
+        val raw = platform.rawDaily(LAT, LON, owm, today)
+        println("raw today (01:45 +temp_kf): $raw")
+        assertEquals(expectedHigh, raw.first().high!!, 0.01f)
+        assertEquals("positive temp_kf must not inflate today's low", expectedLow, raw.first().low!!, 0.01f)
     }
 
     @Test

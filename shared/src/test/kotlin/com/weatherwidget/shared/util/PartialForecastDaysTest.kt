@@ -86,6 +86,7 @@ class PartialForecastDaysTest {
     @Test
     fun `coverage-aware today range refuses to fabricate a missing low or high from partial-day hourly`() {
         val fullDay = listOf(1 to 47f, 7 to 41.2f, 13 to 59f, 16 to 58.4f, 22 to 52.3f)
+        val postDawnOnly = listOf(7 to 48.7f, 10 to 51.3f, 16 to 61.4f, 22 to 52.1f)
         val afternoonOnly = listOf(13 to 59f, 16 to 58.4f, 19 to 55.5f, 22 to 52.3f)
         val eveningOnly = listOf(19 to 55.5f, 22 to 52.3f)
         val morningOnly = listOf(1 to 47f, 7 to 41.2f, 10 to 49.9f)
@@ -93,6 +94,11 @@ class PartialForecastDaysTest {
         assertEquals(
             59f to 41.2f,
             PartialForecastDays.todayForecastRange(59f, null, fullDay, { it.first }, { it.second }),
+        )
+        assertEquals(
+            "07:00-start hourly (7..22, PST 06:14 fetch) must not fabricate today's low",
+            61.4f to null,
+            PartialForecastDays.todayForecastRange(61.4f, null, postDawnOnly, { it.first }, { it.second }),
         )
         assertEquals(
             "afternoon-only hourly (13..22) must not fabricate today's low",
