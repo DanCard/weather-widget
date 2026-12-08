@@ -78,5 +78,10 @@ internal object HourlyGraphPaints {
     /** Today's variant of the day label — same metrics, highlight color. */
     fun todayDayLabel(dayLabel: Paint): Paint = Paint(dayLabel).apply {
         color = HourlyGraphDefaults.COLOR_TODAY_LABEL
+        // Explicitly re-apply textSize/align/typeface so Robolectric's ShadowPaint copy constructor
+        // preserves font metrics identically to real Android Paint.
+        textSize = dayLabel.textSize
+        textAlign = dayLabel.textAlign
+        typeface = dayLabel.typeface
     }
 }

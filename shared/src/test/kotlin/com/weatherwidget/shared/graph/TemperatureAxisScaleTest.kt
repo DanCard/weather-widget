@@ -121,4 +121,36 @@ class TemperatureAxisScaleTest {
         // Peak lands at labelHeight + 5dp from canvas top (33dp), not 16dp + 33dp (49dp).
         assertEquals(33f, yAt(91f, widgetTop, 236f, range), 0.1f)
     }
+
+    @Test
+    fun `topHeadroomPx with minLabelTopPx clears overlaying widget header on Fold-4`() {
+        // Reproduces Fold-4 widget 392: 566x398px bitmap, unitScalePx=0.855, graphTop=13.7px,
+        // graphHeight=338.1px, labelHeight=25.1px, headerBandBottomPx=26.7px.
+        val unitScale = 0.855f
+        val graphTop = 16f * unitScale
+        val graphHeight = 338.1f
+        val labelHeight = 25.1f
+        val headerBottom = 26.7f
+        val topHeadroom = TemperatureAxisScale.topHeadroomPx(
+            labelHeightPx = labelHeight,
+            unitScalePx = unitScale,
+            graphTopPx = graphTop,
+            minLabelTopPx = headerBottom,
+        )
+        val bottomHeadroom = TemperatureAxisScale.bottomHeadroomPx(labelHeight, unitScale)
+        val range = TemperatureAxisScale.compute(
+            temps = listOf(58f, 62f, 63.94f),
+            graphHeightPx = graphHeight,
+            topHeadroomPx = topHeadroom,
+            bottomHeadroomPx = bottomHeadroom,
+        )
+        val peakY = yAt(63.94f, graphTop, graphHeight, range)
+        val labelTop = peakY - GraphLabelPlacementUtils.TEMP_PREFERRED_ABOVE_GAP_DP * unitScale - labelHeight
+        assertEquals(
+            headerBottom + TemperatureAxisScale.TOP_EXTRA_BREATHING_DP * unitScale,
+            labelTop,
+            0.1f,
+        )
+        assertTrue("Peak label top ($labelTop) must clear headerBottom ($headerBottom)", labelTop > headerBottom)
+    }
 }

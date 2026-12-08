@@ -51,16 +51,22 @@ object TemperatureAxisScale {
 
     /**
      * Top headroom (px) below `graphTopPx` above the hottest point so the peak label stays cleanly
-     * inside the canvas (`y >= TOP_EXTRA_BREATHING_DP`) without double-counting `graphTopPx`
-     * (e.g. Android home-screen widgets' `16 dp` `WIDGET_OVERLAY_TOP_PADDING_DP`).
+     * below `minLabelTopPx` (`y >= minLabelTopPx + TOP_EXTRA_BREATHING_DP`) without double-counting
+     * `graphTopPx` (e.g. Android home-screen widgets' `16 dp` `WIDGET_OVERLAY_TOP_PADDING_DP`).
+     *
+     * Pass `minLabelTopPx = 0f` when the header sits above the canvas (Desktop, Android Fullscreen),
+     * or `headerBandBottomPx` when an overlaying RemoteViews header covers the bitmap top strip.
      */
     fun topHeadroomPx(
         labelHeightPx: Float,
         unitScalePx: Float,
         graphTopPx: Float = 0f,
+        minLabelTopPx: Float = 0f,
     ): Float {
         val fromCanvasTop =
-            labelHeightPx + (GraphLabelPlacementUtils.TEMP_PREFERRED_ABOVE_GAP_DP + TOP_EXTRA_BREATHING_DP) * unitScalePx
+            minLabelTopPx.coerceAtLeast(0f) +
+                labelHeightPx +
+                (GraphLabelPlacementUtils.TEMP_PREFERRED_ABOVE_GAP_DP + TOP_EXTRA_BREATHING_DP) * unitScalePx
         return (fromCanvasTop - graphTopPx.coerceAtLeast(0f)).coerceAtLeast(0f)
     }
 

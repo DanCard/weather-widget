@@ -442,18 +442,15 @@ object PrecipitationGraphRenderer {
             rightDate = rightDate,
             leftText = leftText,
             rightText = rightText,
-            leftX = textMeasurer.measureDayText(leftText, leftDate == today) / 2f,
-            rightX = widthPx - textMeasurer.measureDayText(rightText, rightDate == today) / 2f,
+            widthPx = widthPx.toFloat(),
             today = today,
             graphTop = graphTop,
             graphBottom = graphBottom,
-            heightPx = heightPx,
             dayLabelFontMetrics = dayLabelFontMetrics,
             todayLabelFontMetrics = todayLabelFontMetrics,
             measureDayText = textMeasurer.measureDayText,
             drawnLabelBounds = overlayBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
             drawnIconBounds = drawnIconBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
-            dpToPx = textMeasurer.dpToPx,
         )
         val dayPlacements = computedDayPlacements.map {
             DayLabelPlacementDebug(

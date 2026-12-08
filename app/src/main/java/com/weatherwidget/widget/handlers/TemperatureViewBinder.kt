@@ -46,8 +46,8 @@ internal object TemperatureViewBinder {
         }
         ApiSourceWarningHelper.hideSourceWarning(views)
 
-        // 2. Header. The fit is shared with the resolver, which maps it into the bitmap as label
-        // obstacles (TemperatureHeaderFit).
+        // 2. Header. The fit is shared with the resolver, which derives the header band bottom
+        // (TemperatureHeaderFit.headerBandBottomPx) for top headroom and header-clearing labels.
         val (headerScale, headerButtons, deltaLabelText, measured, fit) = TemperatureHeaderFit.resolve(
             context = context,
             header = header,

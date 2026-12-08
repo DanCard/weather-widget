@@ -1698,4 +1698,87 @@ class TemperatureGraphLabelPlacementRobolectricTest {
             assertTrue("Label ${lbl.role} (${lbl.temperature}) bottom ($bottom) overlapped footerTop (${layout.footerTop})", bottom <= layout.footerTop)
         }
     }
+
+    @Test
+    fun `Fold-4 overlay widget clears header band for actual-high and day labels without overlapping stacked footer`() {
+        // Reproduces Fold-4 widget 392 (662x465dp -> 566x398px bitmap, bitmapScale=0.326,
+        // zoomed 1p..5p with sub-hourly actuals peaking at 63.94° at 13:15 and fetch dot at 14:35).
+        val start = LocalDateTime.of(2026, 12, 8, 13, 0)
+        val hours = listOf(
+            HourData(start, temperature = 61.0f, actualTemperature = 62.6f, isActual = true, isObservedActual = true, label = "1p", showLabel = true, iconRes = com.weatherwidget.R.drawable.ic_weather_clear),
+            HourData(start.plusMinutes(15), temperature = 61.25f, actualTemperature = 63.94f, isActual = true, isObservedActual = true, label = "", showLabel = false),
+            HourData(start.plusMinutes(30), temperature = 61.5f, actualTemperature = 63.4f, isActual = true, isObservedActual = true, label = "", showLabel = false),
+            HourData(start.plusHours(1), temperature = 62.0f, actualTemperature = 62.8f, isActual = true, isObservedActual = true, label = "2p", showLabel = true, iconRes = com.weatherwidget.R.drawable.ic_weather_clear),
+            HourData(start.plusHours(1).plusMinutes(35), temperature = 62.0f, actualTemperature = 62.75f, isActual = true, isObservedActual = true, label = "", showLabel = false),
+            HourData(start.plusHours(2), temperature = 62.0f, label = "3p", showLabel = true, isCurrentHour = true, iconRes = com.weatherwidget.R.drawable.ic_weather_clear),
+            HourData(start.plusHours(3), temperature = 61.0f, label = "4p", showLabel = true, iconRes = com.weatherwidget.R.drawable.ic_weather_clear),
+            HourData(start.plusHours(4), temperature = 58.0f, label = "5p", showLabel = true, iconRes = com.weatherwidget.R.drawable.ic_weather_clear),
+        )
+        val bitmapScale = 0.326f
+        val density = context.resources.displayMetrics.density
+        val headerBandBottomPx =
+            com.weatherwidget.shared.graph.GraphLabelArea.headerBandBottomPx(
+                rowCenterDp = 15f,
+                tallestItemDp = 24f * 1.35f,
+                unitScalePx = density * bitmapScale,
+            )
+        val observedAtMs = start.plusHours(1).plusMinutes(35)
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val labels = mutableListOf<LabelPlacementDebug>()
+        val dayLabels = mutableListOf<DayLabelPlacementDebug>()
+        var forecastDelta: ForecastDeltaDebug? = null
+
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 566,
+            heightPx = 398,
+            currentTime = start.plusHours(1).plusMinutes(45),
+            bitmapScale = bitmapScale,
+            appliedDelta = 0.75f,
+            observedAt = observedAtMs,
+            lastObservedTemp = 62.75f,
+            headerBandBottomPx = headerBandBottomPx,
+            hasHeaderOverlay = true,
+            onLabelPlaced = { labels.add(it) },
+            onDayLabelPlaced = { dayLabels.add(it) },
+            onForecastDeltaPlaced = { forecastDelta = it },
+            useCelsius = false,
+        )
+
+        val paints = TemperatureGraphStyle.ensurePaints(context, bitmapScale)
+        val tempAscent = TemperatureGraphStyle.fontAscent(paints.actualTempLabelTextPaint)
+        val dayAscent = TemperatureGraphStyle.fontAscent(paints.dayLabelTextPaint)
+        val dayDescent = TemperatureGraphStyle.fontDescent(paints.dayLabelTextPaint)
+        val layout = GraphLayout.computeLayout(
+            context = context,
+            heightPx = 398,
+            labelScale = bitmapScale,
+            footerIconSize = HourlyFooterRenderer.iconSize(paints.hourLabelTextPaint),
+            hourLabelTextHeightPx = HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint),
+            hasHeaderOverlay = true,
+        )
+
+        val actualHigh = labels.firstOrNull { it.role == TemperatureRole.ACTUAL_HIGH }
+        assertNotNull("Expected ACTUAL_HIGH label to be placed, got $labels", actualHigh)
+        val actualHighTop = actualHigh!!.y + tempAscent
+        println("Fold-4 overlay: headerBandBottomPx=$headerBandBottomPx actualHighTop=$actualHighTop deltaBox=${forecastDelta?.box} dayLabels=$dayLabels graphBottom=${layout.graphBottom}")
+        assertTrue(
+            "ACTUAL_HIGH top ($actualHighTop) must sit below headerBandBottomPx ($headerBandBottomPx)",
+            actualHighTop >= headerBandBottomPx,
+        )
+        forecastDelta?.box?.let { box ->
+            assertTrue(
+                "Forecast delta label ($box) must stay below headerBandBottomPx ($headerBandBottomPx)",
+                box.top >= headerBandBottomPx - 0.5f,
+            )
+        }
+        assertEquals(2, dayLabels.size)
+        for (day in dayLabels) {
+            val top = day.y + dayAscent
+            val bottom = day.y + dayDescent
+            assertTrue("Day label ${day.side} top ($top) must clear headerBandBottomPx ($headerBandBottomPx)", top >= headerBandBottomPx - 0.5f)
+            assertTrue("Day label ${day.side} bottom ($bottom) must stay above graphBottom (${layout.graphBottom})", bottom <= layout.graphBottom + 0.5f)
+        }
+    }
 }

@@ -5,13 +5,13 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.Log
 import com.weatherwidget.shared.graph.GraphRect
+import com.weatherwidget.shared.graph.HourlyDayLabelPlacer
 import com.weatherwidget.shared.graph.NowIndicatorGeometry
 import java.time.LocalDate
 
 /** NOW-line and endpoint day-label placement/drawing for Android hourly graphs. */
 internal object HourlyIndicatorRenderer {
     private const val TAG = "HourlyIndicator"
-    private const val BOTTOM_FALLBACK_INSET_DP = 14f
 
     data class NowLabelResult(
         val labelY: Float,
@@ -108,92 +108,45 @@ internal object HourlyIndicatorRenderer {
         rightDate: LocalDate,
         leftText: String,
         rightText: String,
-        leftX: Float,
-        rightX: Float,
+        widthPx: Float,
         today: LocalDate,
         graphTop: Float,
         graphBottom: Float,
-        heightPx: Int,
         dayLabelFontMetrics: Pair<Float, Float>,
         todayLabelFontMetrics: Pair<Float, Float>,
         measureDayText: (String, Boolean) -> Float,
         drawnLabelBounds: List<GraphRect>,
         drawnIconBounds: List<GraphRect>,
-        dpToPx: (Float) -> Float,
-    ): List<DayLabelPlacement> {
-        data class Candidate(
-            val side: String,
-            val date: LocalDate,
-            val x: Float,
-            val text: String,
-        )
-
-        val placedBounds = mutableListOf<GraphRect>()
-        fun collides(bounds: GraphRect): Boolean =
-            drawnLabelBounds.any { it.intersects(bounds) } ||
-                drawnIconBounds.any { it.intersects(bounds) } ||
-                placedBounds.any { it.intersects(bounds) }
-
-        val candidates =
-            listOf(
-                Candidate("LEFT", leftDate, leftX, leftText),
-                Candidate("RIGHT", rightDate, rightX, rightText),
+        headerBandBottomPx: Float = 0f,
+    ): List<DayLabelPlacement> =
+        HourlyDayLabelPlacer.computePlacements(
+            leftDate = leftDate,
+            rightDate = rightDate,
+            leftText = leftText,
+            rightText = rightText,
+            today = today,
+            widthPx = widthPx,
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            measureText = measureDayText,
+            metricsFor = { isToday ->
+                val (ascent, descent) = if (isToday) todayLabelFontMetrics else dayLabelFontMetrics
+                HourlyDayLabelPlacer.FontMetrics(ascent = ascent, descent = descent)
+            },
+            obstacles = drawnLabelBounds + drawnIconBounds,
+            headerBandBottomPx = headerBandBottomPx,
+        ).map { placement ->
+            DayLabelPlacement(
+                side = placement.side.name,
+                text = placement.text,
+                date = placement.date,
+                x = placement.x,
+                y = placement.baselineY,
+                placement = placement.placement,
+                isToday = placement.isToday,
+                bounds = placement.bounds,
             )
-        val graphHeight = graphBottom - graphTop
-        val verticalFractions = (5..92 step 2).map { it / 100f }
-
-        return buildList {
-            candidates.forEach { candidate ->
-                val isToday = candidate.date == today
-                val (ascent, descent) =
-                    if (isToday) todayLabelFontMetrics else dayLabelFontMetrics
-                val textWidth = measureDayText(candidate.text, isToday)
-                fun boundsAt(baselineY: Float) =
-                    GraphRect(
-                        candidate.x - textWidth / 2f,
-                        baselineY + ascent,
-                        candidate.x + textWidth / 2f,
-                        baselineY + descent,
-                    )
-
-                var placement: DayLabelPlacement? = null
-                for (fraction in verticalFractions) {
-                    val baselineY = graphTop + graphHeight * fraction
-                    val bounds = boundsAt(baselineY)
-                    if (!collides(bounds)) {
-                        placement =
-                            DayLabelPlacement(
-                                side = candidate.side,
-                                text = candidate.text,
-                                date = candidate.date,
-                                x = candidate.x,
-                                y = baselineY,
-                                placement = "yFrac=$fraction",
-                                isToday = isToday,
-                                bounds = bounds,
-                            )
-                        break
-                    }
-                }
-                if (placement == null) {
-                    val baselineY = heightPx - dpToPx(BOTTOM_FALLBACK_INSET_DP)
-                    placement =
-                        DayLabelPlacement(
-                            side = candidate.side,
-                            text = candidate.text,
-                            date = candidate.date,
-                            x = candidate.x,
-                            y = baselineY,
-                            placement = "BOTTOM_FALLBACK",
-                            isToday = isToday,
-                            bounds = boundsAt(baselineY),
-                        )
-                }
-                add(placement)
-                placedBounds.add(placement.bounds)
-            }
         }
-    }
 
     fun drawDayLabels(
         canvas: Canvas,
@@ -201,17 +154,15 @@ internal object HourlyIndicatorRenderer {
         rightDate: LocalDate,
         leftText: String,
         rightText: String,
-        leftX: Float,
-        rightX: Float,
+        widthPx: Float,
         today: LocalDate,
         graphTop: Float,
         graphBottom: Float,
-        heightPx: Int,
         dayLabelTextPaint: Paint,
         todayDayLabelPaint: Paint,
         drawnLabelBounds: MutableList<RectF>,
         drawnIconBounds: List<RectF>,
-        dpToPx: (Float) -> Float,
+        headerBandBottomPx: Float = 0f,
         onDayLabelPlaced: ((
             side: String,
             text: String,
@@ -229,12 +180,10 @@ internal object HourlyIndicatorRenderer {
             rightDate = rightDate,
             leftText = leftText,
             rightText = rightText,
-            leftX = leftX,
-            rightX = rightX,
+            widthPx = widthPx,
             today = today,
             graphTop = graphTop,
             graphBottom = graphBottom,
-            heightPx = heightPx,
             dayLabelFontMetrics = dayMetrics,
             todayLabelFontMetrics = todayMetrics,
             measureDayText = { text, isToday ->
@@ -242,23 +191,14 @@ internal object HourlyIndicatorRenderer {
             },
             drawnLabelBounds = drawnLabelBounds.map { it.toGraphRect() },
             drawnIconBounds = drawnIconBounds.map { it.toGraphRect() },
-            dpToPx = dpToPx,
+            headerBandBottomPx = headerBandBottomPx,
         )
         placements.forEach { placement ->
             val paint = if (placement.isToday) todayDayLabelPaint else dayLabelTextPaint
             canvas.drawText(placement.text, placement.x, placement.y, paint)
             // Register the drawn day label so later free-floating annotations (the actuals-source
             // label) treat it as an obstacle instead of drawing through it.
-            val halfWidth = paint.measureText(placement.text) / 2f
-            val metrics = paint.metricsPair()
-            drawnLabelBounds.add(
-                RectF(
-                    placement.x - halfWidth,
-                    placement.y + metrics.first,
-                    placement.x + halfWidth,
-                    placement.y + metrics.second,
-                ),
-            )
+            drawnLabelBounds.add(placement.bounds.toRectF())
             Log.v(
                 TAG,
                 "${placement.side} \"${placement.text}\" at y=${placement.y} " +

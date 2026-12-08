@@ -2,6 +2,7 @@ package com.weatherwidget.widget.handlers
 
 import android.content.Context
 import com.weatherwidget.R
+import com.weatherwidget.shared.graph.GraphLabelArea
 import com.weatherwidget.shared.util.HeaderButtons
 import com.weatherwidget.shared.util.HeaderFit
 import com.weatherwidget.widget.ZoomWindow
@@ -92,14 +93,21 @@ internal object TemperatureHeaderFit {
             if (resolved.fit.showRain) header.precipTextSizeDp * resolved.headerScale else 0f,
             HeaderConstants.CENTER_ICON_SIZE_DP,
         )
-        return (HEADER_ROW_CENTER_DP + tallestDp / 2f) * density * bitmapScale
+        return GraphLabelArea.headerBandBottomPx(
+            rowCenterDp = HEADER_ROW_CENTER_DP,
+            tallestItemDp = tallestDp,
+            unitScalePx = density * bitmapScale,
+        )
     }
 
     /**
-     * The header row's vertical centre, in dp below the bitmap top. Each header zone is 50dp tall,
-     * starts 8dp (left cluster) to 10dp (right) above the root's content top, and centres its child
-     * with a -10dp top margin — (50 - h) / 2 - 10, a centre 15dp down the zone — so 5–7dp into the
-     * bitmap. 5 matches the Fold 4's weather-icon ink (2026-10-27, outlined on device).
+     * The header row's vertical centre, in dp below the bitmap top (`widget_weather.xml`).
+     * `widget_root` has `padding="0dp"` and `graph_view` fills `match_parent`, so bitmap y = 0 is
+     * the widget top. `current_weather_container` sits at `marginTop="0dp"` with 50dp touch zones
+     * whose children use `layout_gravity="center_vertical"` and `layout_marginTop="-10dp"`, putting
+     * their vertical centre at `(50 - h)/2 - 10 + h/2 = 15dp` (top-right cluster: 13dp; center
+     * buttons: 12dp). Verified on Fold-4 `widget-392.png` (sun icon ink 1.5–30.9dp, 62.8° text ink
+     * 5.7–23.2dp at 1.35x header scale).
      */
-    private const val HEADER_ROW_CENTER_DP = 5f
+    internal const val HEADER_ROW_CENTER_DP = 15f
 }

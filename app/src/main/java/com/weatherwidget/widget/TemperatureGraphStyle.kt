@@ -35,7 +35,6 @@ object TemperatureGraphStyle {
     const val HOUR_LABEL_SPACING_DP = 42f
     const val FETCH_DOT_SIDE_GAP_DP = 4f
     const val FETCH_DOT_ABOVE_GAP_DP = 2f
-    const val DAY_LABEL_BOTTOM_PADDING_DP = 14f
     const val FORECAST_DASH_ON_DP = 8f
     const val FORECAST_DASH_OFF_DP = 4f
 
@@ -174,16 +173,8 @@ object TemperatureGraphStyle {
             setShadowLayer(dpToPx(context, HourlyGraphDefaults.SHADOW_RADIUS_LIGHT_DP), 0f, 0f, HourlyGraphDefaults.COLOR_SHADOW_LIGHT)
         }
 
-        val dayLabelTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-            color = HourlyGraphDefaults.COLOR_DAY_LABEL
-            textSize = dpToPx(context, DAY_LABEL_SIZE_DP * labelScale)
-            textAlign = Paint.Align.CENTER
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
-        }
-
-        val todayDayLabelPaint = Paint(dayLabelTextPaint).apply {
-            color = HourlyGraphDefaults.COLOR_TODAY_LABEL
-        }
+        val dayLabelTextPaint = HourlyGraphPaints.dayLabel(context, labelScale)
+        val todayDayLabelPaint = HourlyGraphPaints.todayDayLabel(dayLabelTextPaint)
 
         val ringPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             color = Color.WHITE

@@ -273,11 +273,15 @@ mutually exclusive hover target (`TemperatureGraphHover`) and `NowDotPopupPositi
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
 no placer carries its own exception. Value and ghost labels do not check for collision with the header
-row. The context annotations — the dominant station (`knuq 71.6° @ 2:35 pm`) and "Actual temperature
-data from X" — search only below Android's header band (`TemperatureHeaderFit.headerBandBottomPx`;
-desktop's header sits above the canvas). Both shrink (`1.0/0.8/0.6`) and are omitted when nothing
-fits; the actuals-source annotation also tries two lines before it is omitted
-(`DominantStationLabel.placeWrapped`).
+row. The free-floating annotations — the forecast delta (`+0.8 from forecast`), dominant station
+(`knuq 71.6° @ 2:35 pm`), and "Actual temperature data from X" — search only below Android's header
+band (`GraphLabelArea.contextRect` / `GraphLabelArea.headerBandBottomPx`, wired via
+`TemperatureHeaderFit.headerBandBottomPx` with `HEADER_ROW_CENTER_DP = 15 dp` matching
+`widget_weather.xml`; desktop's header sits above the canvas). Both shrink (`1.0/0.8/0.6`) and are omitted when nothing fits; the actuals-source annotation also tries
+two lines before it is omitted (`DominantStationLabel.placeWrapped`). Left/right edge day-of-week
+labels across all Android and desktop hourly graphs share `:shared` `HourlyDayLabelPlacer`, searching
+top-to-bottom within `[max(graphTop, headerBandBottomPx), graphBottom]` so they clear both Android's
+header band and the bottom footer row.
 The hourly footer (time/date labels plus weather icons, shared across Android widgets, Android
 fullscreen, and desktop via `:shared` `HourlyFooterLayoutPlanner`) stays a single inline row on
 compact/medium home-screen widgets and desktop windows (`< HourlyGraphDefaults.STACKED_FOOTER_MIN_HEIGHT_DP`,
@@ -291,6 +295,12 @@ mapping the visible span — forecast, in-window actuals via `visibleSeriesTemps
 ghost curve, expanded to `MIN_SPAN_DEGREES` = 4 °F only when nearly flat — so peak and trough labels
 keep exact clearance above/below the curve while tall canvases and zoomed-in windows stretch vertically
 instead of losing space to fixed degree buffers; `plans/261207-hourly-temp-vertical-stretch.md`).
+On Android home-screen widgets (`hasHeaderOverlay = true`), `TemperatureAxisScale.topHeadroomPx` reserves
+`minLabelTopPx = headerBandBottomPx` above the peak label (still capped at `MAX_HEADROOM_FRACTION` on
+short widgets) so top value labels clear the overlaying header row, while Desktop and Android Fullscreen
+(`minLabelTopPx = 0f`) keep full top-edge stretch; Android temperature annotations and
+`TemperatureLabelEngine` scale dp gaps by `unitScalePx = density * labelScale` to match paints and
+headroom on downscaled bitmaps (`plans/261208-hourly-graph-header-scale-and-day-label-consistency.md`).
 
 The daily view's rain chance for a day (8am–8pm) or night (8pm–8am) window is the window's max
 hourly chance (`DailyRainLabels.periodMaxima`, stored on the forecast row by `DailyHourlySummaries` so

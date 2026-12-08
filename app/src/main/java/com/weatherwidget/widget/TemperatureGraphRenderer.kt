@@ -230,6 +230,7 @@ object TemperatureGraphRenderer {
                 labelHeightPx = tempLabelHeightPx,
                 unitScalePx = unitScalePx,
                 graphTopPx = layout.graphTop,
+                minLabelTopPx = if (hasHeaderOverlay) headerBandBottomPx else 0f,
             ),
             bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(tempLabelHeightPx, unitScalePx),
             appliedDelta = appliedDelta,
@@ -426,7 +427,7 @@ object TemperatureGraphRenderer {
             nowLabelText = context.getString(R.string.forecast_hourly_legend),
             drawnBounds = obstacles.bounds(),
             drawLine = false,
-            dpToPx = { dpToPx(context, it) }
+            dpToPx = { it * unitScalePx },
         )
         timings.mark("decorations")
 

@@ -11,6 +11,7 @@ import com.weatherwidget.shared.graph.GhostLineLabel
 import com.weatherwidget.shared.graph.GraphLabelArea
 import com.weatherwidget.shared.graph.GraphEmptySpaceFinder
 import com.weatherwidget.shared.graph.GraphRect
+import com.weatherwidget.shared.graph.HourlyDayLabelPlacer
 import com.weatherwidget.shared.graph.NavArrowGeometry
 import com.weatherwidget.shared.graph.HourData
 import com.weatherwidget.shared.graph.LabelPlacementDebug
@@ -22,10 +23,7 @@ import com.weatherwidget.shared.graph.ForecastDeltaLabel
 import com.weatherwidget.shared.util.TempUtils
 import com.weatherwidget.shared.graph.TemperatureLabelColors
 import java.time.Duration
-import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.TextStyle
-import java.util.Locale
 import kotlin.math.roundToInt
 
 internal object TemperatureGraphAnnotationRenderer {
@@ -93,6 +91,11 @@ internal object TemperatureGraphAnnotationRenderer {
          */
         val headerBandBottomPx: Float = 0f,
     ) {
+        /** Bitmap pixels per logical dp, matching the scaled paints and [TemperatureAxisScale]. */
+        val unitScalePx: Float get() = density * labelScale
+
+        fun scaledDpToPx(dp: Float): Float = dp * unitScalePx
+
         fun tempToY(temp: Float): Float =
             TemperatureGraphStyle.tempToY(
                 temp,
@@ -140,7 +143,7 @@ internal object TemperatureGraphAnnotationRenderer {
                 hours = hours,
                 widthPx = input.widthPx,
                 heightPx = input.heightPx,
-                density = input.density,
+                density = input.unitScalePx,
                 originalPoints = input.series.originalPoints,
                 forecastPoints = input.series.forecastPoints,
                 actualVisiblePoints = input.series.actualVisiblePoints,
@@ -226,83 +229,40 @@ internal object TemperatureGraphAnnotationRenderer {
         input: Input,
         hours: List<HourData>,
     ) {
-        val fontMetrics = input.paints.dayLabelTextPaint.fontMetrics ?: Paint.FontMetrics()
-        val dayLabelTextHeight = fontMetrics.descent - fontMetrics.ascent
-        val dayYTop = input.graphTop + dayLabelTextHeight
-        val dayYMid = (input.graphTop + input.graphBottom) / 2f
-        val dayYBottom =
-            input.heightPx -
-                TemperatureGraphStyle.dpToPx(
-                    input.context,
-                    TemperatureGraphStyle.DAY_LABEL_BOTTOM_PADDING_DP,
-                )
-        val today = input.currentTime.toLocalDate()
-        val leftDate = hours.first().dateTime.toLocalDate()
-        val rightDate = hours.last().dateTime.toLocalDate()
-        val leftText =
-            hours
-                .first()
-                .dateTime
-                .dayOfWeek
-                .getDisplayName(TextStyle.SHORT, Locale.getDefault())
-        val rightText =
-            hours
-                .last()
-                .dateTime
-                .dayOfWeek
-                .getDisplayName(TextStyle.SHORT, Locale.getDefault())
-        val leftWidth =
-            dayPaint(input, leftDate == today).measureText(leftText)
-        val rightWidth =
-            dayPaint(input, rightDate == today).measureText(rightText)
-        val candidates =
-            listOf(
-                DayCandidate(leftDate, leftWidth / 2f, leftText),
-                DayCandidate(rightDate, input.widthPx - rightWidth / 2f, rightText),
+        if (hours.isEmpty()) return
+        val placements =
+            HourlyDayLabelPlacer.computePlacements(
+                firstDateTime = hours.first().dateTime,
+                lastDateTime = hours.last().dateTime,
+                currentTime = input.currentTime,
+                widthPx = input.widthPx.toFloat(),
+                graphTop = input.graphTop,
+                graphBottom = input.graphBottom,
+                headerBandBottomPx = input.headerBandBottomPx,
+                measureText = { text, isToday -> dayPaint(input, isToday).measureText(text) },
+                metricsFor = { isToday ->
+                    val paint = dayPaint(input, isToday)
+                    HourlyDayLabelPlacer.FontMetrics(
+                        ascent = TemperatureGraphStyle.fontAscent(paint),
+                        descent = TemperatureGraphStyle.fontDescent(paint),
+                    )
+                },
+                obstacles = input.graphObstacles(),
             )
-
-        candidates.forEachIndexed { index, candidate ->
-            val isToday = candidate.date == today
-            val paint = dayPaint(input, isToday)
-            val textWidth = paint.measureText(candidate.text)
-
-            fun bounds(y: Float) =
-                RectF(
-                    candidate.x - textWidth / 2f,
-                    y + fontMetrics.ascent,
-                    candidate.x + textWidth / 2f,
-                    y + fontMetrics.descent,
-                )
-
-            val topBounds = bounds(dayYTop)
-            if (!collides(input, topBounds)) {
-                drawDayLabel(input, candidate, index, dayYTop, "TOP", isToday, paint, topBounds)
-                return@forEachIndexed
-            }
-            val middleBounds = bounds(dayYMid)
-            if (!collides(input, middleBounds)) {
-                drawDayLabel(
-                    input,
-                    candidate,
-                    index,
-                    dayYMid,
-                    "MIDDLE",
-                    isToday,
-                    paint,
-                    middleBounds,
-                )
-                return@forEachIndexed
-            }
-            val bottomBounds = bounds(dayYBottom)
-            drawDayLabel(
-                input,
-                candidate,
-                index,
-                dayYBottom,
-                if (collides(input, bottomBounds)) "BOTTOM_FORCED_OVERLAP" else "BOTTOM",
-                isToday,
-                paint,
-                bottomBounds,
+        placements.forEach { placement ->
+            val paint = dayPaint(input, placement.isToday)
+            input.canvas.drawText(placement.text, placement.x, placement.baselineY, paint)
+            input.obstacles.add(TemperatureGraphObstacleType.DAY_LABEL, placement.bounds.toRectF())
+            input.onDayLabelPlaced?.invoke(
+                DayLabelPlacementDebug(
+                    side = placement.side.name,
+                    dayText = placement.text,
+                    date = placement.date,
+                    x = placement.x,
+                    y = placement.baselineY,
+                    placement = placement.placement,
+                    isToday = placement.isToday,
+                ),
             )
         }
     }
@@ -357,7 +317,7 @@ internal object TemperatureGraphAnnotationRenderer {
                         delta = delta,
                         currentTemp = currentTemp,
                         spanHours = spanHours,
-                        plot = input.labelArea(),
+                        plot = input.contextLabelArea(),
                         drawnBounds = input.graphObstacles(),
                         curveYsAt = { visibleCurveYs(input, it, ghostVisible) },
                         metricsForScale = { scale ->
@@ -372,7 +332,7 @@ internal object TemperatureGraphAnnotationRenderer {
                                 descent = TemperatureGraphStyle.fontDescent(base),
                             )
                         },
-                        padPx = TemperatureGraphStyle.dpToPx(input.context, FORECAST_DELTA_LABEL_PAD_DP),
+                        padPx = input.scaledDpToPx(FORECAST_DELTA_LABEL_PAD_DP),
                         useCelsius = input.useCelsius,
                         suffix = suffix,
                         vetoBounds = input.labelVetoBounds(),
@@ -498,7 +458,7 @@ internal object TemperatureGraphAnnotationRenderer {
                             descent = TemperatureGraphStyle.fontDescent(tempPaintScaled),
                         )
                     },
-                    padPx = TemperatureGraphStyle.dpToPx(input.context, DOMINANT_STATION_LABEL_PAD_DP),
+                    padPx = input.scaledDpToPx(DOMINANT_STATION_LABEL_PAD_DP),
                     vetoBounds = input.labelVetoBounds(),
                     nowIndicatorVisible = nowIndicatorVisible,
                 )
@@ -610,8 +570,8 @@ internal object TemperatureGraphAnnotationRenderer {
                         ascent = TemperatureGraphStyle.fontAscent(paint),
                         descent = TemperatureGraphStyle.fontDescent(paint),
                     ),
-                padPx = TemperatureGraphStyle.dpToPx(input.context, GHOST_LINE_LABEL_PAD_DP),
-                gapPx = TemperatureGraphStyle.dpToPx(input.context, GHOST_LINE_LABEL_GAP_DP),
+                padPx = input.scaledDpToPx(GHOST_LINE_LABEL_PAD_DP),
+                gapPx = input.scaledDpToPx(GHOST_LINE_LABEL_GAP_DP),
             )
         if (Log.isLoggable(TAG, Log.VERBOSE)) {
             Log.v(
@@ -693,7 +653,7 @@ internal object TemperatureGraphAnnotationRenderer {
                             descent = TemperatureGraphStyle.fontDescent(stationPaintScaled),
                         )
                     },
-                    padPx = TemperatureGraphStyle.dpToPx(input.context, DOMINANT_STATION_LABEL_PAD_DP),
+                    padPx = input.scaledDpToPx(DOMINANT_STATION_LABEL_PAD_DP),
                     vetoBounds = input.labelVetoBounds(),
                 )
             if (placed != null) {
@@ -742,37 +702,6 @@ internal object TemperatureGraphAnnotationRenderer {
         }
     }
 
-    private data class DayCandidate(
-        val date: LocalDate,
-        val x: Float,
-        val text: String,
-    )
-
-    private fun drawDayLabel(
-        input: Input,
-        candidate: DayCandidate,
-        index: Int,
-        baselineY: Float,
-        placement: String,
-        isToday: Boolean,
-        paint: Paint,
-        bounds: RectF,
-    ) {
-        input.canvas.drawText(candidate.text, candidate.x, baselineY, paint)
-        input.obstacles.add(TemperatureGraphObstacleType.DAY_LABEL, bounds)
-        input.onDayLabelPlaced?.invoke(
-            DayLabelPlacementDebug(
-                side = if (index == 0) "LEFT" else "RIGHT",
-                dayText = candidate.text,
-                date = candidate.date,
-                x = candidate.x,
-                y = baselineY,
-                placement = placement,
-                isToday = isToday,
-            ),
-        )
-    }
-
     private fun dayPaint(
         input: Input,
         isToday: Boolean,
@@ -782,12 +711,6 @@ internal object TemperatureGraphAnnotationRenderer {
         } else {
             input.paints.dayLabelTextPaint
         }
-
-    private fun collides(
-        input: Input,
-        bounds: RectF,
-    ): Boolean =
-        input.obstacles.bounds().any { RectF.intersects(it, bounds) }
 
     /**
      * Every temperature line actually drawn at [x], for free-floating-label collision tests.
@@ -866,12 +789,13 @@ internal object TemperatureGraphAnnotationRenderer {
     private fun Input.labelArea(): GraphRect = GraphLabelArea.rect(widthPx.toFloat(), graphBottom)
 
     /**
-     * [labelArea] below the header band ([Input.headerBandBottomPx]): where the context annotations
-     * (dominant station, actuals source) search, so neither is drawn under the header row
-     * (`plans/261106-actuals-source-label-clears-header.md`).
+     * [labelArea] below the header band ([Input.headerBandBottomPx]): where the free-floating
+     * empty-space annotations (forecast delta, dominant station, actuals source) search, so none of
+     * them is drawn under the header row (`plans/261106-actuals-source-label-clears-header.md`,
+     * `plans/261208-hourly-graph-header-scale-and-day-label-consistency.md`).
      */
     private fun Input.contextLabelArea(): GraphRect =
-        labelArea().let { GraphRect(it.left, maxOf(it.top, headerBandBottomPx), it.right, it.bottom) }
+        GraphLabelArea.contextRect(widthPx.toFloat(), graphBottom, headerBandBottomPx)
 
     /**
      * Every obstacle a free-floating label must not be drawn *across* but need not keep clear of:

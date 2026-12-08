@@ -77,28 +77,20 @@ internal object CloudCoverGraphLabels {
         val (today, leftDate, rightDate, leftText, rightText) =
             HourlyTimelineGeometry.dayLabelEndpoints(hours.first().dateTime, hours.last().dateTime, currentTime)
 
-        val leftPaint: Paint = if (leftDate == today) paints.todayDayLabelPaint else paints.dayLabelTextPaint
-        val rightPaint: Paint = if (rightDate == today) paints.todayDayLabelPaint else paints.dayLabelTextPaint
-        val leftTextWidth = leftPaint.measureText(leftText)
-        val rightTextWidth = rightPaint.measureText(rightText)
-
         HourlyIndicatorRenderer.drawDayLabels(
             canvas = canvas,
             leftDate = leftDate,
             rightDate = rightDate,
             leftText = leftText,
             rightText = rightText,
-            leftX = leftTextWidth / 2f,
-            rightX = widthPx - rightTextWidth / 2f,
+            widthPx = widthPx.toFloat(),
             today = today,
             graphTop = graphTop,
             graphBottom = graphBottom,
-            heightPx = heightPx,
             dayLabelTextPaint = paints.dayLabelTextPaint,
             todayDayLabelPaint = paints.todayDayLabelPaint,
             drawnLabelBounds = drawnLabelBounds,
             drawnIconBounds = drawnIconBounds,
-            dpToPx = dpToPx,
             onDayLabelPlaced = if (onDayLabelPlaced != null) { side, text, date, x, y, placement, isToday ->
                 onDayLabelPlaced.invoke(CloudCoverGraphRenderer.DayLabelPlacementDebug(side, text, date, x, y, placement, isToday))
             } else null,

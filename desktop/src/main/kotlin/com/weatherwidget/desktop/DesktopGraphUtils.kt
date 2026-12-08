@@ -25,6 +25,7 @@ import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.shared.graph.CurveMath
 import com.weatherwidget.shared.graph.ForecastEvolutionStyle
 import com.weatherwidget.shared.graph.GraphRect
+import com.weatherwidget.shared.graph.HourlyDayLabelPlacer
 import com.weatherwidget.shared.graph.HourlyGraphDefaults
 import com.weatherwidget.shared.graph.HourlyFooterLabels
 import com.weatherwidget.shared.graph.HourlyFooterLayoutPlanner
@@ -690,38 +691,53 @@ internal fun DrawScope.drawNowLabel(
 }
 
 /**
- * Draws the left/right edge day-of-week labels ("Mon"/"Tue"), today highlighted. Collision-aware
- * against [occupied] (it tries top / mid / lower-third and appends the chosen box). Shared by all
- * three hourly graphs; the temperature graph uses a larger [dayLabelFontSp] (14) than the cloud/
- * precip graphs (10), so the font size is a parameter.
+ * Draws the left/right edge day-of-week labels ("Mon"/"Tue"), today highlighted. Placement is
+ * shared with Android via [HourlyDayLabelPlacer] (scans top-to-bottom within `[graphTop, graphBottom]`,
+ * collision-aware against [occupied] with a `4 * scale` cushion, and appends the chosen boxes).
+ * Shared by all three hourly graphs; the temperature graph uses a larger [dayLabelFontSp] (14) than
+ * the cloud/precip graphs (10), so the font size is a parameter.
  */
 internal fun DrawScope.drawDayLabels(
-    leftDate: LocalDate,
-    rightDate: LocalDate,
+    firstDateTime: LocalDateTime,
+    lastDateTime: LocalDateTime,
+    currentTime: LocalDateTime,
+    graphTop: Float,
+    graphBottom: Float,
     textMeasurer: TextMeasurer,
     occupied: MutableList<Rect>,
     scale: Float,
     dayLabelFontSp: Float,
 ) {
-    val today = LocalDate.now()
-    val dates = listOf(0f to leftDate, size.width to rightDate)
-    dates.forEach { (edgeX, date) ->
-        val isToday = date == today
-        val color = if (isToday) Color.Yellow.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.45f)
-        val text = date.dayOfWeek.getDisplayName(JavaTextStyle.SHORT, Locale.getDefault())
-        val layout = textMeasurer.measure(text, TextStyle(fontSize = (dayLabelFontSp * scale).sp, color = color))
-        val x = edgeX.coerceIn(layout.size.width / 2f, size.width - layout.size.width / 2f)
-        val candidates = listOf(8f * scale, size.height * 0.48f, size.height - 48f * scale)
-        val y = candidates.firstOrNull { top ->
-            val rect = Rect(
-                offset = Offset(x - layout.size.width / 2f, top),
-                size = Size(layout.size.width.toFloat(), layout.size.height.toFloat()),
-            )
-            occupied.none { it.overlaps(rect.inflate(4f * scale)) }
-        } ?: candidates.last()
+    fun styleFor(isToday: Boolean) = TextStyle(
+        fontSize = (dayLabelFontSp * scale).sp,
+        color = if (isToday) Color.Yellow.copy(alpha = 0.9f) else Color.White.copy(alpha = 0.45f),
+    )
+    val layouts = HashMap<Pair<String, Boolean>, TextLayoutResult>(2)
+    fun layoutFor(text: String, isToday: Boolean): TextLayoutResult =
+        layouts.getOrPut(text to isToday) { textMeasurer.measure(text, styleFor(isToday)) }
+
+    val placements = HourlyDayLabelPlacer.computePlacements(
+        firstDateTime = firstDateTime,
+        lastDateTime = lastDateTime,
+        currentTime = currentTime,
+        widthPx = size.width,
+        graphTop = graphTop,
+        graphBottom = graphBottom,
+        measureText = { text, isToday -> layoutFor(text, isToday).size.width.toFloat() },
+        metricsFor = { isToday ->
+            val h = layoutFor("Wed", isToday).size.height.toFloat()
+            HourlyDayLabelPlacer.FontMetrics(ascent = -h, descent = 0f)
+        },
+        obstacles = occupied.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+        obstaclePadPx = 4f * scale,
+    )
+    placements.forEach { placement ->
+        val layout = layoutFor(placement.text, placement.isToday)
         val rect = Rect(
-            offset = Offset(x - layout.size.width / 2f, y),
-            size = Size(layout.size.width.toFloat(), layout.size.height.toFloat()),
+            left = placement.bounds.left,
+            top = placement.bounds.top,
+            right = placement.bounds.right,
+            bottom = placement.bounds.bottom,
         )
         drawText(layout, topLeft = rect.topLeft)
         occupied.add(rect)
@@ -759,9 +775,13 @@ internal fun DrawScope.drawDayLabelsFooterAndNow(
     // Multi-day spans label the footer with dates instead of times; suppress the redundant interior
     // edge day-labels then (parity with the temperature graph).
     if (!DesktopGraphUtils.isDateMode(totalSpanHours)) {
+        val zone = ZoneId.systemDefault()
         drawDayLabels(
-            leftDate = Instant.ofEpochMilli(windowStart).atZone(ZoneId.systemDefault()).toLocalDate(),
-            rightDate = Instant.ofEpochMilli(windowEnd).atZone(ZoneId.systemDefault()).toLocalDate(),
+            firstDateTime = Instant.ofEpochMilli(windowStart).atZone(zone).toLocalDateTime(),
+            lastDateTime = Instant.ofEpochMilli(windowEnd).atZone(zone).toLocalDateTime(),
+            currentTime = Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(),
+            graphTop = graphTop,
+            graphBottom = graphTop + graphHeight,
             textMeasurer = textMeasurer,
             occupied = drawnLabels,
             scale = scale,

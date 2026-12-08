@@ -795,9 +795,13 @@ fun TemperatureGraph(
         // Wide multi-day spans label the footer with dates instead of times; the interior edge
         // day-of-week labels are then redundant, so only draw them at narrower (time-label) zooms.
         if (!DesktopGraphUtils.isDateMode(totalSpanHours)) {
+            val zone = ZoneId.systemDefault()
             drawDayLabels(
-                leftDate = Instant.ofEpochMilli(windowStart).atZone(ZoneId.systemDefault()).toLocalDate(),
-                rightDate = Instant.ofEpochMilli(windowEnd).atZone(ZoneId.systemDefault()).toLocalDate(),
+                firstDateTime = Instant.ofEpochMilli(windowStart).atZone(zone).toLocalDateTime(),
+                lastDateTime = Instant.ofEpochMilli(windowEnd).atZone(zone).toLocalDateTime(),
+                currentTime = Instant.ofEpochMilli(now).atZone(zone).toLocalDateTime(),
+                graphTop = top,
+                graphBottom = top + graphHeight,
                 textMeasurer = textMeasurer,
                 occupied = drawnLabels,
                 scale = scale,
