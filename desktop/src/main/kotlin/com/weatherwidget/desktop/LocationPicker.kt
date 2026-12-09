@@ -34,6 +34,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -60,7 +61,6 @@ import com.weatherwidget.shared.util.Log
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
-import javax.swing.SwingUtilities
 
 private const val TAG = "LocationPicker"
 
@@ -80,6 +80,7 @@ fun LocationPicker(
     var status by remember { mutableStateOf("Choose a location") }
     var selectionFinalized by remember { mutableStateOf(false) }
     val acquisitionLog = remember { mutableStateListOf<String>() }
+    val uiScope = rememberCoroutineScope()
 
     fun appendLog(message: String) {
         Log.i(TAG, message)
@@ -88,7 +89,9 @@ fun LocationPicker(
 
     fun appendLogFromBackground(message: String) {
         Log.i(TAG, message)
-        SwingUtilities.invokeLater {
+        // Dispatch on Compose's UI scope rather than SwingUtilities.invokeLater so headless Skiko
+        // tests and live windows both mutate acquisitionLog on the same thread that measures LazyColumn.
+        uiScope.launch {
             acquisitionLog.add(message)
         }
     }

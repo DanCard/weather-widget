@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">Ilość opadów</string>
     <string name="accuracy_table_col_err">±Błąd</string>
     <string name="accuracy_table_col_days">Dni</string>
-    <string name="accuracy_legend_lead_label">6 godz. wcześniej</string>
-    <string name="accuracy_legend_lead_note">prognozy co najmniej 6 godz. przed typowymi ekstremami (maks. do %1$s, min. do %2$s)</string>
+    <string name="accuracy_legend_lead_label">Granica</string>
+    <string name="accuracy_legend_lead_note">prognozy są odcinane 6 godz. przed typowymi ekstremami (%1$s dla maks., %2$s dla min.), więc zmiana dzisiejszego maksimum o %3$s jest pomijana</string>
     <string name="accuracy_legend_err_note">średni błąd bezwzględny, ostatnie 30 dni</string>
     <string name="accuracy_legend_bias_note">średnia prognoza minus pomiar (+ = cieplej, − = chłodniej)</string>
     <string name="accuracy_legend_within_note">%% dni z maks. i min. w granicach ±%1$s</string>

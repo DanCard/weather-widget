@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">بارش کی مقدار</string>
     <string name="accuracy_table_col_err">±غلطی</string>
     <string name="accuracy_table_col_days">دن</string>
-    <string name="accuracy_legend_lead_label">6 گھنٹے پہلے</string>
-    <string name="accuracy_legend_lead_note">معمول کے انتہائی اوقات سے کم از کم 6 گھنٹے پہلے کی پیشگوئیاں (زیادہ از %1$s تک، کم از %2$s تک)</string>
+    <string name="accuracy_legend_lead_label">حد وقت</string>
+    <string name="accuracy_legend_lead_note">معمول کے انتہائی اوقات سے 6 گھنٹے پہلے پیشگوئیاں روک دی جاتی ہیں (زیادہ کے لیے %1$s، کم کے لیے %2$s)، اس لیے آج کے زیادہ درجہ حرارت میں %3$s کی تبدیلی نظرانداز ہوتی ہے</string>
     <string name="accuracy_legend_err_note">اوسط مطلق غلطی، گزشتہ 30 دن</string>
     <string name="accuracy_legend_bias_note">اوسط پیشگوئی منفی اصل (+ = گرم، − = ٹھنڈا)</string>
     <string name="accuracy_legend_within_note">ایسے دنوں کا %% جن میں زیادہ اور کم دونوں ±%1$s کے اندر ہوں</string>

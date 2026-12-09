@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">Jumlah hujan</string>
     <string name="accuracy_table_col_err">±Galat</string>
     <string name="accuracy_table_col_days">Hari</string>
-    <string name="accuracy_legend_lead_label">6 jam sebelumnya</string>
-    <string name="accuracy_legend_lead_note">prakiraan minimal 6 jam sebelum ekstrem biasa (tertinggi hingga %1$s, terendah hingga %2$s)</string>
+    <string name="accuracy_legend_lead_label">Batas waktu</string>
+    <string name="accuracy_legend_lead_note">prakiraan dipotong 6 jam sebelum ekstrem biasa (%1$s untuk tertinggi, %2$s untuk terendah), sehingga perubahan pukul %3$s pada suhu tertinggi hari ini diabaikan</string>
     <string name="accuracy_legend_err_note">rata-rata galat absolut, 30 hari terakhir</string>
     <string name="accuracy_legend_bias_note">rata-rata prakiraan dikurangi aktual (+ = lebih hangat, − = lebih sejuk)</string>
     <string name="accuracy_legend_within_note">%% hari dengan tertinggi dan terendah dalam ±%1$s</string>

@@ -549,8 +549,8 @@
     <string name="accuracy_section_rain">Quantité de pluie</string>
     <string name="accuracy_table_col_err">±Err</string>
     <string name="accuracy_table_col_days">Jours</string>
-    <string name="accuracy_legend_lead_label">6 h avant</string>
-    <string name="accuracy_legend_lead_note">prévisions au moins 6 h avant les extrêmes habituels (max avant %1$s, min avant %2$s)</string>
+    <string name="accuracy_legend_lead_label">Limite</string>
+    <string name="accuracy_legend_lead_note">les prévisions sont arrêtées 6 h avant les extrêmes habituels (%1$s pour le max, %2$s pour le min), donc un changement à %3$s du max du jour est ignoré</string>
     <string name="accuracy_legend_err_note">erreur absolue moyenne, 30 derniers jours</string>
     <string name="accuracy_legend_bias_note">moyenne prévue moins réelle (+ = trop chaud, − = trop frais)</string>
     <string name="accuracy_legend_within_note">%% de jours avec max et min à ±%1$s</string>

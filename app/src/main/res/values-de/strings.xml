@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">Regenmenge</string>
     <string name="accuracy_table_col_err">±Abw.</string>
     <string name="accuracy_table_col_days">Tage</string>
-    <string name="accuracy_legend_lead_label">6 Std. vorher</string>
-    <string name="accuracy_legend_lead_note">Vorhersagen mindestens 6 Std. vor typischen Extremen (Hoch bis %1$s, Tief bis %2$s)</string>
+    <string name="accuracy_legend_lead_label">Stichtag</string>
+    <string name="accuracy_legend_lead_note">Vorhersagen werden 6 Std. vor typischen Extremen abgeschnitten (%1$s für Hoch, %2$s für Tief); eine Änderung des Tageshochs um %3$s wird ignoriert</string>
     <string name="accuracy_legend_err_note">mittlerer absoluter Fehler, letzte 30 Tage</string>
     <string name="accuracy_legend_bias_note">mittlere Vorhersage minus Messwert (+ = zu warm, − = zu kühl)</string>
     <string name="accuracy_legend_within_note">%% der Tage mit Hoch und Tief innerhalb ±%1$s</string>

@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">Количество осадков</string>
     <string name="accuracy_table_col_err">±Ош.</string>
     <string name="accuracy_table_col_days">Дни</string>
-    <string name="accuracy_legend_lead_label">За 6 ч</string>
-    <string name="accuracy_legend_lead_note">прогнозы минимум за 6 ч до типичных экстремумов (макс. до %1$s, мин. до %2$s)</string>
+    <string name="accuracy_legend_lead_label">Срез</string>
+    <string name="accuracy_legend_lead_note">прогнозы отсекаются за 6 ч до типичных экстремумов (%1$s для макс., %2$s для мин.), поэтому изменение дневного максимума в %3$s игнорируется</string>
     <string name="accuracy_legend_err_note">средняя абсолютная ошибка за 30 дней</string>
     <string name="accuracy_legend_bias_note">средний прогноз минус факт (+ = теплее, − = холоднее)</string>
     <string name="accuracy_legend_within_note">%% дней, когда макс. и мин. в пределах ±%1$s</string>

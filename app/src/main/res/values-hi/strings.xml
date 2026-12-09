@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">वर्षा की मात्रा</string>
     <string name="accuracy_table_col_err">±त्रुटि</string>
     <string name="accuracy_table_col_days">दिन</string>
-    <string name="accuracy_legend_lead_label">6 घंटे पहले</string>
-    <string name="accuracy_legend_lead_note">सामान्य चरम समय से कम से कम 6 घंटे पहले का पूर्वानुमान (अधिकतम %1$s तक, न्यूनतम %2$s तक)</string>
+    <string name="accuracy_legend_lead_label">सीमा समय</string>
+    <string name="accuracy_legend_lead_note">सामान्य चरम से 6 घंटे पहले पूर्वानुमान रोके जाते हैं (अधिकतम के लिए %1$s, न्यूनतम के लिए %2$s), इसलिए आज के अधिकतम में %3$s का बदलाव अनदेखा किया जाता है</string>
     <string name="accuracy_legend_err_note">औसत निरपेक्ष त्रुटि, पिछले 30 दिन</string>
     <string name="accuracy_legend_bias_note">औसत पूर्वानुमान घटाव वास्तविक (+ = अधिक गर्म, − = अधिक ठंडा)</string>
     <string name="accuracy_legend_within_note">अधिकतम और न्यूनतम दोनों ±%1$s के भीतर वाले दिनों का %%</string>

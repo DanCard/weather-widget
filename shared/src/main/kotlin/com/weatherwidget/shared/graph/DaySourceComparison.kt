@@ -106,10 +106,15 @@ object DaySourceComparison {
         val lowWhole: String = low,
         /** The Now column ([Row.headerRainPercent]); blank off today. */
         val headerRain: String = "",
+        /** True when [Row.dayRainPercent] == 0: Peak renders empty ("") instead of a dash ("—"). */
+        val peakIsDry: Boolean = false,
     ) {
-        /** The cells in column order ([SortColumn]), blanks as "—". */
+        /** The cells in column order ([SortColumn]), blanks as "—" (except Peak on a 0% day, which stays empty). */
         fun values(): List<String> =
-            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, cloud, age).map { it.ifEmpty { "—" } }
+            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, cloud, age)
+                .mapIndexed { i, text ->
+                    if (i == SortColumn.PEAK.ordinal && peakIsDry) "" else text.ifEmpty { "—" }
+                }
     }
 
     interface Host {
@@ -372,17 +377,19 @@ object DaySourceComparison {
             targetDate = date, zoneId = zone,
         )
         val lastConfirmed = lastConfirmed(sited)
+        val hasDayRainChance = (column.dayPrecipProbability ?: 0) > 0
+        val peakAt = column.dayPrecipPeakAt?.takeIf { hasDayRainChance }
         return Row(
             source = source,
             high = high,
             low = low,
             dayRainPercent = column.dayPrecipProbability,
             nightRainPercent = column.nightPrecipProbability,
-            // Every day peak, unlike the daily view's label (no % floor; user, 2026-11-20).
-            dayPeakLabel = column.dayPrecipPeakAt?.let {
+            // Any positive daytime rain chance names its peak hour; 0% leaves Peak empty (user, 2026-12-08).
+            dayPeakLabel = peakAt?.let {
                 DailyRainLabels.formatPeakHour(java.time.Instant.ofEpochMilli(it).atZone(zone).hour, use24HourClock)
             },
-            dayPeakAt = column.dayPrecipPeakAt,
+            dayPeakAt = peakAt,
             amountMm = amount,
             noonCloudPercent = column.cloudCoverRatio?.let { (it * 100f).roundToInt() },
             lastConfirmedAt = lastConfirmed,
@@ -453,6 +460,7 @@ object DaySourceComparison {
             ageNoLongerSent = age != null && row.noLongerSent,
             lowWhole = TempUtils.formatDayTemp(row.low, useCelsius, wholeDegrees = true).orEmpty(),
             headerRain = row.headerRainPercent?.let { "$it%" }.orEmpty(),
+            peakIsDry = row.dayRainPercent == 0,
         )
     }
 

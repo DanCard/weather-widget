@@ -586,8 +586,8 @@
     <string name="accuracy_section_rain">Rain amount</string>
     <string name="accuracy_table_col_err">±Err</string>
     <string name="accuracy_table_col_days">Days</string>
-    <string name="accuracy_legend_lead_label">6h prior</string>
-    <string name="accuracy_legend_lead_note">forecasts from at least 6 h before typical extremes (high by %1$s, low by %2$s)</string>
+    <string name="accuracy_legend_lead_label">Cutoff</string>
+    <string name="accuracy_legend_lead_note">forecasts are cut off 6 h before typical extremes (%1$s for high, %2$s for low), so a %3$s change to today\'s high is ignored</string>
     <string name="accuracy_legend_err_note">average absolute error, last 30 days</string>
     <string name="accuracy_legend_bias_note">average forecast minus actual (+ = ran warm, − = ran cool)</string>
     <string name="accuracy_legend_within_note">%% of days with both high and low within ±%1$s</string>

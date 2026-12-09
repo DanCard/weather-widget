@@ -79,6 +79,13 @@ object TemperatureAccuracyTable {
         DailyRainLabels.formatPeakHour(AccuracyBreakdown.HIGH_CUTOFF.hour, use24HourClock, locale) to
             DailyRainLabels.formatPeakHour(AccuracyBreakdown.LOW_CUTOFF.hour, use24HourClock, locale)
 
+    /** One hour after [AccuracyBreakdown.HIGH_CUTOFF] for the legend example ("10am" / "10:00"). */
+    fun afterHighCutoffLabel(
+        use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
+        locale: Locale = Locale.getDefault(),
+    ): String =
+        DailyRainLabels.formatPeakHour(AccuracyBreakdown.HIGH_CUTOFF.hour + 1, use24HourClock, locale)
+
     /** Formats one [Row] into display [Cells]. */
     fun cells(row: Row, useCelsius: Boolean): Cells {
         val stats = row.stats?.takeIf { it.totalForecasts > 0 }

@@ -242,6 +242,27 @@ class DaySourceComparisonTest {
     }
 
     @Test
+    fun `0 percent daytime rain leaves Peak blank with no dash, while missing data still shows a dash`() {
+        val peak = tomorrow.atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+        val rows = build(
+            listOf(WeatherSource.NWS, WeatherSource.SILURIAN),
+            listOf(
+                stored(WeatherSource.NWS, 65f, low = 49f, dayMax = 0, nightMax = 0, peakAt = peak),
+                // SILURIAN has no forecast at all
+            ),
+        )
+        val nws = rows.first { it.source == WeatherSource.NWS }
+        assertNull(nws.dayPeakLabel)
+        assertNull(nws.dayPeakAt)
+        val nwsCells = DaySourceComparison.cells(nws, nowMs, useCelsius = false)
+        assertEquals("", nwsCells.values()[SortColumn.PEAK.ordinal])
+
+        val silur = rows.first { it.source == WeatherSource.SILURIAN }
+        val silurCells = DaySourceComparison.cells(silur, nowMs, useCelsius = false)
+        assertEquals("—", silurCells.values()[SortColumn.PEAK.ordinal])
+    }
+
+    @Test
     fun `formatAge boundaries`() {
         assertEquals("0m", DaySourceComparison.formatAge(30_000L))
         assertEquals("59m", DaySourceComparison.formatAge(59 * minute))

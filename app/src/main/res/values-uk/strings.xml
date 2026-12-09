@@ -549,8 +549,8 @@
     <string name="accuracy_section_rain">Кількість опадів</string>
     <string name="accuracy_table_col_err">±Пох.</string>
     <string name="accuracy_table_col_days">Дні</string>
-    <string name="accuracy_legend_lead_label">За 6 год</string>
-    <string name="accuracy_legend_lead_note">прогнози щонайменше за 6 год до типових екстремумів (макс. до %1$s, мін. до %2$s)</string>
+    <string name="accuracy_legend_lead_label">Межа</string>
+    <string name="accuracy_legend_lead_note">прогнози відсікаються за 6 год до типових екстремумів (%1$s для макс., %2$s для мін.), тож зміна денного максимуму о %3$s ігнорується</string>
     <string name="accuracy_legend_err_note">середня абсолютна похибка за 30 днів</string>
     <string name="accuracy_legend_bias_note">середній прогноз мінус факт (+ = тепліше, − = холодніше)</string>
     <string name="accuracy_legend_within_note">%% днів, коли макс. і мін. у межах ±%1$s</string>

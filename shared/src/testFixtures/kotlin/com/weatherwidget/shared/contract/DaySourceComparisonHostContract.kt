@@ -152,8 +152,10 @@ abstract class DaySourceComparisonHostContract {
         assertEquals(fivePm, silurian.dayPeakAt)
         val nws = rows.first { it.source == WeatherSource.NWS }
         assertEquals(0, nws.dayRainPercent)
-        assertEquals("no threshold: a 0 % plateau peaks at its first hour", "8am", nws.dayPeakLabel)
-        assertEquals(DAY.atTime(8, 0).atZone(ZONE).toInstant().toEpochMilli(), nws.dayPeakAt)
+        assertEquals("0 % daytime chance leaves Peak empty (no label, no dash)", null, nws.dayPeakLabel)
+        assertEquals(null, nws.dayPeakAt)
+        val nwsCells = DaySourceComparison.cells(nws, NOW_MS, useCelsius = false)
+        assertEquals("", nwsCells.values()[DaySourceComparison.SortColumn.PEAK.ordinal])
     }
 
     /**

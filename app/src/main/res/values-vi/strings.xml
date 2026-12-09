@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">Lượng mưa</string>
     <string name="accuracy_table_col_err">±Sai số</string>
     <string name="accuracy_table_col_days">Ngày</string>
-    <string name="accuracy_legend_lead_label">Trước 6 giờ</string>
-    <string name="accuracy_legend_lead_note">dự báo trước cực trị thông thường ít nhất 6 giờ (cao nhất trước %1$s, thấp nhất trước %2$s)</string>
+    <string name="accuracy_legend_lead_label">Mốc chốt</string>
+    <string name="accuracy_legend_lead_note">dự báo được chốt trước cực trị thông thường 6 giờ (%1$s cho cao nhất, %2$s cho thấp nhất), nên thay đổi lúc %3$s đối với mức cao nhất trong ngày sẽ bị bỏ qua</string>
     <string name="accuracy_legend_err_note">sai số tuyệt đối trung bình, 30 ngày qua</string>
     <string name="accuracy_legend_bias_note">trung bình dự báo trừ thực tế (+ = ấm hơn, − = mát hơn)</string>
     <string name="accuracy_legend_within_note">%% số ngày cả cao nhất và thấp nhất trong ±%1$s</string>

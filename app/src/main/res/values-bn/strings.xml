@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">বৃষ্টির পরিমাণ</string>
     <string name="accuracy_table_col_err">±ত্রুটি</string>
     <string name="accuracy_table_col_days">দিন</string>
-    <string name="accuracy_legend_lead_label">৬ ঘণ্টা আগে</string>
-    <string name="accuracy_legend_lead_note">সাধারণ চরম সময়ের অন্তত ৬ ঘণ্টা আগের পূর্বাভাস (সর্বোচ্চ %1$s এর মধ্যে, সর্বনিম্ন %2$s এর মধ্যে)</string>
+    <string name="accuracy_legend_lead_label">সময়সীমা</string>
+    <string name="accuracy_legend_lead_note">সাধারণ চরম সময়ের ৬ ঘণ্টা আগে পূর্বাভাস কাটা হয় (সর্বোচ্চের জন্য %1$s, সর্বনিম্নের জন্য %2$s), তাই আজকের সর্বোচ্চে %3$s-এর পরিবর্তন উপেক্ষা করা হয়</string>
     <string name="accuracy_legend_err_note">গড় পরম ত্রুটি, গত ৩০ দিন</string>
     <string name="accuracy_legend_bias_note">গড় পূর্বাভাস বিয়োগ বাস্তব (+ = উষ্ণতর, − = শীতলতর)</string>
     <string name="accuracy_legend_within_note">সর্বোচ্চ ও সর্বনিম্ন উভয়ই ±%1$s এর মধ্যে থাকা দিনের %%</string>

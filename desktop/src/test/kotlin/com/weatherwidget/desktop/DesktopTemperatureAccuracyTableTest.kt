@@ -67,8 +67,9 @@ class DesktopTemperatureAccuracyTableTest {
         rule.onNodeWithText("Meteo").assertIsDisplayed()
         rule.onNodeWithTag("temp_accuracy_legend")
             .assertIsDisplayed()
-            .assertTextContains("6h prior", substring = true)
-            .assertTextContains("high by 9am, low by 12am", substring = true)
+            .assertTextContains("Cutoff", substring = true)
+            .assertTextContains("9am for high, 12am for low", substring = true)
+            .assertTextContains("10am change to today's high is ignored", substring = true)
     }
 
     @Test

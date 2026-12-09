@@ -1096,9 +1096,10 @@ class ForecastComparisonActivity : AppCompatActivity() {
 
     internal fun temperatureAccuracyLegend(useCelsius: Boolean, use24HourClock: Boolean): CharSequence {
         val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
+        val afterHigh = TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock)
         val withinDeg = TemperatureAccuracyTable.withinLimitDeg(useCelsius)
         val entries = listOf(
-            getString(R.string.accuracy_legend_lead_label) to getString(R.string.accuracy_legend_lead_note, highCutoff, lowCutoff),
+            getString(R.string.accuracy_legend_lead_label) to getString(R.string.accuracy_legend_lead_note, highCutoff, lowCutoff, afterHigh),
             getString(R.string.accuracy_table_col_err) to getString(R.string.accuracy_legend_err_note),
             getString(R.string.source_compare_col_bias) to getString(R.string.accuracy_legend_bias_note),
             TemperatureAccuracyTable.withinLimitHeader(useCelsius) to getString(R.string.accuracy_legend_within_note, withinDeg),

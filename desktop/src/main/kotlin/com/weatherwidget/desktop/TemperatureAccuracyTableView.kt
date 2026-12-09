@@ -155,9 +155,10 @@ internal fun temperatureAccuracyLegendText(
     use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
 ): AnnotatedString = buildAnnotatedString {
     val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
+    val afterHigh = TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock)
     val withinDeg = TemperatureAccuracyTable.withinLimitDeg(useCelsius)
     val entries = listOf(
-        "6h prior" to "forecasts from at least 6 h before typical extremes (high by $highCutoff, low by $lowCutoff)",
+        "Cutoff" to "forecasts are cut off 6 h before typical extremes ($highCutoff for high, $lowCutoff for low), so a $afterHigh change to today's high is ignored",
         "±Err" to "average absolute error, last 30 days",
         "Bias" to "average forecast minus actual (+ = ran warm, − = ran cool)",
         TemperatureAccuracyTable.withinLimitHeader(useCelsius) to "% of days with both high and low within ±$withinDeg",

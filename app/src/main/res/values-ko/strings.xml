@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">강수량</string>
     <string name="accuracy_table_col_err">±오차</string>
     <string name="accuracy_table_col_days">일수</string>
-    <string name="accuracy_legend_lead_label">6시간 전</string>
-    <string name="accuracy_legend_lead_note">일반적 극값보다 최소 6시간 전 예보 (최고 %1$s까지, 최저 %2$s까지)</string>
+    <string name="accuracy_legend_lead_label">기준 시각</string>
+    <string name="accuracy_legend_lead_note">일반적 극값보다 6시간 전에 예보를 마감합니다(최고 %1$s, 최저 %2$s). 따라서 %3$s의 오늘 최고기온 변경은 무시됩니다</string>
     <string name="accuracy_legend_err_note">평균 절대 오차, 최근 30일</string>
     <string name="accuracy_legend_bias_note">평균 예보 빼기 실측 (+ = 높게 예보, − = 낮게 예보)</string>
     <string name="accuracy_legend_within_note">최고·최저 모두 ±%1$s 이내인 날의 %%</string>

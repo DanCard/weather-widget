@@ -564,8 +564,8 @@
     <string name="accuracy_section_rain">Yağış miktarı</string>
     <string name="accuracy_table_col_err">±Hata</string>
     <string name="accuracy_table_col_days">Gün</string>
-    <string name="accuracy_legend_lead_label">6 sa önce</string>
-    <string name="accuracy_legend_lead_note">tipik uçlardan en az 6 saat önceki tahminler (en yüksek %1$s, en düşük %2$s itibarıyla)</string>
+    <string name="accuracy_legend_lead_label">Kesim</string>
+    <string name="accuracy_legend_lead_note">tahminler tipik uçlardan 6 saat önce kesilir (en yüksek için %1$s, en düşük için %2$s); bu yüzden günün en yükseğinde %3$s değişikliği yoksayılır</string>
     <string name="accuracy_legend_err_note">ortalama mutlak hata, son 30 gün</string>
     <string name="accuracy_legend_bias_note">ortalama tahmin eksi gerçek (+ = daha sıcak, − = daha serin)</string>
     <string name="accuracy_legend_within_note">en yüksek ve en düşüğün ±%1$s içinde olduğu günlerin %%</string>
