@@ -555,7 +555,8 @@ modules:
 - `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, and `RadarStripHitTest`: shared
   hit-testing, station selection, scrub-readout clamping, and floating overlay placement (Now-dot nearest
   official station card, live 1-second `20m` observation age card, live 1-second header source schedule
-  card backed on Android by `AndroidFetchScheduleReader` → `FetchScheduleSnapshot`, Cloud Cover scrub pill,
+  card backed on Android by `AndroidFetchScheduleReader` → `FetchScheduleSnapshot` with live 1-second
+  `refreshLight` pref re-reads and `StoredDataSeen` live reloads while open, Cloud Cover scrub pill,
   and Precipitation inline radar-strip shower detail pill).
 - `FullscreenHeaderSpacing` (built on `HeaderButtonZone`): width-responsive right-side header button zones
   and symmetric source-pill margins (`52 dp × 44 dp` touch targets with `10 dp` pill margins on wide screens

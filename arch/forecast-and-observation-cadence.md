@@ -548,14 +548,19 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
     or `"Refresh complete · Failed: Meteo, Tomorrow"`). Every other refresh request forces one source.
 - **Data screens reload when stored data changes, on return and while open.** Settings → Refresh data starts
   on top of the screen that opened it, and slower sources (or a source retry a minute later) land after the
-  user is back on it. Android's Forecast Comparison remembers the process's `StoredDataVersion` at each load
-  (`StoredDataSeen.markLoaded`, before the read) and collects `StoredDataSeen.reloads()` while RESUMED: one
-  reload on return if it moved while away (`trigger=resume`), then one per later write (`trigger=live`, not
-  debounced, so each source shows as it lands). Paused under another screen, it does nothing. Each loader
-  cancels its previous load, so a slower, older read never paints over a newer one. Each reload logs
-  `SCREEN_RELOAD screen=history reason=stored_data_changed trigger=<resume|live>` at INFO. Source Error Details
-  rebuilds itself (`recreate()`) and so reloads on return only. Weather Observations re-collects its Room flows
-  when it returns to STARTED, and desktop windows reload on the daemon's data-updated signal.
+  user is back on it. Android's Forecast Comparison and Fullscreen (`FullscreenWidgetActivity`) remember the
+  process's `StoredDataVersion` at each load (`StoredDataSeen.markLoaded`, before the read) and collect
+  `StoredDataSeen.reloads()` while RESUMED: one reload on return if it moved while away (`trigger=resume`),
+  then one per later write (`trigger=live`, not debounced, so each source or observation fetch shows as it
+  lands). Paused under another screen, they do nothing. Each loader cancels its previous load, so a slower,
+  older read never paints over a newer one. Each reload logs
+  `SCREEN_RELOAD screen=<history|fullscreen> reason=stored_data_changed trigger=<resume|live>` at INFO.
+  Fullscreen's 1-second schedule/age overlay ticks also re-read pref-backed next-fetch times via
+  `AndroidFetchScheduleReader.refreshLight` (zero DB queries), covering the ~1 s gap between
+  `CurrentConditionsRun`'s `StoredDataVersion` bump and `CurrentTempUpdateScheduler` writing the next
+  charging-loop time. Source Error Details rebuilds itself (`recreate()`) and so reloads on return only.
+  Weather Observations re-collects its Room flows when it returns to STARTED, and desktop windows reload on
+  the daemon's data-updated signal.
 - **Forecast Comparison also reloads when Settings changes the source list.** A removed source writes
   nothing, so the stored-data reload never fires for it (and an added one only once its first fetch lands).
   Each load records the enabled list; Android compares it on every resume, desktop keys its load on the live

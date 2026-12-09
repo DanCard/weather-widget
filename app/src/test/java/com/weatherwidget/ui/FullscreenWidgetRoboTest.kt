@@ -63,6 +63,8 @@ class FullscreenWidgetRoboTest {
     fun tearDown() {
         openedControllers.forEach { runCatching { it.pause().stop().destroy() } }
         openedControllers.clear()
+        com.weatherwidget.widget.ActiveLocationResolver.clearForTesting(app)
+        com.weatherwidget.widget.CurrentTempUpdateScheduler.recordNextChargingObsMs(app, null)
         db.close()
         WeatherDatabase.setIsTesting(false)
     }
@@ -363,6 +365,199 @@ class FullscreenWidgetRoboTest {
 
         assertTrue(activity.theme.resolveAttribute(android.R.attr.forceDarkAllowed, tv, true))
         assertEquals("Theme.WeatherWidget must disable forceDarkAllowed", 0, tv.data)
+    }
+
+    @Test
+    fun `AndroidFetchScheduleReader refreshLight updates observation next time without touching repository`() {
+        val nowMs = 1_765_050_000_000L
+        val stateManager = WidgetStateManager(app)
+        app.sendStickyBroadcast(
+            Intent(Intent.ACTION_BATTERY_CHANGED).apply {
+                putExtra(android.os.BatteryManager.EXTRA_PLUGGED, android.os.BatteryManager.BATTERY_PLUGGED_AC)
+                putExtra(android.os.BatteryManager.EXTRA_LEVEL, 73)
+                putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            },
+        )
+        val initial = FetchScheduleSnapshot(
+            observationNextAtMs = nowMs - 5_000L, // due now
+            observationPaused = false,
+            forecastNextAtMs = nowMs + 3_600_000L,
+            forecastNextSourceId = "NWS",
+            forecastNextBySourceMs = mapOf("NWS" to nowMs + 3_600_000L),
+            updatedAtMs = nowMs - 30_000L,
+        )
+
+        val nextObsAt = nowMs + 600_000L
+        com.weatherwidget.widget.CurrentTempUpdateScheduler.recordNextChargingObsMs(app, nextObsAt)
+
+        val refreshed = AndroidFetchScheduleReader.refreshLight(
+            context = app,
+            widgetStateManager = stateManager,
+            current = initial,
+            nowMs = nowMs,
+        )
+        assertEquals(nextObsAt, refreshed.observationNextAtMs)
+        assertEquals(false, refreshed.observationPaused)
+        assertEquals(nowMs + 3_600_000L, refreshed.forecastNextAtFor("NWS"))
+        assertEquals(nowMs, refreshed.updatedAtMs)
+    }
+
+    @Test
+    fun `FullscreenWidgetActivity reloads live on StoredDataVersion bump and refreshes stuck due-now schedule`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val nowMs = System.currentTimeMillis()
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.NWS)
+
+        app.sendStickyBroadcast(
+            Intent(Intent.ACTION_BATTERY_CHANGED).apply {
+                putExtra(android.os.BatteryManager.EXTRA_PLUGGED, android.os.BatteryManager.BATTERY_PLUGGED_AC)
+                putExtra(android.os.BatteryManager.EXTRA_LEVEL, 73)
+                putExtra(android.os.BatteryManager.EXTRA_SCALE, 100)
+            },
+        )
+
+        val obs1Ts = nowMs - 20 * 60_000L
+        val obs1FetchedAt = nowMs - 10 * 60_000L
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 44.6f,
+                    timestamp = obs1Ts,
+                    fetchedAt = obs1FetchedAt,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.NWS.id,
+                    condition = "Clear",
+                ),
+            ),
+        )
+        // Next observation fetch is already past due when Fullscreen opens (reproduces Fold 4 07:26 & 07:36).
+        com.weatherwidget.widget.CurrentTempUpdateScheduler.recordNextChargingObsMs(app, nowMs - 5_000L)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                app,
+                appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                viewMode = com.weatherwidget.widget.ViewMode.TEMPERATURE,
+                source = WeatherSource.NWS,
+            ),
+        )
+        val activity = controller.get()
+        activity.appLogDao = db.appLogDao()
+        controller.create().start().resume().visible()
+
+        // Wait for initial loadData() to populate `loaded` from real Room SQLite.
+        awaitCondition(timeoutMs = 5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            activity.loadedNewestObservationMs() == obs1Ts
+        }
+
+        // Long-press source pill to show HEADER_SOURCE_SCHEDULE overlay -> shows "(due now)".
+        activity.findViewById<TextView>(R.id.fullscreen_source_pill).performLongClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val card = activity.findViewById<LinearLayout>(R.id.fullscreen_floating_card)
+        assertEquals(View.VISIBLE, card.visibility)
+        assertTrue(
+            "Expected due-now schedule before fetch completes, got ${collectTexts(card)}",
+            collectTexts(card).any { it.contains("due now") },
+        )
+
+        // 1. Background charging_loop lands a newer observation and bumps StoredDataVersion while open.
+        val obs2Ts = nowMs - 5 * 60_000L
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 45.2f,
+                    timestamp = obs2Ts,
+                    fetchedAt = nowMs,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.NWS.id,
+                    condition = "Clear",
+                ),
+            ),
+        )
+        com.weatherwidget.shared.util.StoredDataVersion.process.bump("test:current_conditions feed=NWS")
+
+        awaitCondition(timeoutMs = 5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            activity.loadedNewestObservationMs() == obs2Ts
+        }
+
+        val liveLogs = db.appLogDao().getRecentLogs(50).filter { it.tag == com.weatherwidget.shared.util.StoredDataSeen.LOG_TAG }
+        assertTrue(
+            "Expected SCREEN_RELOAD trigger=live in $liveLogs",
+            liveLogs.any { it.message == "screen=fullscreen reason=stored_data_changed trigger=live" },
+        )
+
+        // 2. ~1 s later, WeatherWidgetWorker records the next charging_loop schedule (no second bump).
+        //    Overlay refresh must immediately pick up the new future countdown instead of staying "(due now)".
+        val nextScheduledMs = nowMs + 10 * 60_000L
+        com.weatherwidget.widget.CurrentTempUpdateScheduler.recordNextChargingObsMs(app, nextScheduledMs)
+        activity.refreshActiveOverlay(nowMs)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        val updatedCardTexts = collectTexts(card)
+        assertTrue(
+            "Expected future countdown after schedule pref updated, got $updatedCardTexts",
+            updatedCardTexts.any { it.contains("in 10m 0s") || it.contains("in 9m 59s") },
+        )
+
+        // 3. While paused, a StoredDataVersion bump must NOT reload until resumed (then once with trigger=resume).
+        controller.pause()
+        val obs3Ts = nowMs - 2 * 60_000L
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 45.8f,
+                    timestamp = obs3Ts,
+                    fetchedAt = nowMs + 1_000L,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.NWS.id,
+                    condition = "Clear",
+                ),
+            ),
+        )
+        com.weatherwidget.shared.util.StoredDataVersion.process.bump("test:while_paused")
+        Thread.sleep(200)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("Paused Fullscreen must not reload behind another screen", obs2Ts, activity.loadedNewestObservationMs())
+
+        controller.resume()
+        awaitCondition(timeoutMs = 5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            activity.loadedNewestObservationMs() == obs3Ts
+        }
+        val resumeLogs = db.appLogDao().getRecentLogs(50).filter { it.tag == com.weatherwidget.shared.util.StoredDataSeen.LOG_TAG }
+        assertTrue(
+            "Expected SCREEN_RELOAD trigger=resume in $resumeLogs",
+            resumeLogs.any { it.message == "screen=fullscreen reason=stored_data_changed trigger=resume" },
+        )
+    }
+
+    private fun awaitCondition(timeoutMs: Long, condition: () -> Boolean) {
+        val deadline = System.currentTimeMillis() + timeoutMs
+        while (System.currentTimeMillis() < deadline) {
+            if (condition()) return
+            Thread.sleep(20)
+        }
+        assertTrue("Condition not met within ${timeoutMs}ms", condition())
     }
 
     private fun buildFullscreenActivity(intent: Intent): org.robolectric.android.controller.ActivityController<FullscreenWidgetActivity> {

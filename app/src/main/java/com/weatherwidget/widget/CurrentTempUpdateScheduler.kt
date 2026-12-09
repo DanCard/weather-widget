@@ -36,7 +36,8 @@ object CurrentTempUpdateScheduler {
             .getLong(KEY_NEXT_CHARGING_OBS_AT_MS, 0L)
             .takeIf { it > 0L }
 
-    private fun recordNextChargingObsMs(context: Context, atMs: Long?) {
+    @VisibleForTesting
+    internal fun recordNextChargingObsMs(context: Context, atMs: Long?) {
         val editor = com.weatherwidget.util.SharedPreferencesUtil.getPrefs(context, SCHEDULE_PREFS).edit()
         if (atMs != null && atMs > 0L) editor.putLong(KEY_NEXT_CHARGING_OBS_AT_MS, atMs) else editor.remove(KEY_NEXT_CHARGING_OBS_AT_MS)
         editor.apply()

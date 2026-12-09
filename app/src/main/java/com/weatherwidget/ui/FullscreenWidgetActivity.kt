@@ -24,7 +24,9 @@ import androidx.activity.OnBackPressedCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.content.ContextCompat
 import androidx.core.view.doOnLayout
+import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.lifecycleScope
+import androidx.lifecycle.repeatOnLifecycle
 import com.weatherwidget.R
 import com.weatherwidget.data.local.AppLogDao
 import com.weatherwidget.data.local.ForecastEntity
@@ -86,6 +88,7 @@ import com.weatherwidget.shared.util.HeaderContent
 import com.weatherwidget.shared.util.HeaderTapRouting
 import com.weatherwidget.shared.util.NoHourlyChecker
 import com.weatherwidget.shared.util.PreferredSourceHome
+import com.weatherwidget.shared.util.StoredDataSeen
 import com.weatherwidget.shared.util.WeatherTimeUtils
 import com.weatherwidget.util.NavigationUtils
 import com.weatherwidget.util.WeatherIconMapper
@@ -252,6 +255,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     }
 
     private var loaded: LoadedData? = null
+    private val dataSeen = StoredDataSeen()
     private var loadJob: Job? = null
     private var renderJob: Job? = null
     private var minuteTickJob: Job? = null
@@ -307,6 +311,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             },
         )
         graphView.doOnLayout { loadData() }
+        watchStoredData()
     }
 
     override fun onResume() {
@@ -315,8 +320,41 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         val sourceChanged = syncDisplaySourceFromPrefs(reloadIfChanged = false)
         maybeFollowDeviceLocation()
         startMinuteTicker()
-        if ((loaded != null || sourceChanged) && graphView.width > 0) {
+        if (activeOverlay == ActiveOverlay.FETCH_DOT_AGE || activeOverlay == ActiveOverlay.HEADER_SOURCE_SCHEDULE) {
+            startSecondTicker()
+        }
+        val hadLoaded = loaded != null
+        if ((hadLoaded || sourceChanged) && graphView.width > 0) {
+            if (hadLoaded && dataSeen.changedSinceLoad()) {
+                val msg = StoredDataSeen.logMessage("fullscreen", StoredDataSeen.Trigger.RESUME)
+                lifecycleScope.launch(Dispatchers.IO) {
+                    appLogDao.log(StoredDataSeen.LOG_TAG, msg, "INFO")
+                }
+            }
             loadData()
+        }
+    }
+
+    /**
+     * Reloads while RESUMED whenever a background fetch (observations, forecasts, radar, daily
+     * history) writes to SQLite and bumps `StoredDataVersion`. Fold 4 2026-12-09: `charging_loop`
+     * ran on time at 07:26:05, 07:36:07, and 07:46:10 while Fullscreen stayed open, but Fullscreen
+     * kept rendering its pre-fetch observations and `(due now)` schedule until killed.
+     */
+    private fun watchStoredData() {
+        lifecycleScope.launch {
+            repeatOnLifecycle(Lifecycle.State.RESUMED) {
+                dataSeen.reloads().collect { trigger ->
+                    withContext(Dispatchers.IO) {
+                        appLogDao.log(
+                            StoredDataSeen.LOG_TAG,
+                            StoredDataSeen.logMessage("fullscreen", trigger),
+                            "INFO",
+                        )
+                    }
+                    loadData()
+                }
+            }
         }
     }
 
@@ -663,6 +701,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     }
 
     internal fun loadData(requestedHistoryBackHours: Int? = null) {
+        dataSeen.markLoaded() // before any read: a write landing mid-load still triggers a follow-up reload
         loadJob?.cancel()
         loadJob = lifecycleScope.launch {
             val db = WeatherDatabase.getDatabase(this@FullscreenWidgetActivity)
@@ -1970,7 +2009,12 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         }
     }
 
-    private fun refreshActiveOverlay(nowMs: Long) {
+    @androidx.annotation.VisibleForTesting
+    internal fun loadedNewestObservationMs(): Long? =
+        loaded?.observations?.maxOfOrNull { it.timestamp }
+
+    @androidx.annotation.VisibleForTesting
+    internal fun refreshActiveOverlay(nowMs: Long) {
         val data = loaded ?: run {
             floatingCard.visibility = View.GONE
             return
@@ -2033,12 +2077,13 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     right = ageTarget.bounds.right.roundToInt(),
                     bottom = ageTarget.bounds.bottom.roundToInt(),
                 )
+                val liveSchedule = AndroidFetchScheduleReader.refreshLight(this, widgetStateManager, data.schedule, nowMs)
                 FullscreenOverlayCardBuilder.showAgeExplanationCard(
                     context = this,
                     card = floatingCard,
                     container = graphContainer,
                     details = details,
-                    schedule = data.schedule,
+                    schedule = liveSchedule,
                     anchor = anchor,
                     nowMs = nowMs,
                 )
@@ -2050,6 +2095,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     data.hourlyRows.maxOfOrNull { it.fetchedAt } ?: 0L,
                     data.weatherByDate.values.maxOfOrNull { it.fetchedAt } ?: 0L,
                 ).takeIf { it > 0L }
+                val liveSchedule = AndroidFetchScheduleReader.refreshLight(this, widgetStateManager, data.schedule, nowMs)
                 FullscreenOverlayCardBuilder.showSourceScheduleCard(
                     context = this,
                     card = floatingCard,
@@ -2057,7 +2103,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     source = data.source,
                     lastObservationFetchedAtMs = lastObsMs,
                     lastForecastFetchedAtMs = lastForecastMs,
-                    schedule = data.schedule,
+                    schedule = liveSchedule,
                     canSwitchSource = widgetStateManager.getVisibleSourcesOrder().size > 1,
                     nowMs = nowMs,
                 )
