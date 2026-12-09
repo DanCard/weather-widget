@@ -272,7 +272,8 @@ observation fetch time with a live second-accurate countdown read from the daemo
 forecast-delta label (`+1.2 from forecast`) opens `ForecastDeltaPopup` built from shared
 `ForecastDeltaLabel.deltaDetails` showing the observed-minus-forecast subtraction, observation time,
 source/actuals providers, and any newer-run anchor note; all three share one mutually exclusive hover
-target (`TemperatureGraphHover` / `TemperatureOverlayLogic`) and `NowDotPopupPositioner`
+target (`TemperatureGraphHover` / `TemperatureOverlayLogic`) and `NowDotPopupPositioner`, and
+Android's `FullscreenWidgetActivity` mirrors all three targets on tap via `FullscreenOverlayCardBuilder`
 (`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`,
 `plans/261209-forecast-delta-bug-and-hover-explanation.md`).
 

@@ -15,6 +15,7 @@ import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.StationType
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.graph.ForecastDeltaLabel
 import com.weatherwidget.shared.graph.GraphPopupPositioner
 import com.weatherwidget.shared.graph.TemperatureOverlayLogic
 import com.weatherwidget.shared.observations.ObservationOrigin
@@ -105,6 +106,55 @@ internal object FullscreenOverlayCardBuilder {
         }
         if (nextFetchNote != null) {
             card.addView(lineText(context, nextFetchNote, 11.5f, Color.parseColor("#FF93D5FF"), bold = true, topMarginDp = 3f, density = density))
+        }
+        card.addView(lineText(context, body, 11.5f, Color.parseColor("#FFCCCCCC"), topMarginDp = 5f, density = density))
+
+        positionBesideAnchor(card, container, anchor, (PREFERRED_AGE_WIDTH_DP * density).toInt(), density)
+    }
+
+    fun showForecastDeltaCard(
+        context: Context,
+        card: LinearLayout,
+        container: ViewGroup,
+        details: ForecastDeltaLabel.DeltaDetails,
+        anchor: GraphPopupPositioner.RectPx,
+        accentColorArgb: Int? = null,
+    ) {
+        card.removeAllViews()
+        val density = context.resources.displayMetrics.density
+
+        val title = context.getString(R.string.forecast_delta_title, details.deltaLabel)
+        val calculation = context.getString(
+            R.string.forecast_delta_calculation,
+            details.observedTempText,
+            details.forecastTempText,
+            details.calculationDeltaText,
+        )
+        val sourceClause = if (details.forecastSourceName == details.actualsSourceName) {
+            context.getString(R.string.forecast_delta_source_same, details.forecastSourceName)
+        } else {
+            context.getString(
+                R.string.forecast_delta_source_diff,
+                details.forecastSourceName,
+                details.actualsSourceName,
+            )
+        }
+        val contextNote = if (details.observedTimeText != null) {
+            context.getString(R.string.forecast_delta_context_at, details.observedTimeText, sourceClause)
+        } else {
+            sourceClause
+        }
+        val anchorNote = details.forecastAnchorTimeText?.let { anchorTime ->
+            context.getString(R.string.forecast_delta_anchor_note, anchorTime)
+        }
+        val body = context.getString(R.string.forecast_delta_body)
+        val calcColor = accentColorArgb ?: Color.parseColor("#FF93D5FF")
+
+        card.addView(lineText(context, title, 13f, Color.WHITE, bold = true))
+        card.addView(lineText(context, calculation, 12f, calcColor, bold = true, topMarginDp = 4f, density = density))
+        card.addView(lineText(context, contextNote, 11.5f, Color.parseColor("#FFD6DBE2"), topMarginDp = 3f, density = density))
+        if (anchorNote != null) {
+            card.addView(lineText(context, anchorNote, 11.5f, Color.parseColor("#FFFFD180"), bold = true, topMarginDp = 3f, density = density))
         }
         card.addView(lineText(context, body, 11.5f, Color.parseColor("#FFCCCCCC"), topMarginDp = 5f, density = density))
 

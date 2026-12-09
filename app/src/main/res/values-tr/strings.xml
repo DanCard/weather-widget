@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">Sonraki: —</string>
     <string name="schedule_last">Son: %1$s</string>
     <string name="schedule_switch_hint">Kaynağı değiştirmek için dokunun</string>
+    <string name="forecast_delta_title">Tahmin farkı: %1$s</string>
+    <string name="forecast_delta_calculation">Gözlenen %1$s − Tahmin %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s tahmini ve gözlemler</string>
+    <string name="forecast_delta_source_diff">%1$s tahmini ve %2$s gözlemleri</string>
+    <string name="forecast_delta_context_at">%1$s itibariyle · %2$s</string>
+    <string name="forecast_delta_anchor_note">Tahmin daha yeni %1$s çalıştırmasına bağlandı (önceki çalıştırma çelişiyordu)</string>
+    <string name="forecast_delta_body">Gözlem zamanındaki harmanlanmış gözlenen sıcaklık (pembe nokta) ile saatlik tahmin (beyaz kesikli çizgi) arasındaki fark. Gölgeli gelecek eğrisi tahmini bu miktar kadar kaydırır.</string>
 </resources>

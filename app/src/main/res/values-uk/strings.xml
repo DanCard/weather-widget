@@ -596,4 +596,11 @@
     <string name="schedule_next_unknown">Далі: —</string>
     <string name="schedule_last">Останнє: %1$s</string>
     <string name="schedule_switch_hint">Торкніться джерела, щоб змінити</string>
+    <string name="forecast_delta_title">Відхилення від прогнозу: %1$s</string>
+    <string name="forecast_delta_calculation">Спостереження %1$s − Прогноз %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">Прогноз %1$s проти спостережень</string>
+    <string name="forecast_delta_source_diff">Прогноз %1$s проти спостережень %2$s</string>
+    <string name="forecast_delta_context_at">О %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Прогноз привʼязано до новішого випуску %1$s (попередній йому суперечив)</string>
+    <string name="forecast_delta_body">Різниця між змішаною фактичною температурою (рожева точка) та інтерпольованим погодинним прогнозом (біла пунктирна лінія) на час спостереження. Затінена майбутня крива зміщує прогноз на цю величину.</string>
 </resources>

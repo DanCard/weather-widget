@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">次回: —</string>
     <string name="schedule_last">前回: %1$s</string>
     <string name="schedule_switch_hint">ソースをタップして切り替え</string>
+    <string name="forecast_delta_title">予報との差: %1$s</string>
+    <string name="forecast_delta_calculation">観測 %1$s − 予報 %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s の予報と観測</string>
+    <string name="forecast_delta_source_diff">%1$s の予報 vs %2$s の観測</string>
+    <string name="forecast_delta_context_at">%1$s 時点 · %2$s</string>
+    <string name="forecast_delta_anchor_note">新しい %1$s の予報ランを基準にしています（前回の予報と矛盾したため）</string>
+    <string name="forecast_delta_body">観測時刻におけるブレンド観測気温（ピンクの点）と補間された1時間ごとの予報（白い破線）の差です。今後の網掛け曲線はこの分だけ予報をずらしています。</string>
 </resources>

@@ -128,6 +128,7 @@ data class ForecastDeltaDebug(
     val box: RectF?,
     val centerX: Float?,
     val baselineY: Float?,
+    val colorArgb: Int? = null,
 ) {
     /**
      * "drawn", "no_delta", "fetch_dot_offscreen", "no_current_temp", "too_few_hours",

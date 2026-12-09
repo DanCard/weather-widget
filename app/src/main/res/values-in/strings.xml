@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">Berikutnya: —</string>
     <string name="schedule_last">Terakhir: %1$s</string>
     <string name="schedule_switch_hint">Ketuk sumber untuk mengganti</string>
+    <string name="forecast_delta_title">Selisih prakiraan: %1$s</string>
+    <string name="forecast_delta_calculation">Teramati %1$s − Prakiraan %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">Prakiraan %1$s vs pengamatan</string>
+    <string name="forecast_delta_source_diff">Prakiraan %1$s vs pengamatan %2$s</string>
+    <string name="forecast_delta_context_at">Pukul %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Prakiraan ditambatkan ke pembaruan %1$s yang lebih baru (pembaruan sebelumnya bertentangan)</string>
+    <string name="forecast_delta_body">Selisih antara suhu pengamatan gabungan (titik merah muda) dan prakiraan per jam hasil interpolasi (garis putus-putus putih) pada waktu pengamatan. Kurva masa depan berbayang menggeser prakiraan sebesar nilai ini.</string>
 </resources>

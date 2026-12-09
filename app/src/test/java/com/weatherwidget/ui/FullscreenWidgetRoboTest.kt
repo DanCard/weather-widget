@@ -176,6 +176,31 @@ class FullscreenWidgetRoboTest {
         assertTrue("expected source title in $schedTexts", schedTexts.any { it.contains("NWS") })
         assertTrue("expected obs countdown in $schedTexts", schedTexts.any { it.contains("4m 12s") })
         assertTrue("expected forecast countdown in $schedTexts", schedTexts.any { it.contains("1h 0m 0s") })
+
+        // 4. Forecast delta explanation card
+        val deltaDetails = com.weatherwidget.shared.graph.ForecastDeltaLabel.deltaDetails(
+            deltaF = -0.5f,
+            observedTempF = 55.5f,
+            forecastTempF = 56.0f,
+            observedAtMs = nowMs - 15 * 60_000L,
+            forecastSourceName = "Tomorrow.io",
+            actualsSourceName = "NWS",
+            useCelsius = false,
+            forecastAnchorTimeMs = nowMs + 45 * 60_000L,
+        )!!
+        FullscreenOverlayCardBuilder.showForecastDeltaCard(
+            context = app,
+            card = card,
+            container = container,
+            details = deltaDetails,
+            anchor = anchor,
+            accentColorArgb = 0xFF6BC5E8.toInt(),
+        )
+        val deltaTexts = collectTexts(card)
+        assertTrue("expected delta title in $deltaTexts", deltaTexts.any { it.contains("Forecast delta: -0.5°") })
+        assertTrue("expected delta calculation in $deltaTexts", deltaTexts.any { it.contains("Observed 55.5° \u2212 Forecast 56.0° = -0.5°") })
+        assertTrue("expected source context in $deltaTexts", deltaTexts.any { it.contains("Tomorrow.io forecast vs NWS observations") })
+        assertTrue("expected anchor note in $deltaTexts", deltaTexts.any { it.contains("anchored to newer") })
     }
 
     @Test
@@ -549,6 +574,98 @@ class FullscreenWidgetRoboTest {
             "Expected SCREEN_RELOAD trigger=resume in $resumeLogs",
             resumeLogs.any { it.message == "screen=fullscreen reason=stored_data_changed trigger=resume" },
         )
+    }
+
+    @Test
+    fun `tapping forecast delta label in FullscreenWidgetActivity opens explanation card instead of zooming`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val nowMs = System.currentTimeMillis()
+        val hourMs = (nowMs / 3_600_000L) * 3_600_000L
+        val obsTs = nowMs - 10 * 60_000L
+
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.NWS)
+
+        // Flat 60.0° forecast and 59.5° observation -> deterministic -0.5 from forecast label.
+        val hourlyRows = (-12..24).map { offset ->
+            com.weatherwidget.data.local.HourlyForecastEntity(
+                dateTime = hourMs + offset * 3_600_000L,
+                locationLat = lat,
+                locationLon = lon,
+                temperature = 60.0f,
+                condition = "Clear",
+                source = WeatherSource.NWS.id,
+                timestampToGroupPredictions = 1L,
+                fetchedAt = hourMs - 13 * 3_600_000L,
+            )
+        }
+        db.hourlyForecastDao().insertAll(hourlyRows)
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 59.5f,
+                    timestamp = obsTs,
+                    fetchedAt = nowMs - 2 * 60_000L,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.NWS.id,
+                    condition = "Clear",
+                ),
+            ),
+        )
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                app,
+                appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                viewMode = com.weatherwidget.widget.ViewMode.TEMPERATURE,
+                source = WeatherSource.NWS,
+                zoomStage = com.weatherwidget.shared.graph.ZoomStage.NARROW,
+            ),
+        )
+        val activity = controller.get()
+        activity.appLogDao = db.appLogDao()
+        controller.create().start().resume().visible()
+
+        // Give the graph container real pixel dimensions (Fold-4 inner screen size) so renderTemperatureView draws.
+        val root = activity.findViewById<View>(android.R.id.content)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 1080, 1400)
+
+        awaitCondition(timeoutMs = 5_000L) {
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            activity.forecastDeltaBounds() != null
+        }
+
+        val bounds = requireNotNull(activity.forecastDeltaBounds())
+        val initialZoom = activity.currentZoomFactor()
+        val card = activity.findViewById<LinearLayout>(R.id.fullscreen_floating_card)
+        assertEquals(View.GONE, card.visibility)
+
+        // Tap directly on "-0.5 from forecast": explanation card opens and zoom stays unchanged.
+        activity.onTap((bounds.left + bounds.right) / 2f, (bounds.top + bounds.bottom) / 2f)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals("Tapping delta label must not cycle hourly zoom", initialZoom, activity.currentZoomFactor(), 0.0001f)
+        assertEquals(View.VISIBLE, card.visibility)
+        val texts = collectTexts(card)
+        assertTrue("Expected delta title in $texts", texts.any { it.contains("Forecast delta: -0.5°") })
+        assertTrue("Expected calculation in $texts", texts.any { it.contains("Observed 59.5° \u2212 Forecast 60.0° = -0.5°") })
+
+        // Tap the label again: dismisses the card without zooming.
+        activity.onTap((bounds.left + bounds.right) / 2f, (bounds.top + bounds.bottom) / 2f)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, card.visibility)
+        assertEquals(initialZoom, activity.currentZoomFactor(), 0.0001f)
     }
 
     private fun awaitCondition(timeoutMs: Long, condition: () -> Boolean) {

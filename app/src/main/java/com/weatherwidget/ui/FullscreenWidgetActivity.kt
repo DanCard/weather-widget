@@ -56,6 +56,7 @@ import com.weatherwidget.shared.actuals.TodayColumnOverlayContentResolver
 import com.weatherwidget.shared.graph.DailyLayoutConstants
 import com.weatherwidget.shared.graph.DominantStationLabel
 import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.graph.ForecastDeltaLabel
 import com.weatherwidget.shared.graph.GraphPopupPositioner
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.HourlyZoomCurve
@@ -75,6 +76,7 @@ import com.weatherwidget.shared.months.MonthsZoomAction
 import com.weatherwidget.shared.months.MonthsZoomController
 import com.weatherwidget.shared.months.SourceDepth
 import com.weatherwidget.shared.nowcast.NowcastDisplay
+import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.radar.RadarFrameRow
 import com.weatherwidget.shared.radar.RadarRain
 import com.weatherwidget.shared.ui.InteractiveWeatherController
@@ -99,6 +101,7 @@ import com.weatherwidget.widget.CloudCoverGraphRenderer
 import com.weatherwidget.widget.CurrentTempRun
 import com.weatherwidget.widget.DailyForecastGraphRenderer
 import com.weatherwidget.widget.FetchDotDebug
+import com.weatherwidget.widget.ForecastDeltaDebug
 import com.weatherwidget.widget.GpsResampler
 import com.weatherwidget.widget.GraphFailureWatermarkRenderer
 import com.weatherwidget.widget.HourlyForecastLoader
@@ -218,6 +221,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         NONE,
         NOW_DOT_STATIONS,
         FETCH_DOT_AGE,
+        FORECAST_DELTA,
         HEADER_SOURCE_SCHEDULE,
     }
 
@@ -278,6 +282,9 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
     private var nowDotTarget: TemperatureOverlayLogic.DotGeometry? = null
     private var fetchDotAgeTarget: TemperatureOverlayLogic.AgeLabelGeometry? = null
+    private var forecastDeltaTarget: TemperatureOverlayLogic.DeltaLabelGeometry? = null
+    private var forecastDeltaColorArgb: Int? = null
+    private var tempCurrent: CurrentTempRun.Result? = null
     private var tempBreakdowns: List<BlendBreakdown> = emptyList()
     private var tempDominant: DominantBlend? = null
 
@@ -1300,6 +1307,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         data class TempRenderOut(
             val bitmap: Bitmap,
             val fetchDot: FetchDotDebug?,
+            val forecastDelta: ForecastDeltaDebug?,
             val breakdowns: List<BlendBreakdown>,
             val dominant: DominantBlend?,
         )
@@ -1326,6 +1334,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 )
             }
             var dotDebug: FetchDotDebug? = null
+            var deltaDebug: ForecastDeltaDebug? = null
             val bmp = TemperatureGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
                 hours = built.hours,
@@ -1338,6 +1347,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 lastObservedTemp = current.observedTemp ?: current.displayTemp,
                 numColumns = dailyColumnsCount(),
                 onFetchDotResolved = { dotDebug = it },
+                onForecastDeltaPlaced = { deltaDebug = it },
                 showErrorWatermark = watermark != null,
                 errorSourceLabel = watermark?.sourceLabel,
                 errorCode = watermark?.code,
@@ -1349,9 +1359,10 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 headerBandBottomPx = 0f,
                 hasHeaderOverlay = false,
             )
-            TempRenderOut(bmp, dotDebug, built.breakdowns, built.dominantStation)
+            TempRenderOut(bmp, dotDebug, deltaDebug, built.breakdowns, built.dominantStation)
         }
         if (state != s) return
+        tempCurrent = current
         tempBreakdowns = out.breakdowns
         tempDominant = out.dominant
         val dbg = out.fetchDot
@@ -1369,6 +1380,16 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         } else {
             null
         }
+        val deltaDbg = out.forecastDelta
+        forecastDeltaTarget = if (deltaDbg != null && deltaDbg.reason == "drawn" && deltaDbg.box != null) {
+            val r = deltaDbg.box
+            TemperatureOverlayLogic.DeltaLabelGeometry(
+                bounds = GraphRect(r.left, r.top, r.right, r.bottom),
+            )
+        } else {
+            null
+        }
+        forecastDeltaColorArgb = deltaDbg?.colorArgb
         errorPillRect = computeErrorPillRect(watermark, w, h)
         graphView.showBitmap(out.bitmap)
         updateHourlyEmptyNotice(data, s, now)
@@ -1736,6 +1757,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 dotSlopPx = TemperatureOverlayLogic.TOUCH_DOT_SLOP_DP * density,
                 ageSlopPx = TemperatureOverlayLogic.TOUCH_AGE_SLOP_DP * density,
                 preferNearestOnOverlap = true,
+                delta = forecastDeltaTarget,
+                deltaSlopPx = TemperatureOverlayLogic.TOUCH_DELTA_SLOP_DP * density,
             )
             when (hit) {
                 TemperatureOverlayLogic.Target.NOW_DOT -> {
@@ -1748,7 +1771,11 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     setActiveOverlay(next)
                     return
                 }
-                TemperatureOverlayLogic.Target.FORECAST_DELTA -> Unit
+                TemperatureOverlayLogic.Target.FORECAST_DELTA -> {
+                    val next = if (activeOverlay == ActiveOverlay.FORECAST_DELTA) ActiveOverlay.NONE else ActiveOverlay.FORECAST_DELTA
+                    setActiveOverlay(next)
+                    return
+                }
                 TemperatureOverlayLogic.Target.NONE -> {
                     if (activeOverlay != ActiveOverlay.NONE) {
                         dismissOverlay()
@@ -2015,6 +2042,12 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         loaded?.observations?.maxOfOrNull { it.timestamp }
 
     @androidx.annotation.VisibleForTesting
+    internal fun forecastDeltaBounds(): GraphRect? = forecastDeltaTarget?.bounds
+
+    @androidx.annotation.VisibleForTesting
+    internal fun currentZoomFactor(): Float = state.zoomFactor
+
+    @androidx.annotation.VisibleForTesting
     internal fun refreshActiveOverlay(nowMs: Long) {
         val data = loaded ?: run {
             floatingCard.visibility = View.GONE
@@ -2087,6 +2120,53 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     schedule = liveSchedule,
                     anchor = anchor,
                     nowMs = nowMs,
+                )
+            }
+            ActiveOverlay.FORECAST_DELTA -> {
+                val deltaTarget = forecastDeltaTarget ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val cur = tempCurrent ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val deltaF = cur.appliedDelta ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val obsTempF = cur.observedTemp ?: cur.displayTemp ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val forecastTempF = cur.forecastTempAtObservation ?: (obsTempF - deltaF)
+                val actualsSource = WeatherSource.fromId(ActualsProviderResolver.providerIdFor(data.source))
+                val details = ForecastDeltaLabel.deltaDetails(
+                    deltaF = deltaF,
+                    observedTempF = obsTempF,
+                    forecastTempF = forecastTempF,
+                    observedAtMs = cur.observedAt,
+                    forecastSourceName = data.source.displayName,
+                    actualsSourceName = actualsSource.displayName,
+                    useCelsius = widgetStateManager.useCelsius(),
+                    forecastAnchorTimeMs = cur.forecastAnchorTimeMs ?: cur.observedAt,
+                ) ?: run {
+                    dismissOverlay()
+                    return
+                }
+                val anchor = GraphPopupPositioner.RectPx(
+                    left = deltaTarget.bounds.left.roundToInt(),
+                    top = deltaTarget.bounds.top.roundToInt(),
+                    right = deltaTarget.bounds.right.roundToInt(),
+                    bottom = deltaTarget.bounds.bottom.roundToInt(),
+                )
+                FullscreenOverlayCardBuilder.showForecastDeltaCard(
+                    context = this,
+                    card = floatingCard,
+                    container = graphContainer,
+                    details = details,
+                    anchor = anchor,
+                    accentColorArgb = forecastDeltaColorArgb,
                 )
             }
             ActiveOverlay.HEADER_SOURCE_SCHEDULE -> {

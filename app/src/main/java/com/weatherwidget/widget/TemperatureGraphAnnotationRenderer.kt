@@ -389,13 +389,14 @@ internal object TemperatureGraphAnnotationRenderer {
 
         input.onForecastDeltaPlaced?.invoke(
             ForecastDeltaDebug(
-                outcome = ForecastDeltaLabel.Outcome(reason, valueText, suffix),
+                outcome = ForecastDeltaLabel.Outcome(reason, valueText, suffix, box = placement?.box),
                 text = placement?.text ?: valueText?.let { it + suffix },
                 valueTextSizePx = basePaint.textSize,
                 suffixTextSizePx = suffixPaint.textSize,
                 box = placement?.box?.toRectF(),
                 centerX = placement?.centerX,
                 baselineY = placement?.baselineY,
+                colorArgb = placement?.colorArgb,
             ),
         )
         if (Log.isLoggable(TAG, Log.VERBOSE)) {

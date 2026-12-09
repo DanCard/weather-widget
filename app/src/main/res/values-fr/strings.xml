@@ -596,4 +596,11 @@
     <string name="schedule_next_unknown">Prochain : —</string>
     <string name="schedule_last">Dernier : %1$s</string>
     <string name="schedule_switch_hint">Touchez la source pour changer</string>
+    <string name="forecast_delta_title">Écart de prévision : %1$s</string>
+    <string name="forecast_delta_calculation">Observé %1$s − Prévision %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">Prévision %1$s vs observations</string>
+    <string name="forecast_delta_source_diff">Prévision %1$s vs observations %2$s</string>
+    <string name="forecast_delta_context_at">À %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Prévision ancrée sur la sortie plus récente de %1$s (la précédente la contredisait)</string>
+    <string name="forecast_delta_body">Différence entre la température observée fusionnée (point rose) et la prévision horaire interpolée (ligne blanche en pointillés) à l\'heure d\'observation. La courbe future ombrée décale la prévision de cette valeur.</string>
 </resources>

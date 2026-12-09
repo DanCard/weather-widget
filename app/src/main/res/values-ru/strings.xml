@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">Далее: —</string>
     <string name="schedule_last">Последнее: %1$s</string>
     <string name="schedule_switch_hint">Нажмите на источник для смены</string>
+    <string name="forecast_delta_title">Отклонение от прогноза: %1$s</string>
+    <string name="forecast_delta_calculation">Факт %1$s − Прогноз %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">Прогноз %1$s против наблюдений</string>
+    <string name="forecast_delta_source_diff">Прогноз %1$s против наблюдений %2$s</string>
+    <string name="forecast_delta_context_at">В %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Прогноз привязан к более новому выпуску %1$s (предыдущий ему противоречил)</string>
+    <string name="forecast_delta_body">Разница между смешанной фактической температурой (розовая точка) и интерполированным почасовым прогнозом (белая пунктирная линия) в момент наблюдения. Затенённая будущая кривая смещает прогноз на эту величину.</string>
 </resources>

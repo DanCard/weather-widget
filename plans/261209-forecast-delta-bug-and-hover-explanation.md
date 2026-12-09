@@ -4,6 +4,8 @@
 
 1. `Desktop: Take a screenshot: -1.0 from forecast.  When I hover over that I want an explanation.  I think it is wrong, so maybe there is a bug.`
 2. `proceed`
+3. `commit and push`
+4. `Fold-4, when I touch the text "-0.5 from forecast" , the hourly graph zoom changes.  I was hoping instead the popup text would appear.`
 
 ## Evidence
 

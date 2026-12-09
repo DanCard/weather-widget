@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">ถัดไป: —</string>
     <string name="schedule_last">ล่าสุด: %1$s</string>
     <string name="schedule_switch_hint">แตะแหล่งข้อมูลเพื่อสลับ</string>
+    <string name="forecast_delta_title">ส่วนต่างจากพยากรณ์: %1$s</string>
+    <string name="forecast_delta_calculation">วัดได้ %1$s − พยากรณ์ %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">พยากรณ์ %1$s เทียบกับค่าที่วัดได้</string>
+    <string name="forecast_delta_source_diff">พยากรณ์ %1$s เทียบกับค่าที่วัดได้ %2$s</string>
+    <string name="forecast_delta_context_at">เวลา %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">ยึดพยากรณ์กับรอบ %1$s ที่ใหม่กว่า (รอบก่อนขัดแย้งกัน)</string>
+    <string name="forecast_delta_body">ความแตกต่างระหว่างอุณหภูมิที่วัดได้แบบผสม (จุดสีชมพู) และพยากรณ์รายชั่วโมงที่ประมาณค่า (เส้นประสีขาว) ณ เวลาที่วัด เส้นโค้งอนาคตแบบแรเงาจะเลื่อนพยากรณ์ตามค่านี้</string>
 </resources>

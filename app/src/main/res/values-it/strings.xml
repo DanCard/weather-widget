@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">Prossimo: —</string>
     <string name="schedule_last">Ultimo: %1$s</string>
     <string name="schedule_switch_hint">Tocca la fonte per cambiare</string>
+    <string name="forecast_delta_title">Scarto dalla previsione: %1$s</string>
+    <string name="forecast_delta_calculation">Osservato %1$s − Previsione %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">Previsione %1$s vs osservazioni</string>
+    <string name="forecast_delta_source_diff">Previsione %1$s vs osservazioni %2$s</string>
+    <string name="forecast_delta_context_at">Alle %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Previsione ancorata al run più recente delle %1$s (il run precedente lo contraddiceva)</string>
+    <string name="forecast_delta_body">Differenza tra la temperatura osservata combinata (punto rosa) e la previsione oraria interpolata (linea bianca tratteggiata) al momento dell\'osservazione. La curva futura ombreggiata sposta la previsione di questo valore.</string>
 </resources>

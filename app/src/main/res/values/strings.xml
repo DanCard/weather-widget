@@ -634,4 +634,11 @@
     <string name="schedule_next_unknown">Next: —</string>
     <string name="schedule_last">Last: %1$s</string>
     <string name="schedule_switch_hint">Tap source pill to switch source</string>
+    <string name="forecast_delta_title">Forecast delta: %1$s</string>
+    <string name="forecast_delta_calculation">Observed %1$s − Forecast %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s forecast vs observations</string>
+    <string name="forecast_delta_source_diff">%1$s forecast vs %2$s observations</string>
+    <string name="forecast_delta_context_at">At %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Forecast anchored to newer %1$s run (earlier run contradicted it)</string>
+    <string name="forecast_delta_body">Difference between the blended observed temperature (pink dot) and the interpolated hourly forecast (white dashed line) at the observation time. The shaded future curve shifts the forecast by this amount.</string>
 </resources>

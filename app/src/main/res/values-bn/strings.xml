@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">পরবর্তী: —</string>
     <string name="schedule_last">শেষ: %1$s</string>
     <string name="schedule_switch_hint">উৎস বদলাতে ট্যাপ করুন</string>
+    <string name="forecast_delta_title">পূর্বাভাসের পার্থক্য: %1$s</string>
+    <string name="forecast_delta_calculation">পর্যবেক্ষিত %1$s − পূর্বাভাস %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s পূর্বাভাস বনাম পর্যবেক্ষণ</string>
+    <string name="forecast_delta_source_diff">%1$s পূর্বাভাস বনাম %2$s পর্যবেক্ষণ</string>
+    <string name="forecast_delta_context_at">%1$s সময়ে · %2$s</string>
+    <string name="forecast_delta_anchor_note">নতুন %1$s রানের সাথে যুক্ত (আগের রান এর সাথে অসঙ্গতিপূর্ণ ছিল)</string>
+    <string name="forecast_delta_body">পর্যবেক্ষণের সময়ে মিশ্রিত পর্যবেক্ষিত তাপমাত্রা (গোলাপি বিন্দু) এবং ঘণ্টাভিত্তিক পূর্বাভাসের (সাদা ড্যাশ রেখা) পার্থক্য। ছায়াযুক্ত ভবিষ্যৎ রেখাটি পূর্বাভাসকে এই পরিমাণে সরিয়ে দেয়।</string>
 </resources>

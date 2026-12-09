@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">Tiếp theo: —</string>
     <string name="schedule_last">Gần nhất: %1$s</string>
     <string name="schedule_switch_hint">Chạm vào nguồn để chuyển</string>
+    <string name="forecast_delta_title">Chênh lệch dự báo: %1$s</string>
+    <string name="forecast_delta_calculation">Quan trắc %1$s − Dự báo %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">Dự báo %1$s so với quan trắc</string>
+    <string name="forecast_delta_source_diff">Dự báo %1$s so với quan trắc %2$s</string>
+    <string name="forecast_delta_context_at">Lúc %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Dự báo neo theo bản cập nhật mới hơn %1$s (bản trước trái ngược)</string>
+    <string name="forecast_delta_body">Chênh lệch giữa nhiệt độ quan trắc tổng hợp (chấm hồng) và dự báo theo giờ nội suy (đường nét đứt trắng) tại thời điểm quan trắc. Đường cong tương lai đổ bóng dịch chuyển dự báo theo mức này.</string>
 </resources>

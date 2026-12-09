@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">Nächster: —</string>
     <string name="schedule_last">Zuletzt: %1$s</string>
     <string name="schedule_switch_hint">Quelle antippen zum Wechseln</string>
+    <string name="forecast_delta_title">Abweichung von Prognose: %1$s</string>
+    <string name="forecast_delta_calculation">Gemessen %1$s − Prognose %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s-Prognose vs. Messwerte</string>
+    <string name="forecast_delta_source_diff">%1$s-Prognose vs. %2$s-Messwerte</string>
+    <string name="forecast_delta_context_at">Um %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">Prognose am neueren %1$s-Lauf ausgerichtet (früherer Lauf widersprach ihm)</string>
+    <string name="forecast_delta_body">Unterschied zwischen der gemischten Messtemperatur (rosa Punkt) und der interpolierten Stundenprognose (weiße gestrichelte Linie) zum Messzeitpunkt. Die schattierte Zukunftskurve verschiebt die Prognose um diesen Wert.</string>
 </resources>

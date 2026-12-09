@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">下次: —</string>
     <string name="schedule_last">上次: %1$s</string>
     <string name="schedule_switch_hint">点击来源切换数据源</string>
+    <string name="forecast_delta_title">预报偏差: %1$s</string>
+    <string name="forecast_delta_calculation">实测 %1$s − 预报 %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s 预报对比实测</string>
+    <string name="forecast_delta_source_diff">%1$s 预报对比 %2$s 实测</string>
+    <string name="forecast_delta_context_at">%1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">预报已锚定到较新的 %1$s 批次（早前批次与之矛盾）</string>
+    <string name="forecast_delta_body">观测时刻的融合实测温度（粉色圆点）与插值逐小时预报（白色虚线）之间的差值。未来阴影曲线会按此偏差平移预报。</string>
 </resources>

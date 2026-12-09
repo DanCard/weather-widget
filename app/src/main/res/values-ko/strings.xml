@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">다음: —</string>
     <string name="schedule_last">마지막: %1$s</string>
     <string name="schedule_switch_hint">소스를 탭하여 전환</string>
+    <string name="forecast_delta_title">예보 차이: %1$s</string>
+    <string name="forecast_delta_calculation">관측 %1$s − 예보 %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s 예보 대 관측</string>
+    <string name="forecast_delta_source_diff">%1$s 예보 대 %2$s 관측</string>
+    <string name="forecast_delta_context_at">%1$s 기준 · %2$s</string>
+    <string name="forecast_delta_anchor_note">새 %1$s 예보 실행에 맞춰짐(이전 실행과 상충)</string>
+    <string name="forecast_delta_body">관측 시각의 보간된 관측 기온(분홍 점)과 시간별 예보(흰색 점선) 간의 차이입니다. 음영이 진 미래 곡선은 이 차이만큼 예보를 이동합니다.</string>
 </resources>

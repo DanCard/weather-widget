@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">अगला: —</string>
     <string name="schedule_last">अंतिम: %1$s</string>
     <string name="schedule_switch_hint">स्रोत बदलने के लिए टैप करें</string>
+    <string name="forecast_delta_title">पूर्वानुमान अंतर: %1$s</string>
+    <string name="forecast_delta_calculation">अवलोकित %1$s − पूर्वानुमान %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">%1$s पूर्वानुमान बनाम अवलोकन</string>
+    <string name="forecast_delta_source_diff">%1$s पूर्वानुमान बनाम %2$s अवलोकन</string>
+    <string name="forecast_delta_context_at">%1$s पर · %2$s</string>
+    <string name="forecast_delta_anchor_note">पूर्वानुमान नए %1$s रन से जुड़ा (पिछला रन इससे विरोधाभासी था)</string>
+    <string name="forecast_delta_body">अवलोकन समय पर मिश्रित अवलोकित तापमान (गुलाबी बिंदु) और प्रति-घंटा पूर्वानुमान (सफेद डैश रेखा) के बीच का अंतर। छायांकित भविष्य वक्र पूर्वानुमान को इसी मात्रा से स्थानांतरित करता है।</string>
 </resources>

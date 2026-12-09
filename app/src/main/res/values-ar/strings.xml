@@ -611,4 +611,11 @@
     <string name="schedule_next_unknown">التالي: —</string>
     <string name="schedule_last">الأخير: %1$s</string>
     <string name="schedule_switch_hint">اضغط على المصدر للتبديل</string>
+    <string name="forecast_delta_title">فرق التوقعات: %1$s</string>
+    <string name="forecast_delta_calculation">المرصود %1$s − المتوقع %2$s = %3$s</string>
+    <string name="forecast_delta_source_same">توقعات %1$s مقابل الرصد</string>
+    <string name="forecast_delta_source_diff">توقعات %1$s مقابل رصد %2$s</string>
+    <string name="forecast_delta_context_at">الساعة %1$s · %2$s</string>
+    <string name="forecast_delta_anchor_note">تم ربط التوقع بالتحديث الأحدث %1$s (التحديث السابق تعارض معه)</string>
+    <string name="forecast_delta_body">الفرق بين درجة الحرارة المرصودة المدمجة (النقطة الوردية) والتوقع الساعي المستوفى (الخط الأبيض المتقطع) عند وقت الرصد. يقوم المنحنى المظلل المستقبلي بإزاحة التوقع بهذا المقدار.</string>
 </resources>
