@@ -585,6 +585,13 @@
     <string name="rain_paired_hours">%1$d/24 h measured</string>
     <string name="accuracy_section_temperature">Temperature</string>
     <string name="accuracy_section_rain">Rain amount</string>
+    <string name="accuracy_table_col_err">±Err</string>
+    <string name="accuracy_table_col_days">Days</string>
+    <string name="accuracy_legend_lead_label">6h prior</string>
+    <string name="accuracy_legend_lead_note">forecasts from at least 6 h before typical extremes (high by %1$s, low by %2$s)</string>
+    <string name="accuracy_legend_err_note">average absolute error, last 30 days</string>
+    <string name="accuracy_legend_bias_note">average forecast minus actual (+ = ran warm, − = ran cool)</string>
+    <string name="accuracy_legend_within_note">%% of days with both high and low within ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: off by %3$s on avg · %4$s · rain/no-rain right %5$s · %6$d rain days</string>
     <string name="rain_lean_wet">wet %1$s</string>
     <string name="rain_lean_dry">dry %1$s</string>
@@ -595,6 +602,14 @@
     <string name="rain_day_result">%1$s: actual %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: not enough measured hours (%2$d of 24)</string>
     <string name="rain_day_today">Today: scored after midnight</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Hit</string>
+    <string name="rain_legend_lead_label">1d prior</string>
+    <string name="rain_legend_lead_note">forecasts from the previous day, graded against rain gauges</string>
+    <string name="rain_legend_err_note">average absolute error on rain days, last 30 days</string>
+    <string name="rain_legend_bias_note">average forecast minus measured (+ = too wet, − = too dry)</string>
+    <string name="rain_legend_hit_note">% of days rain / no-rain matched</string>
+    <string name="rain_legend_days_note">rain days scored (needs ≥ 3 to rank)</string>
     <!-- Header settings (desktop: SettingsWindow HEADER card) -->
     <string name="header_settings_title">Header</string>
     <string name="header_rain_lookahead_description">How far ahead the rain chance in the widget header looks, in both daily and hourly views.</string>

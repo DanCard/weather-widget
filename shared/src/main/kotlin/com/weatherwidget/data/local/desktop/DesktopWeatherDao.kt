@@ -2821,7 +2821,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         db.getConnection().use { conn ->
             val sql = """
                 SELECT targetDate, dateOfPrediction, source, highTemp, lowTemp, fetchedAt,
-                    condition, precipAmountMm, isClimateNormal FROM forecasts
+                    lastConfirmedAt, condition, precipAmountMm, isClimateNormal FROM forecasts
                 WHERE ${LocationMatch.JDBC_WHERE} AND source = ? AND targetDate >= ? AND targetDate <= ?
             """.trimIndent()
             conn.prepareStatement(sql).use { stmt ->
@@ -2832,16 +2832,18 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setLong(5, endEpoch)
                 val rs = stmt.executeQuery()
                 while (rs.next()) {
+                    val fetchedAt = rs.getLong("fetchedAt")
                     result.add(DesktopForecastRow(
                         targetDate = rs.getLong("targetDate"),
                         dateOfPrediction = rs.getLong("dateOfPrediction"),
                         source = rs.getString("source"),
                         highTemp = rs.getNullableFloat("highTemp").orNullIfImplausibleTempF(),
                         lowTemp = rs.getNullableFloat("lowTemp").orNullIfImplausibleTempF(),
-                        fetchedAt = rs.getLong("fetchedAt"),
+                        fetchedAt = fetchedAt,
                         condition = rs.getString("condition"),
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         isClimateNormal = rs.getInt("isClimateNormal") == 1,
+                        lastConfirmedAt = rs.getNullableLong("lastConfirmedAt") ?: fetchedAt,
                     ))
                 }
             }

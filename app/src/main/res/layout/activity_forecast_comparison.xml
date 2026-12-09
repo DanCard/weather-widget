@@ -552,17 +552,100 @@
                     android:layout_width="wrap_content"
                     android:layout_height="wrap_content"
                     android:text="@string/forecast_accuracy_summary_title"
-                    android:textSize="16sp"
+                    android:textSize="17sp"
                     android:textColor="@color/widget_text_primary"
                     android:textStyle="bold"
                     android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:id="@+id/accuracy_temp_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/accuracy_temp_heading"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/accuracy_section_temperature"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/widget_text_secondary"
+                        android:layout_marginBottom="4dp" />
+
+                    <FrameLayout
+                        android:id="@+id/accuracy_temp_group_row"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content" />
+
+                    <LinearLayout
+                        android:id="@+id/accuracy_temp_table"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <TextView
+                        android:id="@+id/accuracy_temp_legend"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="10dp"
+                        android:lineSpacingExtra="2dp"
+                        android:textSize="14sp"
+                        android:textColor="@color/widget_text_secondary" />
+                </LinearLayout>
+
+                <LinearLayout
+                    android:id="@+id/accuracy_rain_container"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical"
+                    android:visibility="gone">
+
+                    <TextView
+                        android:id="@+id/accuracy_rain_heading"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content"
+                        android:text="@string/accuracy_section_rain"
+                        android:textSize="16sp"
+                        android:textStyle="bold"
+                        android:textColor="@color/widget_text_secondary"
+                        android:layout_marginTop="4dp"
+                        android:layout_marginBottom="4dp" />
+
+                    <LinearLayout
+                        android:id="@+id/accuracy_rain_table"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:orientation="vertical" />
+
+                    <TextView
+                        android:id="@+id/accuracy_rain_day_text"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="6dp"
+                        android:textSize="14sp"
+                        android:textColor="@color/widget_text_secondary"
+                        android:visibility="gone" />
+
+                    <TextView
+                        android:id="@+id/accuracy_rain_legend"
+                        android:layout_width="match_parent"
+                        android:layout_height="wrap_content"
+                        android:layout_marginTop="8dp"
+                        android:layout_marginBottom="6dp"
+                        android:lineSpacingExtra="2dp"
+                        android:textSize="14sp"
+                        android:textColor="@color/widget_text_secondary" />
+                </LinearLayout>
 
                 <TextView
                     android:id="@+id/accuracy_summary_text"
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
                     android:text="@string/loading_accuracy_summary"
-                    android:textSize="13sp"
+                    android:textSize="14sp"
                     android:textColor="@color/widget_text_secondary" />
 
                 <Button

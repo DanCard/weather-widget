@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">วัดได้ %1$d/24 ชม.</string>
     <string name="accuracy_section_temperature">อุณหภูมิ</string>
     <string name="accuracy_section_rain">ปริมาณฝน</string>
+    <string name="accuracy_table_col_err">±คลาด</string>
+    <string name="accuracy_table_col_days">วัน</string>
+    <string name="accuracy_legend_lead_label">ล่วงหน้า 6 ชม.</string>
+    <string name="accuracy_legend_lead_note">พยากรณ์ล่วงหน้าอย่างน้อย 6 ชม. ก่อนช่วงสูงสุด/ต่ำสุดปกติ (สูงสุดภายใน %1$s ต่ำสุดภายใน %2$s)</string>
+    <string name="accuracy_legend_err_note">ค่าคลาดเคลื่อนสัมบูรณ์เฉลี่ย 30 วันล่าสุด</string>
+    <string name="accuracy_legend_bias_note">ค่าพยากรณ์เฉลี่ยลบค่าจริง (+ = อุ่นกว่า, − = เย็นกว่า)</string>
+    <string name="accuracy_legend_within_note">%% ของวันที่ทั้งสูงสุดและต่ำสุดคลาดไม่เกิน ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: คลาดเคลื่อนเฉลี่ย %3$s · %4$s · ฝนตก/ไม่ตกถูก %5$s · %6$d วันฝนตก</string>
     <string name="rain_lean_wet">ชื้นเกิน %1$s</string>
     <string name="rain_lean_dry">แห้งเกิน %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: จริง %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: ชั่วโมงที่วัดได้ไม่พอ (%2$d จาก 24)</string>
     <string name="rain_day_today">วันนี้: ให้คะแนนหลังเที่ยงคืน</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">แม่น</string>
+    <string name="rain_legend_lead_label">ล่วงหน้า 1 วัน</string>
+    <string name="rain_legend_lead_note">พยากรณ์จากวันก่อนหน้า เทียบกับเครื่องวัดน้ำฝน</string>
+    <string name="rain_legend_err_note">ค่าคลาดเคลื่อนสัมบูรณ์เฉลี่ยในวันฝนตก 30 วันล่าสุด</string>
+    <string name="rain_legend_bias_note">ค่าพยากรณ์เฉลี่ยลบค่าที่วัดได้ (+ = มากไป, − = น้อยไป)</string>
+    <string name="rain_legend_hit_note">% ของวันที่ทายฝนตก/ไม่ตกตรงกัน</string>
+    <string name="rain_legend_days_note">วันฝนตกที่ประเมิน (ต้องมี ≥ 3 วันเพื่อจัดอันดับ)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">ส่วนหัว</string>
     <string name="header_rain_lookahead_description">ระยะเวลาล่วงหน้าที่โอกาสฝนตกในส่วนหัวของวิดเจ็ตจะตรวจสอบ ทั้งในมุมมองรายวันและรายชั่วโมง</string>

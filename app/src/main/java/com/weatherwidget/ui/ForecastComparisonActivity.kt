@@ -51,6 +51,8 @@ import com.weatherwidget.stats.AccuracyCalculator
 import com.weatherwidget.stats.RainAccuracyCalculator
 import com.weatherwidget.shared.stats.RainAccuracyReport
 import com.weatherwidget.shared.stats.RainAccuracySummary
+import com.weatherwidget.shared.stats.RainAccuracyTable
+import com.weatherwidget.shared.stats.TemperatureAccuracyTable
 import com.weatherwidget.widget.EvolutionPoint
 import com.weatherwidget.widget.ForecastEvolutionRenderer
 import com.weatherwidget.widget.ViewMode
@@ -200,7 +202,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
     /** The last "All sources" rows, re-sorted in place on a header tap without reloading. */
     private var sourceCompareRows: Pair<LocalDate, List<DaySourceComparison.Row>>? = null
     /** The accuracy card's last-loaded sections; the rain day line follows [targetLocalDate] without reloading. */
-    private var temperatureSummary: CharSequence? = null
+    private var temperatureRows: List<TemperatureAccuracyTable.Row>? = null
     private var rainReport: RainAccuracyReport? = null
     private lateinit var targetDate: String
     private var targetLat: Double = 0.0
@@ -795,52 +797,15 @@ class ForecastComparisonActivity : AppCompatActivity() {
         accuracyJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
                 backfillDailyExtremesIfNeeded(lat, lon)
+                val visibleSources = effectiveVisibleSources()
                 val comparison = accuracyCalculator.calculateComparison(lat, lon, 30)
-                val enabledSources = widgetStateManager.getVisibleSourcesOrder().toSet()
-
-                val sourcesToShow = WeatherSourceOrdering.ALL_CONFIGURABLE
-                    .filter { it in enabledSources }
-                    .map { it to comparison.statsFor(it) }
-                val hasAnyData = sourcesToShow.any { (_, stats) -> (stats?.totalForecasts ?: 0) > 0 }
-
-                val summary =
-                    if (!hasAnyData) {
-                        getString(R.string.forecast_comparison_no_history_yet)
-                    } else {
-                        buildString {
-
-                            val useCelsius = widgetStateManager.useCelsius()
-                            sourcesToShow.forEachIndexed { index, (source, stats) ->
-                                if (stats != null && stats.totalForecasts > 0) {
-                                    append("${source.displayName}\n")
-                                    val highErr = com.weatherwidget.shared.util.TempUtils.displayDelta(stats.avgHighError, useCelsius)
-                                    val lowErr = com.weatherwidget.shared.util.TempUtils.displayDelta(stats.avgLowError, useCelsius)
-                                    append(getString(
-                                        R.string.accuracy_high_low_line,
-                                        "%.1f°".format(highErr) + formatBias(stats.highBias, useCelsius),
-                                        "%.1f°".format(lowErr) + formatBias(stats.lowBias, useCelsius),
-                                    ))
-                                    append("\n")
-                                    val limitDeg = if (useCelsius) 1.7 else 3.0
-                                    append(getString(
-                                        R.string.accuracy_within_line,
-                                        "%.1f°".format(limitDeg),
-                                        "%.0f%%".format(stats.percentWithin3Degrees),
-                                        stats.totalForecasts,
-                                    ))
-                                } else {
-                                    append(getString(R.string.stats_source_no_data, source.displayName))
-                                }
-                                if (index < sourcesToShow.size - 1) {
-                                    append("\n\n")
-                                }
-                            }
-                        }
-                    }
+                val rows = visibleSources
+                    .filter { it != WeatherSource.GENERIC_GAP }
+                    .map { TemperatureAccuracyTable.Row(it, comparison.statsFor(it)) }
                 // Rain is graded separately so a failure there never blanks the temperature section.
                 val rain = try {
                     rainAccuracyCalculator.report(
-                        WeatherSourceOrdering.ALL_CONFIGURABLE.filter { it in enabledSources },
+                        visibleSources.filter { it != WeatherSource.GENERIC_GAP },
                         lat,
                         lon,
                         30,
@@ -852,7 +817,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
                     null
                 }
                 withContext(Dispatchers.Main) {
-                    temperatureSummary = summary
+                    temperatureRows = rows
                     rainReport = rain
                     renderAccuracySummary()
                 }
@@ -861,16 +826,22 @@ class ForecastComparisonActivity : AppCompatActivity() {
             } catch (e: Exception) {
                 Log.e(TAG, "Error loading forecast accuracy summary", e)
                 withContext(Dispatchers.Main) {
-                    findViewById<TextView>(R.id.accuracy_summary_text).text =
-                        getString(R.string.error_loading_accuracy_summary)
+                    findViewById<View>(R.id.accuracy_temp_container).visibility = View.GONE
+                    findViewById<View>(R.id.accuracy_rain_container).visibility = View.GONE
+                    val summaryView = findViewById<TextView>(R.id.accuracy_summary_text)
+                    summaryView.visibility = View.VISIBLE
+                    summaryView.text = getString(R.string.error_loading_accuracy_summary)
                 }
             }
         }
     }
 
-    /** Temperature then Rain amount; the rain day line is the viewed date's (main thread). */
+    /** Temperature table + legend, then Rain amount table + day line + legend (main thread). */
     private fun renderAccuracySummary() {
-        val temperature = temperatureSummary ?: return
+        val rows = temperatureRows ?: return
+        val tempContainer = findViewById<View>(R.id.accuracy_temp_container)
+        val rainContainer = findViewById<View>(R.id.accuracy_rain_container)
+        val summaryView = findViewById<TextView>(R.id.accuracy_summary_text)
         val text = android.text.SpannableStringBuilder()
         fun header(resId: Int) {
             val start = text.length
@@ -878,19 +849,267 @@ class ForecastComparisonActivity : AppCompatActivity() {
             text.setSpan(android.text.style.StyleSpan(android.graphics.Typeface.BOLD), start, text.length, android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             text.append("\n")
         }
-        header(R.string.accuracy_section_temperature)
-        text.append(temperature)
-        rainReport?.let { report ->
-            text.append("\n\n")
-            header(R.string.accuracy_section_rain)
-            val lines = RainAccuracySummary.scoreLines(report).map(::rainScoreText)
-                .ifEmpty { listOf(getString(R.string.rain_score_no_data)) }
-            text.append(lines.joinToString("\n"))
-            RainAccuracySummary.dayLine(report, targetLocalDate, LocalDate.now())?.let {
-                text.append("\n\n").append(rainDayText(it))
-            }
+
+        if (TemperatureAccuracyTable.hasAnyData(rows)) {
+            tempContainer.visibility = View.VISIBLE
+            renderTemperatureAccuracyTable(rows)
+        } else {
+            tempContainer.visibility = View.GONE
+            header(R.string.accuracy_section_temperature)
+            text.append(getString(R.string.forecast_comparison_no_history_yet))
         }
-        findViewById<TextView>(R.id.accuracy_summary_text).text = text
+
+        val report = rainReport
+        if (report != null) {
+            val rainRows = RainAccuracyTable.rows(report)
+            if (rainRows.isNotEmpty()) {
+                rainContainer.visibility = View.VISIBLE
+                renderRainAccuracyTable(rainRows, report)
+            } else {
+                rainContainer.visibility = View.GONE
+                if (text.isNotEmpty()) text.append("\n\n")
+                header(R.string.accuracy_section_rain)
+                text.append(getString(R.string.rain_score_no_data))
+                RainAccuracySummary.dayLine(report, targetLocalDate, LocalDate.now())?.let {
+                    text.append("\n\n").append(rainDayText(it))
+                }
+            }
+        } else {
+            rainContainer.visibility = View.GONE
+        }
+
+        if (text.isNotEmpty()) {
+            summaryView.visibility = View.VISIBLE
+            summaryView.text = text
+        } else {
+            summaryView.visibility = View.GONE
+        }
+    }
+
+    private fun renderRainAccuracyTable(rows: List<RainAccuracyTable.Row>, report: RainAccuracyReport) {
+        val table = findViewById<android.widget.LinearLayout>(R.id.accuracy_rain_table)
+        table.removeAllViews()
+
+        val cells = rows.map { RainAccuracyTable.cells(it) }
+        val headers = listOf(
+            getString(R.string.rain_table_col_rank),
+            getString(R.string.source_compare_col_source),
+            getString(R.string.accuracy_table_col_err),
+            getString(R.string.source_compare_col_bias),
+            getString(R.string.rain_table_col_hit),
+            getString(R.string.accuracy_table_col_days),
+        )
+        val layout = RainAccuracyTable.layout(
+            tableWidth = sourceCompareTableWidthPx().toFloat(),
+            headers = headers,
+            cells = cells,
+            measure = comparisonTextMeasurer(TemperatureAccuracyTable.TABLE_FONT_SP),
+        )
+        val primary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_PRIMARY)
+        val secondary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
+
+        table.addView(rainAccuracyRow(headers, layout, secondary, bold = false))
+        cells.forEachIndexed { i, c ->
+            table.addView(
+                rainAccuracyRow(
+                    values = c.values(),
+                    layout = layout,
+                    color = primary,
+                    bold = rows[i].source == cachedRequestedSource,
+                ),
+            )
+        }
+
+        val dayView = findViewById<TextView>(R.id.accuracy_rain_day_text)
+        val dayLine = RainAccuracySummary.dayLine(report, targetLocalDate, LocalDate.now())
+        if (dayLine != null) {
+            dayView.visibility = View.VISIBLE
+            dayView.text = rainDayText(dayLine)
+        } else {
+            dayView.visibility = View.GONE
+        }
+        findViewById<TextView>(R.id.accuracy_rain_legend).text = rainAccuracyLegend()
+    }
+
+    private fun rainAccuracyRow(
+        values: List<String>,
+        layout: RainAccuracyTable.Layout,
+        color: Int,
+        bold: Boolean,
+    ): View {
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(0, dpToPx(2), 0, dpToPx(2))
+        }
+        values.forEachIndexed { i, v ->
+            row.addView(
+                TextView(this).apply {
+                    text = v
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, TemperatureAccuracyTable.TABLE_FONT_SP)
+                    setTextColor(color)
+                    if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = if (i <= 1) android.view.Gravity.START else android.view.Gravity.END
+                    maxLines = 1
+                    setPadding(0, 0, 0, 0)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        layout.widths[i].toInt(),
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                },
+            )
+        }
+        return row
+    }
+
+    private fun rainAccuracyLegend(): CharSequence {
+        val entries = listOf(
+            getString(R.string.rain_legend_lead_label) to getString(R.string.rain_legend_lead_note),
+            getString(R.string.accuracy_table_col_err) to getString(R.string.rain_legend_err_note),
+            getString(R.string.source_compare_col_bias) to getString(R.string.rain_legend_bias_note),
+            getString(R.string.rain_table_col_hit) to getString(R.string.rain_legend_hit_note),
+            getString(R.string.accuracy_table_col_days) to getString(R.string.rain_legend_days_note),
+        )
+        val text = android.text.SpannableStringBuilder()
+        entries.forEachIndexed { i, (label, note) ->
+            if (i > 0) text.append("\n")
+            text.append(label, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append(" ").append(note)
+        }
+        return text
+    }
+
+    private fun renderTemperatureAccuracyTable(rows: List<TemperatureAccuracyTable.Row>) {
+        val groupRow = findViewById<android.widget.FrameLayout>(R.id.accuracy_temp_group_row)
+        val table = findViewById<android.widget.LinearLayout>(R.id.accuracy_temp_table)
+        groupRow.removeAllViews()
+        table.removeAllViews()
+
+        val useCelsius = widgetStateManager.useCelsius()
+        val cells = rows.map { TemperatureAccuracyTable.cells(it, useCelsius) }
+        val errLabel = getString(R.string.accuracy_table_col_err)
+        val biasLabel = getString(R.string.source_compare_col_bias)
+        val withinHeader = TemperatureAccuracyTable.withinLimitHeader(useCelsius)
+        val headers = listOf(
+            getString(R.string.source_compare_col_source),
+            errLabel,
+            biasLabel,
+            errLabel,
+            biasLabel,
+            withinHeader,
+            getString(R.string.accuracy_table_col_days),
+        )
+        val layout = TemperatureAccuracyTable.layout(
+            tableWidth = sourceCompareTableWidthPx().toFloat(),
+            headers = headers,
+            cells = cells,
+            measure = comparisonTextMeasurer(TemperatureAccuracyTable.TABLE_FONT_SP),
+        )
+        val primary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_PRIMARY)
+        val secondary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
+
+        groupRow.addView(temperatureAccuracyGroupRow(layout, secondary))
+        table.addView(temperatureAccuracyRow(headers, layout, secondary, bold = false))
+        cells.forEachIndexed { i, c ->
+            table.addView(
+                temperatureAccuracyRow(
+                    values = c.values(),
+                    layout = layout,
+                    color = primary,
+                    bold = rows[i].source == cachedRequestedSource,
+                ),
+            )
+        }
+        findViewById<TextView>(R.id.accuracy_temp_legend).text = temperatureAccuracyLegend(
+            useCelsius = useCelsius,
+            use24HourClock = android.text.format.DateFormat.is24HourFormat(this),
+        )
+    }
+
+    private fun temperatureAccuracyGroupRow(layout: TemperatureAccuracyTable.Layout, color: Int): View {
+        val (highStart, highWidth) = layout.highGroupBounds()
+        val (lowStart, lowWidth) = layout.lowGroupBounds()
+        val row = android.widget.FrameLayout(this)
+        fun addGroup(labelRes: Int, startPx: Float, widthPx: Float) {
+            val group = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
+            group.addView(
+                TextView(this).apply {
+                    text = getString(labelRes)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, TemperatureAccuracyTable.TABLE_FONT_SP)
+                    setTextColor(color)
+                    gravity = android.view.Gravity.CENTER_HORIZONTAL
+                    maxLines = 1
+                },
+                android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                ),
+            )
+            group.addView(
+                View(this).apply { setBackgroundColor(color); alpha = 0.5f },
+                android.widget.LinearLayout.LayoutParams(
+                    android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                    dpToPx(1),
+                ).apply { topMargin = dpToPx(1) },
+            )
+            row.addView(
+                group,
+                android.widget.FrameLayout.LayoutParams(
+                    widthPx.toInt(),
+                    android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                ).apply { marginStart = startPx.toInt() },
+            )
+        }
+        addGroup(R.string.source_compare_col_high, highStart, highWidth)
+        addGroup(R.string.source_compare_col_low, lowStart, lowWidth)
+        return row
+    }
+
+    private fun temperatureAccuracyRow(
+        values: List<String>,
+        layout: TemperatureAccuracyTable.Layout,
+        color: Int,
+        bold: Boolean,
+    ): View {
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            setPadding(0, dpToPx(2), 0, dpToPx(2))
+        }
+        values.forEachIndexed { i, v ->
+            row.addView(
+                TextView(this).apply {
+                    text = v
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, TemperatureAccuracyTable.TABLE_FONT_SP)
+                    setTextColor(color)
+                    if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+                    gravity = if (i == 0) android.view.Gravity.START else android.view.Gravity.END
+                    maxLines = 1
+                    setPadding(0, 0, 0, 0)
+                    layoutParams = android.widget.LinearLayout.LayoutParams(
+                        layout.widths[i].toInt(),
+                        android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+                    )
+                },
+            )
+        }
+        return row
+    }
+
+    internal fun temperatureAccuracyLegend(useCelsius: Boolean, use24HourClock: Boolean): CharSequence {
+        val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
+        val withinDeg = TemperatureAccuracyTable.withinLimitDeg(useCelsius)
+        val entries = listOf(
+            getString(R.string.accuracy_legend_lead_label) to getString(R.string.accuracy_legend_lead_note, highCutoff, lowCutoff),
+            getString(R.string.accuracy_table_col_err) to getString(R.string.accuracy_legend_err_note),
+            getString(R.string.source_compare_col_bias) to getString(R.string.accuracy_legend_bias_note),
+            TemperatureAccuracyTable.withinLimitHeader(useCelsius) to getString(R.string.accuracy_legend_within_note, withinDeg),
+        )
+        val text = android.text.SpannableStringBuilder()
+        entries.forEachIndexed { i, (label, note) ->
+            if (i > 0) text.append("\n")
+            text.append(label, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.append(" ").append(note)
+        }
+        return text
     }
 
     private fun rainScoreText(line: RainAccuracySummary.ScoreLine): String = when (line) {
@@ -1219,11 +1438,11 @@ class ForecastComparisonActivity : AppCompatActivity() {
         Toast.makeText(this, R.string.source_compare_order_applied, Toast.LENGTH_SHORT).show()
     }
 
-    /** A cell's width in px at the table's 12sp, rounded up so a fixed-width TextView never clips it. */
-    private fun comparisonTextMeasurer(): (String, Boolean) -> Float {
-        // Paints from TextViews set up as comparisonRow's cells, so the theme's font is the one measured.
+    /** A cell's width in px at [fontSp], rounded up so a fixed-width TextView never clips it. */
+    private fun comparisonTextMeasurer(fontSp: Float = 12f): (String, Boolean) -> Float {
+        // Paints from TextViews set up as table cells, so the theme's font is the one measured.
         fun cellPaint(bold: Boolean) = TextView(this).apply {
-            setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+            setTextSize(TypedValue.COMPLEX_UNIT_SP, fontSp)
             if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
         }.paint
         val regular = cellPaint(bold = false)
@@ -1416,6 +1635,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
 
         cachedRequestedSource = nextSource
         updateApiSourceButton()
+        renderAccuracySummary()
 
         // The widget's source follows: the API button's switch (persist, paint, count, stale refresh),
         // through the shared runner like desktop's window. plans/261119-sync-data-screen-sources-with-main.md

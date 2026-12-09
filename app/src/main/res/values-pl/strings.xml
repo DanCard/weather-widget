@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">zmierzono %1$d/24 h</string>
     <string name="accuracy_section_temperature">Temperatura</string>
     <string name="accuracy_section_rain">Ilość opadów</string>
+    <string name="accuracy_table_col_err">±Błąd</string>
+    <string name="accuracy_table_col_days">Dni</string>
+    <string name="accuracy_legend_lead_label">6 godz. wcześniej</string>
+    <string name="accuracy_legend_lead_note">prognozy co najmniej 6 godz. przed typowymi ekstremami (maks. do %1$s, min. do %2$s)</string>
+    <string name="accuracy_legend_err_note">średni błąd bezwzględny, ostatnie 30 dni</string>
+    <string name="accuracy_legend_bias_note">średnia prognoza minus pomiar (+ = cieplej, − = chłodniej)</string>
+    <string name="accuracy_legend_within_note">%% dni z maks. i min. w granicach ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: średni błąd %3$s · %4$s · deszcz/brak deszczu trafnie %5$s · %6$d dni z deszczem</string>
     <string name="rain_lean_wet">za mokro %1$s</string>
     <string name="rain_lean_dry">za sucho %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: zmierzono %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: za mało zmierzonych godzin (%2$d z 24)</string>
     <string name="rain_day_today">Dziś: ocena po północy</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Traf.</string>
+    <string name="rain_legend_lead_label">1 d wcześniej</string>
+    <string name="rain_legend_lead_note">prognozy z poprzedniego dnia, oceniane względem deszczomierzy</string>
+    <string name="rain_legend_err_note">średni błąd bezwzględny w dni deszczowe, ostatnie 30 dni</string>
+    <string name="rain_legend_bias_note">średnia prognoza minus pomiar (+ = za mokro, − = za sucho)</string>
+    <string name="rain_legend_hit_note">% dni z trafnym deszczem / brakiem deszczu</string>
+    <string name="rain_legend_days_note">ocenione dni deszczowe (wymaga ≥ 3 do rankingu)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Nagłówek</string>
     <string name="header_rain_lookahead_description">Jak daleko w przód patrzy szansa opadów w nagłówku widżetu, w widoku dziennym i godzinowym.</string>

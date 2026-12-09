@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">%1$d/24 घं. मापे गए</string>
     <string name="accuracy_section_temperature">तापमान</string>
     <string name="accuracy_section_rain">वर्षा की मात्रा</string>
+    <string name="accuracy_table_col_err">±त्रुटि</string>
+    <string name="accuracy_table_col_days">दिन</string>
+    <string name="accuracy_legend_lead_label">6 घंटे पहले</string>
+    <string name="accuracy_legend_lead_note">सामान्य चरम समय से कम से कम 6 घंटे पहले का पूर्वानुमान (अधिकतम %1$s तक, न्यूनतम %2$s तक)</string>
+    <string name="accuracy_legend_err_note">औसत निरपेक्ष त्रुटि, पिछले 30 दिन</string>
+    <string name="accuracy_legend_bias_note">औसत पूर्वानुमान घटाव वास्तविक (+ = अधिक गर्म, − = अधिक ठंडा)</string>
+    <string name="accuracy_legend_within_note">अधिकतम और न्यूनतम दोनों ±%1$s के भीतर वाले दिनों का %%</string>
     <string name="rain_score_ranked">%1$d. %2$s: औसत चूक %3$s · %4$s · बारिश/बिना बारिश सही %5$s · %6$d बारिश के दिन</string>
     <string name="rain_lean_wet">ज़्यादा गीला %1$s</string>
     <string name="rain_lean_dry">ज़्यादा सूखा %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: वास्तविक %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: मापे गए घंटे पर्याप्त नहीं (24 में से %2$d)</string>
     <string name="rain_day_today">आज: आधी रात के बाद आँका जाएगा</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">सटीक</string>
+    <string name="rain_legend_lead_label">1 दिन पहले</string>
+    <string name="rain_legend_lead_note">पिछले दिन का पूर्वानुमान, वर्षामापी से तुलना</string>
+    <string name="rain_legend_err_note">वर्षा के दिनों में औसत निरपेक्ष त्रुटि, पिछले 30 दिन</string>
+    <string name="rain_legend_bias_note">औसत पूर्वानुमान घटाव मापा गया (+ = अधिक गीला, − = अधिक सूखा)</string>
+    <string name="rain_legend_hit_note">वर्षा / बिना वर्षा मेल खाने वाले दिनों का %</string>
+    <string name="rain_legend_days_note">मूल्यांकित वर्षा दिन (रैंक के लिए ≥ 3 आवश्यक)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">हेडर</string>
     <string name="header_rain_lookahead_description">दैनिक और प्रति घंटा दोनों व्यू में विजेट हेडर में बारिश की संभावना कितने घंटे आगे तक देखे।</string>

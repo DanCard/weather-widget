@@ -548,6 +548,13 @@
     <string name="rain_paired_hours">виміряно %1$d/24 год</string>
     <string name="accuracy_section_temperature">Температура</string>
     <string name="accuracy_section_rain">Кількість опадів</string>
+    <string name="accuracy_table_col_err">±Пох.</string>
+    <string name="accuracy_table_col_days">Дні</string>
+    <string name="accuracy_legend_lead_label">За 6 год</string>
+    <string name="accuracy_legend_lead_note">прогнози щонайменше за 6 год до типових екстремумів (макс. до %1$s, мін. до %2$s)</string>
+    <string name="accuracy_legend_err_note">середня абсолютна похибка за 30 днів</string>
+    <string name="accuracy_legend_bias_note">середній прогноз мінус факт (+ = тепліше, − = холодніше)</string>
+    <string name="accuracy_legend_within_note">%% днів, коли макс. і мін. у межах ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: середня похибка %3$s · %4$s · дощ/без дощу вірно %5$s · %6$d дощових дн.</string>
     <string name="rain_lean_wet">вологіше %1$s</string>
     <string name="rain_lean_dry">сухіше %1$s</string>
@@ -558,6 +565,14 @@
     <string name="rain_day_result">%1$s: факт %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: замало виміряних годин (%2$d з 24)</string>
     <string name="rain_day_today">Сьогодні: оцінка після півночі</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Точн.</string>
+    <string name="rain_legend_lead_label">За 1 д</string>
+    <string name="rain_legend_lead_note">прогнози за попередній день, оцінка за опадомірами</string>
+    <string name="rain_legend_err_note">середня абсолютна похибка в дощові дні за 30 днів</string>
+    <string name="rain_legend_bias_note">середній прогноз мінус виміряне (+ = завищено, − = занижено)</string>
+    <string name="rain_legend_hit_note">% днів із точним прогнозом дощ / без дощу</string>
+    <string name="rain_legend_days_note">оцінених дощових днів (потрібно ≥ 3 для рейтингу)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Заголовок</string>
     <string name="header_rain_lookahead_description">На скільки годин уперед дивиться ймовірність дощу в заголовку віджета у денному та погодинному режимах.</string>

@@ -35,7 +35,17 @@ class DesktopAccuracyCalculator(
         val gradedSource = WeatherSource.fromId(source)
         val allExtremes = dao.getExtremesInRange(startEpoch, endEpoch, lat, lon)
         val forecasts = dao.getForecastsInRangeBySource(startEpoch, endEpoch, lat, lon, source)
-            .map { AccuracyBreakdown.ForecastRow(it.targetDate, it.dateOfPrediction, it.highTemp, it.lowTemp, it.fetchedAt) }
+            .map {
+                AccuracyBreakdown.ForecastRow(
+                    targetDate = it.targetDate,
+                    dateOfPrediction = it.dateOfPrediction,
+                    highTemp = it.highTemp,
+                    lowTemp = it.lowTemp,
+                    fetchedAt = it.fetchedAt,
+                    lastConfirmedAt = it.lastConfirmedAt ?: it.fetchedAt,
+                    isClimateNormal = it.isClimateNormal,
+                )
+            }
 
         return AccuracyBreakdown.compute(
             startDate = startDate,

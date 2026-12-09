@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">قيس %1$d/24 ساعة</string>
     <string name="accuracy_section_temperature">درجة الحرارة</string>
     <string name="accuracy_section_rain">كمية المطر</string>
+    <string name="accuracy_table_col_err">±خطأ</string>
+    <string name="accuracy_table_col_days">أيام</string>
+    <string name="accuracy_legend_lead_label">قبل 6 ساعات</string>
+    <string name="accuracy_legend_lead_note">توقعات قبل 6 ساعات على الأقل من الذروة المعتادة (العظمى بحلول %1$s، الصغرى بحلول %2$s)</string>
+    <string name="accuracy_legend_err_note">متوسط الخطأ المطلق، آخر 30 يومًا</string>
+    <string name="accuracy_legend_bias_note">متوسط التوقع ناقص الفعلي (+ = أعلى، − = أقل)</string>
+    <string name="accuracy_legend_within_note">%% من الأيام التي كانت فيها العظمى والصغرى ضمن ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: متوسط الخطأ %3$s · %4$s · مطر/لا مطر صحيح %5$s · %6$d أيام ممطرة</string>
     <string name="rain_lean_wet">أرطب %1$s</string>
     <string name="rain_lean_dry">أجف %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: الفعلي %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: ساعات القياس غير كافية (%2$d من 24)</string>
     <string name="rain_day_today">اليوم: يُقيَّم بعد منتصف الليل</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">دقة</string>
+    <string name="rain_legend_lead_label">قبل يوم</string>
+    <string name="rain_legend_lead_note">توقعات اليوم السابق، مُقيَّمة مقابل مقاييس المطر</string>
+    <string name="rain_legend_err_note">متوسط الخطأ المطلق في أيام المطر، آخر 30 يومًا</string>
+    <string name="rain_legend_bias_note">متوسط التوقع ناقص المقاس (+ = رطب جدًا، − = جاف جدًا)</string>
+    <string name="rain_legend_hit_note">% من الأيام التي تطابق فيها مطر / لا مطر</string>
+    <string name="rain_legend_days_note">أيام المطر المُقيَّمة (يلزم ≥ 3 للترتيب)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">الرأس</string>
     <string name="header_rain_lookahead_description">مدى التوقع المستقبلي لاحتمال هطول المطر في رأس الأداة، في كل من العرض اليومي والساعي.</string>

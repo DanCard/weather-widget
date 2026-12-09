@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">%1$d/24 時間計測</string>
     <string name="accuracy_section_temperature">気温</string>
     <string name="accuracy_section_rain">雨量</string>
+    <string name="accuracy_table_col_err">±誤差</string>
+    <string name="accuracy_table_col_days">日数</string>
+    <string name="accuracy_legend_lead_label">6時間前</string>
+    <string name="accuracy_legend_lead_note">通常の極値の6時間以上前の予報（最高は%1$sまで、最低は%2$sまで）</string>
+    <string name="accuracy_legend_err_note">平均絶対誤差（過去30日間）</string>
+    <string name="accuracy_legend_bias_note">予報と実測の平均差（+ = 高め、− = 低め）</string>
+    <string name="accuracy_legend_within_note">最高・最低ともに±%1$s以内の日数の%%</string>
     <string name="rain_score_ranked">%1$d. %2$s：平均誤差 %3$s · %4$s · 雨の有無の的中 %5$s · 雨の日 %6$d 日</string>
     <string name="rain_lean_wet">多め %1$s</string>
     <string name="rain_lean_dry">少なめ %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s：実測 %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s：計測時間が不足（24 時間中 %2$d）</string>
     <string name="rain_day_today">今日：深夜 0 時以降に評価</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">的中</string>
+    <string name="rain_legend_lead_label">1日前</string>
+    <string name="rain_legend_lead_note">前日の予報を雨量計の実測値で評価</string>
+    <string name="rain_legend_err_note">降水日の平均絶対誤差（過去30日間）</string>
+    <string name="rain_legend_bias_note">予報と実測の平均差（+ = 多め、− = 少なめ）</string>
+    <string name="rain_legend_hit_note">降水の有無が一致した日数の%</string>
+    <string name="rain_legend_days_note">評価した降水日数（順位には3日以上必要）</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">ヘッダー</string>
     <string name="header_rain_lookahead_description">日別・時間別の両方のビューで、ウィジェットヘッダーの降水確率が何時間先まで見るかを設定します。</string>

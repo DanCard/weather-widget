@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">%1$d/24 sa ölçüldü</string>
     <string name="accuracy_section_temperature">Sıcaklık</string>
     <string name="accuracy_section_rain">Yağış miktarı</string>
+    <string name="accuracy_table_col_err">±Hata</string>
+    <string name="accuracy_table_col_days">Gün</string>
+    <string name="accuracy_legend_lead_label">6 sa önce</string>
+    <string name="accuracy_legend_lead_note">tipik uçlardan en az 6 saat önceki tahminler (en yüksek %1$s, en düşük %2$s itibarıyla)</string>
+    <string name="accuracy_legend_err_note">ortalama mutlak hata, son 30 gün</string>
+    <string name="accuracy_legend_bias_note">ortalama tahmin eksi gerçek (+ = daha sıcak, − = daha serin)</string>
+    <string name="accuracy_legend_within_note">en yüksek ve en düşüğün ±%1$s içinde olduğu günlerin %%</string>
     <string name="rain_score_ranked">%1$d. %2$s: ort. sapma %3$s · %4$s · yağış/yağışsız doğru %5$s · %6$d yağışlı gün</string>
     <string name="rain_lean_wet">fazla yağışlı %1$s</string>
     <string name="rain_lean_dry">fazla kuru %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: gerçek %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: yetersiz ölçülen saat (%2$d / 24)</string>
     <string name="rain_day_today">Bugün: gece yarısından sonra değerlendirilir</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">İsabet</string>
+    <string name="rain_legend_lead_label">1 g önce</string>
+    <string name="rain_legend_lead_note">önceki günden tahminler, yağmur ölçerlere göre değerlendirilir</string>
+    <string name="rain_legend_err_note">yağışlı günlerde ortalama mutlak hata, son 30 gün</string>
+    <string name="rain_legend_bias_note">ortalama tahmin eksi ölçüm (+ = fazla ıslak, − = fazla kuru)</string>
+    <string name="rain_legend_hit_note">yağmur / yağmursuz eşleşen günlerin %</string>
+    <string name="rain_legend_days_note">puanlanan yağışlı gün (sıralama için ≥ 3 gerekir)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Üst Bilgi</string>
     <string name="header_rain_lookahead_description">Hem günlük hem saatlik görünümlerde widget üst bilgisindeki yağmur olasılığının kaç saat ileriye bakacağı.</string>

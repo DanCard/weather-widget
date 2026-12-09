@@ -220,7 +220,10 @@ class PrecipTouchRoutingRoboTest {
             val header = rectIn(applied, applied.findViewById(id))
             assertFalse("sim loop zone $zone must not overlap header button $header", android.graphics.Rect.intersects(zone, header))
         }
-        assertTrue("zone starts below the header row: $zone", zone.top >= 8 + SimLoopTouchTarget.HEADER_TOUCH_BOTTOM_DP.toInt())
+        assertTrue(
+            "zone starts below the header row: $zone",
+            zone.top >= SimLoopTouchTarget.ROOT_PADDING_DP.toInt() + SimLoopTouchTarget.HEADER_TOUCH_BOTTOM_DP.toInt(),
+        )
 
         val shadowApp = shadowOf(app)
         simLoopZone.performClick()

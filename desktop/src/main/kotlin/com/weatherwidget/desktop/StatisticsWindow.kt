@@ -116,9 +116,9 @@ private fun EmptyState() {
         Text("Not enough history yet.", fontWeight = FontWeight.Bold)
         Spacer(Modifier.height(8.dp))
         Text(
-            "Accuracy compares each day's actual high/low against the forecast made the day before. " +
-                "It needs at least one full day of continuous operation before the first comparison appears, " +
-                "and builds up over the following weeks.",
+            "Accuracy compares each day's actual high/low against forecasts captured at least 6 hours before " +
+                "the typical extreme times (high by 9am, low by 12am). It needs at least one full day of " +
+                "continuous operation before the first comparison appears, and builds up over the following weeks.",
             fontSize = 13.sp,
             color = Color.Gray,
         )

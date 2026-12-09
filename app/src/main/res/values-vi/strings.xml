@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">đo được %1$d/24 giờ</string>
     <string name="accuracy_section_temperature">Nhiệt độ</string>
     <string name="accuracy_section_rain">Lượng mưa</string>
+    <string name="accuracy_table_col_err">±Sai số</string>
+    <string name="accuracy_table_col_days">Ngày</string>
+    <string name="accuracy_legend_lead_label">Trước 6 giờ</string>
+    <string name="accuracy_legend_lead_note">dự báo trước cực trị thông thường ít nhất 6 giờ (cao nhất trước %1$s, thấp nhất trước %2$s)</string>
+    <string name="accuracy_legend_err_note">sai số tuyệt đối trung bình, 30 ngày qua</string>
+    <string name="accuracy_legend_bias_note">trung bình dự báo trừ thực tế (+ = ấm hơn, − = mát hơn)</string>
+    <string name="accuracy_legend_within_note">%% số ngày cả cao nhất và thấp nhất trong ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: lệch trung bình %3$s · %4$s · mưa/không mưa đúng %5$s · %6$d ngày mưa</string>
     <string name="rain_lean_wet">ẩm hơn %1$s</string>
     <string name="rain_lean_dry">khô hơn %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: thực tế %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: không đủ giờ đo (%2$d trên 24)</string>
     <string name="rain_day_today">Hôm nay: chấm sau nửa đêm</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Đúng</string>
+    <string name="rain_legend_lead_label">Trước 1 ngày</string>
+    <string name="rain_legend_lead_note">dự báo từ ngày hôm trước, chấm theo trạm đo mưa</string>
+    <string name="rain_legend_err_note">sai số tuyệt đối trung bình vào ngày mưa, 30 ngày qua</string>
+    <string name="rain_legend_bias_note">trung bình dự báo trừ đo được (+ = quá ướt, − = quá khô)</string>
+    <string name="rain_legend_hit_note">% số ngày khớp có mưa / không mưa</string>
+    <string name="rain_legend_days_note">số ngày mưa đã chấm (cần ≥ 3 để xếp hạng)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Tiêu đề</string>
     <string name="header_rain_lookahead_description">Khoảng thời gian dự báo phía trước cho khả năng mưa ở tiêu đề tiện ích, trong cả chế độ xem theo ngày và theo giờ.</string>

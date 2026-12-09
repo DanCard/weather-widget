@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">%1$d/24 jam terukur</string>
     <string name="accuracy_section_temperature">Suhu</string>
     <string name="accuracy_section_rain">Jumlah hujan</string>
+    <string name="accuracy_table_col_err">±Galat</string>
+    <string name="accuracy_table_col_days">Hari</string>
+    <string name="accuracy_legend_lead_label">6 jam sebelumnya</string>
+    <string name="accuracy_legend_lead_note">prakiraan minimal 6 jam sebelum ekstrem biasa (tertinggi hingga %1$s, terendah hingga %2$s)</string>
+    <string name="accuracy_legend_err_note">rata-rata galat absolut, 30 hari terakhir</string>
+    <string name="accuracy_legend_bias_note">rata-rata prakiraan dikurangi aktual (+ = lebih hangat, − = lebih sejuk)</string>
+    <string name="accuracy_legend_within_note">%% hari dengan tertinggi dan terendah dalam ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: rata-rata meleset %3$s · %4$s · hujan/tidak hujan tepat %5$s · %6$d hari hujan</string>
     <string name="rain_lean_wet">terlalu basah %1$s</string>
     <string name="rain_lean_dry">terlalu kering %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: aktual %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: jam terukur tidak cukup (%2$d dari 24)</string>
     <string name="rain_day_today">Hari ini: dinilai setelah tengah malam</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Tepat</string>
+    <string name="rain_legend_lead_label">1 hr sebelumnya</string>
+    <string name="rain_legend_lead_note">prakiraan dari hari sebelumnya, dinilai terhadap penakar hujan</string>
+    <string name="rain_legend_err_note">rata-rata galat absolut pada hari hujan, 30 hari terakhir</string>
+    <string name="rain_legend_bias_note">rata-rata prakiraan dikurangi terukur (+ = terlalu basah, − = terlalu kering)</string>
+    <string name="rain_legend_hit_note">% hari hujan / tidak hujan yang cocok</string>
+    <string name="rain_legend_days_note">hari hujan dinilai (perlu ≥ 3 untuk peringkat)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Header</string>
     <string name="header_rain_lookahead_description">Seberapa jauh ke depan peluang hujan di header widget ditampilkan, baik di tampilan harian maupun per jam.</string>

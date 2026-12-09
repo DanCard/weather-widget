@@ -67,7 +67,9 @@ import com.weatherwidget.stats.desktop.DesktopAccuracyCalculator
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
+import com.weatherwidget.shared.stats.RainAccuracyReport
 import com.weatherwidget.shared.stats.RainAccuracyRunner
+import com.weatherwidget.shared.stats.TemperatureAccuracyTable
 import com.weatherwidget.shared.util.Log
 import com.weatherwidget.stats.desktop.DesktopRainAccuracyHost
 import kotlin.math.abs
@@ -94,9 +96,9 @@ private data class ComparisonData(
     /** Some "Location actual" line is drawn (past day, or today's settled low). */
     val snapshotCount: Int,
     val newestFetchAgeMs: Long?,
-    val accuracySummary: String,
-    /** The card's "Rain amount" section ([DesktopRainAccuracyText]); null when it failed to load. */
-    val rainSummary: String? = null,
+    val temperatureAccuracyRows: List<TemperatureAccuracyTable.Row>,
+    /** The card's "Rain amount" section ([RainAccuracyTableView]); null when it failed to load. */
+    val rainReport: RainAccuracyReport? = null,
     /** "All sources for <day>" (shared [DaySourceComparison]). */
     val sourceComparison: List<DaySourceComparison.Row> = emptyList(),
 )
@@ -511,14 +513,25 @@ private fun Content(
     Text(freshness, color = ObsStyle.textSecondary, fontSize = 11.sp)
     Spacer(Modifier.height(12.dp))
 
-    Text("Accuracy (last 30 days)", fontWeight = FontWeight.Bold, fontSize = 14.sp)
+    Text("Accuracy (last 30 days)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
     Spacer(Modifier.height(4.dp))
-    Text("Temperature", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-    Text(d.accuracySummary, color = ObsStyle.textSecondary, fontSize = 12.sp)
-    d.rainSummary?.let { rain ->
-        Spacer(Modifier.height(8.dp))
-        Text("Rain amount", fontWeight = FontWeight.Bold, fontSize = 12.sp)
-        Text(rain, color = ObsStyle.textSecondary, fontSize = 12.sp)
+    Text("Temperature", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+    Spacer(Modifier.height(4.dp))
+    TemperatureAccuracyTableView(
+        rows = d.temperatureAccuracyRows,
+        viewedSource = source,
+        useCelsius = useCelsius,
+    )
+    d.rainReport?.let { rain ->
+        Spacer(Modifier.height(10.dp))
+        Text("Rain amount", fontWeight = FontWeight.Bold, fontSize = 15.sp)
+        Spacer(Modifier.height(4.dp))
+        RainAccuracyTableView(
+            report = rain,
+            viewedDate = targetDate,
+            today = LocalDate.now(),
+            viewedSource = source,
+        )
     }
 }
 
@@ -969,32 +982,14 @@ private suspend fun loadComparison(
     val newestAge = newestFetch?.let { System.currentTimeMillis() - it }
 
     val calc = DesktopAccuracyCalculator(dao, orderedVisibleSources = visibleSources)
-    val useCelsius = config.settings.useCelsius
     val statsBySource = visibleSources.associateWith { calc.calculateAccuracy(it.id, lat, lon, days = 30) }
-    val summary = buildString {
-        visibleSources.forEachIndexed { index, s ->
-            val stats = statsBySource[s]
-            if (stats != null && stats.totalForecasts > 0) {
-                append("${s.displayName}\n")
-                val highErr = TempUtils.displayDelta(stats.avgHighError, useCelsius)
-                val lowErr = TempUtils.displayDelta(stats.avgLowError, useCelsius)
-                append("High ±%.1f°%s  Low ±%.1f°%s\n".format(
-                    highErr, ForecastComparisonViewLogic.formatBias(stats.highBias, useCelsius),
-                    lowErr, ForecastComparisonViewLogic.formatBias(stats.lowBias, useCelsius),
-                ))
-                val limitDeg = if (useCelsius) 1.7 else 3.0
-                append("%% within %.1f°: %.0f%%  ·  %d days".format(limitDeg, stats.percentWithin3Degrees, stats.totalForecasts))
-            } else {
-                append("${s.displayName}: No data yet")
-            }
-            if (index < visibleSources.size - 1) append("\n\n")
-        }
-    }.ifBlank { "No accuracy history yet — comparisons build up over the following weeks." }
+    val temperatureAccuracyRows = visibleSources
+        .filter { it != WeatherSource.GENERIC_GAP }
+        .map { TemperatureAccuracyTable.Row(it, statsBySource[it]) }
 
     // Rain is graded separately so a failure there never blanks the temperature section.
-    val rainSummary = try {
-        val report = RainAccuracyRunner(DesktopRainAccuracyHost(dao)).run(visibleSources, lat, lon, days = 30, zone = zone)
-        DesktopRainAccuracyText.section(report, targetDate, LocalDate.now(zone))
+    val rainReport = try {
+        RainAccuracyRunner(DesktopRainAccuracyHost(dao)).run(visibleSources, lat, lon, days = 30, zone = zone)
     } catch (e: kotlinx.coroutines.CancellationException) {
         throw e
     } catch (e: Exception) {
@@ -1023,8 +1018,8 @@ private suspend fun loadComparison(
         display = ForecastComparisonViewLogic.actualsDisplay(isPast, apiHigh, apiLow, locationActuals),
         snapshotCount = points.size,
         newestFetchAgeMs = newestAge,
-        accuracySummary = summary,
-        rainSummary = rainSummary,
+        temperatureAccuracyRows = temperatureAccuracyRows,
+        rainReport = rainReport,
         sourceComparison = sourceComparison,
     )
 }

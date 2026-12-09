@@ -86,8 +86,9 @@ class AccuracyCalculatorIntegrationTest {
     }
 
     /**
-     * Inserts a 1-day-ahead forecast snapshot. [targetDate] is the day being predicted,
-     * [forecastDate] is the day the snapshot was captured (targetDate - 1 for 1-day-ahead).
+     * Inserts a forecast snapshot. [targetDate] is the day being predicted, [forecastDate] is the
+     * day the snapshot was captured. Defaults [fetchedAt] to 18:00 local on [forecastDate] so
+     * D−1 snapshots sit before both the 00:00 low and 09:00 high cutoffs on [targetDate].
      */
     private suspend fun insertForecastSnapshot(
         targetDate: String,
@@ -95,7 +96,12 @@ class AccuracyCalculatorIntegrationTest {
         source: WeatherSource,
         highTemp: Float,
         lowTemp: Float,
-        fetchedAt: Long = System.currentTimeMillis(),
+        fetchedAt: Long = LocalDate.parse(forecastDate)
+            .atTime(18, 0)
+            .atZone(java.time.ZoneId.systemDefault())
+            .toInstant()
+            .toEpochMilli(),
+        lastConfirmedAt: Long = fetchedAt,
     ) {
         db.forecastDao().insertAll(
             listOf(
@@ -109,7 +115,7 @@ class AccuracyCalculatorIntegrationTest {
                     condition = "Clear",
                     source = source.id,
                     fetchedAt = fetchedAt,
-                    lastConfirmedAt = fetchedAt,
+                    lastConfirmedAt = lastConfirmedAt,
                 ),
             ),
         )
@@ -196,8 +202,9 @@ class AccuracyCalculatorIntegrationTest {
     fun `getDailyAccuracyBreakdown selects latest snapshot when multiple exist for same day`() = runTest {
         val target = dateStr(1)
         val forecastMade = dateStr(2)
-        val olderTs = System.currentTimeMillis() - 3_600_000L
-        val newerTs = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        val olderTs = LocalDate.parse(forecastMade).atTime(15, 0).atZone(zone).toInstant().toEpochMilli()
+        val newerTs = LocalDate.parse(forecastMade).atTime(21, 0).atZone(zone).toInstant().toEpochMilli()
 
         insertForecastSnapshot(target, forecastMade, WeatherSource.NWS, highTemp = 60f, lowTemp = 40f, fetchedAt = olderTs)
         insertForecastSnapshot(target, forecastMade, WeatherSource.NWS, highTemp = 65f, lowTemp = 45f, fetchedAt = newerTs)
@@ -211,6 +218,38 @@ class AccuracyCalculatorIntegrationTest {
         assertEquals(45f, result[0].forecastLow, 0.001f)
         assertEquals(5f, result[0].highError, 0.001f)
         assertEquals(5f, result[0].lowError, 0.001f)
+    }
+
+    @Test
+    fun `getDailyAccuracyBreakdown uses 6h-prior cutoffs independently for high and low via Room`() = runTest {
+        val target = dateStr(1)
+        val prevDay = dateStr(2)
+        val zone = java.time.ZoneId.systemDefault()
+        val targetLocal = LocalDate.parse(target)
+        val prevLocal = LocalDate.parse(prevDay)
+
+        // D-1 22:00: wins low (<= 00:00 on target)
+        insertForecastSnapshot(
+            target, prevDay, WeatherSource.NWS, highTemp = 64f, lowTemp = 46f,
+            fetchedAt = prevLocal.atTime(22, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+        // D 08:30: wins high (<= 09:00 on target), ignored for low (> 00:00)
+        insertForecastSnapshot(
+            target, target, WeatherSource.NWS, highTemp = 68f, lowTemp = 43f,
+            fetchedAt = targetLocal.atTime(8, 30).atZone(zone).toInstant().toEpochMilli(),
+        )
+        // D 11:00: hindcast after 09:00 cutoff, ignored for both
+        insertForecastSnapshot(
+            target, target, WeatherSource.NWS, highTemp = 75f, lowTemp = 42f,
+            fetchedAt = targetLocal.atTime(11, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+        insertExtreme(target, WeatherSource.NWS, computedHighTemp = 70f, computedLowTemp = 48f)
+
+        val day = calculator.getDailyAccuracyBreakdown(WeatherSource.NWS, lat, lon, 30).single()
+        assertEquals(68f, day.forecastHigh, 0.001f)
+        assertEquals(46f, day.forecastLow, 0.001f)
+        assertEquals(2f, day.highError, 0.001f)
+        assertEquals(2f, day.lowError, 0.001f)
     }
 
     @Test

@@ -563,6 +563,13 @@
     <string name="rain_paired_hours">измерено %1$d/24 ч</string>
     <string name="accuracy_section_temperature">Температура</string>
     <string name="accuracy_section_rain">Количество осадков</string>
+    <string name="accuracy_table_col_err">±Ош.</string>
+    <string name="accuracy_table_col_days">Дни</string>
+    <string name="accuracy_legend_lead_label">За 6 ч</string>
+    <string name="accuracy_legend_lead_note">прогнозы минимум за 6 ч до типичных экстремумов (макс. до %1$s, мин. до %2$s)</string>
+    <string name="accuracy_legend_err_note">средняя абсолютная ошибка за 30 дней</string>
+    <string name="accuracy_legend_bias_note">средний прогноз минус факт (+ = теплее, − = холоднее)</string>
+    <string name="accuracy_legend_within_note">%% дней, когда макс. и мин. в пределах ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s: средняя ошибка %3$s · %4$s · дождь/без дождя верно %5$s · %6$d дождливых дн.</string>
     <string name="rain_lean_wet">влажнее %1$s</string>
     <string name="rain_lean_dry">суше %1$s</string>
@@ -573,6 +580,14 @@
     <string name="rain_day_result">%1$s: факт %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s: недостаточно измеренных часов (%2$d из 24)</string>
     <string name="rain_day_today">Сегодня: оценка после полуночи</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Точн.</string>
+    <string name="rain_legend_lead_label">За 1 д</string>
+    <string name="rain_legend_lead_note">прогнозы за предыдущий день, оценка по осадкам на станциях</string>
+    <string name="rain_legend_err_note">средняя абсолютная ошибка в дождливые дни за 30 дней</string>
+    <string name="rain_legend_bias_note">средний прогноз минус измеренное (+ = завышен, − = занижен)</string>
+    <string name="rain_legend_hit_note">% дней с верным прогнозом дождь / без дождя</string>
+    <string name="rain_legend_days_note">оценённых дождливых дней (нужно ≥ 3 для рейтинга)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Заголовок</string>
     <string name="header_rain_lookahead_description">На сколько часов вперёд смотрит вероятность дождя в заголовке виджета в дневном и почасовом режимах.</string>

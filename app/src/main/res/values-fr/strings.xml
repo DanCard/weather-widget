@@ -548,6 +548,13 @@
     <string name="rain_paired_hours">%1$d/24 h mesurées</string>
     <string name="accuracy_section_temperature">Température</string>
     <string name="accuracy_section_rain">Quantité de pluie</string>
+    <string name="accuracy_table_col_err">±Err</string>
+    <string name="accuracy_table_col_days">Jours</string>
+    <string name="accuracy_legend_lead_label">6 h avant</string>
+    <string name="accuracy_legend_lead_note">prévisions au moins 6 h avant les extrêmes habituels (max avant %1$s, min avant %2$s)</string>
+    <string name="accuracy_legend_err_note">erreur absolue moyenne, 30 derniers jours</string>
+    <string name="accuracy_legend_bias_note">moyenne prévue moins réelle (+ = trop chaud, − = trop frais)</string>
+    <string name="accuracy_legend_within_note">%% de jours avec max et min à ±%1$s</string>
     <string name="rain_score_ranked">%1$d. %2$s : écart moyen %3$s · %4$s · pluie/pas de pluie correct %5$s · %6$d jours de pluie</string>
     <string name="rain_lean_wet">trop humide %1$s</string>
     <string name="rain_lean_dry">trop sec %1$s</string>
@@ -558,6 +565,14 @@
     <string name="rain_day_result">%1$s : mesuré %2$s\n%3$s</string>
     <string name="rain_day_insufficient">%1$s : pas assez d\'heures mesurées (%2$d sur 24)</string>
     <string name="rain_day_today">Aujourd\'hui : évalué après minuit</string>
+    <string name="rain_table_col_rank">#</string>
+    <string name="rain_table_col_hit">Juste</string>
+    <string name="rain_legend_lead_label">1 j avant</string>
+    <string name="rain_legend_lead_note">prévisions de la veille, évaluées par rapport aux pluviomètres</string>
+    <string name="rain_legend_err_note">erreur absolue moyenne les jours de pluie, 30 derniers jours</string>
+    <string name="rain_legend_bias_note">moyenne prévue moins mesurée (+ = trop humide, − = trop sec)</string>
+    <string name="rain_legend_hit_note">% de jours pluie / sans pluie corrects</string>
+    <string name="rain_legend_days_note">jours de pluie évalués (≥ 3 requis pour classer)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">En-tête</string>
     <string name="header_rain_lookahead_description">Horizon de prévision de la probabilité de pluie dans l\'en-tête du widget, en vue quotidienne comme horaire.</string>

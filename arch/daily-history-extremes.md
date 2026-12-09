@@ -143,12 +143,29 @@ METAR is an actuals feed, not a user-selectable forecast provider.
 are frozen. A display-only hindcast or hourly-range fallback is not rewritten into history as though
 it had been captured before the day occurred.
 
-## Accuracy baselines
+## Accuracy baselines and temperature accuracy
 
 `ActualsBaselineResolver` chooses whose actuals may grade a forecast and prefers measured station
 observations over derived provider products. The selected temperature field (`api*` versus
 `computed*`) is a separate choice from selecting the source that supplies the baseline. Forecast-only
 sources must not be graded against their own elapsed forecasts.
+
+`AccuracyBreakdown` (`:shared`) grades each source's daily temperature forecasts over the last 30
+completed days for both Android (`AccuracyCalculator`) and desktop (`DesktopAccuracyCalculator`).
+High and low are picked independently from forecasts captured at least 6 hours before the typical
+extreme times in the local time zone (`plans/261208-temperature-accuracy-table-and-6h-prior.md`):
+
+- **High:** newest valid forecast fetched at or before **09:00** local on the target day (6 h before
+  the typical 15:00 peak).
+- **Low:** newest valid forecast fetched at or before **00:00** local at the start of the target day
+  (6 h before the typical 06:00 low).
+- Climate normals, degenerate `high == low` rows, and rows whose `lastConfirmedAt` is more than 48 h
+  before the cutoff (`AccuracyBreakdown.MAX_PICK_AGE_HOURS`) are excluded.
+
+Forecast Comparison renders the 30-day temperature summary on both platforms through the shared
+`TemperatureAccuracyTable` model and content-sized layout (with `High` and `Low` column groups,
+signed `forecast − actual` bias matching the "All sources" `Bias` column, and a legend explaining
+the 6-hour-prior cutoffs).
 
 For implementation history and the measurements that motivated these rules, see the dated
 `plans/260808-nws-actuals-forecast-contamination.md` and the later shared-runner investigations.
@@ -156,8 +173,9 @@ Those documents explain prior bugs; the current rules are the shared code descri
 
 ## Rain amount accuracy
 
-`RainAccuracyRunner` (`:shared`) grades each source's rain-amount forecast for Forecast Comparison'
-accuracy card ("Rain amount" section) and the Statistics day/night list. Android reads through
+`RainAccuracyRunner` (`:shared`) grades each source's rain-amount forecast for Forecast Comparison's
+accuracy card ("Rain amount" section, rendered on both platforms via the shared `RainAccuracyTable`
+with a legend and viewed-day line) and the Statistics day/night list. Android reads through
 `RoomRainAccuracyHost`, desktop through `DesktopRainAccuracyHost`; `RainAccuracyHostContract` holds
 both to one scenario.
 

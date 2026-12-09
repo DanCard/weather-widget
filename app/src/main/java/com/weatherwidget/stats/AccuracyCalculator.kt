@@ -71,7 +71,17 @@ class AccuracyCalculator
             val allExtremes = dailyHistoryDao.getExtremesInRange(startEpoch, endEpoch, lat, lon)
                 .map { it.toDailyHistory() }
             val forecasts = forecastDao.getForecastsInRangeBySource(startEpoch, endEpoch, lat, lon, source.id)
-                .map { AccuracyBreakdown.ForecastRow(it.targetDate, it.dateOfPrediction, it.highTemp, it.lowTemp, it.fetchedAt) }
+                .map {
+                    AccuracyBreakdown.ForecastRow(
+                        targetDate = it.targetDate,
+                        dateOfPrediction = it.dateOfPrediction,
+                        highTemp = it.highTemp,
+                        lowTemp = it.lowTemp,
+                        fetchedAt = it.fetchedAt,
+                        lastConfirmedAt = it.lastConfirmedAt,
+                        isClimateNormal = it.isClimateNormal,
+                    )
+                }
 
             return AccuracyBreakdown.compute(
                 startDate = startDate,

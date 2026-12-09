@@ -127,14 +127,60 @@ class DesktopAccuracyTest {
     }
 
     @Test
-    fun `accuracy ignores days missing a matching 1-day-ahead forecast`() {
+    fun `accuracy ignores days whose only forecasts were fetched after the 6h-prior cutoffs`() {
         val target = LocalDate.now().minusDays(2)
+        val zone = ZoneId.systemDefault()
         insertExtreme(target, 75f, 55f)
-        insertForecast(target = target, forecastMade = target, high = 70f, low = 50f)
+        insertForecast(
+            target = target,
+            forecastMade = target,
+            high = 70f,
+            low = 50f,
+            fetchedAt = target.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
 
         val calc = DesktopAccuracyCalculator(dao)
         assertEquals(0, calc.getDailyAccuracyBreakdown("NWS", lat, lon).size)
         assertNull(calc.calculateAccuracy("NWS", lat, lon))
+    }
+
+    @Test
+    fun `accuracy uses 6h-prior cutoffs independently for high and low via desktop SQLite`() {
+        val target = LocalDate.now().minusDays(2)
+        val prev = target.minusDays(1)
+        val zone = ZoneId.systemDefault()
+        insertExtreme(target, high = 70f, low = 48f)
+        // D-1 22:00 wins low (<= 00:00)
+        insertForecast(
+            target = target,
+            forecastMade = prev,
+            high = 64f,
+            low = 46f,
+            fetchedAt = prev.atTime(22, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+        // D 08:30 wins high (<= 09:00), ignored for low (> 00:00)
+        insertForecast(
+            target = target,
+            forecastMade = target,
+            high = 68f,
+            low = 43f,
+            fetchedAt = target.atTime(8, 30).atZone(zone).toInstant().toEpochMilli(),
+        )
+        // D 11:00 hindcast ignored for both
+        insertForecast(
+            target = target,
+            forecastMade = target,
+            high = 75f,
+            low = 42f,
+            fetchedAt = target.atTime(11, 0).atZone(zone).toInstant().toEpochMilli(),
+        )
+
+        val calc = DesktopAccuracyCalculator(dao)
+        val day = calc.getDailyAccuracyBreakdown("NWS", lat, lon, days = 30).single()
+        assertEquals(68f, day.forecastHigh, 0.001f)
+        assertEquals(46f, day.forecastLow, 0.001f)
+        assertEquals(2f, day.highError, 0.001f)
+        assertEquals(2f, day.lowError, 0.001f)
     }
 
     @Test
@@ -180,7 +226,14 @@ class DesktopAccuracyTest {
         ))
     }
 
-    private fun insertForecast(target: LocalDate, forecastMade: LocalDate, high: Float, low: Float) {
+    private fun insertForecast(
+        target: LocalDate,
+        forecastMade: LocalDate,
+        high: Float,
+        low: Float,
+        fetchedAt: Long = forecastMade.atTime(18, 0).atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+        lastConfirmedAt: Long = fetchedAt,
+    ) {
         db.getConnection().use { conn ->
             val sql = """
                 INSERT OR REPLACE INTO forecasts
@@ -190,15 +243,14 @@ class DesktopAccuracyTest {
                 VALUES (?, ?, ?, ?, ?, ?, 'Sunny', NULL, 0, 'NWS', NULL, NULL, NULL, NULL, NULL, NULL, ?, ?)
             """.trimIndent()
             conn.prepareStatement(sql).use { stmt ->
-                val now = System.currentTimeMillis()
                 stmt.setLong(1, target.toEpochDay() * MS_IN_A_DAY)
                 stmt.setLong(2, forecastMade.toEpochDay() * MS_IN_A_DAY)
                 stmt.setDouble(3, lat)
                 stmt.setDouble(4, lon)
                 stmt.setFloat(5, high)
                 stmt.setFloat(6, low)
-                stmt.setLong(7, now)
-                stmt.setLong(8, now)
+                stmt.setLong(7, lastConfirmedAt)
+                stmt.setLong(8, fetchedAt)
                 stmt.executeUpdate()
             }
         }
