@@ -248,4 +248,131 @@ class FetchDotLabelTest {
         assertEquals(100f - 4.5f - 4f - 14f, placement.bounds.top, 0.001f)
         assertEquals(100f - 4.5f - 4f, placement.bounds.bottom, 0.001f)
     }
+
+    @Test
+    fun `placeAgeLabel flips below when falling actualCurve crosses above candidate`() {
+        // Steeply falling actual curve approaches (200, 140) from above (smaller y).
+        val fallingActual = listOf(140f to 60f, 185f to 85f, 200f to 140f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 140f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            actualCurve = fallingActual,
+            curvePadPx = 2f,
+        )
+        assertFalse("Falling actual curve through above slot should flip age label below", placement.placeAbove)
+        assertEquals(0, placement.displacementSteps)
+        assertFalse(placement.drawLeaderLine)
+        assertTrue("Expected age bounds below dotY", placement.bounds.top > 140f)
+    }
+
+    @Test
+    fun `placeAgeLabel stays above when rising actualCurve crosses below candidate`() {
+        // Steeply rising actual curve approaches (200, 140) from below (larger y).
+        val risingActual = listOf(140f to 220f, 185f to 195f, 200f to 140f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 140f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            actualCurve = risingActual,
+            curvePadPx = 2f,
+        )
+        assertTrue("Rising actual curve through below slot should keep age label above", placement.placeAbove)
+        assertTrue("Expected age bounds above dotY", placement.bounds.bottom < 140f)
+    }
+
+    @Test
+    fun `placeAgeLabel stays above when actualCurve approaches flat at dotY`() {
+        val flatActual = listOf(100f to 140f, 180f to 140f, 200f to 140f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 140f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            actualCurve = flatActual,
+            curvePadPx = 2f,
+        )
+        assertTrue("Flat actual curve at dotY should not false-trigger above collision", placement.placeAbove)
+    }
+
+    @Test
+    fun `placeAgeLabel prefers avoiding actualCurve over otherCurves when both sides hit a curve`() {
+        val fallingActual = listOf(180f to 80f, 200f to 140f)
+        val forecastBelow = listOf(150f to 160f, 250f to 160f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 140f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            actualCurve = fallingActual,
+            otherCurves = listOf(forecastBelow),
+            curvePadPx = 2f,
+        )
+        assertFalse(
+            "Avoiding solid same-color actual curve should outrank avoiding dashed forecast curve",
+            placement.placeAbove,
+        )
+    }
+
+    @Test
+    fun `placeAgeLabel flips below when actualCurve is clear and otherCurves crosses above`() {
+        val flatActual = listOf(100f to 140f, 200f to 140f)
+        val forecastAbove = listOf(150f to 120f, 250f to 120f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 140f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            actualCurve = flatActual,
+            otherCurves = listOf(forecastAbove),
+            curvePadPx = 2f,
+        )
+        assertFalse("Forecast curve through above slot should flip age label below", placement.placeAbove)
+    }
+
+    @Test
+    fun `placeAgeLabel prioritizes obstacle avoidance over actualCurve avoidance`() {
+        val fallingActual = listOf(180f to 80f, 200f to 140f)
+        // Obstacle occupies the below slot right under dotY=140.
+        val obstacleBelow = GraphRect(175f, 148f, 225f, 172f)
+        val placement = FetchDotLabel.placeAgeLabel(
+            centerX = 200f,
+            dotY = 140f,
+            dotRadius = 4.5f,
+            padding = 4f,
+            labelWidth = 36f,
+            ascent = -16f,
+            descent = 4f,
+            bottomLimit = 260f,
+            existingBounds = listOf(obstacleBelow),
+            actualCurve = fallingActual,
+            curvePadPx = 2f,
+        )
+        assertTrue(
+            "Text obstacle below must outrank actual curve above so labels never overlap text",
+            placement.placeAbove,
+        )
+    }
 }

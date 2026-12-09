@@ -353,6 +353,31 @@ object TemperatureGraphRenderer {
                 onForecastDeltaPlaced = onForecastDeltaPlaced,
                 headerBandBottomPx = headerBandBottomPx,
             )
+        val ghostVisible =
+            TemperatureGraphSeriesRenderer.shouldRenderGhostLine(
+                TemperatureGraphSeriesRenderer.GhostGateInput(
+                    hours = hours,
+                    currentTime = currentTime,
+                    fetchDotX = series.fetchDotX,
+                    widthPx = widthPx,
+                    nowIndicatorVisible = series.nowIndicatorVisible,
+                    appliedDelta = appliedDelta,
+                ),
+            )
+        val fetchDotOtherCurves =
+            buildList {
+                if (series.forecastPoints.size >= 2) add(series.forecastPoints)
+                if (ghostVisible && series.expectedPoints.size >= 2) {
+                    val fetchX = series.fetchDotX
+                    val futureExpected =
+                        if (fetchX != null) {
+                            series.expectedPoints.filter { it.first >= fetchX }
+                        } else {
+                            series.expectedPoints
+                        }
+                    if (futureExpected.size >= 2) add(futureExpected)
+                }
+            }
         val fetchDotInput =
             TemperatureFetchDotRenderer.Input(
                 context = context,
@@ -373,6 +398,8 @@ object TemperatureGraphRenderer {
                 paints = paints,
                 useCelsius = useCelsius,
                 onResolved = onFetchDotResolved,
+                actualCurve = series.actualVisiblePoints,
+                otherCurves = fetchDotOtherCurves,
             )
         val fetchDotPlan = TemperatureFetchDotRenderer.plan(fetchDotInput)
         fetchDotPlan?.let { TemperatureFetchDotRenderer.reserve(it, obstacles) }

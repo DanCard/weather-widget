@@ -1625,6 +1625,94 @@ currentCondition = "Sunny"),
     }
 
     @Test
+    fun testFallingActualCurvePlacesFetchDotAgeBelowDot() {
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.of(2026, 12, 9, 7, 22).atZone(zone).toInstant().toEpochMilli()
+        val obsAt = java.time.LocalDateTime.of(2026, 12, 9, 6, 55).atZone(zone).toInstant().toEpochMilli()
+        val prevObsAt = java.time.LocalDateTime.of(2026, 12, 9, 6, 35).atZone(zone).toInstant().toEpochMilli()
+        val earlierObsAt = java.time.LocalDateTime.of(2026, 12, 9, 5, 35).atZone(zone).toInstant().toEpochMilli()
+        val fetchedAt = now - 2 * 60 * 1000L
+        var ageBounds: androidx.compose.ui.geometry.Rect? = null
+        var dotCenter: androidx.compose.ui.geometry.Offset? = null
+
+        composeTestRule.setContent {
+            TemperatureGraph(
+                hourly = listOf(
+                    5 to 43.0f,
+                    6 to 43.0f,
+                    7 to 42.0f,
+                    8 to 44.0f,
+                    9 to 49.0f,
+                ).map { (hour, temp) ->
+                    val hourMs = java.time.LocalDateTime.of(2026, 12, 9, hour, 0)
+                        .atZone(zone).toInstant().toEpochMilli()
+                    HourlyForecast(hourMs, temp, "Clear", source = WeatherSource.NWS.id)
+                },
+                currentTemp = 43.2f,
+                appliedDelta = 1.1f,
+                currentObservedAt = obsAt,
+                observations = listOf(
+                    ObservationReading(
+                        stationId = "KNUQ",
+                        stationName = "Moffett Field",
+                        timestamp = earlierObsAt,
+                        temperature = 47.0f,
+                        condition = "Clear",
+                        locationLat = 37.4220,
+                        locationLon = -122.0841,
+                        distanceKm = 3.8f,
+                        api = WeatherSource.NWS.id,
+                        fetchedAt = fetchedAt,
+                    ),
+                    ObservationReading(
+                        stationId = "KNUQ",
+                        stationName = "Moffett Field",
+                        timestamp = prevObsAt,
+                        temperature = 46.8f,
+                        condition = "Clear",
+                        locationLat = 37.4220,
+                        locationLon = -122.0841,
+                        distanceKm = 3.8f,
+                        api = WeatherSource.NWS.id,
+                        fetchedAt = fetchedAt,
+                    ),
+                    ObservationReading(
+                        stationId = "KNUQ",
+                        stationName = "Moffett Field",
+                        timestamp = obsAt,
+                        temperature = 43.2f,
+                        condition = "Clear",
+                        locationLat = 37.4220,
+                        locationLon = -122.0841,
+                        distanceKm = 3.8f,
+                        api = WeatherSource.NWS.id,
+                        fetchedAt = fetchedAt,
+                    ),
+                ),
+                displaySourceId = WeatherSource.NWS.id,
+                latitude = 37.4220,
+                longitude = -122.0841,
+                zoomFactor = 0.0f,
+                modifier = Modifier.size(640.dp, 480.dp).testTag("temp_graph_host"),
+                useCelsius = false,
+                nowMs = now,
+                onFetchDotAgePlaced = { bounds, dot ->
+                    ageBounds = bounds
+                    dotCenter = dot
+                },
+            )
+        }
+
+        composeTestRule.waitForIdle()
+        val rect = requireNotNull(ageBounds) { "Expected 27m age label to be placed in zoomed-in graph" }
+        val dot = requireNotNull(dotCenter) { "Expected fetch dot to be placed in zoomed-in graph" }
+        assertTrue(
+            "Expected 27m age label ($rect) to flip below fetch dot ($dot) when actual curve falls steeply into it",
+            rect.top > dot.y,
+        )
+    }
+
+    @Test
     fun testHoveringHeaderSourceLabelDoesNotShowSchedulePopup() {
         val zone = java.time.ZoneId.systemDefault()
         val now = java.time.LocalDateTime.of(2026, 12, 6, 10, 40, 0).atZone(zone).toInstant().toEpochMilli()

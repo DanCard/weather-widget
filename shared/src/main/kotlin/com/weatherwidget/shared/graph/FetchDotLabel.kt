@@ -19,6 +19,7 @@ import java.util.Locale
  */
 object FetchDotLabel {
     const val AGE_LABEL_MAX_HOURS_SPAN = 12L
+    const val CURVE_PAD_DP = 2f
     const val DEFAULT_MAX_DISPLACEMENT_STEPS = 15
     const val DEFAULT_LEADER_LINE_MIN_STEPS = 2
 
@@ -55,14 +56,16 @@ object FetchDotLabel {
     }
 
     /**
-     * Places the fetch-dot staleness age label using the canonical **above-first** rule shared by
-     * Android and Desktop:
-     *  1. Try centered **above** the dot (`dotY - dotRadius - padding - descent`).
-     *  2. Flip **below** (`dotY + dotRadius + padding - ascent`) when above clips [topLimit] or
-     *     collides with [existingBounds], provided below stays within [bottomLimit] and is clear
-     *     (or when above clips [topLimit] while below stays within [bottomLimit]).
-     *  3. When [bumpStepPx] > 0 and a collision remains on the chosen side, step outward up to
-     *     [maxDisplacementSteps] without leaving `[topLimit, bottomLimit]`, marking
+     * Places the fetch-dot staleness age label using the canonical curve-aware **above-on-tie**
+     * rule shared by Android and Desktop:
+     *  1. Evaluates centered **above** (`dotY - dotRadius - padding - descent`) and **below**
+     *     (`dotY + dotRadius + padding - ascent`) candidate boxes.
+     *  2. Scores each side by a lexicographic penalty (lower wins, exact ties keep **above**):
+     *     edge clipping outside `[topLimit, bottomLimit]`, then [existingBounds] obstacle overlap,
+     *     then [actualCurve] intersection (same-color solid observed line), then [otherCurves]
+     *     intersection (dashed forecast / faint ghost curves).
+     *  3. When [bumpStepPx] > 0 and an obstacle collision remains on the chosen side, steps outward
+     *     up to [maxDisplacementSteps] without leaving `[topLimit, bottomLimit]`, marking
      *     [AgePlacement.drawLeaderLine] when displaced beyond [leaderLineMinSteps].
      *
      * [ascent] is negative and [descent] is positive (font-metrics convention). Compose callers
@@ -84,6 +87,9 @@ object FetchDotLabel {
         bumpStepPx: Float = 0f,
         maxDisplacementSteps: Int = DEFAULT_MAX_DISPLACEMENT_STEPS,
         leaderLineMinSteps: Int = DEFAULT_LEADER_LINE_MIN_STEPS,
+        actualCurve: List<Pair<Float, Float>> = emptyList(),
+        otherCurves: List<List<Pair<Float, Float>>> = emptyList(),
+        curvePadPx: Float = 0f,
     ): AgePlacement {
         val halfWidth = labelWidth / 2f
         fun boxFor(baselineY: Float): GraphRect =
@@ -100,6 +106,22 @@ object FetchDotLabel {
             return GraphLabelPlacementUtils.maxVerticalOverlap(tested, existingBounds) > minorOverlapThreshold
         }
 
+        val cPad = curvePadPx.coerceAtLeast(0f)
+        fun expandedForCurve(box: GraphRect): GraphRect =
+            if (cPad > 0f) GraphRect(box.left, box.top - cPad, box.right, box.bottom + cPad) else box
+
+        fun hitsCurve(points: List<Pair<Float, Float>>, box: GraphRect): Boolean =
+            points.size >= 2 && !curveIntrusionInLabel(points, expandedForCurve(box)).isEmpty
+
+        fun sidePenalty(clipped: Boolean, obstacle: Boolean, box: GraphRect): Int {
+            var score = 0
+            if (clipped) score += 8
+            if (obstacle) score += 4
+            if (hitsCurve(actualCurve, box)) score += 2
+            if (otherCurves.any { hitsCurve(it, box) }) score += 1
+            return score
+        }
+
         val aboveBaselineY = dotY - dotRadius - padding - descent
         val aboveBounds = boxFor(aboveBaselineY)
         val belowBaselineY = dotY + dotRadius + padding - ascent
@@ -110,13 +132,9 @@ object FetchDotLabel {
         val belowClipped = belowBounds.bottom > bottomLimit
         val belowCollides = collides(belowBounds)
 
-        val placeAbove = when {
-            !aboveClipped && !aboveCollides -> true
-            !belowClipped && !belowCollides -> false
-            aboveClipped && !belowClipped -> false
-            belowClipped && !aboveClipped -> true
-            else -> true
-        }
+        val aboveScore = sidePenalty(aboveClipped, aboveCollides, aboveBounds)
+        val belowScore = sidePenalty(belowClipped, belowCollides, belowBounds)
+        val placeAbove = aboveScore <= belowScore
 
         var baselineY = if (placeAbove) aboveBaselineY else belowBaselineY
         var bounds = if (placeAbove) aboveBounds else belowBounds

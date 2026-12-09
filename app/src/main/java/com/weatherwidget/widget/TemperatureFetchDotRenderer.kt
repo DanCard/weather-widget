@@ -34,6 +34,8 @@ internal object TemperatureFetchDotRenderer {
         val paints: PaintSet,
         val useCelsius: Boolean,
         val onResolved: ((FetchDotDebug) -> Unit)?,
+        val actualCurve: List<Pair<Float, Float>> = emptyList(),
+        val otherCurves: List<List<Pair<Float, Float>>> = emptyList(),
     ) {
         fun tempToY(temp: Float): Float =
             TemperatureGraphStyle.tempToY(
@@ -79,7 +81,6 @@ internal object TemperatureFetchDotRenderer {
         val descent: Float,
         val padding: Float,
         val minorOverlapThreshold: Float,
-        val provisional: FetchDotLabel.AgePlacement,
     )
 
     fun plan(input: Input): Plan? {
@@ -132,17 +133,6 @@ internal object TemperatureFetchDotRenderer {
         val staleness =
             resolveStalenessPlan(
                 input = input,
-                clampedX = clampedX,
-                fetchY = fetchY,
-                dotRadius = dotRadius,
-                ringBounds =
-                    RectF(
-                        clampedX - outerRadius,
-                        fetchY - outerRadius,
-                        clampedX + outerRadius,
-                        fetchY + outerRadius,
-                ),
-                valueLayout = valueLayout,
                 ageLabel = ageLabel,
             )
 
@@ -242,6 +232,13 @@ internal object TemperatureFetchDotRenderer {
                 topLimit = GraphLabelArea.TOP,
                 minorOverlapThreshold = staleness.minorOverlapThreshold,
                 bumpStepPx = bump,
+                actualCurve = input.actualCurve,
+                otherCurves = input.otherCurves,
+                curvePadPx =
+                    TemperatureGraphStyle.dpToPx(
+                        input.context,
+                        FetchDotLabel.CURVE_PAD_DP * input.labelScale,
+                    ),
             )
 
         if (placement.drawLeaderLine) {
@@ -271,11 +268,6 @@ internal object TemperatureFetchDotRenderer {
 
     private fun resolveStalenessPlan(
         input: Input,
-        clampedX: Float,
-        fetchY: Float,
-        dotRadius: Float,
-        ringBounds: RectF,
-        valueLayout: ValueLabelLayout?,
         ageLabel: String?,
     ): StalenessPlan? {
         ageLabel ?: return null
@@ -289,23 +281,6 @@ internal object TemperatureFetchDotRenderer {
                 TemperatureGraphStyle.FETCH_DOT_SIDE_GAP_DP * input.labelScale,
             )
         val minorOverlapThreshold = paint.textSize * STALENESS_MINOR_OVERLAP_RATIO
-        val provisional =
-            FetchDotLabel.placeAgeLabel(
-                centerX = clampedX,
-                dotY = fetchY,
-                dotRadius = dotRadius,
-                padding = padding,
-                labelWidth = ageWidth,
-                ascent = ascent,
-                descent = descent,
-                bottomLimit = input.graphTop + input.graphHeight,
-                existingBounds = buildList {
-                    add(ringBounds.toGraphRect())
-                    valueLayout?.let { add(it.bounds.toGraphRect()) }
-                },
-                topLimit = GraphLabelArea.TOP,
-                minorOverlapThreshold = minorOverlapThreshold,
-            )
         return StalenessPlan(
             ageLabel = ageLabel,
             ageWidth = ageWidth,
@@ -313,7 +288,6 @@ internal object TemperatureFetchDotRenderer {
             descent = descent,
             padding = padding,
             minorOverlapThreshold = minorOverlapThreshold,
-            provisional = provisional,
         )
     }
 

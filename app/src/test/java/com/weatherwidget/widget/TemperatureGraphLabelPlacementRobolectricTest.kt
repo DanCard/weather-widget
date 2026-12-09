@@ -1124,6 +1124,85 @@ class TemperatureGraphLabelPlacementRobolectricTest {
     }
 
     @Test
+    fun `steeply falling observed curve places 26m staleness label below dot clear of actual line and labels`() {
+        // Integration test reproducing Fold-4 / Desktop 4h narrow window (5a..9a): steep observed
+        // drop from 47° into 43.2° at 6:55 am with currentTime = 7:21 am (26m age) and 42° forecast low.
+        val start = LocalDateTime.of(2026, 12, 9, 5, 0)
+        val observedAtMs =
+            start
+                .plusHours(1)
+                .plusMinutes(55)
+                .atZone(java.time.ZoneId.systemDefault())
+                .toInstant()
+                .toEpochMilli()
+        val hours =
+            listOf(
+                HourData(start.plusHours(0), temperature = 43.0f, actualTemperature = 47.0f, isActual = true, label = "5a", showLabel = true),
+                HourData(start.plusHours(1), temperature = 43.0f, actualTemperature = 46.8f, isActual = true, label = "6a", showLabel = true),
+                HourData(start.plusHours(1).plusMinutes(35), temperature = 42.4f, actualTemperature = 46.8f, isActual = true, label = "", showLabel = false),
+                HourData(start.plusHours(1).plusMinutes(55), temperature = 42.1f, actualTemperature = 43.2f, isActual = true, label = "", showLabel = false),
+                HourData(start.plusHours(2), temperature = 42.0f, label = "7a", showLabel = true, isCurrentHour = true),
+                HourData(start.plusHours(3), temperature = 44.0f, label = "8a", showLabel = true),
+                HourData(start.plusHours(4), temperature = 49.0f, label = "9a", showLabel = true),
+            )
+        var fetchDotDebug: FetchDotDebug? = null
+        val labelPlacements = mutableListOf<LabelPlacementDebug>()
+        val dayPlacements = mutableListOf<DayLabelPlacementDebug>()
+
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 1080,
+            heightPx = 760,
+            currentTime = start.plusHours(2).plusMinutes(21),
+            appliedDelta = 1.1f,
+            observedAt = observedAtMs,
+            lastObservedTemp = 43.2f,
+            onLabelPlaced = { labelPlacements.add(it) },
+            onDayLabelPlaced = { dayPlacements.add(it) },
+            onFetchDotResolved = { fetchDotDebug = it },
+            useCelsius = false,
+            hasHeaderOverlay = false,
+        )
+
+        val resolved = requireNotNull(fetchDotDebug) { "fetchDotDebug must be captured" }
+        val fetchY = requireNotNull(resolved.fetchY)
+        val stalenessBounds = requireNotNull(resolved.stalenessBounds)
+        assertTrue("Expected age text to include 26m, got ${resolved.ageText}", resolved.ageText?.contains("26m") == true)
+        assertTrue(
+            "26m label ($stalenessBounds) should flip BELOW fetch dot ($fetchY) to avoid falling pink actual line",
+            stalenessBounds.top > fetchY,
+        )
+        val paints = TemperatureGraphStyle.ensurePaints(context, 1f)
+        val tempAscent = TemperatureGraphStyle.fontAscent(paints.forecastTempLabelTextPaint)
+        val tempDescent = TemperatureGraphStyle.fontDescent(paints.forecastTempLabelTextPaint)
+        labelPlacements.forEach { placement ->
+            val halfW = paints.forecastTempLabelTextPaint.measureText("${placement.temperature}°") / 2f
+            val box = android.graphics.RectF(
+                placement.x - halfW,
+                placement.y + tempAscent,
+                placement.x + halfW,
+                placement.y + tempDescent,
+            )
+            assertFalse(
+                "26m label ($stalenessBounds) must not intersect temp label ${placement.role} ($box)",
+                android.graphics.RectF.intersects(stalenessBounds, box),
+            )
+        }
+        val dayAscent = TemperatureGraphStyle.fontAscent(paints.dayLabelTextPaint)
+        val dayDescent = TemperatureGraphStyle.fontDescent(paints.dayLabelTextPaint)
+        dayPlacements.forEach { day ->
+            val w = paints.dayLabelTextPaint.measureText(day.dayText)
+            val left = if (day.side == "LEFT") day.x else day.x - w
+            val box = android.graphics.RectF(left, day.y + dayAscent, left + w, day.y + dayDescent)
+            assertFalse(
+                "26m label ($stalenessBounds) must not intersect day label ${day.dayText} ($box)",
+                android.graphics.RectF.intersects(stalenessBounds, box),
+            )
+        }
+    }
+
+    @Test
     fun `ghost fill render does not mutate cached base paint shader`() {
         val start = LocalDateTime.of(2026, 4, 6, 10, 0)
         val hours =

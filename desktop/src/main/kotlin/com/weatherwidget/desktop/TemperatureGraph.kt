@@ -792,19 +792,22 @@ fun TemperatureGraph(
             }
         }
 
+        val otherCurves = buildList {
+            if (forecastPointsList.size >= 2) add(forecastPointsList)
+            if (ghostLineDrawn && transitionX != null && expectedCoords.size >= 2) {
+                val futureExpected = expectedCoords
+                    .filter { it.x >= transitionX }
+                    .map { it.x to it.y }
+                if (futureExpected.size >= 2) add(futureExpected)
+            }
+        }
         // Wide multi-day spans label the footer with dates instead of times; the interior edge
         // day-of-week labels are then redundant, so only draw them at narrower (time-label) zooms.
         if (!DesktopGraphUtils.isDateMode(totalSpanHours)) {
             val zone = ZoneId.systemDefault()
             val dayCurves = buildList {
                 if (actualVisiblePointsList.size >= 2) add(actualVisiblePointsList)
-                if (forecastPointsList.size >= 2) add(forecastPointsList)
-                if (ghostLineDrawn && expectedCoords.size >= 2) {
-                    val futureExpected = expectedCoords
-                        .filter { transitionX == null || it.x >= transitionX }
-                        .map { it.x to it.y }
-                    if (futureExpected.size >= 2) add(futureExpected)
-                }
+                addAll(otherCurves)
             }
             drawDayLabels(
                 firstDateTime = Instant.ofEpochMilli(windowStart).atZone(zone).toLocalDateTime(),
@@ -853,6 +856,9 @@ fun TemperatureGraph(
                     bottomLimit = footer.graphBottom(h, scale),
                     existingBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
                     topLimit = GraphLabelArea.TOP,
+                    actualCurve = actualVisiblePointsList,
+                    otherCurves = otherCurves,
+                    curvePadPx = FetchDotLabel.CURVE_PAD_DP.dp.toPx() * scale,
                 )
                 val finalAgeRect = Rect(
                     left = agePlacement.bounds.left,
