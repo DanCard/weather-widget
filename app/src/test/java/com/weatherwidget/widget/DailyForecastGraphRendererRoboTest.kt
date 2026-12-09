@@ -286,14 +286,19 @@ class DailyForecastGraphRendererRoboTest {
 
     @Test
     fun pastDay_triplePitchIsPastWidthScaleOfToday() {
-        // Touching bars: pitch = average width, so the past pitch scales with the past width.
+        // Touching bars: pitch = average width. Past bars share todayPx * PAST_WIDTH_SCALE, while
+        // today's centre thermostat is TODAY_CENTER_EXTRA_DP wider than its flanks.
         val bars = render(pastAndToday(pastSnapshot = true), widthPx = 600)
         val pastDate = LocalDate.of(2026, 2, 1)
         val pastPitch = bars.single { it.date == pastDate && it.barType == "FORECAST_OVERLAY" }.centerX -
             bars.single { it.date == pastDate && it.barType == "HISTORY" }.centerX
         val todayPitch = bars.single { it.barType == "TODAY_FORECAST" }.centerX -
             bars.single { it.barType == "TODAY" }.centerX
-        assertEquals(DailyBarWidths.PAST_WIDTH_SCALE, pastPitch / todayPitch, 0.02f)
+        val expectedTodayPitchDp =
+            DailyBarWidths.TODAY_BAR_WIDTH_DP + DailyBarWidths.TODAY_CENTER_EXTRA_DP / 2f
+        val expectedRatio =
+            (DailyBarWidths.TODAY_BAR_WIDTH_DP * DailyBarWidths.PAST_WIDTH_SCALE) / expectedTodayPitchDp
+        assertEquals(expectedRatio, pastPitch / todayPitch, 0.02f)
     }
 
     @Test

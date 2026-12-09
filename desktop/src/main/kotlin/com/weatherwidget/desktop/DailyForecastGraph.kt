@@ -212,6 +212,7 @@ fun DailyForecastGraph(
         )
         val barWidth = barWidths.forecastPx
         val todayBarWidth = barWidths.todayPx
+        val todayCenterBarWidth = barWidths.todayCenterPx
         val pastTripleWidth = barWidths.pastPx
         val pastTripleOffset = TodayColumnHighlight.tripleBarSpacing(
             centerBarWidthPx = pastTripleWidth,
@@ -227,7 +228,7 @@ fun DailyForecastGraph(
             columnEdgeMarginPx = 2.dp.toPx(),
         )
         val compactTodayTripleOffset = TodayColumnHighlight.tripleBarSpacing(
-            centerBarWidthPx = todayBarWidth,
+            centerBarWidthPx = todayCenterBarWidth,
             flankBarWidthPx = todayBarWidth,
             dayWidthPx = todayColumnIndex?.let(columns.widths::get) ?: dayWidth,
             columnEdgeMarginPx = 2.dp.toPx(),
@@ -329,11 +330,11 @@ fun DailyForecastGraph(
                 // mercury top. Drawn last so the mercury and bulb sit on top of the forecast/snapshot bars.
                 val thermostat = TodayThermostat.segments(day.barTopHigh, day.solidLow, day.ghostHigh)
                 thermostat.ghostTop?.let { ghostTop ->
-                    drawRangeLine(centerX, ghostTop, thermostat.mercuryTop, ::yAt, COLOR_MERCURY.copy(alpha = TodayThermostat.GHOST_ALPHA), todayBarWidth)
+                    drawRangeLine(centerX, ghostTop, thermostat.mercuryTop, ::yAt, COLOR_MERCURY.copy(alpha = TodayThermostat.GHOST_ALPHA), todayCenterBarWidth)
                 }
                 val barTop = thermostat.top
                 val mercuryLow = thermostat.mercuryBottom
-                drawRangeLine(centerX, thermostat.mercuryTop, mercuryLow, ::yAt, COLOR_MERCURY, todayBarWidth)
+                drawRangeLine(centerX, thermostat.mercuryTop, mercuryLow, ::yAt, COLOR_MERCURY, todayCenterBarWidth)
                 mercuryLow?.let { low ->
                     val bulbRadius = todayBarWidth * TodayThermostat.BULB_RADIUS_SCALE
                     drawCircle(
@@ -402,7 +403,7 @@ fun DailyForecastGraph(
             // Morning fog: a see-through ellipse over the bars' cold end, under the labels (shared FogPatch,
             // the same ovals Android fills). plans/261111-daily-bar-morning-fog.md
             val (fogLow, fogHigh) = com.weatherwidget.shared.daily.DailyColumnBuilder.fogSpan(day)
-            val fogInk = (if (day.isToday) todayBarWidth else if (day.isPast) pastTripleWidth else barWidth) / 2f
+            val fogInk = (if (day.isToday) todayCenterBarWidth else if (day.isPast) pastTripleWidth else barWidth) / 2f
             com.weatherwidget.shared.fog.FogPatch.plan(day.fog, fogLow, fogHigh, ::yAt, centerX, columnWidth, fogInk)
                 .forEach { oval ->
                     drawOval(

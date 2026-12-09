@@ -111,6 +111,7 @@ internal object DailyGraphPaintCache {
         val labelScale = layout.bitmapScale.coerceIn(0.5f, 1f)
         val barWidth = layout.barWidths.forecastPx
         val tripleBarWidth = layout.barWidths.todayPx
+        val todayCenterBarWidth = layout.barWidths.todayCenterPx
         // Past days draw the same triple bar, thinner, so today's column stays the focal one.
         val pastTripleBarWidth = layout.barWidths.pastPx
         val shadowRadius = (LABEL_SHADOW_RADIUS_DP * labelScale).dp(layout.density)
@@ -120,9 +121,9 @@ internal object DailyGraphPaintCache {
             DailyGraphPaintSet(
                 barPaint = createBarPaint(DailyBarRenderer.COLOR_FORECAST, barWidth),
                 todayObservedRedPaint =
-                    createBarPaint(DailyBarRenderer.COLOR_MERCURY, tripleBarWidth),
+                    createBarPaint(DailyBarRenderer.COLOR_MERCURY, todayCenterBarWidth),
                 todayObservedGhostPaint =
-                    createBarPaint(DailyBarRenderer.COLOR_MERCURY, tripleBarWidth).apply {
+                    createBarPaint(DailyBarRenderer.COLOR_MERCURY, todayCenterBarWidth).apply {
                         alpha = TodayThermostat.GHOST_ALPHA_255
                     },
                 todayObservedRedBulbPaint =

@@ -15,6 +15,11 @@ class DailyBarWidthsTest {
 
         assertEquals(DailyBarWidths.FORECAST_BAR_WIDTH_DP * 2f, widths.forecastPx, 0.001f)
         assertEquals(DailyBarWidths.TODAY_BAR_WIDTH_DP * 2f, widths.todayPx, 0.001f)
+        assertEquals(
+            (DailyBarWidths.TODAY_BAR_WIDTH_DP + DailyBarWidths.TODAY_CENTER_EXTRA_DP) * 2f,
+            widths.todayCenterPx,
+            0.001f,
+        )
         assertEquals(widths.todayPx * DailyBarWidths.PAST_WIDTH_SCALE, widths.pastPx, 0.001f)
     }
 
@@ -23,6 +28,11 @@ class DailyBarWidthsTest {
         val widths = DailyBarWidths.resolve(pxPerDp = 2f, dayWidthPx = 200f, todayWidened = true)
 
         assertEquals(DailyBarWidths.TODAY_BAR_WIDTH_DP_WIDENED * 2f, widths.todayPx, 0.001f)
+        assertEquals(
+            (DailyBarWidths.TODAY_BAR_WIDTH_DP_WIDENED + DailyBarWidths.TODAY_CENTER_EXTRA_DP) * 2f,
+            widths.todayCenterPx,
+            0.001f,
+        )
         assertEquals(widths.todayPx * DailyBarWidths.PAST_WIDTH_SCALE, widths.pastPx, 0.001f)
         assertEquals("future bars ignore today's widening", DailyBarWidths.FORECAST_BAR_WIDTH_DP * 2f, widths.forecastPx, 0.001f)
     }
@@ -34,6 +44,7 @@ class DailyBarWidthsTest {
 
         assertEquals(cap, widths.forecastPx, 0.001f)
         assertEquals(cap, widths.todayPx, 0.001f)
+        assertEquals(cap, widths.todayCenterPx, 0.001f)
         assertEquals(cap * DailyBarWidths.PAST_WIDTH_SCALE, widths.pastPx, 0.001f)
     }
 

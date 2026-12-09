@@ -231,7 +231,7 @@ internal object DailyBarRenderer {
         val column = layout.columnCenters.indexOfFirst { kotlin.math.abs(it - centerX) < 0.5f }
         val columnWidth = if (column >= 0) layout.columnWidth(column) else layout.dayWidth
         val barWidth = when {
-            day.isToday -> layout.barWidths.todayPx
+            day.isToday -> layout.barWidths.todayCenterPx
             day.isPast -> layout.barWidths.pastPx
             else -> layout.barWidths.forecastPx
         }

@@ -25,8 +25,8 @@ object TodayColumnHighlight {
      *
      * Two bars touch when their centre-to-centre distance equals the average of their widths, so this
      * is width-agnostic: pass the real [centerBarWidthPx] (thermostat) and [flankBarWidthPx] (snapshot
-     * / forecast). Android draws all three at the same width (both args equal); desktop draws thinner
-     * flanking bars (flank < centre) — the same formula handles both.
+     * / forecast). Both platforms draw today's centre thermostat slightly wider than its flanks
+     * ([DailyBarWidths.TODAY_CENTER_EXTRA_DP]) and past days with equal bars — the same formula handles both.
      *
      * The result is clamped so a flanking bar's outer edge stays inside the half-column with
      * [columnEdgeMarginPx] to spare — prevents the widened today column bleeding into its neighbours

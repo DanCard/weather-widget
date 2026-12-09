@@ -6,29 +6,36 @@ package com.weatherwidget.shared.graph
  * scale; desktop: density × popup scale) and the column width; this object owns the dp values, the
  * past-day ratio, and the per-column cap.
  *
- * Three widths:
+ * Four widths:
  *  - [forecastPx] — a future day's single bar.
- *  - [todayPx] — each of today's three bars (yesterday's forecast | thermostat | live forecast).
- *  - [pastPx] — each of a past day's three bars, [PAST_WIDTH_SCALE] of today's, so history reads as
- *    distinctly lighter than today.
+ *  - [todayPx] — today's two flanking bars (yesterday's forecast | live forecast).
+ *  - [todayCenterPx] — today's centre thermostat (actual temp) bar, [TODAY_CENTER_EXTRA_DP] wider
+ *    than [todayPx] so the darker mercury shaft holds visual weight between brighter flanking bars.
+ *  - [pastPx] — each of a past day's three bars, [PAST_WIDTH_SCALE] of [todayPx], so history reads
+ *    as distinctly lighter than today.
  */
 data class DailyBarWidths(
     val forecastPx: Float,
     val todayPx: Float,
+    val todayCenterPx: Float,
     val pastPx: Float,
 ) {
     companion object {
         /** Future-day single bar, in dp. */
         const val FORECAST_BAR_WIDTH_DP = 9f
 
-        /** Today's triple bar, in dp, when today's column is the normal width. */
+        /** Today's flanking bars, in dp, when today's column is the normal width. */
         const val TODAY_BAR_WIDTH_DP = 9f
 
         /**
-         * Today's triple bar, in dp, when the large Today overlay widens today's column — its extra
-         * labels need the room between the bars.
+         * Today's flanking bars, in dp, when the large Today overlay widens today's column.
          */
         const val TODAY_BAR_WIDTH_DP_WIDENED = 8f
+
+        /**
+         * Extra width on today's centre thermostat (actual temp) bar over its flanking bars, in dp.
+         */
+        const val TODAY_CENTER_EXTRA_DP = 1f
 
         /**
          * Past days' triple bar as a fraction of today's. 0.8 from 2026-10-05
@@ -45,9 +52,11 @@ data class DailyBarWidths(
             val cap = dayWidthPx * MAX_COLUMN_FRACTION
             val todayDp = if (todayWidened) TODAY_BAR_WIDTH_DP_WIDENED else TODAY_BAR_WIDTH_DP
             val today = (todayDp * pxPerDp).coerceAtMost(cap)
+            val todayCenter = ((todayDp + TODAY_CENTER_EXTRA_DP) * pxPerDp).coerceAtMost(cap)
             return DailyBarWidths(
                 forecastPx = (FORECAST_BAR_WIDTH_DP * pxPerDp).coerceAtMost(cap),
                 todayPx = today,
+                todayCenterPx = todayCenter,
                 pastPx = today * PAST_WIDTH_SCALE,
             )
         }

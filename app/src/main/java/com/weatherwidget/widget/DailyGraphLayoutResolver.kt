@@ -252,9 +252,9 @@ internal object DailyGraphLayoutResolver {
         val tripleBarWidth = barWidths.todayPx
         val tripleBarOffset =
             TodayColumnHighlight.tripleBarSpacing(
-                centerBarWidthPx = tripleBarWidth,
+                centerBarWidthPx = barWidths.todayCenterPx,
                 flankBarWidthPx = tripleBarWidth,
-                dayWidthPx = dayWidth,
+                dayWidthPx = todayColumnIndex?.let(columnWidths::get) ?: dayWidth,
                 columnEdgeMarginPx = COLUMN_EDGE_MARGIN_DP.dp(density),
             )
 

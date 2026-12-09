@@ -70,6 +70,22 @@ class DailyLargeTodayLayoutRoboTest {
             layout.barWidths.todayPx,
             0.01f,
         )
+        assertEquals(
+            (DailyBarWidths.TODAY_BAR_WIDTH_DP_WIDENED + DailyBarWidths.TODAY_CENTER_EXTRA_DP) *
+                layout.density * layout.scaleFactor * layout.bitmapScale.coerceIn(0.5f, 1f),
+            layout.barWidths.todayCenterPx,
+            0.01f,
+        )
+        assertEquals(
+            (layout.barWidths.todayCenterPx + layout.barWidths.todayPx) / 2f,
+            layout.tripleBarOffset,
+            0.01f,
+        )
+        val paints = DailyGraphPaintCache.get(layout)
+        assertEquals(layout.barWidths.todayCenterPx, paints.todayObservedRedPaint.strokeWidth, 0.01f)
+        assertEquals(layout.barWidths.todayCenterPx, paints.todayObservedGhostPaint.strokeWidth, 0.01f)
+        assertEquals(layout.barWidths.todayPx, paints.todayForecastBluePaint.strokeWidth, 0.01f)
+        assertEquals(layout.barWidths.todayPx, paints.todaySnapshotYellowPaint.strokeWidth, 0.01f)
     }
 
     @Test
