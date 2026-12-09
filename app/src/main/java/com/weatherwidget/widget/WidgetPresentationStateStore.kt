@@ -2,7 +2,6 @@ package com.weatherwidget.widget
 
 import android.content.SharedPreferences
 import android.util.Log
-import com.weatherwidget.shared.graph.HourlyZoomRules
 import com.weatherwidget.util.NavigationUtils
 import java.time.Clock
 import java.time.Instant
@@ -19,16 +18,9 @@ internal data class WidgetPresentationState(
 
 /**
  * Owns all per-widget navigation, mode, zoom, transient banner, and last-render preferences.
- *
- * [narrowSpanHours] supplies the app-wide NARROW span so navigation can resolve a [ZoomWindow]; it
- * is a lambda rather than a value because the setting can change while widgets are live.
- * [multiDayZoomEnabled] is a lambda for the same reason, and gates both the tap cycle and the
- * coercion of already-persisted state — see [decodeZoom].
  */
 internal class WidgetPresentationStateStore(
     private val prefs: SharedPreferences,
-    private val narrowSpanHours: () -> Int = { HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS },
-    private val multiDayZoomEnabled: () -> Boolean = { false },
     private val clock: Clock = Clock.systemUTC(),
     private val zoneId: () -> ZoneId = ZoneId::systemDefault,
 ) {
@@ -161,7 +153,7 @@ internal class WidgetPresentationStateStore(
 
     fun navigateHourly(widgetId: Int, direction: Int): Int {
         val current = state(widgetId)
-        val navJump = current.zoom.window(narrowSpanHours()).navJump
+        val navJump = current.zoom.window().navJump
         val next = (current.hourlyOffset + direction * navJump)
             .coerceIn(NavigationUtils.MIN_HOURLY_OFFSET, NavigationUtils.MAX_HOURLY_OFFSET)
         setHourlyOffset(widgetId, next)
@@ -201,7 +193,7 @@ internal class WidgetPresentationStateStore(
     }
 
     fun cycleZoom(widgetId: Int): ZoomStage {
-        val next = zoom(widgetId).next(multiDayZoomEnabled())
+        val next = zoom(widgetId).next()
         setZoom(widgetId, next)
         return next
     }
@@ -312,27 +304,18 @@ internal class WidgetPresentationStateStore(
         } ?: ViewMode.DAILY
 
     /**
-     * Decodes a persisted stage, then coerces it against the current 2-day setting so a widget can
-     * never sit on a stage the tap cycle cannot reach (see [ZoomStage.resolve]).
+     * Decodes a persisted zoom stage.
      *
-     * Two decode notes worth keeping:
-     * - Legacy state written as the string `"THREE_DAY"` no longer matches any entry and falls
-     *   through to WIDE. That is the intended migration, not a gap.
-     * - The *ordinal* branch still maps `2` onto TWO_DAY, which is why [ZoomStage]'s declaration
-     *   order is load-bearing — and why the coercion below matters: without it, very old
-     *   ordinal-encoded state could restore a stage the user has disabled.
-     *
-     * Callers that normalize will persist the coerced value, so disabling the setting and
-     * re-enabling it returns the widget to WIDE rather than its old multi-day position.
+     * Legacy state written as the string `"THREE_DAY"` no longer matches any entry and falls
+     * through to [ZoomStage.WIDE]. Ordinal-encoded state still maps `0/1/2` onto
+     * `WIDE/NARROW/TWO_DAY`, which is why [ZoomStage]'s declaration order is load-bearing.
      */
-    private fun decodeZoom(raw: Any?): ZoomStage {
-        val decoded = when (raw) {
+    private fun decodeZoom(raw: Any?): ZoomStage =
+        when (raw) {
             is String -> ZoomStage.entries.find { it.name == raw }
             is Number -> ZoomStage.entries.getOrNull(raw.toInt())
             else -> null
         } ?: ZoomStage.WIDE
-        return ZoomStage.resolve(decoded, multiDayZoomEnabled())
-    }
 
     private fun dateOffsetKey(widgetId: Int) = "$KEY_DATE_OFFSET_PREFIX$widgetId"
     private fun viewModeKey(widgetId: Int) = "$KEY_VIEW_MODE_PREFIX$widgetId"

@@ -80,19 +80,17 @@ object InteractiveWeatherController {
     }
 
     /**
-     * Body-tap zoom toggle across all hourly graphs: advances one [ZoomStage] (`WIDE ↔ NARROW`, or
-     * `WIDE → NARROW → TWO_DAY → WIDE` when [multiDayZoomEnabled]) and re-centers on [tappedOffsetHours].
+     * Body-tap zoom toggle across all hourly graphs: advances one [ZoomStage]
+     * (`WIDE → NARROW → TWO_DAY → WIDE`) and re-centers on [tappedOffsetHours].
      */
     fun toggleHourlyZoomStage(
         state: InteractiveWeatherState,
         tappedOffsetHours: Int,
-        narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-        multiDayZoomEnabled: Boolean = false,
     ): InteractiveWeatherState {
-        val current = HourlyZoomCurve.nearestStage(state.zoomFactor, narrowSpanHours)
-        val next = current.next(multiDayZoomEnabled)
+        val current = HourlyZoomCurve.nearestStage(state.zoomFactor)
+        val next = current.next()
         return state.copy(
-            zoomFactor = HourlyZoomCurve.zoomFactorForStage(next, narrowSpanHours),
+            zoomFactor = HourlyZoomCurve.zoomFactorForStage(next),
             hourlyOffset = tappedOffsetHours.coerceIn(
                 NavigationUtils.MIN_HOURLY_OFFSET,
                 NavigationUtils.MAX_HOURLY_OFFSET,

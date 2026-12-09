@@ -33,14 +33,12 @@ class DisplaySettingsTest {
     @Test
     fun `sanitized clamps every integer slider field into its spec`() {
         val dirty = DisplaySettings(
-            narrowZoomSpanHours = 99,
             personalStationDiscount = -5,
             hindcastMaxPriorAgeHours = 999,
             headerRainLookaheadHours = 0,
             cloudCoverHour = 99,
         )
         val clean = dirty.sanitized()
-        assertEquals(DisplaySettings.NARROW_ZOOM_SPAN.max, clean.narrowZoomSpanHours)
         assertEquals(DisplaySettings.PERSONAL_STATION_DISCOUNT.min, clean.personalStationDiscount)
         assertEquals(DisplaySettings.HINDCAST_MAX_PRIOR_AGE.max, clean.hindcastMaxPriorAgeHours)
         assertEquals(DisplaySettings.HEADER_RAIN_LOOKAHEAD.min, clean.headerRainLookaheadHours)

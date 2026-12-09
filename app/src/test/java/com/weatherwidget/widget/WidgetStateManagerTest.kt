@@ -122,9 +122,7 @@ class WidgetStateManagerTest {
     }
 
     @Test
-    fun `cycleZoomLevel advances NARROW to TWO_DAY then back to WIDE when enabled`() {
-        stateManager.setMultiDayZoomEnabled(true)
-
+    fun `cycleZoomLevel advances WIDE to NARROW to TWO_DAY then back to WIDE`() {
         // 3-state cycle: WIDE -> NARROW -> TWO_DAY -> WIDE.
         stateManager.cycleZoomLevel(testWidgetId) // -> NARROW
 
@@ -134,17 +132,6 @@ class WidgetStateManagerTest {
 
         val third = stateManager.cycleZoomLevel(testWidgetId)
         assertEquals(ZoomStage.WIDE, third)
-        assertEquals(ZoomStage.WIDE, stateManager.getZoomStage(testWidgetId))
-    }
-
-    @Test
-    fun `cycleZoomLevel toggles WIDE and NARROW when the 2-day setting is off`() {
-        stateManager.setMultiDayZoomEnabled(false)
-
-        stateManager.cycleZoomLevel(testWidgetId)
-        assertEquals(ZoomStage.NARROW, stateManager.getZoomStage(testWidgetId))
-
-        stateManager.cycleZoomLevel(testWidgetId)
         assertEquals(ZoomStage.WIDE, stateManager.getZoomStage(testWidgetId))
     }
 
@@ -366,74 +353,30 @@ class WidgetStateManagerTest {
         assertEquals(4, ZoomStage.WIDE.window().labelInterval)
         assertEquals(3, ZoomStage.WIDE.window().smoothIterations)
 
-        // NARROW window matches the shared default span and split rules.
-        val expectedNarrow = ZoomStage.NARROW.window(com.weatherwidget.shared.graph.HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS)
-        assertEquals(expectedNarrow, ZoomStage.NARROW.window())
-        assertEquals(1, ZoomStage.NARROW.window(4).navJump)
-        assertEquals(1, ZoomStage.NARROW.window(4).labelInterval)
-        assertEquals(1, ZoomStage.NARROW.window(4).smoothIterations)
+        val narrow = ZoomStage.NARROW.window()
+        assertEquals(2L, narrow.backHours)
+        assertEquals(2L, narrow.forwardHours)
+        assertEquals(4L, narrow.totalSpanHours)
+        assertEquals(1, narrow.navJump)
+        assertEquals(1, narrow.labelInterval)
+        assertEquals(1, narrow.smoothIterations)
     }
 
     @Test
-    fun `narrow zoom span defaults to shared HourlyZoomRules default`() {
-        val defaultSpan = com.weatherwidget.shared.graph.HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS
-        assertEquals(defaultSpan, stateManager.getNarrowZoomSpanHours())
-
+    fun `narrow zoom window is fixed at 4 hours with 1-hour nav jump`() {
         val w = 71
         stateManager.setZoomLevel(w, ZoomStage.NARROW)
-        val expected = ZoomStage.NARROW.window(defaultSpan)
+        val expected = ZoomStage.NARROW.window()
         assertEquals(expected, stateManager.getZoomWindow(w))
-        assertEquals(expected.navJump, stateManager.getNavJump(w))
-    }
-
-    @Test
-    fun `narrow zoom span setter clamps to the four to eight range`() {
-        stateManager.setNarrowZoomSpanHours(3)
-        assertEquals(4, stateManager.getNarrowZoomSpanHours())
-
-        stateManager.setNarrowZoomSpanHours(9)
-        assertEquals(8, stateManager.getNarrowZoomSpanHours())
-
-        stateManager.setNarrowZoomSpanHours(7)
-        assertEquals(7, stateManager.getNarrowZoomSpanHours())
-    }
-
-    @Test
-    fun `changing the span setting retunes zoom window and nav jump without restart`() {
-        val w = 72
-        stateManager.setZoomLevel(w, ZoomStage.NARROW)
-
-        stateManager.setNarrowZoomSpanHours(5)
-        assertEquals(5L, stateManager.getZoomWindow(w).totalSpanHours)
+        assertEquals(4L, stateManager.getZoomWindow(w).totalSpanHours)
         assertEquals(1, stateManager.getNavJump(w))
-
-        stateManager.setNarrowZoomSpanHours(7)
-        assertEquals(7L, stateManager.getZoomWindow(w).totalSpanHours)
-        assertEquals("7h span scrolls 1h per tap", 1, stateManager.getNavJump(w))
-    }
-
-    @Test
-    fun `hourly navigation steps by the span-derived nav jump`() {
-        // The persisted step must follow the setting end-to-end through SharedPreferences, not just
-        // the resolved window: this is what the arrow buttons actually move by.
-        val w = 73
-        stateManager.setZoomLevel(w, ZoomStage.NARROW)
-        stateManager.setHourlyOffset(w, 0)
-
-        stateManager.setNarrowZoomSpanHours(6)
-        assertEquals(1, stateManager.navigateHourlyRight(w))
-
-        stateManager.setHourlyOffset(w, 0)
-        stateManager.setNarrowZoomSpanHours(8)
         assertEquals(1, stateManager.navigateHourlyRight(w))
         assertEquals(0, stateManager.navigateHourlyLeft(w))
     }
 
     @Test
-    fun `span setting does not affect wide or two day zoom`() {
+    fun `wide and two day zoom windows have expected spans and nav jumps`() {
         val w = 74
-        stateManager.setNarrowZoomSpanHours(8)
-        stateManager.setMultiDayZoomEnabled(true)
 
         stateManager.setZoomLevel(w, ZoomStage.WIDE)
         assertEquals(18L, stateManager.getZoomWindow(w).totalSpanHours)

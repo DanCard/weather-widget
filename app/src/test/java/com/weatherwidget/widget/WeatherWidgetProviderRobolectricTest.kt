@@ -107,35 +107,10 @@ class WeatherWidgetProviderRobolectricTest {
     }
 
     @Test
-    fun `zoneIndexToOffset edges track the configured narrow span`() {
-        // Widening the tight view must widen what its 13 touch zones address, or a tap near the
-        // edge of an 8h window would still resolve to a 4h-window hour.
-        for (span in 4..8) {
-            val zoom = ZoomStage.NARROW.window(span)
-            assertEquals(
-                "left edge at span=$span",
-                -zoom.backHours.toInt(),
-                HourlyTouchZoneMapper.zoneIndexToOffset(0, 0, zoom),
-            )
-            assertEquals(
-                "right edge at span=$span",
-                zoom.forwardHours.toInt(),
-                HourlyTouchZoneMapper.zoneIndexToOffset(12, 0, zoom),
-            )
-        }
-    }
-
-    @Test
-    fun `zoneIndexToOffset center zone shifts back on odd narrow spans`() {
-        // Odd spans split back-heavy (5h = 3 back / 2 forward), so the window is no longer centred
-        // on "now" and the mapper's asymmetryShift term goes non-zero for NARROW for the first
-        // time. The centre zone must follow the window's midpoint, (forward - back) / 2.
-        assertEquals(0, HourlyTouchZoneMapper.zoneIndexToOffset(6, 0, ZoomStage.NARROW.window(4)))
-        assertEquals(0, HourlyTouchZoneMapper.zoneIndexToOffset(6, 0, ZoomStage.NARROW.window(6)))
-        assertEquals(0, HourlyTouchZoneMapper.zoneIndexToOffset(6, 0, ZoomStage.NARROW.window(8)))
-        // (2 - 3) / 2 = -0.5, rounded half-up to 0... but the 5h and 7h windows still bias their
-        // edges backwards, which the edge test above pins. Guard the shipped default explicitly.
-        assertEquals(-3, HourlyTouchZoneMapper.zoneIndexToOffset(0, 0, ZoomStage.NARROW.window(5)))
-        assertEquals(2, HourlyTouchZoneMapper.zoneIndexToOffset(12, 0, ZoomStage.NARROW.window(5)))
+    fun `zoneIndexToOffset edges and center match fixed 4-hour narrow span`() {
+        val zoom = ZoomStage.NARROW.window()
+        assertEquals(-2, HourlyTouchZoneMapper.zoneIndexToOffset(0, 0, zoom))
+        assertEquals(0, HourlyTouchZoneMapper.zoneIndexToOffset(6, 0, zoom))
+        assertEquals(2, HourlyTouchZoneMapper.zoneIndexToOffset(12, 0, zoom))
     }
 }

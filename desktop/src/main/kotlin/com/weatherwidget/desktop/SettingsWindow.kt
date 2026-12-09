@@ -373,20 +373,6 @@ internal fun SettingsWindow(
                             )
                         }
 
-                        // Hourly Zoom -- matches Android's R.string.hourly_zoom_title.
-                        SettingsCard(title = SettingsSection.HOURLY_ZOOM.title) {
-                            HourlyZoomSpan(
-                                spanHours = currentConfig.settings.narrowZoomSpanHours,
-                                onChanged = { newSpan ->
-                                    updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(narrowZoomSpanHours = newSpan)))
-                                },
-                                multiDayZoomEnabled = currentConfig.settings.multiDayZoomEnabled,
-                                onMultiDayZoomChanged = { enabled ->
-                                    updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(multiDayZoomEnabled = enabled)))
-                                },
-                            )
-                        }
-
                         // Daily View — Today Column overlay toggles (matches Android's
                         // "Daily View — Today Column" settings section). All opt-in.
                         SettingsCard(title = SettingsSection.TODAY_COLUMN.title) {
@@ -700,58 +686,6 @@ private fun IntSliderSetting(
                 Text(minLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
                 Text(maxLabel, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             }
-        }
-    }
-}
-
-/**
- * Span of the tight NARROW zoom stage (4–8h) plus the optional 2-day cycle stop, mirroring
- * Android's "Hourly Zoom" card (slider first, switch second — same order and copy on both
- * platforms).
- */
-@Composable
-private fun HourlyZoomSpan(
-    spanHours: Int,
-    onChanged: (Int) -> Unit,
-    multiDayZoomEnabled: Boolean,
-    onMultiDayZoomChanged: (Boolean) -> Unit,
-) {
-    Column(modifier = Modifier.fillMaxWidth()) {
-        IntSliderSetting(
-            description = "Tap the hourly graph to cycle zoom levels. These set which levels the cycle includes " +
-                "and how wide the tightest one is. Wider spans scroll further per arrow tap.",
-            spec = DisplaySettings.NARROW_ZOOM_SPAN,
-            value = spanHours,
-            valueLabel = "$spanHours hours",
-            sliderTestTag = "hourly_zoom_span_slider",
-            onChanged = onChanged,
-            minLabel = "${DisplaySettings.NARROW_ZOOM_SPAN.min} hours",
-            maxLabel = "${DisplaySettings.NARROW_ZOOM_SPAN.max} hours",
-        )
-
-        Spacer(Modifier.height(16.dp))
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween,
-        ) {
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    "Include 2-day view",
-                    style = MaterialTheme.typography.bodyLarge,
-                )
-                Spacer(Modifier.height(2.dp))
-                Text(
-                    "Adds a 48-hour level — 36 hours back, 12 hours forward.",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
-            }
-            Switch(
-                checked = multiDayZoomEnabled,
-                onCheckedChange = onMultiDayZoomChanged,
-                modifier = Modifier.testTag("hourly_zoom_two_day_switch"),
-            )
         }
     }
 }

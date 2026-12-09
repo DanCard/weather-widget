@@ -53,9 +53,7 @@ class ZoomCycleRoboTest {
     }
 
     @Test
-    fun cycleZoom_wideThenNarrowThenTwoDayThenWide_whenEnabled() {
-        stateManager.setMultiDayZoomEnabled(true)
-
+    fun cycleZoom_wideThenNarrowThenTwoDayThenWide() {
         val afterFirst = stateManager.cycleZoomLevel(testWidgetId)
         assertEquals(ZoomStage.NARROW, afterFirst)
         assertEquals(ZoomStage.NARROW, stateManager.getZoomStage(testWidgetId))
@@ -70,15 +68,6 @@ class ZoomCycleRoboTest {
     }
 
     @Test
-    fun cycleZoom_isATwoStopToggle_whenDisabled() {
-        stateManager.setMultiDayZoomEnabled(false)
-
-        assertEquals(ZoomStage.NARROW, stateManager.cycleZoomLevel(testWidgetId))
-        assertEquals(ZoomStage.WIDE, stateManager.cycleZoomLevel(testWidgetId))
-        assertEquals(ZoomStage.NARROW, stateManager.cycleZoomLevel(testWidgetId))
-    }
-
-    @Test
     fun twoDayZoom_hasHistoryLeaningSpan() {
         assertEquals(36L, ZoomStage.TWO_DAY.window().backHours)
         assertEquals(12L, ZoomStage.TWO_DAY.window().forwardHours)
@@ -86,18 +75,22 @@ class ZoomCycleRoboTest {
     }
 
     @Test
-    fun widgetPersistedOnTwoDay_readsBackAsWide_whenDisabled() {
-        stateManager.setMultiDayZoomEnabled(true)
-        stateManager.setZoomLevel(testWidgetId, ZoomStage.TWO_DAY)
-        assertEquals(ZoomStage.TWO_DAY, stateManager.getZoomStage(testWidgetId))
+    fun legacyHourlyZoomPrefs_areIgnored_alwaysFourHourNarrowAndTwoDayCycle() {
+        val prefs = context.getSharedPreferences("widget_state_prefs", Context.MODE_PRIVATE)
+        prefs.edit()
+            .putInt("hourly_narrow_span_hours", 8)
+            .putBoolean("hourly_multi_day_zoom_enabled", false)
+            .commit()
 
-        stateManager.setMultiDayZoomEnabled(false)
-
-        assertEquals(
-            "disabling the 2-day stage must not strand a widget on an unreachable view",
-            ZoomStage.WIDE,
-            stateManager.getZoomStage(testWidgetId),
-        )
+        val upgraded = WidgetStateManager(context)
+        assertEquals(ZoomStage.NARROW, upgraded.cycleZoomLevel(testWidgetId))
+        val narrow = upgraded.getZoomWindow(testWidgetId)
+        assertEquals(4L, narrow.totalSpanHours)
+        assertEquals(2L, narrow.backHours)
+        assertEquals(2L, narrow.forwardHours)
+        assertEquals(ZoomStage.TWO_DAY, upgraded.cycleZoomLevel(testWidgetId))
+        assertEquals(48L, upgraded.getZoomWindow(testWidgetId).totalSpanHours)
+        assertEquals(ZoomStage.WIDE, upgraded.cycleZoomLevel(testWidgetId))
     }
 
     @Test
@@ -146,7 +139,6 @@ class ZoomCycleRoboTest {
 
     @Test
     fun handleCycleZoom_cyclesViaRouter() {
-        stateManager.setMultiDayZoomEnabled(true)
         assertEquals(ZoomStage.WIDE, stateManager.getZoomStage(testWidgetId))
 
         runBlocking {
@@ -196,7 +188,6 @@ class ZoomCycleRoboTest {
 
     @Test
     fun handleCycleZoom_zoomOut_usesOffset() {
-        stateManager.setMultiDayZoomEnabled(true)
         stateManager.cycleZoomLevel(testWidgetId)
         assertEquals(ZoomStage.NARROW, stateManager.getZoomStage(testWidgetId))
         stateManager.setHourlyOffset(testWidgetId, 9)
@@ -306,7 +297,6 @@ class ZoomCycleRoboTest {
 
     @Test
     fun zoneIntentRoundTrip_narrowZoomOut_usesOffsetExtra() {
-        stateManager.setMultiDayZoomEnabled(true)
         stateManager.cycleZoomLevel(testWidgetId)
         val baseOffset = 0
         stateManager.setHourlyOffset(testWidgetId, baseOffset)

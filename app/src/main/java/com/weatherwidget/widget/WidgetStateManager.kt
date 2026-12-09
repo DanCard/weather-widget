@@ -55,11 +55,7 @@ class WidgetStateManager internal constructor(
         )
     }
     private val presentationStore by lazy {
-        WidgetPresentationStateStore(
-            prefs,
-            narrowSpanHours = { getNarrowZoomSpanHours() },
-            multiDayZoomEnabled = { isMultiDayZoomEnabled() },
-        )
+        WidgetPresentationStateStore(prefs)
     }
     private val deltaStore by lazy {
         CurrentTemperatureDeltaStore(prefs)
@@ -128,20 +124,6 @@ class WidgetStateManager internal constructor(
     /** Shared cross-platform snapshot of all display settings. */
     fun getDisplaySettings(): com.weatherwidget.shared.settings.DisplaySettings =
         displayPreferences.snapshot()
-
-    /** App-wide span (4..8h) of the tight NARROW hourly view. See [ZoomStage.window]. */
-    fun getNarrowZoomSpanHours(): Int = displayPreferences.hourlyNarrowSpanHours()
-
-    fun setNarrowZoomSpanHours(hours: Int) {
-        displayPreferences.setHourlyNarrowSpanHours(hours)
-    }
-
-    /** Whether the tap cycle includes the multi-day [ZoomStage.TWO_DAY] stage. Off by default. */
-    fun isMultiDayZoomEnabled(): Boolean = displayPreferences.multiDayZoomEnabled()
-
-    fun setMultiDayZoomEnabled(value: Boolean) {
-        displayPreferences.setMultiDayZoomEnabled(value)
-    }
 
     fun sourceCompareSort(): String? = displayPreferences.sourceCompareSort()
 
@@ -317,9 +299,9 @@ class WidgetStateManager internal constructor(
     /** The user's persisted stage selection. Use [getZoomWindow] when you need hours/geometry. */
     fun getZoomStage(widgetId: Int): ZoomStage = presentationStore.zoom(widgetId)
 
-    /** The stage resolved against the app-wide narrow-span setting: what renderers should use. */
+    /** The stage resolved into rendering geometry: what renderers should use. */
     fun getZoomWindow(widgetId: Int): ZoomWindow =
-        getZoomStage(widgetId).window(getNarrowZoomSpanHours())
+        getZoomStage(widgetId).window()
 
     fun setZoomLevel(widgetId: Int, zoom: ZoomStage) {
         presentationStore.setZoom(widgetId, zoom)

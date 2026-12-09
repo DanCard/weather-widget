@@ -287,30 +287,20 @@ class DesktopGraphZoomTest {
     @Test
     fun `each stage maps to its canonical zoom factor`() {
         // WIDE lands on the existing default; TWO_DAY is wide. Canonical factors shifted when
-        // MAX_BACK_HOURS grew to 720 (the curve rescaled): WIDE's 12h back now sits at ~0.304 and
-        // TWO_DAY's 42h back at ~0.517. Neither moves with the narrow-span setting.
         assertEquals(DesktopGraphUtils.DEFAULT_ZOOM_FACTOR, DesktopGraphUtils.zoomFactorForStage(ZoomStage.WIDE), 0.02f)
         assertEquals(0.49f, DesktopGraphUtils.zoomFactorForStage(ZoomStage.TWO_DAY), 0.02f)
-        // NARROW is only the curve's floor (factor 0) at its minimum 4h span, which is 2h back.
-        // Widening the setting walks it up the curve.
-        assertEquals(0f, DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, 4), 0.001f)
-        assertTrue(
-            "a wider narrow span must map to a wider zoom factor",
-            DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, 8) >
-                DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, 4),
-        )
+        // NARROW sits at the curve's floor (factor 0): 2h back / 2h forward = 4h total.
+        assertEquals(0f, DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW), 0.001f)
     }
 
     @Test
-    fun `narrow stage round-trips through the snap at every configurable span`() {
-        // The desktop click cycle maps factor -> stage -> factor. If those two disagree about the
-        // configured span, a click can advance from a stage the user isn't looking at.
-        for (span in HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS) {
-            val factor = DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, span)
+    fun `every zoom stage round-trips through the snap`() {
+        for (stage in ZoomStage.entries) {
+            val factor = DesktopGraphUtils.zoomFactorForStage(stage)
             assertEquals(
-                "narrow span=$span must snap back to NARROW",
-                ZoomStage.NARROW,
-                ZoomStage.nearestByTotalSpan(DesktopGraphUtils.totalSpanHoursFor(factor), span),
+                "stage $stage must snap back to itself",
+                stage,
+                ZoomStage.nearestByTotalSpan(DesktopGraphUtils.totalSpanHoursFor(factor)),
             )
         }
     }

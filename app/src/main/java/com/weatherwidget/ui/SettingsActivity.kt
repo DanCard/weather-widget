@@ -41,7 +41,6 @@ import com.weatherwidget.R
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.BuiltInApiKeys
 import com.weatherwidget.data.repository.FetchMetadata
-import com.weatherwidget.shared.graph.HourlyZoomRules
 import com.weatherwidget.shared.util.ApiKeySignupUrls
 import com.weatherwidget.shared.util.RefreshNotice
 import com.weatherwidget.shared.util.SettingsRefreshAllSources
@@ -144,9 +143,6 @@ class SettingsActivity : AppCompatActivity() {
 
         // API Keys section
         setupApiKeysList()
-
-        // Hourly graph zoom span slider
-        setupHourlyZoomSpan()
 
         // Daily View: cloud cover measurement hour slider + current-hour button
         setupCloudCoverHour()
@@ -702,47 +698,6 @@ class SettingsActivity : AppCompatActivity() {
                 onCommit(spec.fromSeekBarProgress(progress))
             }
         })
-    }
-
-    /** Span of the tight (NARROW) hourly zoom, 4–8h. */
-    private fun setupHourlyZoomSpan() {
-        bindSlider(
-            seekBarId = R.id.hourly_zoom_seekbar,
-            valueLabelId = R.id.hourly_zoom_value,
-            spec = com.weatherwidget.shared.settings.DisplaySettings.NARROW_ZOOM_SPAN,
-            initialValue = widgetStateManager.getNarrowZoomSpanHours(),
-            labelFor = { spanHours -> getString(R.string.hourly_zoom_value, spanHours) },
-            onCommit = { spanHours ->
-                widgetStateManager.setNarrowZoomSpanHours(spanHours)
-                Log.d(
-                    "SETTINGS",
-                    "Hourly narrow zoom span set to ${spanHours}h " +
-                        "(navJump=${HourlyZoomRules.navJumpHours(spanHours)}h)",
-                )
-                repaintWidgets()
-            },
-        )
-        setupTwoDayZoomToggle()
-    }
-
-    /**
-     * The optional multi-day stop in the tap cycle. Grouped with the span slider because both shape
-     * the same cycle; see the layout comment in activity_settings.xml.
-     *
-     * Turning it off can strand a widget on a stage the cycle can no longer reach, so the repaint
-     * matters: it drives the read path through [ZoomStage.resolve], which coerces those widgets back
-     * to WIDE.
-     */
-    private fun setupTwoDayZoomToggle() {
-        val toggle = findViewById<androidx.appcompat.widget.SwitchCompat>(
-            R.id.hourly_zoom_two_day_switch,
-        )
-        toggle.isChecked = widgetStateManager.isMultiDayZoomEnabled()
-        toggle.setOnCheckedChangeListener { _, isChecked ->
-            widgetStateManager.setMultiDayZoomEnabled(isChecked)
-            Log.d("SETTINGS", "Hourly 2-day zoom stage enabled=$isChecked")
-            repaintWidgets()
-        }
     }
 
     /** Overridable clock for Robolectric tests of the "Set to current hour" button. */

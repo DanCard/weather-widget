@@ -72,10 +72,8 @@ internal object DesktopGraphUtils {
 
     fun navJumpHours(zoomFactor: Float): Int = HourlyZoomCurve.navJumpHours(zoomFactor)
 
-    fun zoomFactorForStage(
-        stage: ZoomStage,
-        narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-    ): Float = HourlyZoomCurve.zoomFactorForStage(stage, narrowSpanHours)
+    fun zoomFactorForStage(stage: ZoomStage): Float =
+        HourlyZoomCurve.zoomFactorForStage(stage)
 
     /** A full calendar day: the span a day-click frames in the hourly view. */
     const val DAY_VIEW_SPAN_HOURS = HourlyZoomCurve.DAY_VIEW_SPAN_HOURS

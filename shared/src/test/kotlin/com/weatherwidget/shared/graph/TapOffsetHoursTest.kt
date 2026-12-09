@@ -50,18 +50,16 @@ class TapOffsetHoursTest {
             val asymmetry = (zoom.forwardHours - zoom.backHours) / 2f
             return offset + (perZone * (zone - 6) + asymmetry).roundToInt()
         }
-        for (narrow in HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS) {
-            for (stage in ZoomStage.entries) {
-                val zoom = stage.window(narrow)
-                for (offset in -720..720 step 7) {
-                    for (zone in 0..12) {
-                        val shared = HourlyZoomRules.tapOffsetHours(
-                            zone / 12.0,
-                            (offset - zoom.backHours).toDouble(),
-                            (zoom.backHours + zoom.forwardHours).toDouble(),
-                        )
-                        assertEquals("$zoom offset=$offset zone=$zone", old(zone, offset, zoom), shared)
-                    }
+        for (stage in ZoomStage.entries) {
+            val zoom = stage.window()
+            for (offset in -720..720 step 7) {
+                for (zone in 0..12) {
+                    val shared = HourlyZoomRules.tapOffsetHours(
+                        zone / 12.0,
+                        (offset - zoom.backHours).toDouble(),
+                        (zoom.backHours + zoom.forwardHours).toDouble(),
+                    )
+                    assertEquals("$zoom offset=$offset zone=$zone", old(zone, offset, zoom), shared)
                 }
             }
         }

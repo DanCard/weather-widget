@@ -2,8 +2,6 @@ package com.weatherwidget.desktop
 
 import com.weatherwidget.data.model.RecentLocation
 import com.weatherwidget.data.model.WeatherSource
-import com.weatherwidget.shared.graph.HourlyZoomRules
-import com.weatherwidget.shared.graph.ZoomStage
 import com.weatherwidget.shared.settings.DisplaySettings
 import com.weatherwidget.shared.util.SourceCoverage
 import com.weatherwidget.shared.util.WeatherSourceOrdering
@@ -32,12 +30,6 @@ data class DesktopSettings(
     val weatherSource: String = "NWS",
     val visibleSources: List<String> = WeatherSourceOrdering.DEFAULT_VISIBLE_IDS,
     val apiKeys: Map<String, String> = emptyMap(),
-    // Span (4..8h) of the tight NARROW zoom stage, matching Android's Settings → "Hourly Zoom".
-    val narrowZoomSpanHours: Int = DisplaySettings.NARROW_ZOOM_SPAN.default,
-    // Whether the click-to-cycle includes the multi-day TWO_DAY stage (48h: 42 back, 6 forward).
-    // Off by default, matching Android. Gates the *cycle* only — the mouse wheel is continuous and
-    // still reaches multi-day spans regardless, which is why this cannot be a render-time gate.
-    val multiDayZoomEnabled: Boolean = DisplaySettings.DEFAULT_MULTI_DAY_ZOOM_ENABLED,
     // App-wide discount (0..100%) applied to personal weather stations in the actual-temperature
     // IDW blend. 0 = no discount; 100 = personal stations ignored.
     val personalStationDiscount: Int = DisplaySettings.PERSONAL_STATION_DISCOUNT.default,
@@ -70,8 +62,6 @@ data class DesktopSettings(
 ) {
     /** Shared cross-platform view of all display settings. */
     fun toDisplaySettings(): DisplaySettings = DisplaySettings(
-        narrowZoomSpanHours = narrowZoomSpanHours,
-        multiDayZoomEnabled = multiDayZoomEnabled,
         personalStationDiscount = personalStationDiscount,
         hindcastMaxPriorAgeHours = hindcastMaxPriorAgeHours,
         headerRainLookaheadHours = headerRainLookaheadHours,
@@ -358,7 +348,6 @@ internal data class DesktopConfigSaveResolution(
     val config: DesktopConfig,
     val settingsChanges: List<String>,
     val mergedAwaySettings: List<String>,
-    val zoomFactorBeforeResnap: Float?,
     /** Non-settings fields this save changes against the persisted config ([DesktopConfig.topLevelDiffFrom]). */
     val topLevelChanges: List<ConfigFieldChange> = emptyList(),
 )
@@ -398,14 +387,11 @@ internal fun resolveDesktopConfigSave(
     } else {
         draft
     }
-    val beforeResnap = effective
-    if (persisted != null) effective = resnapNarrowZoomAfterSpanChange(persisted, effective)
 
     return DesktopConfigSaveResolution(
         config = effective,
         settingsChanges = persisted?.let(effective::settingsDiffFrom).orEmpty(),
         mergedAwaySettings = draft.settingsDiffFrom(effective),
-        zoomFactorBeforeResnap = beforeResnap.zoomFactor.takeIf { it != effective.zoomFactor },
         topLevelChanges = persisted?.let(effective::topLevelDiffFrom).orEmpty(),
     )
 }
@@ -442,18 +428,6 @@ internal fun flushSettingsDraft(
     }
     val merged = persistedConfig.withSettingsFrom(draft)
     if (merged != persistedConfig) onSave(merged)
-}
-
-/** Re-snaps an active NARROW zoom when its configured span changes. */
-internal fun resnapNarrowZoomAfterSpanChange(prev: DesktopConfig, next: DesktopConfig): DesktopConfig {
-    if (prev.settings.narrowZoomSpanHours == next.settings.narrowZoomSpanHours) return next
-    val currentStage = ZoomStage.nearestByTotalSpan(
-        DesktopGraphUtils.totalSpanHoursFor(prev.zoomFactor),
-        prev.settings.narrowZoomSpanHours,
-    )
-    if (currentStage != ZoomStage.NARROW) return next
-    val newFactor = DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, next.settings.narrowZoomSpanHours)
-    return if (newFactor == next.zoomFactor) next else next.copy(zoomFactor = newFactor)
 }
 
 private val SETTINGS_SAVE_SOURCES = setOf("settings", "settings-close")
@@ -531,36 +505,6 @@ internal fun DesktopSettings.withNwsReenabledOnce(): DesktopSettings {
     return copy(visibleSources = ids, nwsReenabledMigrationDone = true)
 }
 
-/**
- * Heals a persisted config whose `zoomFactor` was left at an old NARROW-stage factor when
- * `narrowZoomSpanHours` changed (the pre-resnap bug). The graph renders its window purely from
- * `zoomFactor`, so `narrowZoomSpanHours = 6` with a factor that renders 4 h showed a 4 h view.
- *
- * Precise by design: it only fires when the stored factor is *exactly* the NARROW factor for the
- * span it renders (4..8 h) — i.e. the user clicked into NARROW and the setting was changed out from
- * under it. Continuous wheel positions (arbitrary floats near the narrow band) are left untouched,
- * so a user who deliberately zoomed to, say, 7 h is not yanked to the configured span on restart.
- * The 4..8 span factors are exactly the values `zoomFactorForStage(NARROW, s)` produces for each
- * setting, so exact `Float` equality against a freshly computed factor is stable across the JSON
- * round-trip (shortest-round-trip float encoding).
- */
-internal fun repairStaleNarrowZoomFactor(config: DesktopConfig): DesktopConfig {
-    val configured = config.settings.narrowZoomSpanHours
-    val renderedTotal = DesktopGraphUtils.totalSpanHoursFor(config.zoomFactor)
-    if (renderedTotal !in HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS) {
-        return config
-    }
-    if (renderedTotal == configured) return config
-    // Only a factor that IS the NARROW factor for its rendered span is a stale click-to-NARROW
-    // value; anything else is a continuous zoom position we must not disturb.
-    if (config.zoomFactor != DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, renderedTotal)) {
-        return config
-    }
-    return config.copy(
-        zoomFactor = DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, configured),
-    )
-}
-
 class DesktopConfigStore(
     private val configPath: Path = defaultConfigPath(),
     private val json: Json = Json {
@@ -590,12 +534,9 @@ class DesktopConfigStore(
             normalizedVisible = healed.visibleSources
             val normalizedSource = decoded.settings.weatherSource.takeIf { it in normalizedVisible }
                 ?: normalizedVisible.first()
-            var normalized = decoded.copy(
+            val normalized = decoded.copy(
                 settings = healed.copy(weatherSource = normalizedSource),
             )
-            // Heal configs written before the save-time re-snap existed: a stale NARROW factor
-            // makes the view render the wrong number of hours for the configured span.
-            normalized = repairStaleNarrowZoomFactor(normalized)
             // Re-save when the values changed OR the format was migrated flat → nested, so the
             // file converges to the nested schema instead of re-migrating on every launch.
             if (normalized != decoded || migrated != text || !unitWasExplicit) {

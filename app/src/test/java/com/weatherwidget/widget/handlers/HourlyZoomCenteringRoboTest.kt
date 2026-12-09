@@ -90,26 +90,17 @@ class HourlyZoomCenteringRoboTest {
     }
 
     @Test
-    fun `narrow window width follows the configured span`() {
-        // The setting's whole point: a wider span must render more hours. Labels, not pixels —
-        // Robolectric has no font engine.
-        fun labelsAtSpan(span: Int): List<String> = buildHourDataList(
+    fun `narrow window renders fixed 4-hour symmetric marks`() {
+        val labels = buildHourDataList(
             hourlyForecasts = sampleHourlyForecasts(),
             centerTime = LocalDateTime.of(2026, 3, 15, 12, 0),
             numColumns = 9,
             displaySource = WeatherSource.NWS,
-            zoom = ZoomStage.NARROW.window(span),
+            zoom = ZoomStage.NARROW.window(),
         ).map(HourData::label)
 
-        // Back-heavy split: 4h reads 2 back / 2 forward, 5h reads 3 back / 2 forward, 8h reads
-        // 4 back / 4 forward. Both edge marks belong to the view, so a span of n hours yields n+1
-        // labels covering n hours — the number the user counts is the coverage, not the marks
-        // (see SharedNarrowSpanDisplayedHoursTest).
-        assertEquals(listOf("10a", "11a", "12p", "1p", "2p"), labelsAtSpan(4))
-        assertEquals(listOf("9a", "10a", "11a", "12p", "1p", "2p"), labelsAtSpan(5))
-        assertEquals(listOf("8a", "9a", "10a", "11a", "12p", "1p", "2p", "3p", "4p"), labelsAtSpan(8))
-        assertEquals(9, labelsAtSpan(8).size)
-        assertEquals(5, labelsAtSpan(4).size)
+        assertEquals(listOf("10a", "11a", "12p", "1p", "2p"), labels)
+        assertEquals(5, labels.size)
     }
 
     /**

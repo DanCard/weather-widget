@@ -1,7 +1,6 @@
 package com.weatherwidget.shared.settings
 
 import com.weatherwidget.data.model.HindcastGuard
-import com.weatherwidget.shared.graph.HourlyZoomRules
 import com.weatherwidget.shared.util.WeatherTimeUtils
 import kotlinx.serialization.Serializable
 import java.time.LocalDateTime
@@ -48,8 +47,6 @@ data class IntSliderSpec(
  */
 @Serializable
 data class DisplaySettings(
-    val narrowZoomSpanHours: Int = NARROW_ZOOM_SPAN.default,
-    val multiDayZoomEnabled: Boolean = DEFAULT_MULTI_DAY_ZOOM_ENABLED,
     val personalStationDiscount: Int = PERSONAL_STATION_DISCOUNT.default,
     val hindcastMaxPriorAgeHours: Int = HINDCAST_MAX_PRIOR_AGE.default,
     val headerRainLookaheadHours: Int = HEADER_RAIN_LOOKAHEAD.default,
@@ -61,7 +58,6 @@ data class DisplaySettings(
     val showFuturePriorForecast: Boolean = DEFAULT_SHOW_FUTURE_PRIOR_FORECAST,
 ) {
     fun sanitized(): DisplaySettings = copy(
-        narrowZoomSpanHours = NARROW_ZOOM_SPAN.clamp(narrowZoomSpanHours),
         personalStationDiscount = PERSONAL_STATION_DISCOUNT.clamp(personalStationDiscount),
         hindcastMaxPriorAgeHours = HINDCAST_MAX_PRIOR_AGE.clamp(hindcastMaxPriorAgeHours),
         headerRainLookaheadHours = HEADER_RAIN_LOOKAHEAD.clamp(headerRainLookaheadHours),
@@ -77,8 +73,6 @@ data class DisplaySettings(
         fun add(name: String, current: Any?, previous: Any?) {
             if (current != previous) add("$name: $previous -> $current")
         }
-        add("narrowZoomSpanHours", narrowZoomSpanHours, other.narrowZoomSpanHours)
-        add("multiDayZoomEnabled", multiDayZoomEnabled, other.multiDayZoomEnabled)
         add("personalStationDiscount", personalStationDiscount, other.personalStationDiscount)
         add("hindcastMaxPriorAgeHours", hindcastMaxPriorAgeHours, other.hindcastMaxPriorAgeHours)
         add("headerRainLookaheadHours", headerRainLookaheadHours, other.headerRainLookaheadHours)
@@ -91,11 +85,6 @@ data class DisplaySettings(
     }
 
     companion object {
-        val NARROW_ZOOM_SPAN = IntSliderSpec(
-            min = HourlyZoomRules.MIN_NARROW_SPAN_HOURS,
-            max = HourlyZoomRules.MAX_NARROW_SPAN_HOURS,
-            default = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-        )
         val PERSONAL_STATION_DISCOUNT = IntSliderSpec(
             min = 0,
             max = 100,
@@ -135,7 +124,6 @@ data class DisplaySettings(
         fun approximateCurrentHour(now: LocalDateTime): Int =
             WeatherTimeUtils.alignToNearestHourHalfUp(now).hour
 
-        const val DEFAULT_MULTI_DAY_ZOOM_ENABLED = false
         const val DEFAULT_TODAY_OVERLAY_DELTA = false
         const val DEFAULT_TODAY_OVERLAY_DOMINANT_TEMP = false
         const val DEFAULT_SHOW_DAILY_ZOOM_OUT_BUTTON = false

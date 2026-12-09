@@ -11,10 +11,7 @@ import kotlin.math.abs
  * [nearestByTotalSpan], then taking [next]).
  *
  * The rendering geometry — back/forward hours, nav jump, label cadence, smoothing — lives in
- * [ZoomWindow] and is resolved via [window], because [NARROW]'s span is user-configurable
- * (Settings → "Hourly Zoom", 4–8h) and an enum constant cannot vary at runtime. Keeping the two
- * apart means no call site can accidentally render a stale fixed span: asking a stage for hours is
- * a compile error.
+ * [ZoomWindow] and is resolved via [window].
  *
  * IMPORTANT: declaration order is load-bearing — legacy widget state persisted the selected stage by
  * ordinal (WIDE=0, NARROW=1, TWO_DAY=2) and is still decoded that way, so reordering would
@@ -25,46 +22,28 @@ enum class ZoomStage {
     NARROW,
 
     /**
-     * The optional multi-day stage, off by default (Settings → "Hourly Zoom" → include 2-day view).
+     * The multi-day stage (48 h: 36 h back / 12 h forward), always included in the tap/click cycle.
      *
-     * Was `THREE_DAY` (72 h) until 2026-08-16. The rename is deliberate on the persistence side too:
-     * Android stores the stage by *name*, so a widget still parked on the old `"THREE_DAY"` string
-     * fails the name lookup in `WidgetPresentationStateStore.decodeZoom` and falls back to [WIDE] —
-     * which is what we want, since the stage now ships disabled.
+     * Was `THREE_DAY` (72 h) until 2026-08-16. Android stores the stage by name, so any legacy
+     * `"THREE_DAY"` string falls back to [WIDE] on decode.
      */
     TWO_DAY,
     ;
 
-    /**
-     * The next stage in the tap cycle. [multiDayEnabled] is the user's "include 2-day view" setting:
-     * when off the cycle is a two-stop toggle (WIDE ↔ NARROW), when on it is
-     * WIDE → NARROW → TWO_DAY → WIDE.
-     *
-     * The widget's only input verb is a single tap ([com.weatherwidget.shared.graph] has no gesture
-     * vocabulary to spare — RemoteViews gives no long-press, pinch or scroll), so cycle membership
-     * *is* reachability on Android. Desktop's continuous wheel zoom is unaffected and still reaches
-     * multi-day spans with the setting off; the gate applies only to its click-to-cycle.
-     */
-    fun next(multiDayEnabled: Boolean = false): ZoomStage = when (this) {
+    /** The next stage in the tap/click cycle: WIDE → NARROW → TWO_DAY → WIDE. */
+    fun next(): ZoomStage = when (this) {
         WIDE -> NARROW
-        NARROW -> if (multiDayEnabled) TWO_DAY else WIDE
+        NARROW -> TWO_DAY
         TWO_DAY -> WIDE
     }
 
     /**
-     * Resolves this stage's rendering geometry. [narrowSpanHours] is the user's configured tight-view
-     * span and is ignored by every stage but [NARROW].
-     *
-     * NARROW splits its span back-heavy — `back = ceil(n/2)`, `forward = floor(n/2)`, so 5h reads 3h
-     * of history against 2h of forecast. That matches [TWO_DAY]'s 42/6 bias and desktop's
-     * "wider views lean into history" curve.
+     * Resolves this stage's rendering geometry.
      *
      * [backHours]/[forwardHours] are [Long] because every Android query-window call site feeds them
      * straight into `LocalDateTime.minusHours/plusHours`, which take `Long`.
      */
-    fun window(
-        narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-    ): ZoomWindow = when (this) {
+    fun window(): ZoomWindow = when (this) {
         WIDE -> ZoomWindow(
             stage = WIDE,
             // 18h, symmetric: 9h of history and 9h of forecast. The now-line therefore sits
@@ -78,18 +57,15 @@ enum class ZoomStage {
             smoothIterations = HourlyZoomRules.smoothIterationsForSpan(18), // 3
         )
 
-        NARROW -> {
-            val span = HourlyZoomRules.clampNarrowSpan(narrowSpanHours)
-            ZoomWindow(
-                stage = NARROW,
-                backHours = ((span + 1) / 2).toLong(),
-                forwardHours = (span / 2).toLong(),
-                navJump = HourlyZoomRules.navJumpHours(span),
-                // 1 below 7h; a 7–8h span labels every 2h and smooths 3 passes, like desktop at that span.
-                labelInterval = HourlyZoomRules.labelIntervalForSpan(span),
-                smoothIterations = HourlyZoomRules.smoothIterationsForSpan(span),
-            )
-        }
+        NARROW -> ZoomWindow(
+            stage = NARROW,
+            // 4h, symmetric: 2h of history and 2h of forecast.
+            backHours = 2,
+            forwardHours = 2,
+            navJump = HourlyZoomRules.navJumpHours(HourlyZoomRules.NARROW_SPAN_HOURS), // 1
+            labelInterval = HourlyZoomRules.labelIntervalForSpan(HourlyZoomRules.NARROW_SPAN_HOURS), // 1
+            smoothIterations = HourlyZoomRules.smoothIterationsForSpan(HourlyZoomRules.NARROW_SPAN_HOURS), // 1
+        )
 
         TWO_DAY -> ZoomWindow(
             stage = TWO_DAY,
@@ -110,32 +86,11 @@ enum class ZoomStage {
         val DEFAULT = WIDE
 
         /**
-         * Coerces a *persisted* stage against the current "include 2-day view" setting.
-         *
-         * Without this, enabling the setting, cycling to [TWO_DAY], then disabling it again strands
-         * the widget on a stage [next] can no longer reach — on Android that is a view with no way
-         * out, since the tap cycle is the only zoom affordance. Applied on read rather than on the
-         * setting's write path so it also covers state restored from backup or written by an older
-         * build.
-         */
-        fun resolve(stage: ZoomStage, multiDayEnabled: Boolean): ZoomStage =
-            if (stage == TWO_DAY && !multiDayEnabled) WIDE else stage
-
-        /**
          * The stage whose resolved span is closest to [totalSpanHours]. Lets desktop map an
          * arbitrary continuous wheel-zoom position back onto a discrete stage before cycling, so a
          * click always advances exactly one stage relative to where the view currently sits.
-         * [narrowSpanHours] must be the same configured span used to render, or the snap can land on
-         * a different stage than the one on screen.
-         *
-         * Deliberately *not* gated on the 2-day setting: the wheel can park the view at a multi-day
-         * span whether or not the stage is in the cycle, and snapping such a view to [TWO_DAY] is
-         * what lets the following [next] step return it to [WIDE] in one click.
          */
-        fun nearestByTotalSpan(
-            totalSpanHours: Int,
-            narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-        ): ZoomStage =
-            entries.minByOrNull { abs(it.window(narrowSpanHours).totalSpanHours - totalSpanHours) }!!
+        fun nearestByTotalSpan(totalSpanHours: Int): ZoomStage =
+            entries.minByOrNull { abs(it.window().totalSpanHours - totalSpanHours) }!!
     }
 }

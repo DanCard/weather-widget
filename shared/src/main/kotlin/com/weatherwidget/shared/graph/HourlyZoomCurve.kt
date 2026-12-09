@@ -38,10 +38,10 @@ object HourlyZoomCurve {
         return (f0 * (f1 / f0).pow(t)).roundToInt().coerceIn(MIN_FORWARD_HOURS, MAX_FORWARD_HOURS)
     }
 
+    private const val NARROW_CURVE_ANCHOR_BACK_HOURS = 4L
+
     private val forwardAnchors: List<Pair<Float, Float>> by lazy {
-        val narrowCeiling = backHoursInverse(
-            ZoomStage.NARROW.window(HourlyZoomRules.MAX_NARROW_SPAN_HOURS).backHours,
-        )
+        val narrowCeiling = backHoursInverse(NARROW_CURVE_ANCHOR_BACK_HOURS)
         val stages = listOf(ZoomStage.WIDE, ZoomStage.TWO_DAY)
             .map { stage -> backHoursInverse(stage.window().backHours) to stage.window().forwardHours.toFloat() }
             .sortedBy { it.first }
@@ -60,32 +60,20 @@ object HourlyZoomCurve {
         HourlyZoomRules.navJumpHours(totalSpanHoursFor(zoomFactor))
 
     /** Maps a discrete [ZoomStage] to the continuous [zoomFactor] that reproduces its exact span. */
-    fun zoomFactorForStage(
-        stage: ZoomStage,
-        narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-    ): Float {
-        if (stage == ZoomStage.NARROW) {
-            return narrowZoomFactors.getValue(HourlyZoomRules.clampNarrowSpan(narrowSpanHours))
-        }
-        return backHoursInverse(stage.window(narrowSpanHours).backHours)
-    }
+    fun zoomFactorForStage(stage: ZoomStage): Float =
+        backHoursInverse(stage.window().backHours)
 
     /** The nearest discrete [ZoomStage] for a continuous [zoomFactor]. */
-    fun nearestStage(
-        zoomFactor: Float,
-        narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-    ): ZoomStage = ZoomStage.nearestByTotalSpan(totalSpanHoursFor(zoomFactor), narrowSpanHours)
+    fun nearestStage(zoomFactor: Float): ZoomStage =
+        ZoomStage.nearestByTotalSpan(totalSpanHoursFor(zoomFactor))
 
     /** Builds a [ZoomWindow] matching [zoomFactor] for Android and desktop graph builders. */
-    fun windowFor(
-        zoomFactor: Float,
-        narrowSpanHours: Int = HourlyZoomRules.DEFAULT_NARROW_SPAN_HOURS,
-    ): ZoomWindow {
+    fun windowFor(zoomFactor: Float): ZoomWindow {
         val back = backHoursFor(zoomFactor)
         val forward = forwardHoursFor(zoomFactor)
         val total = back + forward
         return ZoomWindow(
-            stage = nearestStage(zoomFactor, narrowSpanHours),
+            stage = nearestStage(zoomFactor),
             backHours = back.toLong(),
             forwardHours = forward.toLong(),
             navJump = HourlyZoomRules.navJumpHours(total),
@@ -99,14 +87,6 @@ object HourlyZoomCurve {
         (0..1000)
             .map { it / 1000f }
             .minBy { z -> abs(backHoursFor(z) + forwardHoursFor(z) - DAY_VIEW_SPAN_HOURS) }
-    }
-
-    private val narrowZoomFactors: Map<Int, Float> by lazy {
-        val steps = (0..1000).map { it / 1000f }
-        (HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS).associateWith { span ->
-            steps.firstOrNull { z -> backHoursFor(z) + forwardHoursFor(z) == span }
-                ?: steps.minBy { z -> abs(backHoursFor(z) + forwardHoursFor(z) - span) }
-        }
     }
 
     private fun geomInterp(min: Int, max: Int, z: Float): Int =

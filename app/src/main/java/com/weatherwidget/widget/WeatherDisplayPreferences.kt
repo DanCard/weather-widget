@@ -85,31 +85,6 @@ internal class WeatherDisplayPreferences(
         ).apply()
     }
 
-    /** Configured span of the tight (NARROW) hourly view, in hours. Always within 4..8. */
-    fun hourlyNarrowSpanHours(): Int =
-        DisplaySettings.NARROW_ZOOM_SPAN.clamp(
-            prefs.getInt(KEY_HOURLY_NARROW_SPAN, DisplaySettings.NARROW_ZOOM_SPAN.default),
-        )
-
-    fun setHourlyNarrowSpanHours(hours: Int) {
-        prefs.edit().putInt(
-            KEY_HOURLY_NARROW_SPAN,
-            DisplaySettings.NARROW_ZOOM_SPAN.clamp(hours),
-        ).apply()
-    }
-
-    /**
-     * Whether the tap cycle includes the multi-day [com.weatherwidget.shared.graph.ZoomStage.TWO_DAY]
-     * stage. Off by default: at widget width a 48h window is ~3px/hour, and the daily view already
-     * covers multi-day at a glance.
-     */
-    fun multiDayZoomEnabled(): Boolean =
-        prefs.getBoolean(KEY_MULTI_DAY_ZOOM, DisplaySettings.DEFAULT_MULTI_DAY_ZOOM_ENABLED)
-
-    fun setMultiDayZoomEnabled(value: Boolean) {
-        prefs.edit().putBoolean(KEY_MULTI_DAY_ZOOM, value).apply()
-    }
-
     fun showTodayOverlayDelta(): Boolean =
         prefs.getBoolean(KEY_SHOW_TODAY_OVERLAY_DELTA, DisplaySettings.DEFAULT_TODAY_OVERLAY_DELTA)
 
@@ -141,8 +116,6 @@ internal class WeatherDisplayPreferences(
 
     /** Shared cross-platform snapshot of every display setting. */
     fun snapshot(): DisplaySettings = DisplaySettings(
-        narrowZoomSpanHours = hourlyNarrowSpanHours(),
-        multiDayZoomEnabled = multiDayZoomEnabled(),
         personalStationDiscount = personalStationDiscountPercent(),
         hindcastMaxPriorAgeHours = hindcastMaxPriorAgeHours(),
         headerRainLookaheadHours = headerRainLookaheadHours(),
@@ -168,8 +141,6 @@ internal class WeatherDisplayPreferences(
         const val KEY_HINDCAST_MAX_PRIOR_AGE_HOURS = "hindcast_max_prior_age_hours"
         const val KEY_HEADER_RAIN_LOOKAHEAD_HOURS = "header_rain_lookahead_hours"
         const val KEY_CLOUD_COVER_HOUR = "cloud_cover_hour"
-        const val KEY_HOURLY_NARROW_SPAN = "hourly_narrow_span_hours"
-        const val KEY_MULTI_DAY_ZOOM = "hourly_multi_day_zoom_enabled"
         const val KEY_SHOW_TODAY_OVERLAY_DELTA = "show_today_overlay_delta"
         const val KEY_SHOW_TODAY_OVERLAY_DOMINANT_TEMP = "show_today_overlay_dominant_temp"
         const val KEY_SHOW_DAILY_ZOOM_OUT_BUTTON = "show_daily_zoom_out_button"

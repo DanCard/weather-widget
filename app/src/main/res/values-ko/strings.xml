@@ -60,13 +60,6 @@
     <string name="api_prefer_nws">NWS 선호 - 미국 기상청 (미국 전용)</string>
     <string name="api_prefer_openmeteo">Open-Meteo 선호 - 전 세계 지원</string>
     <string name="api_prefer_weatherapi">WeatherAPI 선호 - 전 세계 지원</string>
-    <string name="hourly_zoom_title">시간별 확대</string>
-    <string name="hourly_zoom_description">확대된 시간별 그래프에 표시할 시간 수입니다. 그래프를 탭하면 확대 수준이 전환되며, 여기서 가장 좁은 수준을 설정합니다. 범위가 넓을수록 탭당 더 많이 이동합니다.</string>
-    <string name="hourly_zoom_two_day_label">2일 보기 포함</string>
-    <string name="hourly_zoom_two_day_description">48시간 수준을 추가합니다 — 42시간 이전, 6시간 이후.</string>
-    <string name="hourly_zoom_value">%1$d시간</string>
-    <string name="hourly_zoom_min">4시간</string>
-    <string name="hourly_zoom_max">8시간</string>
     <string name="api_sources_title">날씨 데이터 소스</string>
     <string name="api_sources_description">≡ 을 드래그하여 순서를 바꿉니다. 첫 번째 소스가 위젯에 표시되며, 위젯의 소스 표시를 탭하면 나머지 소스로 전환됩니다. 삭제한 소스는 가져오지 않습니다.</string>
     <string name="sources_in_rotation">순환 중</string>

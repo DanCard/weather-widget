@@ -220,7 +220,7 @@ class TemperatureTouchRoutingRoboTest {
                     HourlyTouchZoneMapper.zoneIndexToOffset(
                         zoneIndex,
                         0,
-                        ZoomStage.NARROW.window(WidgetStateManager(context).getNarrowZoomSpanHours()),
+                        ZoomStage.NARROW.window(),
                     ),
                     intent.getIntExtra(WidgetActions.EXTRA_ZOOM_CENTER_OFFSET, Int.MIN_VALUE),
                 )
@@ -232,32 +232,22 @@ class TemperatureTouchRoutingRoboTest {
     }
 
     @Test
-    fun `zoom center offsets widen when the narrow span setting widens`() = runBlocking {
-        // End-to-end guard for the setting: the hour a tap resolves to comes from the rendered
-        // PendingIntent, so widening the span must widen the offsets baked into those intents.
-        fun edgeOffsetAtSpan(span: Int): Int = runBlocking {
-            val views = renderTemperatureWidget(
-                options = graphOptions(),
-                configureState = {
-                    it.setNarrowZoomSpanHours(span)
-                    it.setViewMode(appWidgetId, ViewMode.TEMPERATURE)
-                    it.setZoomLevel(appWidgetId, ZoomStage.NARROW)
-                    it.setHourlyOffset(appWidgetId, 0)
-                },
-            )
-            val applied = applyViews(views)
-            val shadowApp = shadowOf(app)
-            val before = shadowApp.broadcastIntents.size
-            applied.findViewById<View>(R.id.graph_hour_zone_0).performClick()
-            val intent = shadowApp.broadcastIntents.drop(before).last()
-            assertEquals(WidgetActions.ACTION_CYCLE_ZOOM, intent.action)
-            intent.getIntExtra(WidgetActions.EXTRA_ZOOM_CENTER_OFFSET, Int.MIN_VALUE)
-        }
-
-        // Zone 0 is the left edge, so it lands on -backHours: 2h back at a 4h span, 4h at 8h.
-        assertEquals(-2, edgeOffsetAtSpan(4))
-        assertEquals(-3, edgeOffsetAtSpan(5))
-        assertEquals(-4, edgeOffsetAtSpan(8))
+    fun `narrow zoom zone 0 resolves to -2 hour edge offset`() = runBlocking {
+        val views = renderTemperatureWidget(
+            options = graphOptions(),
+            configureState = {
+                it.setViewMode(appWidgetId, ViewMode.TEMPERATURE)
+                it.setZoomLevel(appWidgetId, ZoomStage.NARROW)
+                it.setHourlyOffset(appWidgetId, 0)
+            },
+        )
+        val applied = applyViews(views)
+        val shadowApp = shadowOf(app)
+        val before = shadowApp.broadcastIntents.size
+        applied.findViewById<View>(R.id.graph_hour_zone_0).performClick()
+        val intent = shadowApp.broadcastIntents.drop(before).last()
+        assertEquals(WidgetActions.ACTION_CYCLE_ZOOM, intent.action)
+        assertEquals(-2, intent.getIntExtra(WidgetActions.EXTRA_ZOOM_CENTER_OFFSET, Int.MIN_VALUE))
     }
 
     @Test

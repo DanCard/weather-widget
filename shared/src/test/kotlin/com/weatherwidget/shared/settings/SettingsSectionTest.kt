@@ -34,13 +34,17 @@ class SettingsSectionTest {
     }
 
     @Test
-    fun `cloud cover measurement hour precedes hourly zoom on both platforms`() {
+    fun `cloud cover measurement hour precedes today column and hourly zoom is removed`() {
         Platform.entries.forEach { platform ->
             val order = SettingsSection.forPlatform(platform)
             val cloudIdx = order.indexOf(SettingsSection.CLOUD_COVER_HOUR)
-            val zoomIdx = order.indexOf(SettingsSection.HOURLY_ZOOM)
+            val todayIdx = order.indexOf(SettingsSection.TODAY_COLUMN)
             assertTrue("$platform missing CLOUD_COVER_HOUR", cloudIdx >= 0)
-            assertTrue("$platform CLOUD_COVER_HOUR should precede HOURLY_ZOOM", cloudIdx < zoomIdx)
+            assertTrue("$platform CLOUD_COVER_HOUR should precede TODAY_COLUMN", cloudIdx < todayIdx)
+            assertTrue(
+                "$platform should not expose an Hourly Zoom section",
+                order.none { it.title.equals("Hourly Zoom", ignoreCase = true) },
+            )
         }
     }
 }

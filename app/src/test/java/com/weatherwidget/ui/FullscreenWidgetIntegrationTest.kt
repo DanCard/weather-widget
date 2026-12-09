@@ -246,7 +246,7 @@ class FullscreenWidgetIntegrationTest : RobolectricTest() {
         assertEquals(7, dailyCols.size)
 
         // 2. Temperature render at narrow zoom -> FetchDotDebug exposes dot + stalenessBounds & station selection works
-        val narrowZoom = HourlyZoomCurve.windowFor(HourlyZoomCurve.zoomFactorForStage(ZoomStage.NARROW, 6), 6)
+        val narrowZoom = HourlyZoomCurve.windowFor(HourlyZoomCurve.zoomFactorForStage(ZoomStage.NARROW))
         val builtTemp = buildHourDataResult(
             hourlyForecasts = storedHourly,
             centerTime = now,

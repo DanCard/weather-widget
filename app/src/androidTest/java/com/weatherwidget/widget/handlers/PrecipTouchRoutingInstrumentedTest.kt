@@ -89,7 +89,6 @@ class PrecipTouchRoutingInstrumentedTest : IsolatedIntegrationTest("precip_touch
     @Test
     fun bodyZoneTap_onNarrowZoom_cyclesToTwoDay() = runBlocking {
         // 3-state zoom cycle: WIDE -> NARROW -> TWO_DAY -> WIDE.
-        stateManager.setMultiDayZoomEnabled(true)
         stateManager.setViewMode(appWidgetId, ViewMode.PRECIPITATION)
         stateManager.setZoomLevel(appWidgetId, ZoomStage.NARROW)
         stateManager.setHourlyOffset(appWidgetId, 0)

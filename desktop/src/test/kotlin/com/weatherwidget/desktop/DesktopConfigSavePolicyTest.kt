@@ -1,34 +1,35 @@
 package com.weatherwidget.desktop
 
 import com.weatherwidget.data.model.ResolvedLocation
-import com.weatherwidget.shared.graph.ZoomStage
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Test
 import org.junit.experimental.categories.Category
+import java.nio.file.Files
 
 @Category(ShortDuration::class)
 class DesktopConfigSavePolicyTest {
     @Test
     fun `popup save keeps persisted settings except active source`() {
-        val persisted = config(source = "NWS", narrowSpan = 4, offset = 0)
-        val stalePopup = config(source = "OPEN_METEO", narrowSpan = 8, offset = 7)
+        val persisted = config(source = "NWS", rainLookahead = 1, offset = 0)
+        val stalePopup = config(source = "OPEN_METEO", rainLookahead = 8, offset = 7)
 
         val result = resolveDesktopConfigSave(persisted, stalePopup, source = "popup")
 
         assertEquals("OPEN_METEO", result.config.settings.weatherSource)
-        assertEquals(4, result.config.settings.narrowZoomSpanHours)
+        assertEquals(1, result.config.settings.headerRainLookaheadHours)
         assertEquals(7, result.config.hourlyOffset)
         assertEquals(listOf("weatherSource: NWS -> OPEN_METEO"), result.settingsChanges)
-        assertEquals(listOf("narrowZoomSpanHours: 4 -> 8"), result.mergedAwaySettings)
+        assertEquals(listOf("headerRainLookaheadHours: 1 -> 8"), result.mergedAwaySettings)
     }
 
     @Test
     fun `unprivileged writer cannot change settings`() {
-        val persisted = config(source = "NWS", narrowSpan = 4)
-        val staleHistory = config(source = "OPEN_METEO", narrowSpan = 8, offset = -24)
+        val persisted = config(source = "NWS", rainLookahead = 1)
+        val staleHistory = config(source = "OPEN_METEO", rainLookahead = 8, offset = -24)
 
         val result = resolveDesktopConfigSave(persisted, staleHistory, source = "history")
 
@@ -36,23 +37,42 @@ class DesktopConfigSavePolicyTest {
         assertEquals(-24, result.config.hourlyOffset)
         assertEquals(emptyList<String>(), result.settingsChanges)
         assertEquals(2, result.mergedAwaySettings.size)
-        assertNull(result.zoomFactorBeforeResnap)
     }
 
     @Test
-    fun `settings save reports narrow zoom resnap`() {
-        val oldSpan = 5
-        val persisted = config(
-            narrowSpan = oldSpan,
-            zoomFactor = DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, oldSpan),
-        )
-        val draft = persisted.copy(settings = persisted.settings.copy(narrowZoomSpanHours = 8))
-
-        val result = resolveDesktopConfigSave(persisted, draft, source = "settings")
-
-        assertNotNull(result.zoomFactorBeforeResnap)
-        assertEquals(DesktopGraphUtils.zoomFactorForStage(ZoomStage.NARROW, 8), result.config.zoomFactor)
-        assertEquals(listOf("narrowZoomSpanHours: 5 -> 8"), result.settingsChanges)
+    fun `legacy config json with removed hourly zoom settings loads cleanly and drops removed keys on save`() {
+        val tempDir = Files.createTempDirectory("desktop-config-legacy-zoom")
+        val configFile = tempDir.resolve("config.json")
+        try {
+            Files.writeString(
+                configFile,
+                """
+                {
+                  "lat": 37.42,
+                  "lon": -122.08,
+                  "label": "Mountain View",
+                  "settings": {
+                    "weatherSource": "NWS",
+                    "visibleSources": ["NWS", "OPEN_METEO"],
+                    "narrowZoomSpanHours": 8,
+                    "multiDayZoomEnabled": false,
+                    "useCelsius": false
+                  }
+                }
+                """.trimIndent(),
+            )
+            val store = DesktopConfigStore(configPath = configFile)
+            val loaded = store.load()
+            assertNotNull("Legacy config with removed hourly zoom fields must still load", loaded)
+            assertEquals("NWS", loaded!!.settings.weatherSource)
+            store.save(loaded)
+            val rewritten = Files.readString(configFile)
+            assertFalse("Re-saved config should drop narrowZoomSpanHours", rewritten.contains("narrowZoomSpanHours"))
+            assertFalse("Re-saved config should drop multiDayZoomEnabled", rewritten.contains("multiDayZoomEnabled"))
+        } finally {
+            Files.deleteIfExists(configFile)
+            Files.deleteIfExists(tempDir)
+        }
     }
 
     @Test
@@ -69,7 +89,7 @@ class DesktopConfigSavePolicyTest {
         assertEquals("OPEN_METEO", result.displaySource)
         assertEquals(persisted.settings.visibleSources.filter { it != "NWS" }, result.effectiveSources)
         // Non-source settings still come from the persisted config, not the picker's defaults.
-        assertEquals(persisted.settings.narrowZoomSpanHours, result.settings.narrowZoomSpanHours)
+        assertEquals(persisted.settings.headerRainLookaheadHours, result.settings.headerRainLookaheadHours)
     }
 
     @Test
@@ -142,12 +162,12 @@ class DesktopConfigSavePolicyTest {
 
     @Test
     fun `comparison source order save updates visibleSources while merging away stale other settings`() {
-        val persisted = config(source = "NWS", narrowSpan = 4)
+        val persisted = config(source = "NWS", rainLookahead = 1)
         val reordered = listOf("SILURIAN", "OPEN_METEO", "NWS")
-        val staleDraft = config(source = "OPEN_METEO", narrowSpan = 8).copy(
+        val staleDraft = config(source = "OPEN_METEO", rainLookahead = 8).copy(
             settings = persisted.settings.copy(
                 weatherSource = "OPEN_METEO",
-                narrowZoomSpanHours = 8,
+                headerRainLookaheadHours = 8,
                 visibleSources = reordered,
             ),
         )
@@ -156,14 +176,14 @@ class DesktopConfigSavePolicyTest {
 
         assertEquals(reordered, result.config.settings.visibleSources)
         assertEquals("NWS", result.config.settings.weatherSource)
-        assertEquals(4, result.config.settings.narrowZoomSpanHours)
+        assertEquals(1, result.config.settings.headerRainLookaheadHours)
         assertEquals(listOf("visibleSources: [NWS, OPEN_METEO, SILURIAN] -> $reordered"), result.settingsChanges)
         assertEquals(2, result.mergedAwaySettings.size)
     }
 
     @Test
     fun `comparison window save still merges away stale visibleSources`() {
-        val persisted = config(source = "NWS", narrowSpan = 4)
+        val persisted = config(source = "NWS", rainLookahead = 1)
         val staleDraft = persisted.copy(
             sourceCompareSort = "DAY_RAIN:desc",
             settings = persisted.settings.copy(visibleSources = listOf("SILURIAN", "NWS", "OPEN_METEO")),
@@ -255,7 +275,7 @@ class DesktopConfigSavePolicyTest {
 
     private fun config(
         source: String = "NWS",
-        narrowSpan: Int = 6,
+        rainLookahead: Int = 3,
         offset: Int = 0,
         zoomFactor: Float = DesktopGraphUtils.DEFAULT_ZOOM_FACTOR,
     ) = DesktopConfig(
@@ -266,7 +286,7 @@ class DesktopConfigSavePolicyTest {
         zoomFactor = zoomFactor,
         settings = DesktopSettings(
             weatherSource = source,
-            narrowZoomSpanHours = narrowSpan,
+            headerRainLookaheadHours = rainLookahead,
         ),
     )
 }

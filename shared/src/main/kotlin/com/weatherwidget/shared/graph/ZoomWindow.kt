@@ -5,24 +5,12 @@ import java.time.ZoneId
 import kotlin.math.roundToInt
 
 /**
- * The user-configurable part of the hourly zoom: how many hours the tight ([ZoomStage.NARROW]) view
- * spans, and how far a nav-arrow press scrolls at that span.
- *
- * Shared by Android (Settings → "Hourly Zoom", driving the widget's discrete NARROW stage) and
- * desktop (`DesktopConfig.narrowZoomSpanHours`, driving the stage a popup click snaps to) so the two
- * platforms cannot drift.
+ * Shared hourly-graph zoom rules: the tight ([ZoomStage.NARROW]) 4-hour span, nav-arrow step sizes,
+ * footer label cadence, curve smoothing passes, and date-footer threshold.
  */
 object HourlyZoomRules {
-    const val MIN_NARROW_SPAN_HOURS = 4
-    const val MAX_NARROW_SPAN_HOURS = 8
-
-    /**
-     * Span for a fresh install: 4h (2 back / 2 forward).
-     */
-    const val DEFAULT_NARROW_SPAN_HOURS = 4
-
-    fun clampNarrowSpan(hours: Int): Int =
-        hours.coerceIn(MIN_NARROW_SPAN_HOURS, MAX_NARROW_SPAN_HOURS)
+    /** Fixed tight hourly zoom span: 4h (2 back / 2 forward). */
+    const val NARROW_SPAN_HOURS = 4
 
     /**
      * At or above this visible span the hourly footer stops labelling time-of-day ("12a"/"12p") and
@@ -68,18 +56,13 @@ object HourlyZoomRules {
      * How many hours a left/right nav press shifts the view. Single source of truth for Android's
      * [ZoomWindow.navJump] and desktop's continuous `DesktopGraphUtils.navJumpHours`.
      *
-     * Tight views step 1 hour across the entire configurable NARROW range (up to [MAX_NARROW_SPAN_HOURS]).
-     * Above that a press moves a **sixth of the visible span**, so five sixths of what you were
-     * looking at is still on screen afterwards. That fraction is not arbitrary: it reproduces both
-     * fixed stages' hand-picked jumps exactly — WIDE's 18h span steps 3h, TWO_DAY's 48h steps 8h —
-     * so the continuous desktop zoom interpolates between the same two points the staged Android
-     * widget lands on. It was a half-span before, which threw away half the view per press (a 9h jump
-     * on the 18h default) and disagreed with both stages.
+     * Tight views step 1 hour; above that a press moves a **sixth of the visible span**, so five
+     * sixths of what you were looking at is still on screen afterwards. That fraction is not arbitrary:
+     * it reproduces both wider stages' hand-picked jumps exactly — WIDE's 18h span steps 3h,
+     * TWO_DAY's 48h steps 8h — so the continuous desktop zoom interpolates between the same points
+     * the staged Android widget lands on.
      */
-    fun navJumpHours(spanHours: Int): Int = when {
-        spanHours <= MAX_NARROW_SPAN_HOURS -> 1
-        else -> (spanHours / 6).coerceAtLeast(1)
-    }
+    fun navJumpHours(spanHours: Int): Int = (spanHours / 6).coerceAtLeast(1)
 
     /**
      * Footer hour-label cadence for the tight view on a *physically narrow* widget (2–3 columns).

@@ -60,13 +60,6 @@
     <string name="api_prefer_nws">NWS को प्राथमिकता - राष्ट्रीय मौसम सेवा (केवल अमेरिका)</string>
     <string name="api_prefer_openmeteo">Open-Meteo को प्राथमिकता - वैश्विक कवरेज</string>
     <string name="api_prefer_weatherapi">WeatherAPI को प्राथमिकता - वैश्विक कवरेज</string>
-    <string name="hourly_zoom_title">प्रति घंटा ज़ूम</string>
-    <string name="hourly_zoom_description">ज़ूम किया गया प्रति घंटा ग्राफ़ कितने घंटे दिखाता है। ज़ूम स्तर बदलने के लिए ग्राफ़ पर टैप करें; यह सबसे सँकरा स्तर तय करता है। बड़ी अवधि प्रत्येक टैप पर अधिक स्क्रॉल करती है।</string>
-    <string name="hourly_zoom_two_day_label">2 दिन का दृश्य शामिल करें</string>
-    <string name="hourly_zoom_two_day_description">48 घंटे का स्तर जोड़ता है — 42 घंटे पीछे, 6 घंटे आगे।</string>
-    <string name="hourly_zoom_value">%1$d घंटे</string>
-    <string name="hourly_zoom_min">4 घंटे</string>
-    <string name="hourly_zoom_max">8 घंटे</string>
     <string name="api_sources_title">मौसम डेटा स्रोत</string>
     <string name="api_sources_description">क्रम बदलने के लिए ≡ खींचें। पहला स्रोत वही है जो विजेट दिखाता है; विजेट पर स्रोत के नाम पर टैप करने से बाकी स्रोत बारी-बारी से आते हैं। हटाए गए स्रोतों से डेटा नहीं लाया जाता।</string>
     <string name="sources_in_rotation">रोटेशन में</string>

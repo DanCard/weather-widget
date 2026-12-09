@@ -46,20 +46,22 @@ class InteractiveWeatherControllerTest {
     }
 
     @Test
-    fun `toggleHourlyZoomStage cycles WIDE to NARROW and supports TWO_DAY when enabled`() {
+    fun `toggleHourlyZoomStage cycles WIDE to NARROW to TWO_DAY and back to WIDE`() {
         val wide = InteractiveWeatherState(
             viewMode = ViewMode.TEMPERATURE,
             zoomFactor = HourlyZoomCurve.zoomFactorForStage(ZoomStage.WIDE),
         )
-        val narrow = InteractiveWeatherController.toggleHourlyZoomStage(wide, tappedOffsetHours = 5, narrowSpanHours = 4, multiDayZoomEnabled = false)
-        assertEquals(ZoomStage.NARROW, HourlyZoomCurve.nearestStage(narrow.zoomFactor, 4))
+        val narrow = InteractiveWeatherController.toggleHourlyZoomStage(wide, tappedOffsetHours = 5)
+        assertEquals(ZoomStage.NARROW, HourlyZoomCurve.nearestStage(narrow.zoomFactor))
+        assertEquals(4, HourlyZoomCurve.totalSpanHoursFor(narrow.zoomFactor))
         assertEquals(5, narrow.hourlyOffset)
 
-        val backToWide = InteractiveWeatherController.toggleHourlyZoomStage(narrow, tappedOffsetHours = 5, narrowSpanHours = 4, multiDayZoomEnabled = false)
-        assertEquals(ZoomStage.WIDE, HourlyZoomCurve.nearestStage(backToWide.zoomFactor, 4))
+        val twoDay = InteractiveWeatherController.toggleHourlyZoomStage(narrow, tappedOffsetHours = 5)
+        assertEquals(ZoomStage.TWO_DAY, HourlyZoomCurve.nearestStage(twoDay.zoomFactor))
+        assertEquals(48, HourlyZoomCurve.totalSpanHoursFor(twoDay.zoomFactor))
 
-        val twoDay = InteractiveWeatherController.toggleHourlyZoomStage(narrow, tappedOffsetHours = 5, narrowSpanHours = 4, multiDayZoomEnabled = true)
-        assertEquals(ZoomStage.TWO_DAY, HourlyZoomCurve.nearestStage(twoDay.zoomFactor, 4))
+        val backToWide = InteractiveWeatherController.toggleHourlyZoomStage(twoDay, tappedOffsetHours = 5)
+        assertEquals(ZoomStage.WIDE, HourlyZoomCurve.nearestStage(backToWide.zoomFactor))
     }
 
     @Test

@@ -60,13 +60,6 @@
     <string name="api_prefer_nws">เลือก NWS - กรมอุตุนิยมวิทยาแห่งชาติสหรัฐฯ (เฉพาะสหรัฐฯ)</string>
     <string name="api_prefer_openmeteo">เลือก Open-Meteo - ครอบคลุมทั่วโลก</string>
     <string name="api_prefer_weatherapi">เลือก WeatherAPI - ครอบคลุมทั่วโลก</string>
-    <string name="hourly_zoom_title">การซูมรายชั่วโมง</string>
-    <string name="hourly_zoom_description">จำนวนชั่วโมงที่กราฟรายชั่วโมงแบบซูมแสดง แตะที่กราฟเพื่อสลับระดับการซูม ค่านี้กำหนดระดับที่แคบที่สุด ช่วงที่กว้างขึ้นจะเลื่อนไกลขึ้นต่อการแตะหนึ่งครั้ง</string>
-    <string name="hourly_zoom_two_day_label">รวมมุมมอง 2 วัน</string>
-    <string name="hourly_zoom_two_day_description">เพิ่มระดับ 48 ชั่วโมง — ย้อนหลัง 42 ชั่วโมง ล่วงหน้า 6 ชั่วโมง</string>
-    <string name="hourly_zoom_value">%1$d ชั่วโมง</string>
-    <string name="hourly_zoom_min">4 ชั่วโมง</string>
-    <string name="hourly_zoom_max">8 ชั่วโมง</string>
     <string name="api_sources_title">แหล่งข้อมูลสภาพอากาศ</string>
     <string name="api_sources_description">ลาก ≡ เพื่อจัดลำดับ แหล่งข้อมูลแรกคือสิ่งที่วิดเจ็ตแสดง การแตะป้ายแหล่งข้อมูลบนวิดเจ็ตจะสลับไปยังแหล่งอื่น แหล่งข้อมูลที่นำออกจะไม่ถูกดึงข้อมูล</string>
     <string name="sources_in_rotation">อยู่ในรอบ</string>

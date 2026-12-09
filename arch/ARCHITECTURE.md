@@ -547,7 +547,8 @@ for desktop interactive parity on touch devices. Both desktop (`DesktopWidgetPop
 `CloudCoverGraph`, `PrecipitationGraph`) and Android full-screen share the pure `:shared` interactive
 modules:
 - `HourlyZoomCurve`: continuous `zoomFactor in 0f..1f` span curve (~4 h tight to 30 d back / 7 d forward),
-  anchored to `ZoomStage` (`NARROW`, `WIDE`, `TWO_DAY`).
+  anchored to `ZoomStage` (`WIDE` 18 h → `NARROW` 4 h → `TWO_DAY` 48 h → `WIDE`, always all three stops
+  with no Hourly Zoom settings controls; `plans/261209-remove-hourly-zoom-settings.md`).
 - `InteractiveWeatherState` & `InteractiveWeatherController`: pan, continuous zoom, body-tap `ZoomStage`
   cycling, history-biased daily zoom-out with seamless `DAILY ↔ MONTHS` transitions (`MonthsZoomController`),
   header tap routing, Home, and Back rules.

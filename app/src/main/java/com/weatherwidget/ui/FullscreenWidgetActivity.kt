@@ -436,7 +436,6 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 ViewMode.DAILY
             }
 
-        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
         val requestedZoomStage = intent.getStringExtra(EXTRA_ZOOM_STAGE)?.let { runCatching { ZoomStage.valueOf(it) }.getOrNull() }
             ?: if (requestedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
                 widgetStateManager.getZoomStage(requestedWidgetId)
@@ -465,7 +464,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             monthsView = intent.getBooleanExtra(EXTRA_MONTHS_VIEW, false),
             dateOffset = initDateOffset,
             hourlyOffset = initHourlyOffset,
-            zoomFactor = HourlyZoomCurve.zoomFactorForStage(requestedZoomStage, narrowSpan),
+            zoomFactor = HourlyZoomCurve.zoomFactorForStage(requestedZoomStage),
         )
     }
 
@@ -950,7 +949,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         btnHome.visibility = if (showHome) View.VISIBLE else View.GONE
 
         val showObs = if (s.isHourly) {
-            val z = HourlyZoomCurve.windowFor(s.zoomFactor, widgetStateManager.getNarrowZoomSpanHours())
+            val z = HourlyZoomCurve.windowFor(s.zoomFactor)
             com.weatherwidget.shared.util.HeaderButtons.hourlyObservationsInView(
                 centre = centerTime,
                 backHours = z.backHours,
@@ -1255,8 +1254,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         zone: ZoneId,
         current: CurrentTempRun.Result,
     ) {
-        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
-        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, narrowSpan)
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor)
         val centerTime = now.plusHours(s.hourlyOffset.toLong())
         val watermark = activeErrorWatermark(data.source)
 
@@ -1344,8 +1342,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         h: Int,
         now: LocalDateTime,
     ) {
-        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
-        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, narrowSpan)
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor)
         val centerTime = now.plusHours(s.hourlyOffset.toLong())
         val watermark = activeErrorWatermark(data.source)
 
@@ -1411,8 +1408,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         now: LocalDateTime,
         nowMs: Long,
     ) {
-        val narrowSpan = widgetStateManager.getNarrowZoomSpanHours()
-        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, narrowSpan)
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor)
         val centerTime = now.plusHours(s.hourlyOffset.toLong())
         val watermark = activeErrorWatermark(data.source)
 
@@ -1490,7 +1486,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     }
 
     private fun updateHourlyEmptyNotice(data: LoadedData, s: InteractiveWeatherState, now: LocalDateTime) {
-        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor, widgetStateManager.getNarrowZoomSpanHours())
+        val zoom = HourlyZoomCurve.windowFor(s.zoomFactor)
         val viewSpan = WeatherTimeUtils.hourWindow(now.plusHours(s.hourlyOffset.toLong()), zoom.backHours, zoom.forwardHours)
         val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
         val emptyDay = NoHourlyChecker.emptyViewDay(sharedHourly, viewSpan, setOf(data.source.id), now)
@@ -1774,8 +1770,6 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             InteractiveWeatherController.toggleHourlyZoomStage(
                 state = state,
                 tappedOffsetHours = tappedOffset,
-                narrowSpanHours = widgetStateManager.getNarrowZoomSpanHours(),
-                multiDayZoomEnabled = widgetStateManager.isMultiDayZoomEnabled(),
             ),
         )
     }

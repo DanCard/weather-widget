@@ -20,38 +20,39 @@ import org.junit.experimental.categories.Category
 class SettingsDraftRebaseTest {
 
     private fun config(
-        narrowZoomSpanHours: Int = 5,
+        headerRainLookaheadHours: Int = 2,
         zoomFactor: Float = DesktopGraphUtils.DEFAULT_ZOOM_FACTOR,
         windowX: Float? = null,
         viewMode: ViewMode = ViewMode.DAILY,
         personalStationDiscount: Int = 95,
     ) = DesktopConfig(
-lat = 37.42,
-lon = -122.08,
-label = "Test",
-zoomFactor = zoomFactor,
-windowX = windowX,
-viewMode = viewMode,
-settings = DesktopSettings(narrowZoomSpanHours = narrowZoomSpanHours,
-personalStationDiscount = personalStationDiscount),
-)
+        lat = 37.42,
+        lon = -122.08,
+        label = "Test",
+        zoomFactor = zoomFactor,
+        windowX = windowX,
+        viewMode = viewMode,
+        settings = DesktopSettings(
+            headerRainLookaheadHours = headerRainLookaheadHours,
+            personalStationDiscount = personalStationDiscount,
+        ),
+    )
 
     @Test
     fun `an unsaved settings edit survives a popup config save`() {
-        // This is the reported bug, start to finish.
-        val baseline = config(narrowZoomSpanHours = 5)
+        val baseline = config(headerRainLookaheadHours = 2)
 
-        // 1. User drags the Hourly Zoom slider to 7. Draft only — not yet persisted.
-        val draft = baseline.copy(settings = baseline.settings.copy(narrowZoomSpanHours = 7))
+        // 1. User drags a Settings slider to 6. Draft only — not yet persisted.
+        val draft = baseline.copy(settings = baseline.settings.copy(headerRainLookaheadHours = 6))
 
         // 2. Within the 5s auto-save window the popup persists something of its own: the window was
-        //    nudged, so Main writes windowX off the PERSISTED config, which still says 5h.
+        //    nudged, so Main writes windowX off the PERSISTED config, which still says 2h.
         val newBaseline = baseline.copy(windowX = 120f)
 
         // 3. The Settings window rebases instead of resetting.
         val rebased = newBaseline.withSettingsFrom(draft)
 
-        assertEquals("the user's 7h edit must survive", 7, rebased.settings.narrowZoomSpanHours)
+        assertEquals("the user's 6h edit must survive", 6, rebased.settings.headerRainLookaheadHours)
         assertEquals("the popup's window move must survive too", 120f, rebased.windowX)
     }
 
@@ -59,13 +60,13 @@ personalStationDiscount = personalStationDiscount),
     fun `saving settings does not clobber popup state that moved underneath it`() {
         // The mirror image: the draft carries a stale copy of every popup field, so saving the draft
         // verbatim would rewind the window position and zoom the user just changed.
-        val baseline = config(narrowZoomSpanHours = 5, zoomFactor = 0.3f, windowX = 10f)
-        val draft = baseline.copy(settings = baseline.settings.copy(narrowZoomSpanHours = 8))
+        val baseline = config(headerRainLookaheadHours = 2, zoomFactor = 0.3f, windowX = 10f)
+        val draft = baseline.copy(settings = baseline.settings.copy(headerRainLookaheadHours = 8))
 
         val newBaseline = baseline.copy(zoomFactor = 0.75f, windowX = 900f, viewMode = ViewMode.TEMPERATURE)
         val saved = newBaseline.withSettingsFrom(draft)
 
-        assertEquals(8, saved.settings.narrowZoomSpanHours)
+        assertEquals(8, saved.settings.headerRainLookaheadHours)
         assertEquals("zoom must stay where the popup put it", 0.75f, saved.zoomFactor)
         assertEquals("window position must stay where the popup put it", 900f, saved.windowX)
         assertEquals("view mode must stay where the popup put it", ViewMode.TEMPERATURE, saved.viewMode)
@@ -99,14 +100,16 @@ personalStationDiscount = personalStationDiscount),
         // Guards the merge list: a field added to the Settings UI but forgotten in withSettingsFrom
         // would silently revert exactly the way narrowZoomSpanHours did.
         val baseline = config()
-        val draft = baseline.copy(settings = baseline.settings.copy(weatherSource = "OPEN_METEO",
-visibleSources = listOf("OPEN_METEO"),
-apiKeys = mapOf("SILURIAN" to "abc"),
-narrowZoomSpanHours = 8,
-personalStationDiscount = 10,
-useCelsius = !baseline.settings.useCelsius,
-todayOverlayDelta = true,
-todayOverlayDominantTemp = true))
+        val draft = baseline.copy(settings = baseline.settings.copy(
+            weatherSource = "OPEN_METEO",
+            visibleSources = listOf("OPEN_METEO"),
+            apiKeys = mapOf("SILURIAN" to "abc"),
+            headerRainLookaheadHours = 8,
+            personalStationDiscount = 10,
+            useCelsius = !baseline.settings.useCelsius,
+            todayOverlayDelta = true,
+            todayOverlayDominantTemp = true,
+        ))
         val rebased = baseline.copy(windowX = 5f).withSettingsFrom(draft)
 
         assertEquals(
@@ -118,10 +121,9 @@ todayOverlayDominantTemp = true))
 
     @Test
     fun `settings diff names the field and both values`() {
-        // The logging this bug needed: nothing ever printed what a save contained.
-        val before = config(narrowZoomSpanHours = 5)
-        val after = before.copy(settings = before.settings.copy(narrowZoomSpanHours = 7))
-        assertEquals(listOf("narrowZoomSpanHours: 5 -> 7"), after.settingsDiffFrom(before))
+        val before = config(headerRainLookaheadHours = 2)
+        val after = before.copy(settings = before.settings.copy(headerRainLookaheadHours = 6))
+        assertEquals(listOf("headerRainLookaheadHours: 2 -> 6"), after.settingsDiffFrom(before))
         assertTrue("identical configs must diff empty", before.settingsDiffFrom(before).isEmpty())
     }
 
@@ -137,14 +139,12 @@ todayOverlayDominantTemp = true))
 
     @Test
     fun `a stale popup save cannot clobber a fresh settings edit`() {
-        // The reported bug: Settings saves narrowZoomSpanHours=4, then the popup writes its stale
-        // snapshot (still 6) back over it. The merge must keep 4 while admitting the popup's zoom.
-        val persisted = config(narrowZoomSpanHours = 4)
-        val stalePopupDraft = config(narrowZoomSpanHours = 6, zoomFactor = 0.5f)
+        val persisted = config(headerRainLookaheadHours = 1)
+        val stalePopupDraft = config(headerRainLookaheadHours = 6, zoomFactor = 0.5f)
 
         val merged = mergeNonSettingsSave(persisted, stalePopupDraft, allowWeatherSourceChange = true)
 
-        assertEquals("the fresh settings edit must survive", 4, merged.settings.narrowZoomSpanHours)
+        assertEquals("the fresh settings edit must survive", 1, merged.settings.headerRainLookaheadHours)
         assertEquals("the popup's zoom must pass through", 0.5f, merged.zoomFactor)
     }
 
@@ -186,14 +186,16 @@ todayOverlayDominantTemp = true))
     fun `every settings-owned field is preserved by the merge`() {
         // Guards the merge list: a settings field the merge forgets would revert the same way
         // narrowZoomSpanHours did.
-        val persisted = config().copy(settings = config().settings.copy(weatherSource = "OPEN_METEO",
-visibleSources = listOf("OPEN_METEO", "NWS"),
-apiKeys = mapOf("SILURIAN" to "abc"),
-narrowZoomSpanHours = 4,
-personalStationDiscount = 10,
-useCelsius = true,
-todayOverlayDelta = true,
-todayOverlayDominantTemp = true))
+        val persisted = config().copy(settings = config().settings.copy(
+            weatherSource = "OPEN_METEO",
+            visibleSources = listOf("OPEN_METEO", "NWS"),
+            apiKeys = mapOf("SILURIAN" to "abc"),
+            headerRainLookaheadHours = 4,
+            personalStationDiscount = 10,
+            useCelsius = true,
+            todayOverlayDelta = true,
+            todayOverlayDominantTemp = true,
+        ))
         // A stale draft whose settings fields are all different, carrying a popup zoom/pan change.
         val draft = config().copy(zoomFactor = 0.7f, hourlyOffset = 3)
 
@@ -216,7 +218,7 @@ todayOverlayDominantTemp = true))
         val previous = config().copy(
             settings = config().settings.copy(visibleSources = listOf("NWS", "OPEN_METEO")),
         )
-        val untouchedDraft = previous.copy(settings = previous.settings.copy(narrowZoomSpanHours = 7))
+        val untouchedDraft = previous.copy(settings = previous.settings.copy(headerRainLookaheadHours = 7))
         val pickerSave = previous.copy(
             lat = 49.842, lon = 24.032, label = "Lviv",
             settings = previous.settings.copy(visibleSources = listOf("OPEN_METEO")),
@@ -225,7 +227,7 @@ todayOverlayDominantTemp = true))
         val rebased = pickerSave.rebaseSettingsDraft(previous = previous, draft = untouchedDraft)
 
         assertEquals(listOf("OPEN_METEO"), rebased.settings.visibleSources)
-        assertEquals("the pending 7h edit must survive alongside it", 7, rebased.settings.narrowZoomSpanHours)
+        assertEquals("the pending 7h edit must survive alongside it", 7, rebased.settings.headerRainLookaheadHours)
         assertEquals(
             "with no edit in flight the rebased draft must read clean against the new baseline",
             pickerSave,

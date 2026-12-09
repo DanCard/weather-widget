@@ -60,13 +60,6 @@
     <string name="api_prefer_nws">NWS کو ترجیح - قومی موسمی سروس (صرف امریکہ)</string>
     <string name="api_prefer_openmeteo">Open-Meteo کو ترجیح - عالمی کوریج</string>
     <string name="api_prefer_weatherapi">WeatherAPI کو ترجیح - عالمی کوریج</string>
-    <string name="hourly_zoom_title">گھنٹہ وار زوم</string>
-    <string name="hourly_zoom_description">زوم کیا گیا گھنٹہ وار گراف کتنے گھنٹے دکھاتا ہے۔ زوم کی سطحیں بدلنے کے لیے گراف پر ٹیپ کریں؛ یہ سب سے تنگ سطح مقرر کرتا ہے۔ وسیع دورانیے ہر ٹیپ پر زیادہ سکرول کرتے ہیں۔</string>
-    <string name="hourly_zoom_two_day_label">2 دن کا منظر شامل کریں</string>
-    <string name="hourly_zoom_two_day_description">48 گھنٹے کی سطح شامل کرتا ہے — 42 گھنٹے پیچھے، 6 گھنٹے آگے۔</string>
-    <string name="hourly_zoom_value">%1$d گھنٹے</string>
-    <string name="hourly_zoom_min">4 گھنٹے</string>
-    <string name="hourly_zoom_max">8 گھنٹے</string>
     <string name="api_sources_title">موسمی ڈیٹا کے مآخذ</string>
     <string name="api_sources_description">ترتیب بدلنے کے لیے ≡ گھسیٹیں۔ پہلا ماخذ وہی ہے جو ویجٹ دکھاتا ہے؛ ویجٹ پر ماخذ کے نام کو تھپتھپانے سے باقی ماخذ باری باری آتے ہیں۔ ہٹائے گئے مآخذ سے ڈیٹا نہیں لیا جاتا۔</string>
     <string name="sources_in_rotation">گردش میں</string>

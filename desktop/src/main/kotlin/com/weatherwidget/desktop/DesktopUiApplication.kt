@@ -422,14 +422,6 @@ internal fun runDesktopUiApplication() = application {
                 val prev = config
                 val resolution = resolveDesktopConfigSave(prev, newConfig, source)
                 val effective = resolution.config
-                resolution.zoomFactorBeforeResnap?.let { previousFactor ->
-                    Log.i(
-                        TAG,
-                        "CONFIG_SAVE source=$source re-snapped NARROW zoom " +
-                            "zoomFactor $previousFactor -> ${effective.zoomFactor} " +
-                            "for new span ${effective.settings.narrowZoomSpanHours}h",
-                    )
-                }
 
                 // app_logs rows for the breadcrumbs below, written only after the save and the trigger
                 // (commitDesktopConfigSave).

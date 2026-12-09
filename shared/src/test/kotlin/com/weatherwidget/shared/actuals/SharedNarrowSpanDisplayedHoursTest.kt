@@ -39,39 +39,40 @@ class SharedNarrowSpanDisplayedHoursTest {
     private val centerTime = LocalDateTime.of(2026, 3, 15, 12, 0)
 
     @Test
-    fun `narrow span of eight emits eight hours of marks`() {
-        assertCoveredHours(spanHours = 8)
+    fun `narrow stage emits four hours of marks`() {
+        val window = ZoomStage.NARROW.window()
+        val marks = topHourMarks(window.backHours, window.forwardHours)
+        val covered = java.time.Duration.between(marks.first(), marks.last()).toHours()
+
+        assertEquals(
+            "a 4h narrow span must emit 4h of marks, got ${marks.size} marks " +
+                "${marks.first()}..${marks.last()}",
+            HourlyZoomRules.NARROW_SPAN_HOURS.toLong(),
+            covered,
+        )
     }
 
     @Test
-    fun `every configurable narrow span emits exactly the hours it promises`() {
-        (HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS).forEach { span ->
-            assertCoveredHours(spanHours = span)
+    fun `every zoom stage emits exactly the hours its window promises`() {
+        ZoomStage.entries.forEach { stage ->
+            val window = stage.window()
+            val marks = topHourMarks(window.backHours, window.forwardHours)
+            val covered = java.time.Duration.between(marks.first(), marks.last()).toHours()
+            assertEquals(
+                "${stage.name} must emit ${window.totalSpanHours}h of marks",
+                window.totalSpanHours,
+                covered,
+            )
         }
     }
 
     @Test
     fun `the emitted window is symmetric — both edge marks belong to the view`() {
-        // The start mark was always included; asserting the end mark by name pins down which edge was
-        // missing, so a future regression reads as "lost the last hour" rather than "count is off".
-        val window = ZoomStage.NARROW.window(8)
+        val window = ZoomStage.NARROW.window()
         val marks = topHourMarks(window.backHours, window.forwardHours)
 
         assertEquals(centerTime.minusHours(window.backHours), marks.first())
         assertEquals(centerTime.plusHours(window.forwardHours), marks.last())
-    }
-
-    private fun assertCoveredHours(spanHours: Int) {
-        val window = ZoomStage.NARROW.window(spanHours)
-        val marks = topHourMarks(window.backHours, window.forwardHours)
-        val covered = java.time.Duration.between(marks.first(), marks.last()).toHours()
-
-        assertEquals(
-            "a ${spanHours}h span must emit ${spanHours}h of marks, got ${marks.size} marks " +
-                "${marks.first()}..${marks.last()}",
-            spanHours.toLong(),
-            covered,
-        )
     }
 
     /** The top-of-hour marks the graph draws its axis from. */
@@ -93,8 +94,8 @@ class SharedNarrowSpanDisplayedHoursTest {
             java.time.Instant.ofEpochMilli(it.timeMs).atZone(zone).toLocalDateTime()
         }
 
-    private fun sampleHourlyForecasts(count: Int = 48): List<HourlyForecast> {
-        val base = LocalDateTime.of(2026, 3, 15, 0, 0)
+    private fun sampleHourlyForecasts(count: Int = 96): List<HourlyForecast> {
+        val base = centerTime.minusHours(48)
         return (0 until count).map { hourIndex ->
             HourlyForecast(
                 dateTime = base.plusHours(hourIndex.toLong()).atZone(zone).toInstant().toEpochMilli(),

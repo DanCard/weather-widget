@@ -295,8 +295,6 @@ internal fun WidgetPopup(
                                     InteractiveWeatherController.toggleHourlyZoomStage(
                                         state = interactiveState,
                                         tappedOffsetHours = clickedOffset,
-                                        narrowSpanHours = config.settings.narrowZoomSpanHours,
-                                        multiDayZoomEnabled = config.settings.multiDayZoomEnabled,
                                     ),
                                 )
                             }

@@ -33,11 +33,11 @@ class HourlyZoomCurveTest {
     }
 
     @Test
-    fun `zoomFactorForStage reproduces exact stage spans for WIDE, TWO_DAY, and every NARROW setting`() {
-        for (span in HourlyZoomRules.MIN_NARROW_SPAN_HOURS..HourlyZoomRules.MAX_NARROW_SPAN_HOURS) {
-            val z = HourlyZoomCurve.zoomFactorForStage(ZoomStage.NARROW, span)
-            assertEquals("NARROW span=$span", span, HourlyZoomCurve.totalSpanHoursFor(z))
-        }
+    fun `zoomFactorForStage reproduces exact stage spans for NARROW, WIDE, and TWO_DAY`() {
+        val narrowZ = HourlyZoomCurve.zoomFactorForStage(ZoomStage.NARROW)
+        assertEquals(0f, narrowZ, 1e-6f)
+        assertEquals(ZoomStage.NARROW.window().totalSpanHours.toInt(), HourlyZoomCurve.totalSpanHoursFor(narrowZ))
+
         val wideZ = HourlyZoomCurve.zoomFactorForStage(ZoomStage.WIDE)
         assertEquals(ZoomStage.WIDE.window().totalSpanHours.toInt(), HourlyZoomCurve.totalSpanHoursFor(wideZ))
 
