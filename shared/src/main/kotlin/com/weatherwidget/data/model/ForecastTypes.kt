@@ -343,6 +343,9 @@ data class ResolvedView(
     val currentObservedAt: Long? = null,
     val appliedDelta: Float? = null,
     val deltaFromYesterday: Float? = null,
+    val currentObservedTemp: Float? = null,
+    val forecastTempAtObservation: Float? = null,
+    val forecastAnchorTimeMs: Long? = null,
 )
 
 /** Full snapshot: raw data + resolved display values, for consumers that need both. */

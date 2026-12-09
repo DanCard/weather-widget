@@ -1748,6 +1748,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     setActiveOverlay(next)
                     return
                 }
+                TemperatureOverlayLogic.Target.FORECAST_DELTA -> Unit
                 TemperatureOverlayLogic.Target.NONE -> {
                     if (activeOverlay != ActiveOverlay.NONE) {
                         dismissOverlay()

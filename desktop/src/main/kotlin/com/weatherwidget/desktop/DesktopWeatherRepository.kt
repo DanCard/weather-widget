@@ -212,6 +212,9 @@ class DesktopWeatherRepository(
                 },
                 appliedDelta = resolved.appliedDelta,
                 deltaFromYesterday = resolved.deltaFromYesterday,
+                currentObservedTemp = resolved.observedTemp,
+                forecastTempAtObservation = resolved.forecastTempAtObservation,
+                forecastAnchorTimeMs = resolved.forecastAnchorTimeMs,
             ),
         )
     }
@@ -316,6 +319,9 @@ class DesktopWeatherRepository(
                 currentObservedAt = resolved.observedAt ?: newestObs?.timestamp,
                 appliedDelta = resolved.appliedDelta,
                 deltaFromYesterday = resolved.deltaFromYesterday,
+                currentObservedTemp = resolved.observedTemp,
+                forecastTempAtObservation = resolved.forecastTempAtObservation,
+                forecastAnchorTimeMs = resolved.forecastAnchorTimeMs,
             ),
             priorDayCloudForecast = priorCloud,
             retroCloudActual = retroCloud,
@@ -1115,6 +1121,9 @@ class DesktopWeatherRepository(
                         ?: cached.resolved.currentObservedAt,
                     appliedDelta = resolvedCached.appliedDelta,
                     deltaFromYesterday = resolvedCached.deltaFromYesterday,
+                    currentObservedTemp = resolvedCached.observedTemp,
+                    forecastTempAtObservation = resolvedCached.forecastTempAtObservation,
+                    forecastAnchorTimeMs = resolvedCached.forecastAnchorTimeMs,
                 ),
             )
         } catch (e: Exception) {

@@ -38,9 +38,11 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.actuals.BlendContribution
 import com.weatherwidget.shared.graph.FetchDotLabel
+import com.weatherwidget.shared.graph.ForecastDeltaLabel
 import com.weatherwidget.shared.graph.GraphPopupPositioner
 import com.weatherwidget.shared.graph.GraphRect
 import com.weatherwidget.shared.graph.TemperatureOverlayLogic
@@ -99,9 +101,13 @@ const val NOW_DOT_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_DOT_SLOP_
 /** Extra slop around the painted fetch-dot age label (`20m`), kept smaller than the dot's slop. */
 const val FETCH_DOT_AGE_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_AGE_SLOP_PX
 
+/** Extra slop around the painted forecast-delta label (`+1.2 from forecast`). */
+const val FORECAST_DELTA_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_DELTA_SLOP_PX
+
 /** Test tags for the hourly temperature graph hover overlays. */
 const val NOW_DOT_POPUP_TAG: String = "now_dot_stations_popup"
 const val FETCH_DOT_AGE_POPUP_TAG: String = "fetch_dot_age_popup"
+const val FORECAST_DELTA_POPUP_TAG: String = "forecast_delta_popup"
 
 /**
  * Where the fetch-dot staleness age label (`20m`) was last painted, in Canvas-local pixels.
@@ -123,11 +129,56 @@ class FetchDotAgeTarget {
     }
 }
 
+/**
+ * Where the forecast-delta label (`+1.2 from forecast`) was last painted, in Canvas-local pixels,
+ * along with the exact resolver inputs that produced it.
+ *
+ * Deliberately **not** Compose state — same non-recomposition discipline as [NowDotTarget].
+ */
+class ForecastDeltaTarget {
+    var bounds: Rect? = null
+    var deltaF: Float? = null
+    var observedTempF: Float? = null
+    var forecastTempF: Float? = null
+    var observedAtMs: Long? = null
+    var forecastAnchorTimeMs: Long? = null
+    var accentColorArgb: Int? = null
+
+    fun clear() {
+        bounds = null
+        deltaF = null
+        observedTempF = null
+        forecastTempF = null
+        observedAtMs = null
+        forecastAnchorTimeMs = null
+        accentColorArgb = null
+    }
+
+    fun set(
+        rect: Rect,
+        deltaF: Float,
+        observedTempF: Float,
+        forecastTempF: Float,
+        observedAtMs: Long?,
+        forecastAnchorTimeMs: Long?,
+        accentColorArgb: Int,
+    ) {
+        this.bounds = rect
+        this.deltaF = deltaF
+        this.observedTempF = observedTempF
+        this.forecastTempF = forecastTempF
+        this.observedAtMs = observedAtMs
+        this.forecastAnchorTimeMs = forecastAnchorTimeMs
+        this.accentColorArgb = accentColorArgb
+    }
+}
+
 /** Which hover overlay is currently active on [TemperatureGraph]; mutually exclusive by design. */
 enum class TemperatureGraphHover {
     NONE,
     NOW_DOT,
     FETCH_DOT_AGE,
+    FORECAST_DELTA,
 }
 
 private fun NowDotTarget.toShared(): TemperatureOverlayLogic.DotGeometry? {
@@ -144,6 +195,13 @@ private fun FetchDotAgeTarget.toShared(): TemperatureOverlayLogic.AgeLabelGeomet
     )
 }
 
+private fun ForecastDeltaTarget.toShared(): TemperatureOverlayLogic.DeltaLabelGeometry? {
+    val rect = bounds ?: return null
+    return TemperatureOverlayLogic.DeltaLabelGeometry(
+        bounds = GraphRect(rect.left, rect.top, rect.right, rect.bottom),
+    )
+}
+
 /** True when [pointer] is within the dot's painted radius plus [NOW_DOT_HOVER_SLOP_PX]. */
 fun nowDotHitTest(target: NowDotTarget, pointer: Offset): Boolean =
     TemperatureOverlayLogic.hitNowDot(target.toShared(), pointer.x, pointer.y, NOW_DOT_HOVER_SLOP_PX)
@@ -155,11 +213,19 @@ fun fetchDotAgeHitTest(
     slopPx: Float = FETCH_DOT_AGE_HOVER_SLOP_PX,
 ): Boolean = TemperatureOverlayLogic.hitAgeLabel(target.toShared(), pointer.x, pointer.y, slopPx)
 
-/** Arbitrates hover between the now dot and the staleness age label (`20m`) via `:shared` [TemperatureOverlayLogic]. */
+/** True when [pointer] is inside the forecast-delta label's painted bounds inflated by [slopPx]. */
+fun forecastDeltaHitTest(
+    target: ForecastDeltaTarget,
+    pointer: Offset,
+    slopPx: Float = FORECAST_DELTA_HOVER_SLOP_PX,
+): Boolean = TemperatureOverlayLogic.hitDeltaLabel(target.toShared(), pointer.x, pointer.y, slopPx)
+
+/** Arbitrates hover between the now dot, staleness age label (`20m`), and forecast-delta label via `:shared` [TemperatureOverlayLogic]. */
 fun resolveTemperatureGraphHover(
     dotTarget: NowDotTarget,
     ageTarget: FetchDotAgeTarget,
     pointer: Offset,
+    deltaTarget: ForecastDeltaTarget? = null,
 ): TemperatureGraphHover = when (
     TemperatureOverlayLogic.resolveTarget(
         dot = dotTarget.toShared(),
@@ -168,15 +234,19 @@ fun resolveTemperatureGraphHover(
         y = pointer.y,
         dotSlopPx = NOW_DOT_HOVER_SLOP_PX,
         ageSlopPx = FETCH_DOT_AGE_HOVER_SLOP_PX,
+        delta = deltaTarget?.toShared(),
+        deltaSlopPx = FORECAST_DELTA_HOVER_SLOP_PX,
     )
 ) {
     TemperatureOverlayLogic.Target.NOW_DOT -> TemperatureGraphHover.NOW_DOT
     TemperatureOverlayLogic.Target.FETCH_DOT_AGE -> TemperatureGraphHover.FETCH_DOT_AGE
+    TemperatureOverlayLogic.Target.FORECAST_DELTA -> TemperatureGraphHover.FORECAST_DELTA
     TemperatureOverlayLogic.Target.NONE -> TemperatureGraphHover.NONE
 }
 
 /**
- * Tracks whether the pointer is over the now dot or its staleness age label (`20m`).
+ * Tracks whether the pointer is over the now dot, its staleness age label (`20m`), or the
+ * forecast-delta label (`+1.2 from forecast`).
  *
  * [hovered] is passed as the `MutableState` itself rather than its value: only the sibling popups
  * read `.value`, which confines recomposition to the popups. If the graph's own body read it,
@@ -187,15 +257,16 @@ fun Modifier.temperatureGraphHoverInput(
     dotTarget: NowDotTarget,
     ageTarget: FetchDotAgeTarget,
     hovered: MutableState<TemperatureGraphHover>,
+    deltaTarget: ForecastDeltaTarget? = null,
 ): Modifier = this
     .onPointerEvent(PointerEventType.Enter) { event ->
         val position = event.changes.lastOrNull()?.position ?: return@onPointerEvent
-        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position)
+        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position, deltaTarget)
         if (hovered.value != next) hovered.value = next
     }
     .onPointerEvent(PointerEventType.Move) { event ->
         val position = event.changes.lastOrNull()?.position ?: return@onPointerEvent
-        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position)
+        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position, deltaTarget)
         if (hovered.value != next) hovered.value = next
     }
     .onPointerEvent(PointerEventType.Exit) {
@@ -520,6 +591,161 @@ fun FetchDotAgePopup(
                         lineHeight = bodyLineHeightSp,
                         fontWeight = FontWeight.Medium,
                         color = Color(0xFF93D5FF),
+                    )
+                }
+                Spacer(Modifier.height((4f * scale).dp))
+                Text(
+                    text = explanation.body,
+                    fontSize = bodySp,
+                    lineHeight = bodyLineHeightSp,
+                    color = Color(0xFFCCCCCC),
+                )
+            }
+        },
+    ) { measurables, constraints ->
+        val container = IntSize(constraints.maxWidth, constraints.maxHeight)
+        val width = NowDotPopupPositioner.fitWidth(anchor, container.width, preferredWidthPx)
+        val placeable = measurables.single().measure(
+            Constraints(maxWidth = width, maxHeight = container.height),
+        )
+        val pos = NowDotPopupPositioner.calculate(anchor, container, IntSize(placeable.width, placeable.height))
+        layout(container.width, container.height) { placeable.place(pos) }
+    }
+}
+
+/** Desktop English copy rendered inside [ForecastDeltaPopup] from shared [ForecastDeltaLabel.DeltaDetails]. */
+data class ForecastDeltaExplanation(
+    val title: String,
+    val calculation: String,
+    val contextNote: String,
+    val anchorNote: String?,
+    val body: String,
+)
+
+/**
+ * Formats shared [ForecastDeltaLabel.DeltaDetails] into desktop English prose. Keeps user-facing
+ * copy at the platform boundary while `:shared` owns unit scaling, rounding consistency, and times.
+ */
+fun formatForecastDeltaExplanation(details: ForecastDeltaLabel.DeltaDetails): ForecastDeltaExplanation {
+    val title = "Forecast delta: ${details.deltaLabel}"
+    val calculation =
+        "Observed ${details.observedTempText} \u2212 Forecast ${details.forecastTempText} = ${details.calculationDeltaText}"
+    val sourceClause = if (details.forecastSourceName == details.actualsSourceName) {
+        "${details.forecastSourceName} forecast vs observations"
+    } else {
+        "${details.forecastSourceName} forecast vs ${details.actualsSourceName} observations"
+    }
+    val contextNote = if (details.observedTimeText != null) {
+        "At ${details.observedTimeText} \u00b7 $sourceClause"
+    } else {
+        sourceClause
+    }
+    val anchorNote = details.forecastAnchorTimeText?.let { anchorTime ->
+        "Forecast anchored to newer $anchorTime run (earlier run contradicted it)"
+    }
+    val body =
+        "Difference between the blended observed temperature (pink dot) and the interpolated " +
+            "hourly forecast (white dashed line) at the observation time. " +
+            "The shaded future curve shifts the forecast by this amount."
+    return ForecastDeltaExplanation(
+        title = title,
+        calculation = calculation,
+        contextNote = contextNote,
+        anchorNote = anchorNote,
+        body = body,
+    )
+}
+
+/**
+ * Hover explanation for the forecast-delta label (`+1.2 from forecast` on the hourly temperature
+ * graph). Shares the sibling-`Layout` pattern and [NowDotPopupPositioner] with
+ * [NowDotStationsPopup] and [FetchDotAgePopup] so it never causes Compose `Popup` pointer-Exit
+ * flicker, stays inside the graph bounds, and never covers the hovered label.
+ */
+@Composable
+fun ForecastDeltaPopup(
+    hovered: MutableState<TemperatureGraphHover>,
+    target: ForecastDeltaTarget,
+    source: WeatherSource,
+    scale: Float,
+    useCelsius: Boolean,
+    zoneId: ZoneId = ZoneId.systemDefault(),
+) {
+    if (hovered.value != TemperatureGraphHover.FORECAST_DELTA) return
+    val bounds = target.bounds ?: return
+    val deltaF = target.deltaF ?: return
+    val observedTempF = target.observedTempF ?: return
+    val forecastTempF = target.forecastTempF ?: return
+
+    val actualsSource = WeatherSource.fromId(ActualsProviderResolver.providerIdFor(source))
+    val details = ForecastDeltaLabel.deltaDetails(
+        deltaF = deltaF,
+        observedTempF = observedTempF,
+        forecastTempF = forecastTempF,
+        observedAtMs = target.observedAtMs,
+        forecastSourceName = source.displayName,
+        actualsSourceName = actualsSource.displayName,
+        useCelsius = useCelsius,
+        forecastAnchorTimeMs = target.forecastAnchorTimeMs,
+        zoneId = zoneId,
+    ) ?: return
+    val explanation = formatForecastDeltaExplanation(details)
+
+    val anchor = IntRect(
+        left = bounds.left.roundToInt(),
+        top = bounds.top.roundToInt(),
+        right = bounds.right.roundToInt(),
+        bottom = bounds.bottom.roundToInt(),
+    )
+    val preferredWidthPx = with(LocalDensity.current) { (AGE_POPUP_WIDTH_DP * scale).dp.roundToPx() }
+    val hPad = (8f * scale).dp
+    val vPad = (6f * scale).dp
+    val titleSp = (AGE_POPUP_TITLE_SP * scale).sp
+    val calcSp = (AGE_POPUP_CALC_SP * scale).sp
+    val calcLineHeightSp = (AGE_POPUP_CALC_LINE_HEIGHT_SP * scale).sp
+    val bodySp = (AGE_POPUP_BODY_SP * scale).sp
+    val bodyLineHeightSp = (AGE_POPUP_BODY_LINE_HEIGHT_SP * scale).sp
+    val accentColor = target.accentColorArgb?.let { Color(it) } ?: Color(0xFF93D5FF)
+
+    Layout(
+        modifier = Modifier.fillMaxSize(),
+        content = {
+            Column(
+                modifier = Modifier
+                    .clip(RoundedCornerShape(8.dp))
+                    .background(Color(0xF01C1C1E))
+                    .padding(horizontal = hPad, vertical = vPad)
+                    .testTag(FORECAST_DELTA_POPUP_TAG),
+            ) {
+                Text(
+                    text = explanation.title,
+                    fontSize = titleSp,
+                    fontWeight = FontWeight.SemiBold,
+                    color = Color.White,
+                )
+                Spacer(Modifier.height((3f * scale).dp))
+                Text(
+                    text = explanation.calculation,
+                    fontSize = calcSp,
+                    lineHeight = calcLineHeightSp,
+                    fontWeight = FontWeight.Medium,
+                    color = accentColor,
+                )
+                Spacer(Modifier.height((2f * scale).dp))
+                Text(
+                    text = explanation.contextNote,
+                    fontSize = bodySp,
+                    lineHeight = bodyLineHeightSp,
+                    color = Color(0xFFD6DBE2),
+                )
+                explanation.anchorNote?.let { note ->
+                    Spacer(Modifier.height((2f * scale).dp))
+                    Text(
+                        text = note,
+                        fontSize = bodySp,
+                        lineHeight = bodyLineHeightSp,
+                        fontWeight = FontWeight.Medium,
+                        color = Color(0xFFFFD180),
                     )
                 }
                 Spacer(Modifier.height((4f * scale).dp))

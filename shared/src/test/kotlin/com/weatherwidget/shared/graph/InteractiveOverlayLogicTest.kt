@@ -64,6 +64,38 @@ class InteractiveOverlayLogicTest {
     }
 
     @Test
+    fun `TemperatureOverlayLogic arbitrates three-way between dot, age label, and forecast delta label`() {
+        val dot = TemperatureOverlayLogic.DotGeometry(centerX = 100f, centerY = 100f, radius = 6f)
+        val age = TemperatureOverlayLogic.AgeLabelGeometry(
+            bounds = GraphRect(88f, 76f, 112f, 92f),
+            observedAtMs = 1_700_000_000_000L,
+        )
+        val delta = TemperatureOverlayLogic.DeltaLabelGeometry(
+            bounds = GraphRect(220f, 30f, 340f, 48f),
+        )
+        assertEquals(
+            TemperatureOverlayLogic.Target.FORECAST_DELTA,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 280f, 39f, delta = delta),
+        )
+        assertEquals(
+            TemperatureOverlayLogic.Target.FORECAST_DELTA,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 280f, 27f, delta = delta),
+        )
+        assertEquals(
+            TemperatureOverlayLogic.Target.NONE,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 280f, 20f, delta = delta),
+        )
+        assertEquals(
+            TemperatureOverlayLogic.Target.NOW_DOT,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 100f, 100f, delta = delta),
+        )
+        assertEquals(
+            TemperatureOverlayLogic.Target.FETCH_DOT_AGE,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 100f, 84f, delta = delta),
+        )
+    }
+
+    @Test
     fun `TemperatureOverlayLogic selects official stations first and falls back to personal when none exist`() {
         val nowMs = 1_700_000_000_000L
         val contrib = BlendContribution(

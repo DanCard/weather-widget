@@ -1625,6 +1625,126 @@ currentCondition = "Sunny"),
     }
 
     @Test
+    fun testHoveringForecastDeltaLabelShowsCalculationExplanationAndClearsOnExit() {
+        val zone = java.time.ZoneId.systemDefault()
+        fun ms(hour: Int, minute: Int = 0) =
+            java.time.LocalDateTime.of(2026, 12, 9, hour, minute).atZone(zone).toInstant().toEpochMilli()
+
+        val now = ms(10, 16)
+        val obsAt = ms(9, 55)
+        val early = ms(7, 11)
+        val late = ms(10, 8)
+        val hourly = listOf(
+            HourlyForecast(ms(6), 44.0f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = early),
+            HourlyForecast(ms(7), 41.85f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = early),
+            HourlyForecast(ms(8), 42.48f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = early),
+            HourlyForecast(ms(9), 48.63f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = early),
+            HourlyForecast(ms(10), 54.36f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = early),
+            HourlyForecast(ms(11), 56.07f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = late),
+            HourlyForecast(ms(12), 58.48f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = late),
+            HourlyForecast(ms(13), 60.84f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = late),
+            HourlyForecast(ms(14), 62.44f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = late),
+            HourlyForecast(ms(15), 61.92f, "Clear", source = WeatherSource.TOMORROW_IO.id, fetchedAt = late),
+        )
+        val observations = listOf(
+            ObservationReading(
+                stationId = "KNUQ",
+                stationName = "Moffett Field",
+                timestamp = obsAt,
+                temperature = 55.07f,
+                condition = "Clear",
+                locationLat = 37.4166,
+                locationLon = -122.0889,
+                distanceKm = 3.8f,
+                api = WeatherSource.NWS.id,
+                fetchedAt = now - 2 * 60_000L,
+            ),
+        )
+        val prevPref = com.weatherwidget.shared.observations.ActualsProviderResolver.preferenceSource()
+        com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource { src ->
+            if (src == WeatherSource.TOMORROW_IO) WeatherSource.NWS else null
+        }
+        try {
+            val resolved = com.weatherwidget.widget.CurrentTempRun.run(
+                hourly = hourly,
+                observations = observations,
+                displaySource = WeatherSource.TOMORROW_IO,
+                latitude = 37.4166,
+                longitude = -122.0889,
+                nowMs = now,
+                personalStationWeight = 1.0,
+                zoneId = zone,
+            )
+            assertEquals(1.19f, resolved.appliedDelta!!, 0.03f)
+
+            var deltaOutcome: com.weatherwidget.shared.graph.ForecastDeltaLabel.Outcome? = null
+            var dotCenter: androidx.compose.ui.geometry.Offset? = null
+
+            composeTestRule.setContent {
+                TemperatureGraph(
+                    hourly = hourly,
+                    currentTemp = resolved.displayTemp,
+                    currentObservedAt = resolved.observedAt,
+                    appliedDelta = resolved.appliedDelta,
+                    currentObservedTemp = resolved.observedTemp,
+                    forecastTempAtObservation = resolved.forecastTempAtObservation,
+                    forecastAnchorTimeMs = resolved.forecastAnchorTimeMs,
+                    observations = observations,
+                    displaySourceId = WeatherSource.TOMORROW_IO.id,
+                    latitude = 37.4166,
+                    longitude = -122.0889,
+                    zoomFactor = 0.25f,
+                    modifier = Modifier.size(720.dp, 420.dp).testTag("temp_graph_delta_host"),
+                    useCelsius = false,
+                    nowMs = now,
+                    onForecastDeltaPlaced = { deltaOutcome = it },
+                    onFetchDotAgePlaced = { _, dot -> dotCenter = dot },
+                )
+            }
+
+            composeTestRule.waitForIdle()
+            val outcome = requireNotNull(deltaOutcome) { "Expected forecast delta outcome callback" }
+            assertEquals("drawn", outcome.reason)
+            assertEquals("+1.2", outcome.valueText)
+            val box = requireNotNull(outcome.box) { "Expected placed bounding box for +1.2 from forecast" }
+            val dot = requireNotNull(dotCenter) { "Expected fetch dot to be placed" }
+
+            composeTestRule.onNodeWithTag(FORECAST_DELTA_POPUP_TAG).assertDoesNotExist()
+            composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
+
+            // Hover over "+1.2 from forecast": explanation popup appears with exact arithmetic.
+            composeTestRule.onNodeWithTag("temp_graph_delta_host").performMouseInput {
+                moveTo(androidx.compose.ui.geometry.Offset((box.left + box.right) / 2f, (box.top + box.bottom) / 2f))
+            }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag(FORECAST_DELTA_POPUP_TAG).assertIsDisplayed()
+            composeTestRule.onNodeWithText("Forecast delta: +1.2°", substring = true).assertIsDisplayed()
+            composeTestRule.onNodeWithText("Observed 55.1° \u2212 Forecast 53.9° = +1.2°", substring = true).assertIsDisplayed()
+            composeTestRule.onNodeWithText("Tomorrow.io forecast vs NWS observations", substring = true).assertIsDisplayed()
+            composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
+            composeTestRule.onNodeWithTag(FETCH_DOT_AGE_POPUP_TAG).assertDoesNotExist()
+
+            // Move onto the dot: dot card replaces the delta explanation cleanly.
+            composeTestRule.onNodeWithTag("temp_graph_delta_host").performMouseInput {
+                moveTo(dot)
+            }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag(FORECAST_DELTA_POPUP_TAG).assertDoesNotExist()
+            composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertIsDisplayed()
+
+            // Move away: all overlays disappear.
+            composeTestRule.onNodeWithTag("temp_graph_delta_host").performMouseInput {
+                moveTo(androidx.compose.ui.geometry.Offset(5f, 5f))
+            }
+            composeTestRule.waitForIdle()
+            composeTestRule.onNodeWithTag(FORECAST_DELTA_POPUP_TAG).assertDoesNotExist()
+            composeTestRule.onNodeWithTag(NOW_DOT_POPUP_TAG).assertDoesNotExist()
+        } finally {
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource(prevPref)
+        }
+    }
+
+    @Test
     fun testFallingActualCurvePlacesFetchDotAgeBelowDot() {
         val zone = java.time.ZoneId.systemDefault()
         val now = java.time.LocalDateTime.of(2026, 12, 9, 7, 22).atZone(zone).toInstant().toEpochMilli()

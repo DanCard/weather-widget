@@ -163,6 +163,9 @@ fun TemperatureGraph(
     currentObservedAt: Long? = null,
     // The resolver's delta, the one the daily view shows. No default: every caller must supply it.
     appliedDelta: Float?,
+    currentObservedTemp: Float? = null,
+    forecastTempAtObservation: Float? = null,
+    forecastAnchorTimeMs: Long? = null,
     observations: List<ObservationReading> = emptyList(),
     hourlyActuals: List<com.weatherwidget.data.model.HourlyActual> = emptyList(),
     displaySourceId: String = "NWS",
@@ -222,13 +225,14 @@ fun TemperatureGraph(
 
     if (points.size < 2) return
 
-    // Hover plumbing for the now-dot stations overlay and fetch-dot age (`20m`) explanation.
-    // Both targets are plain holders written during draw (see NowDotTarget / FetchDotAgeTarget);
-    // `hoverTarget` is passed to the sibling popups as the MutableState itself so only the popups
-    // read it — reading `.value` here would invalidate this composable on every mouse move and
-    // re-run the blend below.
+    // Hover plumbing for the now-dot stations overlay, fetch-dot age (`20m`) explanation, and
+    // forecast-delta (`+1.2 from forecast`) explanation. All three targets are plain holders
+    // written during draw; `hoverTarget` is passed to the sibling popups as the MutableState itself
+    // so only the popups read it — reading `.value` here would invalidate this composable on every
+    // mouse move and re-run the blend below.
     val nowDotTarget = remember { NowDotTarget() }
     val fetchDotAgeTarget = remember { FetchDotAgeTarget() }
+    val forecastDeltaTarget = remember { ForecastDeltaTarget() }
     val hoverTarget = remember { mutableStateOf(TemperatureGraphHover.NONE) }
     // Remembered per-minute and on data/window inputs so unrelated recompositions (hover, header
     // updates, redundant reloads) do not re-run the blend on the Compose UI thread.
@@ -282,7 +286,7 @@ fun TemperatureGraph(
     Box(modifier.semantics { set(HourlyDominantStationId, dominantStationId) }) {
     Canvas(
         modifier = Modifier.fillMaxSize()
-            .temperatureGraphHoverInput(nowDotTarget, fetchDotAgeTarget, hoverTarget)
+            .temperatureGraphHoverInput(nowDotTarget, fetchDotAgeTarget, hoverTarget, forecastDeltaTarget)
             .hourlyGraphTapInput(
             start = start,
             cutoff = cutoff,
@@ -897,6 +901,8 @@ fun TemperatureGraph(
         var deltaReason = deltaHiddenReason ?: "no_empty_band"
         var deltaValueText: String? = null
         var deltaSuffixText: String? = null
+        var deltaPlacedBox: GraphRect? = null
+        forecastDeltaTarget.clear()
         if (deltaHiddenReason == null && appliedDelta != null && deltaCurrentTemp != null) {
             val deltaSegments = ForecastDeltaLabel.segments(appliedDelta, useCelsius)
             deltaValueText = deltaSegments.value
@@ -953,7 +959,20 @@ fun TemperatureGraph(
                     )
                 val topLeft = Offset(placement.box.left, placement.box.top)
                 drawText(layout, topLeft = topLeft)
-                drawnLabels.add(Rect(topLeft, Size(layout.size.width.toFloat(), layout.size.height.toFloat())))
+                val drawnRect = Rect(topLeft, Size(layout.size.width.toFloat(), layout.size.height.toFloat()))
+                drawnLabels.add(drawnRect)
+                deltaPlacedBox = GraphRect(drawnRect.left, drawnRect.top, drawnRect.right, drawnRect.bottom)
+                val explainedObservedTemp = currentObservedTemp ?: deltaCurrentTemp
+                val explainedForecastTemp = forecastTempAtObservation ?: (explainedObservedTemp - appliedDelta)
+                forecastDeltaTarget.set(
+                    rect = drawnRect,
+                    deltaF = appliedDelta,
+                    observedTempF = explainedObservedTemp,
+                    forecastTempF = explainedForecastTemp,
+                    observedAtMs = transitionMs,
+                    forecastAnchorTimeMs = forecastAnchorTimeMs ?: transitionMs,
+                    accentColorArgb = placement.colorArgb,
+                )
                 deltaReason = "drawn"
             }
         }
@@ -968,6 +987,7 @@ fun TemperatureGraph(
                 valueText = deltaValueText,
                 suffixText = deltaSuffixText,
                 expectedTempsByHour = points.indices.associate { i -> points[i].dateTime to forecastTemps[i] + ghostDelta },
+                box = deltaPlacedBox,
             ),
         )
 
@@ -1335,6 +1355,14 @@ fun TemperatureGraph(
         dominantContribution = actualSeries.latestDominantContribution?.contribution,
         fetchSchedule = fetchSchedule,
         liveClock = liveHoverClock,
+    )
+    ForecastDeltaPopup(
+        hovered = hoverTarget,
+        target = forecastDeltaTarget,
+        source = weatherSource,
+        scale = scale,
+        useCelsius = useCelsius,
+        zoneId = zoneId,
     )
     }
 }

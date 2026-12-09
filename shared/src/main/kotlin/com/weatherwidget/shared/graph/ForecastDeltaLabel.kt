@@ -1,6 +1,10 @@
 package com.weatherwidget.shared.graph
 
 import com.weatherwidget.shared.util.TempUtils
+import java.time.Instant
+import java.time.ZoneId
+import java.time.format.DateTimeFormatter
+import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.round
 
@@ -49,14 +53,100 @@ object ForecastDeltaLabel {
     /**
      * What a render did with the label, for tests and diagnostics: "drawn", a [hiddenReason], or
      * "no_empty_band". [valueText] is what was or would have been drawn. [expectedTempsByHour] is the
-     * ghost line at each hour mark, where the platform reports it.
+     * ghost line at each hour mark, where the platform reports it. [box] is the drawn bounding box
+     * in canvas-local pixels when [reason] is "drawn".
      */
     data class Outcome(
         val reason: String,
         val valueText: String?,
         val suffixText: String?,
         val expectedTempsByHour: Map<Long, Float> = emptyMap(),
+        val box: GraphRect? = null,
     )
+
+    /**
+     * Structured, unit-aware facts behind the "+1.2 from forecast" label for hover/tap explanations.
+     * User-facing prose templates live at each platform boundary (desktop English, Android strings)
+     * rather than in `:shared`, mirroring [FetchDotLabel.AgeDetails].
+     */
+    data class DeltaDetails(
+        val deltaLabel: String,
+        val observedTempText: String,
+        val forecastTempText: String,
+        val calculationDeltaText: String,
+        val observedTimeText: String?,
+        val forecastAnchorTimeText: String?,
+        val forecastSourceName: String,
+        val actualsSourceName: String,
+    )
+
+    /**
+     * Builds the structured calculation facts for a forecast delta label. Uses 1 decimal place when
+     * `round1(observed) - round1(forecast) == round1(delta)`, and automatically switches the three
+     * calculation operands to 2 decimal places when 1-decimal rounding would make the subtraction
+     * look off by 0.1° (while [DeltaDetails.deltaLabel] always matches the hovered label).
+     */
+    fun deltaDetails(
+        deltaF: Float,
+        observedTempF: Float,
+        forecastTempF: Float,
+        observedAtMs: Long?,
+        forecastSourceName: String,
+        actualsSourceName: String,
+        useCelsius: Boolean,
+        forecastAnchorTimeMs: Long? = observedAtMs,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+        locale: Locale = Locale.getDefault(),
+    ): DeltaDetails? {
+        if (!deltaF.isFinite() || !observedTempF.isFinite() || !forecastTempF.isFinite()) return null
+        val obsDisp = TempUtils.display(observedTempF, useCelsius)
+        val fcstDisp = TempUtils.display(forecastTempF, useCelsius)
+        val deltaDisp = TempUtils.displayDelta(deltaF, useCelsius)
+
+        val obsTenths = round(obsDisp * 10f).toInt()
+        val fcstTenths = round(fcstDisp * 10f).toInt()
+        val deltaTenths = round(deltaDisp * 10f).toInt()
+        val useTwoDecimals = (obsTenths - fcstTenths) != deltaTenths
+
+        fun formatFixed(value: Float, decimals: Int, signed: Boolean): String {
+            val scale = if (decimals == 2) 100 else 10
+            val scaled = round(value * scale).toInt()
+            val mag = abs(scaled)
+            val sign = when {
+                scaled < 0 -> "-"
+                signed -> "+"
+                else -> ""
+            }
+            val frac = (mag % scale).toString().padStart(decimals, '0')
+            return "$sign${mag / scale}.$frac°"
+        }
+
+        val decimals = if (useTwoDecimals) 2 else 1
+        val deltaLabel = "${formatValue(deltaF, useCelsius)}°"
+
+        fun formatClock(ms: Long): String? = runCatching {
+            val zoned = Instant.ofEpochMilli(ms).atZone(zoneId)
+            val clock = zoned.format(DateTimeFormatter.ofPattern("h:mm", locale))
+            val amPm = zoned.format(DateTimeFormatter.ofPattern("a", locale)).lowercase(locale)
+            "$clock $amPm"
+        }.getOrNull()
+
+        val observedTimeText = observedAtMs?.takeIf { it > 0L }?.let(::formatClock)
+        val forecastAnchorTimeText = forecastAnchorTimeMs
+            ?.takeIf { it > 0L && it != observedAtMs }
+            ?.let(::formatClock)
+
+        return DeltaDetails(
+            deltaLabel = deltaLabel,
+            observedTempText = formatFixed(obsDisp, decimals, signed = false),
+            forecastTempText = formatFixed(fcstDisp, decimals, signed = false),
+            calculationDeltaText = formatFixed(deltaDisp, decimals, signed = true),
+            observedTimeText = observedTimeText,
+            forecastAnchorTimeText = forecastAnchorTimeText,
+            forecastSourceName = forecastSourceName,
+            actualsSourceName = actualsSourceName,
+        )
+    }
 
     fun segments(delta: Float, useCelsius: Boolean, suffix: String = SUFFIX): Segments =
         Segments(formatValue(delta, useCelsius), suffix)

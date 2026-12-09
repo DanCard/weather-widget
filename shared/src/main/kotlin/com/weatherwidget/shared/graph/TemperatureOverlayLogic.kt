@@ -19,11 +19,17 @@ object TemperatureOverlayLogic {
     /** Default mouse hover slop around the painted fetch-dot age label (px). */
     const val MOUSE_AGE_SLOP_PX = 4f
 
+    /** Default mouse hover slop around the painted forecast-delta label (px). */
+    const val MOUSE_DELTA_SLOP_PX = 4f
+
     /** Default touch slop around the painted now dot (dp) — generous ~56dp+ finger target. */
     const val TOUCH_DOT_SLOP_DP = 24f
 
     /** Default touch slop around the painted fetch-dot age label (dp) — generous ~56–64dp finger target. */
     const val TOUCH_AGE_SLOP_DP = 24f
+
+    /** Default touch slop around the painted forecast-delta label (dp). */
+    const val TOUCH_DELTA_SLOP_DP = 24f
 
     /** Nearest official station glance cap. */
     const val MAX_STATION_CARD_ROWS = 1
@@ -32,6 +38,7 @@ object TemperatureOverlayLogic {
         NONE,
         NOW_DOT,
         FETCH_DOT_AGE,
+        FORECAST_DELTA,
     }
 
     data class DotGeometry(
@@ -43,6 +50,10 @@ object TemperatureOverlayLogic {
     data class AgeLabelGeometry(
         val bounds: GraphRect,
         val observedAtMs: Long,
+    )
+
+    data class DeltaLabelGeometry(
+        val bounds: GraphRect,
     )
 
     data class NowDotStationSelection(
@@ -66,13 +77,22 @@ object TemperatureOverlayLogic {
             y <= rect.bottom + slopPx
     }
 
+    fun hitDeltaLabel(delta: DeltaLabelGeometry?, x: Float, y: Float, slopPx: Float): Boolean {
+        val rect = delta?.bounds ?: return false
+        return x >= rect.left - slopPx &&
+            x <= rect.right + slopPx &&
+            y >= rect.top - slopPx &&
+            y <= rect.bottom + slopPx
+    }
+
     /**
-     * Arbitrates between the now dot and the staleness age label (`20m`) sitting right above it.
+     * Arbitrates between the now dot, the staleness age label (`20m`), and the forecast-delta label
+     * (`+1.2 from forecast`).
      *
-     * Exact hits inside the age label's painted bounds take priority first. When
-     * [preferNearestOnOverlap] is true (touch mode with generous finger slops), hits inside both
-     * expanded targets pick whichever target's center is closer so tapping near `16m` isn't
-     * hijacked by the dot's touch slop or dropped through to zoom.
+     * Exact hits inside the age label or forecast-delta label's painted bounds take priority first.
+     * When [preferNearestOnOverlap] is true (touch mode with generous finger slops), hits inside
+     * multiple expanded targets pick whichever target's center is closer so taps aren't hijacked by
+     * an adjacent target's touch slop or dropped through to zoom.
      */
     fun resolveTarget(
         dot: DotGeometry?,
@@ -82,20 +102,38 @@ object TemperatureOverlayLogic {
         dotSlopPx: Float = MOUSE_DOT_SLOP_PX,
         ageSlopPx: Float = MOUSE_AGE_SLOP_PX,
         preferNearestOnOverlap: Boolean = false,
+        delta: DeltaLabelGeometry? = null,
+        deltaSlopPx: Float = MOUSE_DELTA_SLOP_PX,
     ): Target {
         if (hitAgeLabel(age, x, y, slopPx = 0f)) return Target.FETCH_DOT_AGE
+        if (hitDeltaLabel(delta, x, y, slopPx = 0f)) return Target.FORECAST_DELTA
         val dotHit = hitNowDot(dot, x, y, slopPx = dotSlopPx)
         val ageHit = hitAgeLabel(age, x, y, slopPx = ageSlopPx)
-        if (dotHit && ageHit && preferNearestOnOverlap && dot != null && age != null) {
-            val dotDistSq = (x - dot.centerX) * (x - dot.centerX) + (y - dot.centerY) * (y - dot.centerY)
-            val ageCx = (age.bounds.left + age.bounds.right) / 2f
-            val ageCy = (age.bounds.top + age.bounds.bottom) / 2f
-            val ageDistSq = (x - ageCx) * (x - ageCx) + (y - ageCy) * (y - ageCy)
-            return if (ageDistSq <= dotDistSq) Target.FETCH_DOT_AGE else Target.NOW_DOT
+        val deltaHit = hitDeltaLabel(delta, x, y, slopPx = deltaSlopPx)
+        if (preferNearestOnOverlap) {
+            val hits = buildList {
+                if (ageHit && age != null) {
+                    val cx = (age.bounds.left + age.bounds.right) / 2f
+                    val cy = (age.bounds.top + age.bounds.bottom) / 2f
+                    add(Target.FETCH_DOT_AGE to ((x - cx) * (x - cx) + (y - cy) * (y - cy)))
+                }
+                if (deltaHit && delta != null) {
+                    val cx = (delta.bounds.left + delta.bounds.right) / 2f
+                    val cy = (delta.bounds.top + delta.bounds.bottom) / 2f
+                    add(Target.FORECAST_DELTA to ((x - cx) * (x - cx) + (y - cy) * (y - cy)))
+                }
+                if (dotHit && dot != null) {
+                    add(Target.NOW_DOT to ((x - dot.centerX) * (x - dot.centerX) + (y - dot.centerY) * (y - dot.centerY)))
+                }
+            }
+            if (hits.size >= 2) {
+                return hits.minBy { it.second }.first
+            }
         }
         return when {
             dotHit -> Target.NOW_DOT
             ageHit -> Target.FETCH_DOT_AGE
+            deltaHit -> Target.FORECAST_DELTA
             else -> Target.NONE
         }
     }

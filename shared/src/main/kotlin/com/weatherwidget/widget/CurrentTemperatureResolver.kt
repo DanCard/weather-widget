@@ -17,6 +17,8 @@ data class CurrentTemperatureResolution(
     val observedTemp: Float?,
     val isStaleEstimate: Boolean,
     val appliedDelta: Float?,
+    val forecastTempAtObservation: Float? = null,
+    val forecastAnchorTimeMs: Long? = null,
 )
 
 data class QuickCurrentTemperature(
@@ -37,6 +39,19 @@ object CurrentTemperatureResolver {
     private const val HOUR_MS = 60 * 60 * 1000L
     /** Rows written by one fetch share a fetchedAt to within this. */
     internal const val RUN_TOLERANCE_MS = 10 * 60 * 1000L
+    /**
+     * Minimum same-sign seam jump (°F) beyond adjacent hourly slopes before a newer run that starts
+     * after `observedAt` is treated as contradicting the older run:
+     * - [MIN_RUN_SEAM_JUMP_F] (`1.0°F`) when the newer run's delta keeps the same sign as the older
+     *   run's error (e.g. 2026-10-30 Open-Meteo `ForecastDeltaIncident`: `+1.4°` seam jump, `+3.9°`
+     *   reduced to `+2.5°` so the 11:00 ghost line does not double-count the `+2.3°` revision).
+     * - [MIN_SIGN_FLIP_SEAM_JUMP_F] (`4.0°F`) when flat-holding the future slot backwards would
+     *   flip the sign of the delta (allows genuine cliffs like 2026-10-03 OWM's `+11.7°` seam jump
+     *   while preventing normal diurnal warming/cooling plus a small model update from inverting
+     *   `from forecast`).
+     */
+    internal const val MIN_RUN_SEAM_JUMP_F = 1.0f
+    internal const val MIN_SIGN_FLIP_SEAM_JUMP_F = 4.0f
 
     // Decoupled logging callback for writing to AppLogDao on Android or logging on Desktop
     @Volatile
@@ -199,6 +214,7 @@ object CurrentTemperatureResolver {
         var appliedDelta: Float? = null
 
         var estimatedAtObservationTime: Float? = null
+        var forecastAnchorTimeMs: Long? = null
 
         if (lastObservedTemp != null && observedAt != null) {
             verboseLog("resolve:observed available observedAt=$observedAt")
@@ -213,15 +229,35 @@ object CurrentTemperatureResolver {
             // Both estimates must come from ONE forecast run when the observation sits on an older
             // run that the newest run contradicts; otherwise the correction measures the old run's
             // error and is added to an estimate that already includes the newer run.
+            // Never flat-hold a future slot backwards across a smooth fetch boundary (SettledForecastPick
+            // routinely splits started hours from future hours on every fetch); require an actual
+            // same-sign seam cliff when the newest run starts after observedAt.
             val candidateRun = newestRunIfObservationBracketIsOlder(strictHourlyForecasts, displaySource.id, observedAt, nowMs)
             if (candidateRun != null &&
-                prefersNewestRun(lastObservedTemp, estimatedAtObsTime, estimateFromRun(candidateRun, observedAt))
+                prefersNewestRun(lastObservedTemp, estimatedAtObsTime, estimateFromRun(candidateRun, observedAt)) &&
+                (
+                    candidateRun.first().dateTime <= observedAt ||
+                        hasContradictoryRunSeam(
+                            hourlyForecasts = strictHourlyForecasts,
+                            sourceId = displaySource.id,
+                            candidateRun = candidateRun,
+                            observed = lastObservedTemp,
+                            olderRunEstimate = estimatedAtObsTime,
+                            nowMs = nowMs,
+                        )
+                    )
             ) {
                 newestRun = candidateRun
                 estimatedAtObsTime = estimateFromRun(candidateRun, observedAt)
                 estimatedTemp = estimateFromRun(candidateRun, nowMs)
             }
             estimatedAtObservationTime = estimatedAtObsTime
+            forecastAnchorTimeMs = when {
+                estimatedAtObsTime == null -> null
+                newestRun != null && observedAt < newestRun.first().dateTime -> newestRun.first().dateTime
+                newestRun != null && observedAt > newestRun.last().dateTime -> newestRun.last().dateTime
+                else -> observedAt
+            }
 
             if (estimatedAtObsTime != null) {
                 val rawDelta = lastObservedTemp - estimatedAtObsTime
@@ -259,6 +295,8 @@ object CurrentTemperatureResolver {
             observedTemp = lastObservedTemp,
             isStaleEstimate = isStaleEstimate,
             appliedDelta = appliedDelta,
+            forecastTempAtObservation = estimatedAtObservationTime,
+            forecastAnchorTimeMs = forecastAnchorTimeMs,
         )
     }
 
@@ -387,6 +425,52 @@ object CurrentTemperatureResolver {
      */
     internal fun prefersNewestRun(observed: Float, olderRunEstimate: Float?, newestRunEstimate: Float): Boolean =
         olderRunEstimate == null || kotlin.math.abs(observed - newestRunEstimate) < kotlin.math.abs(observed - olderRunEstimate)
+
+    /**
+     * True when the step from the older run's last hour into [candidateRun]'s first hour juts out
+     * beyond adjacent hourly slopes by at least [MIN_RUN_SEAM_JUMP_F] in the same direction as the
+     * older run's error (`observed - olderRunEstimate`).
+     *
+     * Without this guard, normal diurnal warming/cooling across a routine [SettledForecastPick]
+     * fetch boundary fools [prefersNewestRun] into flat-holding the next hour backwards onto
+     * `observedAt`, flipping the sign of `appliedDelta` (2026-12-09 Tomorrow.io: +1.19° flipped
+     * to -1.00°, Open-Meteo: +1.55° flipped to -0.73°; plans/261209-forecast-delta-bug-and-hover-explanation.md).
+     */
+    internal fun hasContradictoryRunSeam(
+        hourlyForecasts: List<HourlyForecast>,
+        sourceId: String,
+        candidateRun: List<HourlyForecast>,
+        observed: Float,
+        olderRunEstimate: Float?,
+        nowMs: Long,
+    ): Boolean {
+        if (olderRunEstimate == null) return true
+        val runFirst = candidateRun.firstOrNull() ?: return false
+        val byHour = hourlyForecasts
+            .groupBy { it.dateTime }
+            .mapValues { (_, rows) -> pickBestForecast(rows, sourceId, nowMs) }
+        val seamPrev = byHour[runFirst.dateTime - HOUR_MS] ?: return false
+        val seamStep = runFirst.temperature - seamPrev.temperature
+        val prevPrev = byHour[runFirst.dateTime - 2 * HOUR_MS]
+        val runSecond = candidateRun.getOrNull(1)?.takeIf { it.dateTime == runFirst.dateTime + HOUR_MS }
+        val slopes = buildList {
+            if (prevPrev != null) add(seamPrev.temperature - prevPrev.temperature)
+            if (runSecond != null) add(runSecond.temperature - runFirst.temperature)
+        }
+        val minSlope = slopes.minOrNull() ?: 0f
+        val maxSlope = slopes.maxOrNull() ?: 0f
+        val seamDiscrepancy = when {
+            seamStep > maxSlope -> seamStep - maxSlope
+            seamStep < minSlope -> seamStep - minSlope
+            else -> 0f
+        }
+        val oldError = observed - olderRunEstimate
+        val newError = observed - runFirst.temperature
+        val flipsSign = oldError * newError < 0f
+        val requiredJump = if (flipsSign) MIN_SIGN_FLIP_SEAM_JUMP_F else MIN_RUN_SEAM_JUMP_F
+        return kotlin.math.abs(seamDiscrepancy) >= requiredJump &&
+            seamDiscrepancy * oldError > 0f
+    }
 
     /** Estimate from one run: interpolate between its slots; hold its first/last slot flat outside them. */
     internal fun estimateFromRun(run: List<HourlyForecast>, targetMs: Long): Float {

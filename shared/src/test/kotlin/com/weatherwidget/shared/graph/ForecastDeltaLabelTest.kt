@@ -225,4 +225,85 @@ class ForecastDeltaLabelTest {
     fun `font fallback returns null when no scale fits`() {
         assertNull(placeWithFallback { metrics.copy(width = 10_000f) })
     }
+
+    @Test
+    fun `deltaDetails formats exact 1-decimal math in F and C`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val obsAt = java.time.LocalDateTime.of(2026, 12, 9, 9, 55).atZone(zone).toInstant().toEpochMilli()
+
+        val f = ForecastDeltaLabel.deltaDetails(
+            deltaF = 1.19f,
+            observedTempF = 55.07f,
+            forecastTempF = 53.88f,
+            observedAtMs = obsAt,
+            forecastSourceName = "Tomorrow.io",
+            actualsSourceName = "NWS",
+            useCelsius = false,
+            zoneId = zone,
+            locale = java.util.Locale.US,
+        )!!
+        assertEquals("+1.2°", f.deltaLabel)
+        assertEquals("55.1°", f.observedTempText)
+        assertEquals("53.9°", f.forecastTempText)
+        assertEquals("+1.2°", f.calculationDeltaText)
+        assertEquals("9:55 am", f.observedTimeText)
+        assertNull(f.forecastAnchorTimeText)
+        assertEquals("Tomorrow.io", f.forecastSourceName)
+        assertEquals("NWS", f.actualsSourceName)
+
+        // Celsius: 68.0°F = 20.0°C, 66.2°F = 19.0°C, delta = +1.8°F = +1.0°C (no -32 offset).
+        val c = ForecastDeltaLabel.deltaDetails(
+            deltaF = 1.8f,
+            observedTempF = 68.0f,
+            forecastTempF = 66.2f,
+            observedAtMs = obsAt,
+            forecastSourceName = "NWS",
+            actualsSourceName = "NWS",
+            useCelsius = true,
+            zoneId = zone,
+            locale = java.util.Locale.US,
+        )!!
+        assertEquals("+1.0°", c.deltaLabel)
+        assertEquals("20.0°", c.observedTempText)
+        assertEquals("19.0°", c.forecastTempText)
+        assertEquals("+1.0°", c.calculationDeltaText)
+    }
+
+    @Test
+    fun `deltaDetails switches calculation to 2 decimals when 1-decimal rounding would disagree`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val obsAt = java.time.LocalDateTime.of(2026, 12, 9, 9, 55).atZone(zone).toInstant().toEpochMilli()
+        val anchorAt = java.time.LocalDateTime.of(2026, 12, 9, 17, 0).atZone(zone).toInstant().toEpochMilli()
+
+        // 55.04 -> 55.0, 53.86 -> 53.9, 55.0 - 53.9 = 1.1 != 1.2 (from 1.18) -> use 2 decimals in calculation.
+        val details = ForecastDeltaLabel.deltaDetails(
+            deltaF = 1.18f,
+            observedTempF = 55.04f,
+            forecastTempF = 53.86f,
+            observedAtMs = obsAt,
+            forecastSourceName = "OpenWeatherMap",
+            actualsSourceName = "NWS",
+            useCelsius = false,
+            forecastAnchorTimeMs = anchorAt,
+            zoneId = zone,
+            locale = java.util.Locale.US,
+        )!!
+        assertEquals("+1.2°", details.deltaLabel)
+        assertEquals("55.04°", details.observedTempText)
+        assertEquals("53.86°", details.forecastTempText)
+        assertEquals("+1.18°", details.calculationDeltaText)
+        assertEquals("5:00 pm", details.forecastAnchorTimeText)
+
+        assertNull(
+            ForecastDeltaLabel.deltaDetails(
+                deltaF = Float.NaN,
+                observedTempF = 55f,
+                forecastTempF = 54f,
+                observedAtMs = obsAt,
+                forecastSourceName = "NWS",
+                actualsSourceName = "NWS",
+                useCelsius = false,
+            ),
+        )
+    }
 }

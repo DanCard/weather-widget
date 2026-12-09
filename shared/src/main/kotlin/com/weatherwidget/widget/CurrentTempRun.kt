@@ -52,6 +52,8 @@ object CurrentTempRun {
         val observedAt: Long? = null,
         val windowObservations: Int = 0,
         val windowHourly: Int = 0,
+        val forecastTempAtObservation: Float? = null,
+        val forecastAnchorTimeMs: Long? = null,
     )
 
     /**
@@ -88,6 +90,8 @@ object CurrentTempRun {
             observedAt = observed.observedAt,
             windowObservations = observed.windowObservations,
             windowHourly = observed.windowHourly,
+            forecastTempAtObservation = resolution.forecastTempAtObservation,
+            forecastAnchorTimeMs = resolution.forecastAnchorTimeMs,
         )
     }
 

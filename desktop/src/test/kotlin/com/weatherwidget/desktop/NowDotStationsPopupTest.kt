@@ -407,4 +407,81 @@ class NowDotStationsPopupTest {
         )
         assertNull(formatNextObservationFetchNote(null, now, zone, Locale.US))
     }
+
+    // ---- forecast-delta label hit test, arbitration & explanation ----
+
+    private fun deltaTarget(rect: Rect?) = ForecastDeltaTarget().apply {
+        if (rect != null) {
+            set(
+                rect = rect,
+                deltaF = 1.19f,
+                observedTempF = 55.07f,
+                forecastTempF = 53.88f,
+                observedAtMs = targetMs,
+                forecastAnchorTimeMs = targetMs,
+                accentColorArgb = 0xFF6BC5E8.toInt(),
+            )
+        }
+    }
+
+    @Test
+    fun `forecastDeltaHitTest matches inside bounds and slop, misses outside or cleared`() {
+        val rect = Rect(left = 200f, top = 20f, right = 340f, bottom = 38f)
+        val t = deltaTarget(rect)
+        assertTrue("inside delta bounds", forecastDeltaHitTest(t, Offset(270f, 29f)))
+        assertTrue("within slop above", forecastDeltaHitTest(t, Offset(270f, 20f - FORECAST_DELTA_HOVER_SLOP_PX + 0.5f)))
+        assertFalse("outside slop", forecastDeltaHitTest(t, Offset(270f, 20f - FORECAST_DELTA_HOVER_SLOP_PX - 1f)))
+        assertFalse("cleared target never hits", forecastDeltaHitTest(deltaTarget(null), Offset(270f, 29f)))
+    }
+
+    @Test
+    fun `resolveTemperatureGraphHover arbitrates mutually exclusively across dot, age, and forecast delta`() {
+        val dot = target(100f, 50f, r = 4.5f)
+        val age = ageTarget(Rect(left = 84f, top = 26f, right = 116f, bottom = 41.5f))
+        val delta = deltaTarget(Rect(left = 220f, top = 20f, right = 350f, bottom = 38f))
+
+        assertEquals(TemperatureGraphHover.FORECAST_DELTA, resolveTemperatureGraphHover(dot, age, Offset(285f, 29f), delta))
+        assertEquals(TemperatureGraphHover.NOW_DOT, resolveTemperatureGraphHover(dot, age, Offset(100f, 50f), delta))
+        assertEquals(TemperatureGraphHover.FETCH_DOT_AGE, resolveTemperatureGraphHover(dot, age, Offset(100f, 35f), delta))
+        assertEquals(TemperatureGraphHover.NONE, resolveTemperatureGraphHover(dot, age, Offset(10f, 10f), delta))
+    }
+
+    @Test
+    fun `formatForecastDeltaExplanation formats cross-provider, same-provider, and newest-run anchor note`() {
+        val cross = formatForecastDeltaExplanation(
+            com.weatherwidget.shared.graph.ForecastDeltaLabel.DeltaDetails(
+                deltaLabel = "+1.2°",
+                observedTempText = "55.1°",
+                forecastTempText = "53.9°",
+                calculationDeltaText = "+1.2°",
+                observedTimeText = "9:55 am",
+                forecastAnchorTimeText = null,
+                forecastSourceName = "Tomorrow.io",
+                actualsSourceName = "NWS",
+            ),
+        )
+        assertEquals("Forecast delta: +1.2°", cross.title)
+        assertEquals("Observed 55.1° \u2212 Forecast 53.9° = +1.2°", cross.calculation)
+        assertEquals("At 9:55 am \u00b7 Tomorrow.io forecast vs NWS observations", cross.contextNote)
+        assertNull(cross.anchorNote)
+        assertTrue(cross.body.contains("white dashed line"))
+
+        val same = formatForecastDeltaExplanation(
+            com.weatherwidget.shared.graph.ForecastDeltaLabel.DeltaDetails(
+                deltaLabel = "-0.8°",
+                observedTempText = "61.2°",
+                forecastTempText = "62.0°",
+                calculationDeltaText = "-0.8°",
+                observedTimeText = "2:15 pm",
+                forecastAnchorTimeText = "5:00 pm",
+                forecastSourceName = "NWS",
+                actualsSourceName = "NWS",
+            ),
+        )
+        assertEquals("At 2:15 pm \u00b7 NWS forecast vs observations", same.contextNote)
+        assertEquals(
+            "Forecast anchored to newer 5:00 pm run (earlier run contradicted it)",
+            same.anchorNote,
+        )
+    }
 }

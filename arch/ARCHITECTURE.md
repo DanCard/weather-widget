@@ -262,15 +262,19 @@ labels, then place the staleness age label through shared `FetchDotLabel.placeAg
 `valueSideGapPx`): curve-aware **above-on-tie**, choosing between above and below by avoiding
 `[GraphLabelArea.TOP, graphBottom]` clipping, text/dot obstacle collisions, the solid observed
 actual curve, and forecast/ghost curves in that priority order (`plans/261209-fetch-dot-age-label-curve-avoidance.md`).
-On desktop, hovering the fetch dot opens `NowDotStationsPopup` (nearest official station card), and
+On desktop, hovering the fetch dot opens `NowDotStationsPopup` (nearest official station card),
 hovering the zoomed-in staleness age label (`20m`, shown at spans `<= FetchDotLabel.AGE_LABEL_MAX_HOURS_SPAN`)
 opens `FetchDotAgePopup` with desktop copy built from shared `FetchDotLabel.ageDetails` showing the
 system-time difference calculation, last-fetched time (noted as not affecting the calculation), next
 observation fetch time with a live second-accurate countdown read from the daemon's atomic
 `~/.cache/weather-widget/fetch-schedule.txt` (`DesktopFetchSchedule`, shared `FetchScheduleSnapshot` /
-`FetchScheduleFormatter`), dominant station, and observed-to-forecast transition; both share one
-mutually exclusive hover target (`TemperatureGraphHover`) and `NowDotPopupPositioner`
-(`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`).
+`FetchScheduleFormatter`), dominant station, and observed-to-forecast transition, and hovering the
+forecast-delta label (`+1.2 from forecast`) opens `ForecastDeltaPopup` built from shared
+`ForecastDeltaLabel.deltaDetails` showing the observed-minus-forecast subtraction, observation time,
+source/actuals providers, and any newer-run anchor note; all three share one mutually exclusive hover
+target (`TemperatureGraphHover` / `TemperatureOverlayLogic`) and `NowDotPopupPositioner`
+(`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`,
+`plans/261209-forecast-delta-bug-and-hover-explanation.md`).
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
 no placer carries its own exception. Value and ghost labels do not check for collision with the header
