@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">прогноз суммы, 8–20</string>
     <string name="source_compare_legend_cloud">облачность в полдень</string>
     <string name="source_compare_legend_cloud_at">облачность в %1$s</string>
-    <string name="source_compare_legend_bias">средний прогноз максимума минус факт, 30 дней (+ = теплее)</string>
     <string name="source_compare_legend_age">с последнего подтверждения прогноза источником; серым после 24 ч</string>
     <string name="source_compare_legend_star">Источник больше не присылает сегодняшний день (его сутки идут по UTC); возраст — от последнего прогноза, где он был.</string>
     <string name="source_compare_legend_apply_order">расставляет ваши источники погоды в порядке этой таблицы; верхний становится основным.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">прогнозы за предыдущий день, оценка по осадкам на станциях</string>
     <string name="rain_legend_err_note">средняя абсолютная ошибка в дождливые дни за 30 дней</string>
     <string name="rain_legend_bias_note">средний прогноз минус измеренное (+ = завышен, − = занижен)</string>
-    <string name="rain_legend_hit_note">% дней с верным прогнозом дождь / без дождя</string>
+    <string name="rain_legend_hit_note" formatted="false">% дней с верным прогнозом дождь / без дождя</string>
     <string name="rain_legend_days_note">оценённых дождливых дней (нужно ≥ 3 для рейтинга)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Заголовок</string>

@@ -167,7 +167,7 @@ class DesktopCloudCoverHourIntegrationTest {
         assertEquals(0.15f, at9am[today.plusDays(1)])
 
         // 5. DaySourceComparison reflects both 3pm and off-slider 10pm (22).
-        val compareHost = DesktopDaySourceComparisonHost(dao, listOf(source), emptyMap())
+        val compareHost = DesktopDaySourceComparisonHost(dao, listOf(source))
         val compare3pm = DaySourceComparison.load(compareHost, today, lat, lon, today.atTime(10, 15), zone, cloudCoverHour = 15).single()
         assertEquals(85, compare3pm.noonCloudPercent)
 

@@ -69,8 +69,6 @@ object DaySourceComparison {
         val dayPeakAt: Long? = null,
         val amountMm: Float?,
         val noonCloudPercent: Int?,
-        /** 30-day high bias in °F, forecast − actual (+ = runs warm); null with no accuracy history. */
-        val highBias: Double?,
         /** When a fetch last confirmed this source's forecast for the day; null = no row. */
         val lastConfirmedAt: Long?,
         /** Position in the user's visible-source order; every sort breaks ties by it. */
@@ -100,7 +98,6 @@ object DaySourceComparison {
         val nightRain: String,
         val amount: String,
         val cloud: String,
-        val bias: String,
         val age: String,
         val ageIsStale: Boolean,
         /** [Row.noLongerSent]: [age] ends in [AGE_STAR]. */
@@ -112,7 +109,7 @@ object DaySourceComparison {
     ) {
         /** The cells in column order ([SortColumn]), blanks as "—". */
         fun values(): List<String> =
-            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, cloud, bias, age).map { it.ifEmpty { "—" } }
+            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, cloud, age).map { it.ifEmpty { "—" } }
     }
 
     interface Host {
@@ -130,12 +127,6 @@ object DaySourceComparison {
          * source and site: [load] reduces them with [HourlyForecastStitcher], as the widget and header do.
          */
         suspend fun hourly(startMs: Long, endMs: Long, lat: Double, lon: Double, sourceIds: List<String>): List<HourlyForecast>
-
-        /**
-         * 30-day `AccuracyStatistics.highBias` by source id (°F), as stored: actual − forecast, so
-         * positive = the forecast ran low. A source without history is absent. [Row.highBias] flips it.
-         */
-        suspend fun highBias(sources: List<WeatherSource>, lat: Double, lon: Double): Map<String, Double>
     }
 
     suspend fun load(
@@ -178,11 +169,10 @@ object DaySourceComparison {
         // forecast rather than a later hindcast (desktop 2026-11-20: header 13 % vs Now 0 % for Tmrw,
         // whose 10:42 fetch hindcast 0 % for the 10am hour the 09:02 fetch had at 47 %).
         val hourly = HourlyForecastStitcher.stitchBySource(fetched, lat, lon, now.atZone(zone).toInstant().toEpochMilli())
-        val bias = host.highBias(sources, lat, lon)
         // Today: tomorrow's rows tell a dropped day from a failed refresh ([Row.noLongerSent]).
         val nextDay = if (date == now.toLocalDate()) host.forecastRows(targetEpoch + MS_IN_A_DAY, lat, lon) else emptyList()
         val clampedCloudHour = DisplaySettings.clampCloudCoverHour(cloudCoverHour)
-        val rows = build(date, now, lat, lon, sources, stored, history, hourly, bias, use24HourClock, zone, nextDay, rainLookaheadHours, clampedCloudHour)
+        val rows = build(date, now, lat, lon, sources, stored, history, hourly, use24HourClock, zone, nextDay, rainLookaheadHours, clampedCloudHour)
         Log.d(
             TAG,
             "DAY_SOURCE_COMPARE date=$date site=%.4f,%.4f rows=${rows.size} stored=${stored.size} hourly=${hourly.size}/${fetched.size} order=${rows.joinToString(",") { it.source.id }} missing=${rows.filterNot { it.hasForecast }.joinToString(",") { it.source.id }.ifEmpty { "none" }} headerRain=${rows.filter { it.headerRainPercent != null }.joinToString(",") { "${it.source.id}:${it.headerRainPercent}" }.ifEmpty { "none" }}@${rainLookaheadHours}h cloudHour=$clampedCloudHour noLongerSent=${rows.filter { it.noLongerSent }.joinToString(",") { it.source.id }.ifEmpty { "none" }}"
@@ -200,7 +190,6 @@ object DaySourceComparison {
         stored: List<StoredRow>,
         history: List<DailyHistory>,
         hourly: List<HourlyForecast>,
-        highBias: Map<String, Double>,
         use24HourClock: Boolean,
         zone: ZoneId = ZoneId.systemDefault(),
         /** The next day's stored rows; read only when [date] is today ([Row.noLongerSent]). */
@@ -212,10 +201,7 @@ object DaySourceComparison {
     ): List<Row> {
         val today = now.toLocalDate()
         val rows = sources.filter { it != WeatherSource.GENERIC_GAP }.mapIndexed { index, source ->
-            // Stored as actual − forecast; the table shows forecast − actual ("+2.1°" = runs warm),
-            // the reading the accuracy card's "(2.1° high)" gives.
-            val bias = highBias[source.id]?.let { -it }
-            val row = rowFor(source, date, today, now, lat, lon, stored, history, hourly, bias, use24HourClock, zone, rainLookaheadHours, cloudCoverHour)
+            val row = rowFor(source, date, today, now, lat, lon, stored, history, hourly, use24HourClock, zone, rainLookaheadHours, cloudCoverHour)
             val todayConfirmed = row.lastConfirmedAt
             val nextConfirmed = if (date == today) lastConfirmed(sitedRows(source, nextDay, lat, lon)) else null
             row.copy(
@@ -234,7 +220,7 @@ object DaySourceComparison {
         val firstDescending: Boolean,
     ) {
         SOURCE(false), HIGH(true), LOW(true), HEADER_RAIN(true), DAY_RAIN(true), AMOUNT(true), PEAK(false),
-        NIGHT_RAIN(true), CLOUD(true), BIAS(true), AGE(false),
+        NIGHT_RAIN(true), CLOUD(true), AGE(false),
         ;
 
         /** Under the "Rain" group label ([Layout.rainGroupSpan]); contiguous in this order. */
@@ -283,7 +269,6 @@ object DaySourceComparison {
         // The cell is blank for a zero amount, so a zero sorts with the blanks.
         SortColumn.AMOUNT -> row.amountMm?.takeIf { it > 0f }
         SortColumn.CLOUD -> row.noonCloudPercent
-        SortColumn.BIAS -> row.highBias
         // Newest confirmation = youngest age.
         SortColumn.AGE -> row.lastConfirmedAt?.let { -it }
     }
@@ -337,7 +322,6 @@ object DaySourceComparison {
         stored: List<StoredRow>,
         history: List<DailyHistory>,
         hourly: List<HourlyForecast>,
-        highBias: Double?,
         use24HourClock: Boolean,
         zone: ZoneId,
         rainLookaheadHours: Int,
@@ -401,7 +385,6 @@ object DaySourceComparison {
             dayPeakAt = column.dayPrecipPeakAt,
             amountMm = amount,
             noonCloudPercent = column.cloudCoverRatio?.let { (it * 100f).roundToInt() },
-            highBias = highBias,
             lastConfirmedAt = lastConfirmed,
             // The header's own rule over the same sited rows (with the gap fill), from now: today only.
             headerRainPercent = if (date == today) {
@@ -465,7 +448,6 @@ object DaySourceComparison {
             nightRain = row.nightRainPercent?.let { "$it%" }.orEmpty(),
             amount = row.amountMm?.takeIf { it > 0f }?.let { DailyRainLabels.formatPrecipAmount(it) }.orEmpty(),
             cloud = row.noonCloudPercent?.let { "$it%" }.orEmpty(),
-            bias = row.highBias?.let { formatBias(it, useCelsius) }.orEmpty(),
             age = age?.let { formatAge(it) + if (row.noLongerSent) AGE_STAR else "" }.orEmpty(),
             ageIsStale = age != null && age > STALE_AGE_MS,
             ageNoLongerSent = age != null && row.noLongerSent,
@@ -497,6 +479,10 @@ object DaySourceComparison {
 
     /** Smallest space (dp) between two columns' text before the table steps down ([layout]). */
     const val MIN_COLUMN_GAP_DP = 5f
+
+    /** Shared text sizes (sp) for both Android and desktop rendering of the "All sources" table. */
+    const val TABLE_FONT_SP = 14f
+    const val LEGEND_FONT_SP = 13f
 
     /**
      * "Plenty of width" for the optional Now column (user, 2026-11-20): it shows only when every gap
@@ -631,7 +617,7 @@ object DaySourceComparison {
 
     private val LEGEND_COLUMNS = listOf(
         SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
-        SortColumn.CLOUD, SortColumn.BIAS, SortColumn.AGE,
+        SortColumn.CLOUD, SortColumn.AGE,
     )
 
     /** Signed bias in display units: "+2.1°", "−1.2°" (true minus), "0.0°". */

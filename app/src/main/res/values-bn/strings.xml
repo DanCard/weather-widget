@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">পূর্বাভাসের মোট, 8–20</string>
     <string name="source_compare_legend_cloud">দুপুর 12টায় মেঘের আবরণ</string>
     <string name="source_compare_legend_cloud_at">%1$s-এ মেঘাচ্ছন্নতা</string>
-    <string name="source_compare_legend_bias">গড় পূর্বাভাসিত সর্বোচ্চ বিয়োগ প্রকৃত, গত 30 দিন (+ = বেশি উষ্ণ)</string>
     <string name="source_compare_legend_age">উৎস শেষবার এই পূর্বাভাস নিশ্চিত করার পর থেকে; 24 ঘণ্টা পরে ধূসর</string>
     <string name="source_compare_legend_star">উৎসটি আর আজকের তথ্য পাঠায় না (এর দিন UTC অনুযায়ী); বয়স হলো আজ থাকা তার শেষ পূর্বাভাস থেকে।</string>
     <string name="source_compare_legend_apply_order">আপনার আবহাওয়ার উৎসগুলো এই টেবিলের ক্রমে সাজায়; সবার উপরেরটি আপনার প্রধান উৎস হয়।</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">আগের দিনের পূর্বাভাস, বৃষ্টিমাপক যন্ত্রের সাথে তুলনা</string>
     <string name="rain_legend_err_note">বৃষ্টির দিনে গড় পরম ত্রুটি, গত ৩০ দিন</string>
     <string name="rain_legend_bias_note">গড় পূর্বাভাস বিয়োগ পরিমাপ (+ = বেশি ভেজা, − = বেশি শুকনো)</string>
-    <string name="rain_legend_hit_note">বৃষ্টি / বৃষ্টিহীন মিলে যাওয়ার দিনের %</string>
+    <string name="rain_legend_hit_note" formatted="false">বৃষ্টি / বৃষ্টিহীন মিলে যাওয়ার দিনের %</string>
     <string name="rain_legend_days_note">মূল্যায়িত বৃষ্টির দিন (র‍্যাঙ্কের জন্য ≥ ৩ প্রয়োজন)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">হেডার</string>

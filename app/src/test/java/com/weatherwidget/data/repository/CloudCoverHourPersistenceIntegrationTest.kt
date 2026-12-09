@@ -195,7 +195,6 @@ class CloudCoverHourPersistenceIntegrationTest : RobolectricTest() {
             db.dailyHistoryDao(),
             db.hourlyForecastHistoryDao(),
             listOf(source),
-            bias = { _, _, _ -> emptyMap() },
         )
         val compare3pm = DaySourceComparison.load(
             host = compareHost,

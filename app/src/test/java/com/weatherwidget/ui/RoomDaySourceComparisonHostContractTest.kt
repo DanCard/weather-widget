@@ -28,7 +28,7 @@ class RoomDaySourceComparisonHostContractTest : DaySourceComparisonHostContract(
         val db = TestDatabase.create().also { databases.add(it) }
         val host = RoomDaySourceComparisonHost(
             db.forecastDao(), db.dailyHistoryDao(), db.hourlyForecastHistoryDao(), sources,
-        ) { _, _, _ -> emptyMap() }
+        )
         return host to RoomSeed(db)
     }
 

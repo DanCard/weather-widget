@@ -997,11 +997,8 @@ private suspend fun loadComparison(
         null
     }
 
-    val biasBySource = statsBySource.entries
-        .filter { (_, stats) -> stats != null && stats.totalForecasts > 0 }
-        .associate { (s, stats) -> s.id to stats!!.highBias }
     val sourceComparison = DaySourceComparison.load(
-        host = DesktopDaySourceComparisonHost(dao, visibleSources, biasBySource),
+        host = DesktopDaySourceComparisonHost(dao, visibleSources),
         date = targetDate,
         lat = lat,
         lon = lon,

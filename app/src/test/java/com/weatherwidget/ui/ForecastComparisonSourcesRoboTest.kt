@@ -126,8 +126,7 @@ class ForecastComparisonSourcesRoboTest {
         assertEquals("—", meteo[4]) // Peak: no stored peak hour
         assertEquals("5%", meteo[5])
         assertEquals("40%", meteo[6]) // Amount column dropped (no row has one): Cloud moves to index 6.
-        assertEquals("—", meteo[7]) // no accuracy history in the seeded database
-        assertEquals("2h", meteo[8])
+        assertEquals("2h", meteo[7])
         assertEquals(listOf("—", "—", "—"), cellTexts(3).subList(1, 4))
         val nwsSource = (table.getChildAt(2) as LinearLayout).getChildAt(0) as TextView
         assertTrue("viewed source is bold", nwsSource.typeface?.style?.and(Typeface.BOLD) == Typeface.BOLD)
@@ -136,12 +135,11 @@ class ForecastComparisonSourcesRoboTest {
         // Legend: the shared column choice (no Amount: its column is dropped here), desktop's wording.
         val legend = activity.findViewById<TextView>(R.id.source_comparison_legend).text.toString()
         println("ForecastComparisonSourcesRoboTest legend: $legend")
-        assertEquals(listOf(SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN, SortColumn.CLOUD, SortColumn.BIAS, SortColumn.AGE),
+        assertEquals(listOf(SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN, SortColumn.CLOUD, SortColumn.AGE),
             DaySourceComparison.legendColumns(showAmount = false))
         assertEquals(
             "Day highest hourly chance, 8am–8pm\nPeak hour of the highest daytime chance\n" +
                 "Night highest hourly chance, 8pm–8am\nCloud cloud cover at noon\n" +
-                "Bias average forecast high minus actual, last 30 days (+ = ran warm)\n" +
                 "Age time since the source last confirmed this forecast; grey after 24 h\n" +
                 "Set API order puts your weather sources in this table's order; the top one becomes your primary source.",
             legend,
@@ -338,7 +336,7 @@ class ForecastComparisonSourcesRoboTest {
             }
 
             val header = cells(0).map { it.text.toString() }
-            assertEquals("all ten columns", 10, header.size)
+            assertEquals("all nine columns", 9, header.size)
             assertEquals("Total", header[4])
             val owm = cells((1 until table.childCount).first { cells(it)[0].text == "OWM" }).map { it.text.toString() }
             assertEquals("48.2°", owm[2]) // decimals kept: rounding is only a fallback

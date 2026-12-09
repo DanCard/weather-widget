@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">tổng dự báo, 8–20 giờ</string>
     <string name="source_compare_legend_cloud">mây che phủ lúc trưa</string>
     <string name="source_compare_legend_cloud_at">độ che phủ mây lúc %1$s</string>
-    <string name="source_compare_legend_bias">trung bình cao nhất dự báo trừ thực tế, 30 ngày qua (+ = ấm hơn)</string>
     <string name="source_compare_legend_age">kể từ lần nguồn xác nhận dự báo này gần nhất; xám sau 24 giờ</string>
     <string name="source_compare_legend_star">Nguồn không còn gửi hôm nay (ngày của nguồn theo UTC); tuổi tính từ dự báo cuối cùng có hôm nay.</string>
     <string name="source_compare_legend_apply_order">sắp xếp các nguồn thời tiết của bạn theo thứ tự bảng này; nguồn đầu tiên trở thành nguồn chính.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">dự báo từ ngày hôm trước, chấm theo trạm đo mưa</string>
     <string name="rain_legend_err_note">sai số tuyệt đối trung bình vào ngày mưa, 30 ngày qua</string>
     <string name="rain_legend_bias_note">trung bình dự báo trừ đo được (+ = quá ướt, − = quá khô)</string>
-    <string name="rain_legend_hit_note">% số ngày khớp có mưa / không mưa</string>
+    <string name="rain_legend_hit_note" formatted="false">% số ngày khớp có mưa / không mưa</string>
     <string name="rain_legend_days_note">số ngày mưa đã chấm (cần ≥ 3 để xếp hạng)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Tiêu đề</string>

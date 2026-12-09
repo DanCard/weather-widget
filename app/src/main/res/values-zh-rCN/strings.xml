@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">预报总量，8–20时</string>
     <string name="source_compare_legend_cloud">正午云量</string>
     <string name="source_compare_legend_cloud_at">%1$s 云量</string>
-    <string name="source_compare_legend_bias">预报最高温平均减实测，近30天（+ = 偏暖）</string>
     <string name="source_compare_legend_age">距来源上次确认此预报的时间；超过24小时显示为灰色</string>
     <string name="source_compare_legend_star">该来源已不再发送今天的数据（其日期按 UTC 计算）；时长从其最后一次包含今天的预报算起。</string>
     <string name="source_compare_legend_apply_order">按此表的顺序排列您的天气来源；排在最前的成为您的主要来源。</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">前一天的预报，按雨量计实测评分</string>
     <string name="rain_legend_err_note">过去30天雨日平均绝对误差</string>
     <string name="rain_legend_bias_note">平均预报减实测（+ = 偏多，− = 偏少）</string>
-    <string name="rain_legend_hit_note">有雨/无雨判断准确的天数%</string>
+    <string name="rain_legend_hit_note" formatted="false">有雨/无雨判断准确的天数%</string>
     <string name="rain_legend_days_note">已评分雨日数（需≥3天才参与排名）</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">标题栏</string>

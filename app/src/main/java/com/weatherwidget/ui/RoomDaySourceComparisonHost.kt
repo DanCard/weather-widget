@@ -11,7 +11,6 @@ import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.DaySourceComparison
-import com.weatherwidget.stats.AccuracyCalculator
 import java.time.Instant
 import java.time.ZoneOffset
 
@@ -21,8 +20,6 @@ internal class RoomDaySourceComparisonHost(
     private val dailyHistoryDao: DailyHistoryDao,
     private val hourlyHistoryDao: HourlyForecastHistoryDao,
     private val sources: List<WeatherSource>,
-    /** 30-day high bias by source id; [accuracyBias] in production. */
-    private val bias: suspend (List<WeatherSource>, Double, Double) -> Map<String, Double>,
 ) : DaySourceComparison.Host {
     override suspend fun visibleSources(): List<WeatherSource> = sources
 
@@ -44,18 +41,4 @@ internal class RoomDaySourceComparisonHost(
             startDateTime = startMs, endDateTime = endMs + 1, bucketStart = Long.MIN_VALUE, bucketEnd = Long.MAX_VALUE,
             lat = lat, lon = lon, sources = sourceIds,
         ).map { it.toHourlyForecast() }
-
-    override suspend fun highBias(sources: List<WeatherSource>, lat: Double, lon: Double): Map<String, Double> =
-        bias(sources, lat, lon)
-
-    companion object {
-        /** The accuracy card's 30-day comparison, high bias only, for sources with history. */
-        fun accuracyBias(calculator: AccuracyCalculator): suspend (List<WeatherSource>, Double, Double) -> Map<String, Double> =
-            { sources, lat, lon ->
-                val comparison = calculator.calculateComparison(lat, lon, 30)
-                sources.mapNotNull { source ->
-                    comparison.statsFor(source)?.takeIf { it.totalForecasts > 0 }?.let { source.id to it.highBias }
-                }.toMap()
-            }
-    }
 }

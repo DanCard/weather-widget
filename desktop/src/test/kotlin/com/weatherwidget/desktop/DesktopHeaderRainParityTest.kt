@@ -87,7 +87,7 @@ class DesktopHeaderRainParityTest {
 
     private fun nowColumn(lookahead: Int): Int? = runBlocking {
         DaySourceComparison.load(
-            DesktopDaySourceComparisonHost(dao, listOf(source), emptyMap()), today, lat, lon, now, zone,
+            DesktopDaySourceComparisonHost(dao, listOf(source)), today, lat, lon, now, zone,
             use24HourClock = false, rainLookaheadHours = lookahead,
         ).single().headerRainPercent
     }

@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">إجمالي التوقع، 8–20</string>
     <string name="source_compare_legend_cloud">الغطاء السحابي عند الظهر</string>
     <string name="source_compare_legend_cloud_at">الغطاء السحابي عند الساعة %1$s</string>
-    <string name="source_compare_legend_bias">متوسط العظمى المتوقعة ناقص الفعلية، آخر 30 يومًا (+ = أدفأ)</string>
     <string name="source_compare_legend_age">منذ آخر تأكيد للمصدر لهذا التوقع؛ رمادي بعد 24 ساعة</string>
     <string name="source_compare_legend_star">لم يعد المصدر يرسل اليوم (أيامه بتوقيت UTC)؛ العمر من آخر توقع له تضمّن اليوم.</string>
     <string name="source_compare_legend_apply_order">يرتّب مصادر الطقس لديك بترتيب هذا الجدول؛ ويصبح الأول مصدرك الأساسي.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">توقعات اليوم السابق، مُقيَّمة مقابل مقاييس المطر</string>
     <string name="rain_legend_err_note">متوسط الخطأ المطلق في أيام المطر، آخر 30 يومًا</string>
     <string name="rain_legend_bias_note">متوسط التوقع ناقص المقاس (+ = رطب جدًا، − = جاف جدًا)</string>
-    <string name="rain_legend_hit_note">% من الأيام التي تطابق فيها مطر / لا مطر</string>
+    <string name="rain_legend_hit_note" formatted="false">% من الأيام التي تطابق فيها مطر / لا مطر</string>
     <string name="rain_legend_days_note">أيام المطر المُقيَّمة (يلزم ≥ 3 للترتيب)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">الرأس</string>

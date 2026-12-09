@@ -65,11 +65,10 @@ class DaySourceComparisonTest {
         sources: List<WeatherSource>,
         stored: List<DaySourceComparison.StoredRow>,
         hourly: List<HourlyForecast> = emptyList(),
-        bias: Map<String, Double> = emptyMap(),
         date: LocalDate = tomorrow,
     ) = DaySourceComparison.build(
         date = date, now = now, lat = lat, lon = lon, sources = sources, stored = stored,
-        history = emptyList(), hourly = hourly, highBias = bias, use24HourClock = false, zone = zone,
+        history = emptyList(), hourly = hourly, use24HourClock = false, zone = zone,
     ).also { rows ->
         println("DaySourceComparisonTest rows: " + rows.joinToString { "${it.source.id}=${it.high}/${it.low} day=${it.dayRainPercent} peak=${it.dayPeakLabel} cloud=${it.noonCloudPercent}" })
     }
@@ -175,7 +174,7 @@ class DaySourceComparisonTest {
         )
         val rows = DaySourceComparison.build(
             date = yesterday, now = now, lat = lat, lon = lon, sources = listOf(WeatherSource.NWS), stored = emptyList(),
-            history = history, hourly = emptyList(), highBias = emptyMap(), use24HourClock = false, zone = zone,
+            history = history, hourly = emptyList(), use24HourClock = false, zone = zone,
         )
         val nws = rows.single()
         println("past date row: day=${nws.dayRainPercent} peak=${nws.dayPeakLabel} peakAt=${nws.dayPeakAt}")
@@ -213,17 +212,13 @@ class DaySourceComparisonTest {
                 stored(WeatherSource.NWS, 66f, fetchedAt = nowMs - 3 * 24 * hour, lastConfirmedAt = nowMs - 40 * minute),
                 stored(WeatherSource.OPEN_WEATHER_MAP, 64f, lastConfirmedAt = nowMs - 26 * hour),
             ),
-            // Stored as actual − forecast: OWM's forecast ran 2.1° above the actual high.
-            bias = mapOf(WeatherSource.OPEN_WEATHER_MAP.id to -2.1),
         )
         val nws = DaySourceComparison.cells(rows.first { it.source == WeatherSource.NWS }, nowMs, useCelsius = false)
         assertEquals("40m", nws.age)
         assertFalse(nws.ageIsStale)
-        assertEquals("", nws.bias)
         val owm = DaySourceComparison.cells(rows.first { it.source == WeatherSource.OPEN_WEATHER_MAP }, nowMs, useCelsius = false)
         assertEquals("1d", owm.age)
         assertTrue(owm.ageIsStale)
-        assertEquals("+2.1°", owm.bias)
         assertEquals("OWM", owm.source)
         assertEquals("64°", owm.high)
     }
@@ -240,23 +235,10 @@ class DaySourceComparisonTest {
         assertEquals("49°", c.low)
         assertEquals("30%", c.dayRain)
         assertEquals("1pm", c.peak)
-        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "45%", "—", "30m"), c.values())
+        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "45%", "30m"), c.values())
         assertEquals("20%", c.nightRain)
         assertEquals("45%", c.cloud)
         assertEquals("", c.amount)
-    }
-
-    @Test
-    fun `bias reads like the accuracy card - a forecast that ran high is plus`() {
-        // AccuracyPure.highError = actual − forecast. The card prints +1.0 as "(1.0° low)", −1.0 as "(1.0° high)".
-        val rows = build(
-            listOf(WeatherSource.NWS, WeatherSource.GOOGLE_WEATHER),
-            listOf(stored(WeatherSource.NWS, 72f), stored(WeatherSource.GOOGLE_WEATHER, 70f)),
-            bias = mapOf(WeatherSource.NWS.id to -1.0, WeatherSource.GOOGLE_WEATHER.id to 2.5),
-        )
-        val cells = rows.associate { it.source to DaySourceComparison.cells(it, nowMs, useCelsius = false).bias }
-        assertEquals("+1.0°", cells[WeatherSource.NWS])
-        assertEquals("\u22122.5°", cells[WeatherSource.GOOGLE_WEATHER])
     }
 
     @Test
@@ -278,11 +260,11 @@ class DaySourceComparisonTest {
 
     /** Every character 7 units wide, bold 8: the widths below are easy to count. */
     private val fakeMeasure: (String, Boolean) -> Float = { text, bold -> text.length * if (bold) 8f else 7f }
-    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Bias", "Age")
+    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Age")
 
     private fun layoutCells(amount: String = "0.25\"") = listOf(
-        DaySourceComparison.Cells("Google", "55.8°", "48.2°", "100%", "9am", "75%", amount, "99%", "−0.4°", "0m", false, lowWhole = "48°"),
-        DaySourceComparison.Cells("NWS", "60°", "47°", "100%", "8am", "98%", "", "99%", "+0.6°", "0m", false, lowWhole = "47°"),
+        DaySourceComparison.Cells("Google", "55.8°", "48.2°", "100%", "9am", "75%", amount, "99%", "0m", false, lowWhole = "48°"),
+        DaySourceComparison.Cells("NWS", "60°", "47°", "100%", "8am", "98%", "", "99%", "0m", false, lowWhole = "47°"),
     )
 
     /** Content widths with [fakeMeasure]: header vs bold cells, per shown column. */
@@ -297,34 +279,34 @@ class DaySourceComparisonTest {
         val layout = DaySourceComparison.layout(600f, 6f, layoutHeaders, cells, fakeMeasure)
         println("DaySourceComparisonTest wide layout: $layout")
         assertEquals(DaySourceComparison.FitStep.ALL, layout.step)
-        assertEquals("no Now values (not today): never offered", (0 until 11).toList() - 3, layout.columns)
+        assertEquals("no Now values (not today): never offered", (0 until 10).toList() - 3, layout.columns)
         assertEquals("48.2°", layout.values(cells[0])[2])
         assertEquals(600f, layout.widths.sum(), 0.01f)
         // Source keeps its content width ("Google" bold = 48); every other column carries the same gap.
         assertEquals(48f, layout.widths[0], 0.01f)
-        val gap = (600f - contentSum(layout, cells)) / 9
-        assertEquals(contentSum(layout, cells) + 9 * gap, layout.widths.sum(), 0.01f)
+        val gap = (600f - contentSum(layout, cells)) / 8
+        assertEquals(contentSum(layout, cells) + 8 * gap, layout.widths.sum(), 0.01f)
     }
 
     @Test
     fun `layout rounds Low before dropping Amount, then drops Amount`() {
         val cells = layoutCells()
-        val all = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 11).toList() - 3, emptyList()), cells)
-        val whole = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.WHOLE_LOWS, (0 until 11).toList() - 3, emptyList()), cells)
+        val all = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 10).toList() - 3, emptyList()), cells)
+        val whole = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.WHOLE_LOWS, (0 until 10).toList() - 3, emptyList()), cells)
         println("DaySourceComparisonTest content all=$all wholeLows=$whole")
         assertTrue(whole < all)
 
         // Just too narrow for decimals at the minimum gap, wide enough for whole lows.
-        val rounded = DaySourceComparison.layout(all + 9 * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
+        val rounded = DaySourceComparison.layout(all + 8 * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
         assertEquals(DaySourceComparison.FitStep.WHOLE_LOWS, rounded.step)
         assertEquals(listOf("Google", "55.8°", "48°"), rounded.values(cells[0]).take(3))
         assertTrue(rounded.showAmount)
 
         // Too narrow even for whole lows: Amount goes, decimals come back.
-        val noAmount = DaySourceComparison.layout(whole + 9 * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
+        val noAmount = DaySourceComparison.layout(whole + 8 * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
         assertEquals(DaySourceComparison.FitStep.NO_AMOUNT, noAmount.step)
         assertFalse(DaySourceComparison.AMOUNT_COLUMN in noAmount.columns)
-        assertEquals(9, noAmount.values(cells[0]).size)
+        assertEquals(8, noAmount.values(cells[0]).size)
         assertEquals("48.2°", noAmount.values(cells[0])[2])
         assertEquals("Cloud", noAmount.headers(layoutHeaders)[6])
         assertEquals("rain group spans Day..Night once Total drops", 3..5, noAmount.rainGroupSpan())
@@ -344,7 +326,7 @@ class DaySourceComparisonTest {
     }
 
     @Test
-    fun `load reads the day plus its night, skips generic gap as a source, and passes bias through`() = runBlocking {
+    fun `load reads the day plus its night and skips generic gap as a source`() = runBlocking {
         val calls = mutableListOf<String>()
         val host = object : DaySourceComparison.Host {
             override suspend fun visibleSources() = listOf(WeatherSource.NWS, WeatherSource.GENERIC_GAP)
@@ -357,20 +339,14 @@ class DaySourceComparisonTest {
                 calls += "hourly $startMs $endMs $sourceIds"
                 return emptyList()
             }
-            override suspend fun highBias(sources: List<WeatherSource>, lat: Double, lon: Double): Map<String, Double> {
-                calls += "bias ${sources.map { it.id }}"
-                return mapOf(WeatherSource.NWS.id to -0.3) // actual − forecast
-            }
         }
         val rows = DaySourceComparison.load(host, tomorrow, lat, lon, now, zone, use24HourClock = false)
         println("DaySourceComparisonTest calls: $calls")
         assertEquals(listOf(WeatherSource.NWS), rows.map { it.source })
-        assertEquals("shown as forecast − actual", 0.3, rows.single().highBias!!, 1e-9)
         assertEquals("forecastRows ${tomorrow.toEpochDay() * 86_400_000L}", calls[0])
         val start = tomorrow.atStartOfDay(zone).toInstant().toEpochMilli()
         val end = tomorrow.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
         assertEquals("hourly $start $end [NWS, Generic]", calls[1])
-        assertEquals("bias [NWS]", calls[2])
     }
 
     // --- Age star: a today row the source no longer sends (plans/261113-all-sources-age-star-for-dropped-today.md) ---
@@ -380,7 +356,7 @@ class DaySourceComparisonTest {
     private fun buildToday(stored: List<DaySourceComparison.StoredRow>, nextDay: List<DaySourceComparison.StoredRow>, date: LocalDate = today) =
         DaySourceComparison.build(
             date = date, now = now, lat = lat, lon = lon, sources = listOf(WeatherSource.NWS, WeatherSource.SILURIAN),
-            stored = stored, history = emptyList(), hourly = emptyList(), highBias = emptyMap(),
+            stored = stored, history = emptyList(), hourly = emptyList(),
             use24HourClock = false, zone = zone, nextDay = nextDay,
         ).also { rows -> println("age star rows: " + rows.joinToString { "${it.source.id} noLongerSent=${it.noLongerSent} cell=${DaySourceComparison.cells(it, nowMs, false).age}" }) }
 
@@ -432,7 +408,6 @@ class DaySourceComparisonTest {
             }
             override suspend fun dailyHistory(targetDateEpoch: Long, lat: Double, lon: Double): List<DailyHistory> = emptyList()
             override suspend fun hourly(startMs: Long, endMs: Long, lat: Double, lon: Double, sourceIds: List<String>): List<HourlyForecast> = emptyList()
-            override suspend fun highBias(sources: List<WeatherSource>, lat: Double, lon: Double): Map<String, Double> = emptyMap()
         }
         val rows = DaySourceComparison.load(host, today, lat, lon, now, zone, use24HourClock = false)
         assertEquals(listOf(todayEpoch, todayEpoch + 86_400_000L), asked)
@@ -446,15 +421,15 @@ class DaySourceComparisonTest {
 
     private fun row(
         source: WeatherSource, order: Int, high: Float? = null, low: Float? = null, day: Int? = null,
-        night: Int? = null, peakAt: Long? = null, amount: Float? = null, cloud: Int? = null, bias: Double? = null, confirmed: Long? = null,
+        night: Int? = null, peakAt: Long? = null, amount: Float? = null, cloud: Int? = null, confirmed: Long? = null,
     ) = DaySourceComparison.Row(
-        source, high, low, day, night, peakAt?.let { "${it}h" }, peakAt, amount, cloud, bias, confirmed, sourceOrder = order,
+        source, high, low, day, night, peakAt?.let { "${it}h" }, peakAt, amount, cloud, confirmed, sourceOrder = order,
     )
 
     private val sortRows = listOf(
-        row(WeatherSource.NWS, 0, high = 66f, low = 50f, day = 20, night = 70, peakAt = 15L, amount = 0f, cloud = 90, bias = -1.0, confirmed = 3_000L),
-        row(WeatherSource.OPEN_METEO, 1, high = 68f, low = 48f, day = 60, night = null, peakAt = 9L, amount = 2.5f, cloud = 30, bias = 2.0, confirmed = 1_000L),
-        row(WeatherSource.GOOGLE_WEATHER, 2, high = 66f, low = 52f, day = 60, night = 10, amount = 1.0f, cloud = null, bias = null, confirmed = 2_000L),
+        row(WeatherSource.NWS, 0, high = 66f, low = 50f, day = 20, night = 70, peakAt = 15L, amount = 0f, cloud = 90, confirmed = 3_000L),
+        row(WeatherSource.OPEN_METEO, 1, high = 68f, low = 48f, day = 60, night = null, peakAt = 9L, amount = 2.5f, cloud = 30, confirmed = 1_000L),
+        row(WeatherSource.GOOGLE_WEATHER, 2, high = 66f, low = 52f, day = 60, night = 10, amount = 1.0f, cloud = null, confirmed = 2_000L),
         row(WeatherSource.SILURIAN, 3),
     )
 
@@ -480,7 +455,6 @@ class DaySourceComparisonTest {
         assertEquals(listOf("OPEN_METEO", "GOOGLE_WEATHER", "NWS", "SILURIAN"), ids(s(SortColumn.AMOUNT, true)))
         assertEquals(listOf("GOOGLE_WEATHER", "OPEN_METEO", "NWS", "SILURIAN"), ids(s(SortColumn.AMOUNT, false)))
         assertEquals(listOf("NWS", "OPEN_METEO", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.CLOUD, true)))
-        assertEquals(listOf("OPEN_METEO", "NWS", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.BIAS, true)))
         // Age ascending = freshest (newest lastConfirmedAt) first.
         assertEquals(listOf("NWS", "GOOGLE_WEATHER", "OPEN_METEO", "SILURIAN"), ids(s(SortColumn.AGE, false)))
         assertEquals(listOf("OPEN_METEO", "GOOGLE_WEATHER", "NWS", "SILURIAN"), ids(s(SortColumn.AGE, true)))
@@ -516,7 +490,7 @@ class DaySourceComparisonTest {
             assertEquals(sort, DaySourceComparison.Sort.decode(sort.encode()))
         }
         assertEquals("DAY_RAIN:desc", DaySourceComparison.Sort(SortColumn.DAY_RAIN, true).encode())
-        listOf(null, "", "RAIN:desc", "HIGH", "HIGH:up").forEach {
+        listOf(null, "", "RAIN:desc", "BIAS:desc", "HIGH", "HIGH:up").forEach {
             assertEquals(it.toString(), DaySourceComparison.Sort.DEFAULT, DaySourceComparison.Sort.decode(it))
         }
     }
@@ -527,7 +501,7 @@ class DaySourceComparisonTest {
         assertEquals("Rain ▾", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort))
         assertEquals("Rain ▴", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort.tapped(SortColumn.DAY_RAIN)))
         assertEquals("High", DaySourceComparison.headerLabel("High", SortColumn.HIGH, sort))
-        assertEquals(11, SortColumn.entries.size)
+        assertEquals(10, SortColumn.entries.size)
         assertEquals(5, DaySourceComparison.AMOUNT_COLUMN)
         assertEquals(3, DaySourceComparison.HEADER_RAIN_COLUMN)
         assertEquals(DaySourceComparison.AMOUNT_COLUMN, SortColumn.AMOUNT.ordinal)
@@ -540,7 +514,7 @@ class DaySourceComparisonTest {
         assertEquals(
             listOf(
                 SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
-                SortColumn.CLOUD, SortColumn.BIAS, SortColumn.AGE,
+                SortColumn.CLOUD, SortColumn.AGE,
             ),
             all,
         )
@@ -566,7 +540,7 @@ class DaySourceComparisonTest {
         DaySourceComparison.build(
             date = today, now = now, lat = lat, lon = lon, sources = sources,
             stored = sources.map { storedToday(it, 65f) }, history = emptyList(), hourly = hourly,
-            highBias = emptyMap(), use24HourClock = false, zone = zone, rainLookaheadHours = lookahead,
+            use24HourClock = false, zone = zone, rainLookaheadHours = lookahead,
         ).also { rows -> println("DaySourceComparisonTest today rows: " + rows.joinToString { "${it.source.id} now=${it.headerRainPercent} day=${it.dayRainPercent}" }) }
 
     /** The header's calculator reads the system zone; pin it to the test's. */
@@ -627,15 +601,15 @@ class DaySourceComparisonTest {
     @Test
     fun `layout adds Now only with plenty of width, dropping it before lows round or Total drops`() {
         val cells = nowCells()
-        val withNow = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 11).toList(), emptyList(), true), cells)
-        val without = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 11).toList() - 3, emptyList()), cells)
+        val withNow = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 10).toList(), emptyList(), true), cells)
+        val without = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 10).toList() - 3, emptyList()), cells)
         println("DaySourceComparisonTest Now content with=$withNow without=$without")
         val minGap = 6f
         val plentyGap = minGap * DaySourceComparison.HEADER_RAIN_MIN_GAP_DP / DaySourceComparison.MIN_COLUMN_GAP_DP
 
-        val wide = DaySourceComparison.layout(withNow + 10 * plentyGap, minGap, layoutHeaders, cells, fakeMeasure)
+        val wide = DaySourceComparison.layout(withNow + 9 * plentyGap, minGap, layoutHeaders, cells, fakeMeasure)
         assertTrue(wide.showHeaderRain)
-        assertEquals((0 until 11).toList(), wide.columns)
+        assertEquals((0 until 10).toList(), wide.columns)
         assertEquals("100%", wide.values(cells[0])[3])
         assertEquals("Rain spans Now..Total", 3..7, wide.rainGroupSpan())
         // The label starts at Now's text, clear of Low's (not at Now's gap), and ends at Total's right edge.
@@ -647,14 +621,14 @@ class DaySourceComparisonTest {
         assertEquals(wide.widths.take(8).sum(), start + width, 0.01f)
 
         // Room for Now at the normal gap but not at the plenty gap: Now goes, decimals and Total stay.
-        val tight = DaySourceComparison.layout(withNow + 10 * plentyGap - 1f, minGap, layoutHeaders, cells, fakeMeasure)
+        val tight = DaySourceComparison.layout(withNow + 9 * plentyGap - 1f, minGap, layoutHeaders, cells, fakeMeasure)
         assertFalse(tight.showHeaderRain)
         assertEquals(DaySourceComparison.FitStep.ALL, tight.step)
         assertFalse(DaySourceComparison.HEADER_RAIN_COLUMN in tight.columns)
         assertEquals("Rain spans Day..Total", 3..6, tight.rainGroupSpan())
 
         // Growing back (a desktop window widened, a phone rotated) brings it back.
-        assertTrue(DaySourceComparison.layout(withNow + 10 * plentyGap + 50f, minGap, layoutHeaders, cells, fakeMeasure).showHeaderRain)
+        assertTrue(DaySourceComparison.layout(withNow + 9 * plentyGap + 50f, minGap, layoutHeaders, cells, fakeMeasure).showHeaderRain)
     }
 
     @Test
@@ -663,7 +637,7 @@ class DaySourceComparisonTest {
         val wide = DaySourceComparison.layout(800f, 6f, layoutHeaders, cells, fakeMeasure)
         assertTrue(wide.showHeaderRain)
         assertEquals(DaySourceComparison.FitStep.NO_AMOUNT, wide.step)
-        assertEquals((0 until 11).toList() - DaySourceComparison.AMOUNT_COLUMN, wide.columns)
+        assertEquals((0 until 10).toList() - DaySourceComparison.AMOUNT_COLUMN, wide.columns)
     }
 
     @Test
@@ -769,7 +743,7 @@ class DaySourceComparisonTest {
             date = today, now = now, lat = lat, lon = lon,
             sources = listOf(WeatherSource.OPEN_METEO),
             stored = listOf(storedToday(WeatherSource.OPEN_METEO, 68f)),
-            history = emptyList(), hourly = hourly, highBias = emptyMap(),
+            history = emptyList(), hourly = hourly,
             use24HourClock = false, zone = zone, cloudCoverHour = h,
         ).single().noonCloudPercent
 

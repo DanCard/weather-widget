@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">ยอดรวมพยากรณ์ 08–20 น.</string>
     <string name="source_compare_legend_cloud">เมฆปกคลุมตอนเที่ยง</string>
     <string name="source_compare_legend_cloud_at">เมฆปกคลุมเวลา %1$s</string>
-    <string name="source_compare_legend_bias">ค่าเฉลี่ยสูงสุดที่พยากรณ์ลบค่าจริง 30 วันล่าสุด (+ = อุ่นกว่า)</string>
     <string name="source_compare_legend_age">นับจากแหล่งข้อมูลยืนยันพยากรณ์นี้ครั้งล่าสุด เป็นสีเทาหลัง 24 ชม.</string>
     <string name="source_compare_legend_star">แหล่งข้อมูลไม่ส่งข้อมูลของวันนี้แล้ว (วันของแหล่งนี้อิงตาม UTC) อายุนับจากพยากรณ์ล่าสุดที่ยังมีวันนี้</string>
     <string name="source_compare_legend_apply_order">จัดเรียงแหล่งข้อมูลสภาพอากาศตามลำดับในตารางนี้ แหล่งแรกจะกลายเป็นแหล่งหลักของคุณ</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">พยากรณ์จากวันก่อนหน้า เทียบกับเครื่องวัดน้ำฝน</string>
     <string name="rain_legend_err_note">ค่าคลาดเคลื่อนสัมบูรณ์เฉลี่ยในวันฝนตก 30 วันล่าสุด</string>
     <string name="rain_legend_bias_note">ค่าพยากรณ์เฉลี่ยลบค่าที่วัดได้ (+ = มากไป, − = น้อยไป)</string>
-    <string name="rain_legend_hit_note">% ของวันที่ทายฝนตก/ไม่ตกตรงกัน</string>
+    <string name="rain_legend_hit_note" formatted="false">% ของวันที่ทายฝนตก/ไม่ตกตรงกัน</string>
     <string name="rain_legend_days_note">วันฝนตกที่ประเมิน (ต้องมี ≥ 3 วันเพื่อจัดอันดับ)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">ส่วนหัว</string>

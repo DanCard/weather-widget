@@ -120,7 +120,6 @@
     <string name="source_compare_legend_amount">forecast total, 8am–8pm</string>
     <string name="source_compare_legend_cloud">cloud cover at noon</string>
     <string name="source_compare_legend_cloud_at">cloud cover at %1$s</string>
-    <string name="source_compare_legend_bias">average forecast high minus actual, last 30 days (+ = ran warm)</string>
     <string name="source_compare_legend_age">time since the source last confirmed this forecast; grey after 24 h</string>
     <string name="source_compare_legend_star">The source no longer sends today (its days run on UTC); the age is from its last forecast that did.</string>
     <string name="source_compare_legend_apply_order">puts your weather sources in this table\'s order; the top one becomes your primary source.</string>
@@ -608,7 +607,7 @@
     <string name="rain_legend_lead_note">forecasts from the previous day, graded against rain gauges</string>
     <string name="rain_legend_err_note">average absolute error on rain days, last 30 days</string>
     <string name="rain_legend_bias_note">average forecast minus measured (+ = too wet, − = too dry)</string>
-    <string name="rain_legend_hit_note">% of days rain / no-rain matched</string>
+    <string name="rain_legend_hit_note" formatted="false">% of days rain / no-rain matched</string>
     <string name="rain_legend_days_note">rain days scored (needs ≥ 3 to rank)</string>
     <!-- Header settings (desktop: SettingsWindow HEADER card) -->
     <string name="header_settings_title">Header</string>

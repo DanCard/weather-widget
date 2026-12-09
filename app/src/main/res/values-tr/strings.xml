@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">tahmini toplam, 08–20</string>
     <string name="source_compare_legend_cloud">öğlen bulut örtüsü</string>
     <string name="source_compare_legend_cloud_at">%1$s saatinde bulutluluk</string>
-    <string name="source_compare_legend_bias">ortalama tahmini yüksek eksi gerçek, son 30 gün (+ = sıcak)</string>
     <string name="source_compare_legend_age">kaynağın bu tahmini son onaylamasından beri; 24 sa sonra gri</string>
     <string name="source_compare_legend_star">Kaynak artık bugünü göndermiyor (günleri UTC\'ye göre); yaş, bugünü içeren son tahmininden.</string>
     <string name="source_compare_legend_apply_order">hava durumu kaynaklarınızı bu tablonun sırasına koyar; en üstteki birincil kaynağınız olur.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">önceki günden tahminler, yağmur ölçerlere göre değerlendirilir</string>
     <string name="rain_legend_err_note">yağışlı günlerde ortalama mutlak hata, son 30 gün</string>
     <string name="rain_legend_bias_note">ortalama tahmin eksi ölçüm (+ = fazla ıslak, − = fazla kuru)</string>
-    <string name="rain_legend_hit_note">yağmur / yağmursuz eşleşen günlerin %</string>
+    <string name="rain_legend_hit_note" formatted="false">yağmur / yağmursuz eşleşen günlerin %</string>
     <string name="rain_legend_days_note">puanlanan yağışlı gün (sıralama için ≥ 3 gerekir)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Üst Bilgi</string>

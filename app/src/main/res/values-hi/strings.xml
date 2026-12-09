@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">पूर्वानुमान कुल, 8–20</string>
     <string name="source_compare_legend_cloud">दोपहर 12 बजे बादल</string>
     <string name="source_compare_legend_cloud_at">%1$s पर बादल का आवरण</string>
-    <string name="source_compare_legend_bias">औसत पूर्वानुमानित अधिकतम घटा वास्तविक, पिछले 30 दिन (+ = अधिक गर्म)</string>
     <string name="source_compare_legend_age">स्रोत द्वारा इस पूर्वानुमान की अंतिम पुष्टि से; 24 घंटे बाद धूसर</string>
     <string name="source_compare_legend_star">स्रोत अब आज का डेटा नहीं भेजता (उसके दिन UTC पर चलते हैं); आयु उसके आख़िरी ऐसे पूर्वानुमान से है जिसमें आज था।</string>
     <string name="source_compare_legend_apply_order">आपके मौसम स्रोतों को इस तालिका के क्रम में रखता है; सबसे ऊपर वाला आपका मुख्य स्रोत बन जाता है।</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">पिछले दिन का पूर्वानुमान, वर्षामापी से तुलना</string>
     <string name="rain_legend_err_note">वर्षा के दिनों में औसत निरपेक्ष त्रुटि, पिछले 30 दिन</string>
     <string name="rain_legend_bias_note">औसत पूर्वानुमान घटाव मापा गया (+ = अधिक गीला, − = अधिक सूखा)</string>
-    <string name="rain_legend_hit_note">वर्षा / बिना वर्षा मेल खाने वाले दिनों का %</string>
+    <string name="rain_legend_hit_note" formatted="false">वर्षा / बिना वर्षा मेल खाने वाले दिनों का %</string>
     <string name="rain_legend_days_note">मूल्यांकित वर्षा दिन (रैंक के लिए ≥ 3 आवश्यक)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">हेडर</string>

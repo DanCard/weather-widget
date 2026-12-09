@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">예보 총량, 8–20시</string>
     <string name="source_compare_legend_cloud">정오 구름량</string>
     <string name="source_compare_legend_cloud_at">%1$s 구름량</string>
-    <string name="source_compare_legend_bias">평균 예보 최고기온 − 실제, 최근 30일 (+ = 높게 예보)</string>
     <string name="source_compare_legend_age">출처가 이 예보를 마지막으로 확인한 후 경과 시간; 24시간 후 회색</string>
     <string name="source_compare_legend_star">이 소스는 더 이상 오늘 데이터를 보내지 않습니다(날짜가 UTC 기준). 경과 시간은 오늘이 포함된 마지막 예보 기준입니다.</string>
     <string name="source_compare_legend_apply_order">날씨 출처를 이 표의 순서로 정렬합니다. 맨 위 출처가 기본 출처가 됩니다.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">전날 예보를 강수량계 측정값으로 평가</string>
     <string name="rain_legend_err_note">강수일 평균 절대 오차, 최근 30일</string>
     <string name="rain_legend_bias_note">평균 예보 빼기 측정값 (+ = 과다, − = 과소)</string>
-    <string name="rain_legend_hit_note">강수/무강수 일치 일수의 %</string>
+    <string name="rain_legend_hit_note" formatted="false">강수/무강수 일치 일수의 %</string>
     <string name="rain_legend_days_note">평가된 강수일 (순위 산정에 ≥ 3일 필요)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">헤더</string>

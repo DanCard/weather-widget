@@ -84,7 +84,7 @@ class HeaderRainParityRoboTest {
         DaySourceComparison.load(
             RoomDaySourceComparisonHost(
                 db.forecastDao(), db.dailyHistoryDao(), db.hourlyForecastHistoryDao(), listOf(source),
-            ) { _, _, _ -> emptyMap() },
+            ),
             today, lat, lon, now, zone, use24HourClock = false, rainLookaheadHours = lookahead,
         ).single().headerRainPercent
     }

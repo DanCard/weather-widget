@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">total previsto, 8–20 h</string>
     <string name="source_compare_legend_cloud">nubosidad al mediodía</string>
     <string name="source_compare_legend_cloud_at">nubosidad a las %1$s</string>
-    <string name="source_compare_legend_bias">máxima prevista media menos la real, últimos 30 días (+ = más cálida)</string>
     <string name="source_compare_legend_age">desde que la fuente confirmó este pronóstico; gris tras 24 h</string>
     <string name="source_compare_legend_star">La fuente ya no envía hoy (sus días siguen UTC); la antigüedad es de su último pronóstico que lo incluía.</string>
     <string name="source_compare_legend_apply_order">ordena tus fuentes meteorológicas como esta tabla; la primera pasa a ser tu fuente principal.</string>
@@ -571,7 +570,7 @@
     <string name="rain_legend_lead_note">pronósticos del día anterior, evaluados frente a pluviómetros</string>
     <string name="rain_legend_err_note">error absoluto medio en días de lluvia, últimos 30 días</string>
     <string name="rain_legend_bias_note">promedio pronosticado menos medido (+ = demasiado húmedo, − = demasiado seco)</string>
-    <string name="rain_legend_hit_note">% de días con lluvia / sin lluvia acertados</string>
+    <string name="rain_legend_hit_note" formatted="false">% de días con lluvia / sin lluvia acertados</string>
     <string name="rain_legend_days_note">días de lluvia evaluados (requiere ≥ 3 para clasificar)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Encabezado</string>

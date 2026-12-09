@@ -1219,7 +1219,6 @@ class ForecastComparisonActivity : AppCompatActivity() {
                 val rows = DaySourceComparison.load(
                     host = RoomDaySourceComparisonHost(
                         forecastDao, dailyHistoryDao, hourlyForecastHistoryDao, sources,
-                        RoomDaySourceComparisonHost.accuracyBias(accuracyCalculator),
                     ),
                     date = date,
                     lat = lat,
@@ -1275,7 +1274,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             R.string.source_compare_col_source, R.string.source_compare_col_high, R.string.source_compare_col_low,
             R.string.source_compare_col_now, R.string.source_compare_col_rain, R.string.source_compare_col_amount,
             R.string.source_compare_col_peak, R.string.source_compare_col_night,
-            R.string.source_compare_col_cloud, R.string.source_compare_col_bias, R.string.source_compare_col_age,
+            R.string.source_compare_col_cloud, R.string.source_compare_col_age,
         ).map { getString(it) }
         val header = names.mapIndexed { i, name -> DaySourceComparison.headerLabel(name, DaySourceComparison.SortColumn.entries[i], sort) }
         // Rotation recreates the activity, so landscape lays out again at its wider width (the Now
@@ -1283,7 +1282,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val tableWidthPx = sourceCompareTableWidthPx()
         val layout = DaySourceComparison.layout(
             tableWidthPx.toFloat(), DaySourceComparison.MIN_COLUMN_GAP_DP * resources.displayMetrics.density,
-            header, cells, comparisonTextMeasurer(),
+            header, cells, comparisonTextMeasurer(DaySourceComparison.TABLE_FONT_SP),
         )
         layout.rainGroupBounds()?.let { (start, width) ->
             findViewById<android.widget.FrameLayout>(R.id.source_comparison_rain_group).addView(rainGroupRow(start, width, secondary))
@@ -1328,7 +1327,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         group.addView(
             TextView(this).apply {
                 text = getString(R.string.source_compare_group_rain)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, DaySourceComparison.TABLE_FONT_SP)
                 setTextColor(color)
                 gravity = android.view.Gravity.CENTER_HORIZONTAL
                 maxLines = 1
@@ -1359,7 +1358,6 @@ class ForecastComparisonActivity : AppCompatActivity() {
             DaySourceComparison.SortColumn.NIGHT_RAIN to R.string.source_compare_legend_night,
             DaySourceComparison.SortColumn.AMOUNT to R.string.source_compare_legend_amount,
             DaySourceComparison.SortColumn.CLOUD to R.string.source_compare_legend_cloud,
-            DaySourceComparison.SortColumn.BIAS to R.string.source_compare_legend_bias,
             DaySourceComparison.SortColumn.AGE to R.string.source_compare_legend_age,
         )
         val clampedCloudHour = com.weatherwidget.shared.settings.DisplaySettings.clampCloudCoverHour(cloudCoverHour)
@@ -1470,7 +1468,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             row.addView(
                 TextView(this).apply {
                     text = v
-                    setTextSize(TypedValue.COMPLEX_UNIT_SP, 12f)
+                    setTextSize(TypedValue.COMPLEX_UNIT_SP, DaySourceComparison.TABLE_FONT_SP)
                     setTextColor(if (isAge && staleAge) secondary else color)
                     if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     gravity = if (i == 0) android.view.Gravity.START else android.view.Gravity.END

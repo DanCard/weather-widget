@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">Prognosesumme, 8–20 Uhr</string>
     <string name="source_compare_legend_cloud">Bewölkung um 12 Uhr</string>
     <string name="source_compare_legend_cloud_at">Bewölkung um %1$s</string>
-    <string name="source_compare_legend_bias">mittleres Prognose-Hoch minus Ist-Wert, letzte 30 Tage (+ = zu warm)</string>
     <string name="source_compare_legend_age">seit die Quelle diese Prognose zuletzt bestätigt hat; grau nach 24 h</string>
     <string name="source_compare_legend_star">Die Quelle sendet heute nicht mehr (ihre Tage laufen nach UTC); das Alter stammt von ihrer letzten Vorhersage, die heute enthielt.</string>
     <string name="source_compare_legend_apply_order">ordnet deine Wetterquellen in der Reihenfolge dieser Tabelle; die oberste wird deine Hauptquelle.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">Vorhersagen vom Vortag, bewertet anhand von Regenmessern</string>
     <string name="rain_legend_err_note">mittlerer absoluter Fehler an Regentagen, letzte 30 Tage</string>
     <string name="rain_legend_bias_note">mittlere Vorhersage minus Messwert (+ = zu nass, − = zu trocken)</string>
-    <string name="rain_legend_hit_note">% der Tage mit richtigem Regen/kein-Regen</string>
+    <string name="rain_legend_hit_note" formatted="false">% der Tage mit richtigem Regen/kein-Regen</string>
     <string name="rain_legend_days_note">bewertete Regentage (mind. 3 für Rang)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Kopfzeile</string>

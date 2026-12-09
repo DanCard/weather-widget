@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">予報合計、8〜20時</string>
     <string name="source_compare_legend_cloud">正午の雲量</string>
     <string name="source_compare_legend_cloud_at">%1$sの雲量</string>
-    <string name="source_compare_legend_bias">予報最高気温の平均から実測を引いた値、過去30日（+ = 高め）</string>
     <string name="source_compare_legend_age">提供元がこの予報を最後に確認してからの時間。24時間超は灰色</string>
     <string name="source_compare_legend_star">このソースは今日の分を送らなくなりました（日付が UTC 基準）。経過時間は今日を含んだ最後の予報からです。</string>
     <string name="source_compare_legend_apply_order">天気の提供元をこの表の順に並べ替えます。一番上がメインの提供元になります。</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">前日の予報を雨量計の実測値で評価</string>
     <string name="rain_legend_err_note">降水日の平均絶対誤差（過去30日間）</string>
     <string name="rain_legend_bias_note">予報と実測の平均差（+ = 多め、− = 少なめ）</string>
-    <string name="rain_legend_hit_note">降水の有無が一致した日数の%</string>
+    <string name="rain_legend_hit_note" formatted="false">降水の有無が一致した日数の%</string>
     <string name="rain_legend_days_note">評価した降水日数（順位には3日以上必要）</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">ヘッダー</string>

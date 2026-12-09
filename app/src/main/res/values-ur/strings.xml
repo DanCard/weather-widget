@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">پیشگوئی کا مجموعہ، 8–20</string>
     <string name="source_compare_legend_cloud">دوپہر 12 بجے بادل</string>
     <string name="source_compare_legend_cloud_at">%1$s پر بادلوں کی مقدار</string>
-    <string name="source_compare_legend_bias">اوسط پیشگوئی شدہ زیادہ سے زیادہ منفی اصل، پچھلے 30 دن (+ = زیادہ گرم)</string>
     <string name="source_compare_legend_age">ماخذ کی اس پیشگوئی کی آخری تصدیق سے؛ 24 گھنٹے بعد سرمئی</string>
     <string name="source_compare_legend_star">ماخذ اب آج کا ڈیٹا نہیں بھیجتا (اس کے دن UTC پر چلتے ہیں)؛ عمر اس کی آخری ایسی پیشگوئی سے ہے جس میں آج شامل تھا۔</string>
     <string name="source_compare_legend_apply_order">آپ کے موسمی ذرائع کو اس جدول کی ترتیب میں رکھتا ہے؛ سب سے اوپر والا آپ کا بنیادی ذریعہ بن جاتا ہے۔</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">پچھلے دن کی پیشگوئیاں، بارش پیما کے مقابلے میں جانچی گئیں</string>
     <string name="rain_legend_err_note">بارش کے دنوں میں اوسط مطلق غلطی، گزشتہ 30 دن</string>
     <string name="rain_legend_bias_note">اوسط پیشگوئی منفی پیمائش (+ = زیادہ گیلا، − = زیادہ خشک)</string>
-    <string name="rain_legend_hit_note">بارش / بغیر بارش درست ملنے والے دنوں کا %</string>
+    <string name="rain_legend_hit_note" formatted="false">بارش / بغیر بارش درست ملنے والے دنوں کا %</string>
     <string name="rain_legend_days_note">جانچے گئے بارش کے دن (درجہ بندی کے لیے ≥ 3 درکار)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">ہیڈر</string>

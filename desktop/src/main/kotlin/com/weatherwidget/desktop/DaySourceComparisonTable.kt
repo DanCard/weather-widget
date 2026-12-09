@@ -47,8 +47,6 @@ import java.util.Locale
 internal class DesktopDaySourceComparisonHost(
     private val dao: DesktopWeatherDao,
     private val sources: List<WeatherSource>,
-    /** 30-day high bias by source id, from the accuracy stats the window already computed. */
-    private val biasBySource: Map<String, Double>,
 ) : DaySourceComparison.Host {
     override suspend fun visibleSources(): List<WeatherSource> = sources
 
@@ -62,9 +60,6 @@ internal class DesktopDaySourceComparisonHost(
     // pre-hour forecast), as the header's settled read does.
     override suspend fun hourly(startMs: Long, endMs: Long, lat: Double, lon: Double, sourceIds: List<String>): List<HourlyForecast> =
         dao.getHourlyHistorySnapshots(lat, lon, source = null, startMs, endMs + 1).filter { it.source in sourceIds }
-
-    override suspend fun highBias(sources: List<WeatherSource>, lat: Double, lon: Double): Map<String, Double> =
-        biasBySource.filterKeys { id -> sources.any { it.id == id } }
 }
 
 /**
@@ -133,7 +128,7 @@ internal fun DaySourceComparisonTable(
             }
             val textMeasurer = rememberTextMeasurer()
             val density = LocalDensity.current.density
-            val baseStyle = LocalTextStyle.current.copy(fontSize = 12.sp)
+            val baseStyle = LocalTextStyle.current.copy(fontSize = DaySourceComparison.TABLE_FONT_SP.sp)
             val layout = DaySourceComparison.layout(maxWidth.value, DaySourceComparison.MIN_COLUMN_GAP_DP, header, cells) { text, bold ->
                 val style = baseStyle.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
                 textMeasurer.measure(text, style, maxLines = 1, softWrap = false).size.width / density
@@ -160,8 +155,8 @@ internal fun DaySourceComparisonTable(
                     legendText(layout.showAmount, DaySourceComparison.showStarNote(cells), layout.showHeaderRain, rainLookaheadHours, cloudCoverHour),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
-                    fontSize = 12.sp,
-                    lineHeight = 17.sp,
+                    fontSize = DaySourceComparison.LEGEND_FONT_SP.sp,
+                    lineHeight = 18.sp,
                 )
             }
         }
@@ -174,7 +169,7 @@ private fun RainGroupLabel(startDp: Float, widthDp: Float) {
     Row(Modifier.fillMaxWidth().testTag("source_compare_rain_group")) {
         Spacer(Modifier.width(startDp.dp))
         Column(Modifier.width(widthDp.dp), horizontalAlignment = Alignment.CenterHorizontally) {
-            Text(RAIN_GROUP, color = ObsStyle.textSecondary, fontSize = 12.sp, maxLines = 1)
+            Text(RAIN_GROUP, color = ObsStyle.textSecondary, fontSize = DaySourceComparison.TABLE_FONT_SP.sp, maxLines = 1)
             Spacer(
                 Modifier.padding(top = 1.dp).fillMaxWidth().height(1.dp)
                     .background(ObsStyle.textSecondary.copy(alpha = 0.5f)),
@@ -253,12 +248,11 @@ internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(
     DaySourceComparison.SortColumn.NIGHT_RAIN to "highest hourly chance, 8pm–8am",
     DaySourceComparison.SortColumn.AMOUNT to "forecast total, 8am–8pm",
     DaySourceComparison.SortColumn.CLOUD to "cloud cover at noon",
-    DaySourceComparison.SortColumn.BIAS to "average forecast high minus actual, last 30 days (+ = ran warm)",
     DaySourceComparison.SortColumn.AGE to "time since the source last confirmed this forecast; grey after 24 h",
 )
 
 /** Column headers in [DaySourceComparison.SortColumn] order; Now…Night sit under [RAIN_GROUP]. */
-internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Bias", "Age")
+internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Age")
 
 /** One table row: [values] are the [layout]'s shown columns; cell tags and [onCellClick] use the shared column index. */
 @Composable
@@ -280,7 +274,7 @@ private fun TableRow(
                 modifier = Modifier.width(layout.widths[i].dp)
                     .then(if (onCellClick != null) Modifier.clickable { onCellClick(column) }.testTag("${tag}_$column") else Modifier),
                 color = if (isAge && staleAge) ObsStyle.textSecondary else color,
-                fontSize = 12.sp,
+                fontSize = DaySourceComparison.TABLE_FONT_SP.sp,
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
                 textAlign = if (i == 0) TextAlign.Start else TextAlign.End,
                 maxLines = 1,

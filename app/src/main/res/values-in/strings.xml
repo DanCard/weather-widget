@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">total prakiraan, 08–20</string>
     <string name="source_compare_legend_cloud">tutupan awan pukul 12 siang</string>
     <string name="source_compare_legend_cloud_at">tutupan awan pukul %1$s</string>
-    <string name="source_compare_legend_bias">rata-rata prakiraan maks dikurangi aktual, 30 hari terakhir (+ = lebih hangat)</string>
     <string name="source_compare_legend_age">sejak sumber terakhir mengonfirmasi prakiraan ini; abu-abu setelah 24 jam</string>
     <string name="source_compare_legend_star">Sumber tidak lagi mengirim hari ini (harinya mengikuti UTC); usia dihitung dari prakiraan terakhir yang memuatnya.</string>
     <string name="source_compare_legend_apply_order">mengurutkan sumber cuaca Anda sesuai tabel ini; yang teratas menjadi sumber utama Anda.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">prakiraan dari hari sebelumnya, dinilai terhadap penakar hujan</string>
     <string name="rain_legend_err_note">rata-rata galat absolut pada hari hujan, 30 hari terakhir</string>
     <string name="rain_legend_bias_note">rata-rata prakiraan dikurangi terukur (+ = terlalu basah, − = terlalu kering)</string>
-    <string name="rain_legend_hit_note">% hari hujan / tidak hujan yang cocok</string>
+    <string name="rain_legend_hit_note" formatted="false">% hari hujan / tidak hujan yang cocok</string>
     <string name="rain_legend_days_note">hari hujan dinilai (perlu ≥ 3 untuk peringkat)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Header</string>

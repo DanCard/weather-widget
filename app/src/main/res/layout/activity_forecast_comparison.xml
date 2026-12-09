@@ -195,7 +195,7 @@
                     android:layout_height="wrap_content"
                     android:layout_marginTop="8dp"
                     android:lineSpacingExtra="2dp"
-                    android:textSize="12sp"
+                    android:textSize="13sp"
                     android:textColor="@color/widget_text_secondary" />
             </LinearLayout>
 

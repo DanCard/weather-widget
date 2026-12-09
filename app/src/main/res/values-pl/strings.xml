@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">suma prognozy, 8–20</string>
     <string name="source_compare_legend_cloud">zachmurzenie w południe</string>
     <string name="source_compare_legend_cloud_at">zachmurzenie o %1$s</string>
-    <string name="source_compare_legend_bias">średnia prognozowana maks. minus rzeczywista, ostatnie 30 dni (+ = za ciepło)</string>
     <string name="source_compare_legend_age">od ostatniego potwierdzenia tej prognozy przez źródło; szare po 24 h</string>
     <string name="source_compare_legend_star">Źródło nie wysyła już dzisiejszego dnia (jego doby liczone są w UTC); wiek pochodzi z ostatniej prognozy, która go zawierała.</string>
     <string name="source_compare_legend_apply_order">ustawia twoje źródła pogody w kolejności tej tabeli; pierwsze staje się źródłem głównym.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">prognozy z poprzedniego dnia, oceniane względem deszczomierzy</string>
     <string name="rain_legend_err_note">średni błąd bezwzględny w dni deszczowe, ostatnie 30 dni</string>
     <string name="rain_legend_bias_note">średnia prognoza minus pomiar (+ = za mokro, − = za sucho)</string>
-    <string name="rain_legend_hit_note">% dni z trafnym deszczem / brakiem deszczu</string>
+    <string name="rain_legend_hit_note" formatted="false">% dni z trafnym deszczem / brakiem deszczu</string>
     <string name="rain_legend_days_note">ocenione dni deszczowe (wymaga ≥ 3 do rankingu)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Nagłówek</string>

@@ -125,9 +125,9 @@ class DesktopForecastComparisonSourcesTest {
         val rows = (0..2).map { rowTexts(it) }
         println("DesktopForecastComparisonSourcesTest rows: $rows")
         assertEquals(listOf("Meteo", "NWS", "Silur"), rows.map { it.first() })
-        assertEquals(listOf("Meteo", "68°", "52°", "15%", "—", "—", "40%", "—", "2h"), rows[0])
+        assertEquals(listOf("Meteo", "68°", "52°", "15%", "—", "—", "40%", "2h"), rows[0])
         assertEquals("1h", rows[1].last())
-        assertEquals(List(8) { "—" }, rows[2].drop(1))
+        assertEquals(List(7) { "—" }, rows[2].drop(1))
         assertTrue(composeTestRule.onAllNodesWithText("68°").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeTestRule.onAllNodesWithText("40%").fetchSemanticsNodes().isNotEmpty())
         assertTrue(composeTestRule.onAllNodesWithText("2h").fetchSemanticsNodes().isNotEmpty())

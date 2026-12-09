@@ -119,7 +119,6 @@
     <string name="source_compare_legend_amount">totale previsto, 8–20</string>
     <string name="source_compare_legend_cloud">copertura nuvolosa a mezzogiorno</string>
     <string name="source_compare_legend_cloud_at">copertura nuvolosa alle %1$s</string>
-    <string name="source_compare_legend_bias">massima prevista media meno reale, ultimi 30 giorni (+ = più calda)</string>
     <string name="source_compare_legend_age">da quando la fonte ha confermato questa previsione; grigio dopo 24 h</string>
     <string name="source_compare_legend_star">La fonte non invia più oggi (i suoi giorni seguono l\'UTC); l\'età è quella dell\'ultima previsione che lo includeva.</string>
     <string name="source_compare_legend_apply_order">ordina le tue fonti meteo come questa tabella; la prima diventa la tua fonte principale.</string>
@@ -586,7 +585,7 @@
     <string name="rain_legend_lead_note">previsioni del giorno precedente, valutate rispetto ai pluviometri</string>
     <string name="rain_legend_err_note">errore assoluto medio nei giorni di pioggia, ultimi 30 giorni</string>
     <string name="rain_legend_bias_note">media prevista meno misurata (+ = troppo piovoso, − = troppo asciutto)</string>
-    <string name="rain_legend_hit_note">% di giorni pioggia / non pioggia corretti</string>
+    <string name="rain_legend_hit_note" formatted="false">% di giorni pioggia / non pioggia corretti</string>
     <string name="rain_legend_days_note">giorni di pioggia valutati (servono ≥ 3 per la classifica)</string>
     <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Intestazione</string>

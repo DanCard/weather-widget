@@ -224,7 +224,7 @@ class DailyColumnGoogleCombinedRainTest {
             date = tomorrow, now = now, lat = lat, lon = lon,
             sources = listOf(WeatherSource.GOOGLE_WEATHER, WeatherSource.NWS),
             stored = listOf(stored(google, stormHours), stored(nws, nwsHours)),
-            history = emptyList(), hourly = stormHours + nwsHours, highBias = emptyMap(),
+            history = emptyList(), hourly = stormHours + nwsHours,
             use24HourClock = false, zone = zone,
         ).associateBy { it.source.id }
         println("popup: " + rows.values.joinToString { "${it.source.id} day=${it.dayRainPercent} peak=${it.dayPeakLabel}" })

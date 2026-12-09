@@ -23,7 +23,7 @@ class DesktopDaySourceComparisonHostContractTest : DaySourceComparisonHostContra
     override fun open(sources: List<WeatherSource>): Pair<DaySourceComparison.Host, Seed> {
         val path = Files.createTempFile("weather_day_source_compare", ".db").also { paths.add(it) }
         val db = DesktopWeatherDatabase(path).apply { initialize() }
-        return DesktopDaySourceComparisonHost(DesktopWeatherDao(db), sources, emptyMap()) to DesktopSeed(db)
+        return DesktopDaySourceComparisonHost(DesktopWeatherDao(db), sources) to DesktopSeed(db)
     }
 
     @After
