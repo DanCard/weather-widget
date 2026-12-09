@@ -80,10 +80,6 @@ object DailyViewHandler : WidgetViewHandler {
     internal const val LOG_TAG_TODAY_HIGH_PROVENANCE = "TODAY_HIGH_PROVENANCE"
     internal const val LOG_TAG_DAILY_RENDER = "DAILY_RENDER"
     internal const val LOG_TAG_DAILY_RENDER_EMPTY = "DAILY_RENDER_EMPTY"
-    // Locale is resolved per call (not captured at class-load) so ACTION_LOCALE_CHANGED —
-    // which does NOT restart the process — is honoured the next time the widget paints.
-    // DateTimeFormatter.of_pattern allocation is microseconds; negligible per render.
-    internal fun headerDateFormatter() = DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())
 
     internal class DailyRenderContext(
         val context: Context,

@@ -394,8 +394,9 @@ object CloudCoverViewHandler {
             sourceIndicator = sourceIndicator,
             buttons = headerButtons,
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {
-                HeaderContent.sourceLabel(HeaderContent.View.CLOUD_COVER, it.id, now, centerTime, dimensions.widthDp)
+                HeaderContent.sourceLabel(it.id)
             },
+            dateText = content.dateText,
         )
         val headerScale = headerResult.headerScale
         val fit = headerResult.fit

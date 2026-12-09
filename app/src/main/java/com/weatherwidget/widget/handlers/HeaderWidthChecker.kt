@@ -76,6 +76,8 @@ object HeaderWidthChecker {
         wantFullscreen: Boolean = false,
         /** All enabled sources' labels so rightCluster (and button positions) stay pinned across API toggles. */
         allApiSourceLabels: List<String> = emptyList(),
+        /** Button count the date reserves room for ([HeaderButtons.Want.dateReservedButtons]). */
+        dateReservedButtons: Int = 0,
     ): HeaderFit.Measured {
         val widthPx = dpToPx(context, widthDp.toFloat())
         fun scaledDp(dp: Float) = dpToPx(context, dp) * headerScale
@@ -102,6 +104,7 @@ object HeaderWidthChecker {
             wantFullscreen = wantFullscreen,
             buttonWidth = dpToPx(context, centerIconZoneWidthDp(widthDp)),
             minButtonWidth = dpToPx(context, minCenterIconZoneWidthDp()),
+            dateReservedButtons = dateReservedButtons,
         )
     }
 

@@ -231,7 +231,7 @@ internal object DailyHeaderResolver {
             precipText = headerPrecipText,
             precipTextSizeDp = precipTextSizeDp,
             dateText = if (useGraph && numColumns >= HeaderConstants.DATE_MIN_COLUMNS) {
-                today.format(DailyViewHandler.headerDateFormatter())
+                content.dateText
             } else null,
             includeIcon = useGraph,
             baseButtons = if (dimensions.isIconWidth) 0 else buttons.baseButtons,
@@ -239,6 +239,7 @@ internal object DailyHeaderResolver {
             wantMonths = buttons.wantMonths,
             wantFullscreen = buttons.wantFullscreen,
             allApiSourceLabels = allApiSourceLabels,
+            dateReservedButtons = if (dimensions.isIconWidth) 0 else buttons.dateReservedButtons,
         )
         val fit = HeaderFit.resolve(measured)
         Log.d(HeaderContent.LOG_TAG, "widget=$appWidgetId " + HeaderContent.logLine(displaySource.id, HeaderContent.View.DAILY, content))

@@ -56,8 +56,10 @@ object HeaderContent {
         val precipText: String?,
         /** Multiplier on the platform's base rain-text size; null when hidden. */
         val precipFontScale: Float?,
-        /** "Meteo"; an hourly view panned off today names the day ("Thursday • Meteo"). */
+        /** Bare source short name ("NWS", "Meteo", "Google") in every view and pan. */
         val sourceLabel: String,
+        /** Compact header date ("Tue 8", "Wed 9") for the slot left of the action buttons. */
+        val dateText: String,
     )
 
     @Suppress("LongParameterList")
@@ -113,20 +115,18 @@ object HeaderContent {
             computedPrecipProbability = precip.computed,
             precipText = precipText,
             precipFontScale = precip.probability?.let(DailyRainLabels::headerPrecipFontScale),
-            sourceLabel = sourceLabel(view, labelSourceId, now, centerTime, widthDp),
+            sourceLabel = sourceLabel(labelSourceId),
+            dateText = HeaderFormatter.headerDate(view, now, centerTime),
         )
     }
 
     /** The [LOG_TAG] line, both platforms: what the header shows, and the source its data came from. */
     fun logLine(dataSourceId: String, view: View, content: Content): String =
         "source=$dataSourceId view=$view icon=${content.iconName} temp=${content.tempText} " +
-            "delta=${content.deltaText} precip=${content.precipText} label=${content.sourceLabel}"
+            "delta=${content.deltaText} precip=${content.precipText} date=${content.dateText} label=${content.sourceLabel}"
 
-    /** "Meteo"; an hourly view panned off today names the day ("Thursday • Meteo"). */
-    fun sourceLabel(view: View, sourceId: String, now: LocalDateTime, centerTime: LocalDateTime, widthDp: Int): String {
-        val sourceName = WeatherSource.fromId(sourceId).shortDisplayName
-        return if (view.isHourly) HeaderFormatter.formatSourceIndicator(centerTime, now, sourceName, widthDp) else sourceName
-    }
+    /** Bare short display name ("NWS", "Meteo", "Google") across every view and pan. */
+    fun sourceLabel(sourceId: String): String = WeatherSource.fromId(sourceId).shortDisplayName
 
     /** A rain % as [build] would show it: its text and font-size multiplier. */
     data class PrecipLabel(val text: String, val fontScale: Float)

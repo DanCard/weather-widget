@@ -76,8 +76,7 @@ internal fun WidgetHeader(
     dataUpdateCount: Int = 0,
 ) {
     val showWeatherSummary = config.viewMode.isHourly
-    val dateFormatter = remember { DateTimeFormatter.ofPattern("EEE d", Locale.getDefault()) }
-    // Measures the daily header's pieces for the shared fit (HeaderFit).
+    // Measures the header's pieces for the shared fit (HeaderFit).
     val headerTextMeasurer = rememberTextMeasurer()
     val targetHour = remember(headerTime) { headerTime.truncatedTo(ChronoUnit.HOURS) }
 
@@ -167,7 +166,7 @@ internal fun WidgetHeader(
     // Months view (zoom out), as on Android's daily header; hidden while it is open (the home
     // button brings the daily view back) or disabled in settings.
     val wantMonthsButton = !config.monthsView && config.settings.showDailyZoomOutButton
-    val dateText = DesktopHeaderDate.dailyDate(nowLocal).format(dateFormatter)
+    val dateText = content.dateText
     val tempStyle = MaterialTheme.typography.displaySmall.copy(fontSize = (HEADER_CURRENT_TEMP_SP * scale).sp)
     val deltaStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (9 * scale).sp)
     val captionStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (7.5f * scale).sp)
@@ -177,7 +176,7 @@ internal fun WidgetHeader(
     val sourceStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (10 * scale).sp)
     val dateStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (12 * scale).sp)
     // The shared drop order (`HeaderFit`, plans/261022-shared-header-fit-priority.md), daily and
-    // hourly alike: the hourly row has no date.
+    // hourly alike: both place `content.dateText` left of the buttons (`plans/261208-shared-header-date-placement.md`).
     // Cycling graph selector: the emoji names the view it switches to.
     val graphSelectorEmoji = GraphSelector.emoji(config.viewMode)
     // Which buttons the row wants (HeaderButtons): hourly observations only while the graph shows
@@ -195,9 +194,9 @@ internal fun WidgetHeader(
         HeaderButtons.daily(observationsInView = observationsInView, home = homeAction != null, months = wantMonthsButton)
     }
     val graphSelectorStyle = MaterialTheme.typography.bodyMedium.copy(fontSize = (13 * scale).sp)
-    val sourceWidthDp = remember(content.sourceLabel, config.effectiveSources, config.viewMode, nowLocal, targetHour, headerWidthDp, sourceStyle, headerTextMeasurer, density) {
+    val sourceWidthDp = remember(content.sourceLabel, config.effectiveSources, sourceStyle, headerTextMeasurer, density) {
         val labels = (config.effectiveSources.map {
-            HeaderContent.sourceLabel(desktopHeaderView(config.viewMode), WeatherSource.fromDisplaySource(it).id, nowLocal, targetHour, headerWidthDp)
+            HeaderContent.sourceLabel(WeatherSource.fromDisplaySource(it).id)
         } + content.sourceLabel).distinct()
         with(density) { labels.maxOf { headerTextMeasurer.measure(it, sourceStyle).size.width.toDp().value } }
     }
@@ -218,13 +217,14 @@ internal fun WidgetHeader(
                 ?.let { PRECIP_MARGIN_DP + widthDp(it, precipStyle) } ?: 0f,
             delta = content.deltaText?.let { DELTA_MARGIN_DP + widthDp(it, deltaStyle) } ?: 0f,
             icon = if (content.iconName != null) 18 * scale else 0f,
-            date = if (isHourly) 0f else nominalDateWidthDp,
+            date = nominalDateWidthDp,
             caption = if (content.deltaText != null) CAPTION_MARGIN_DP + widthDp(DELTA_CAPTION, captionStyle) else 0f,
             baseButtons = buttonsWant.baseButtons,
             wantHome = buttonsWant.wantHome,
             wantMonths = buttonsWant.wantMonths,
             buttonWidth = HeaderButtonZone.zoneDp(CENTRE_ICON_DP, headerWidthDp / scale) * scale,
             minButtonWidth = HeaderButtonZone.minZoneDp(CENTRE_ICON_DP) * scale,
+            dateReservedButtons = buttonsWant.dateReservedButtons,
         )
     }
 
@@ -495,7 +495,7 @@ internal fun WidgetHeader(
                     color = Color.White.copy(alpha = 0.7f),
                     maxLines = 1,
                     softWrap = false,
-                    modifier = Modifier.align(Alignment.CenterStart).offset(x = x.dp).testTag("daily_header_date"),
+                    modifier = Modifier.align(Alignment.CenterStart).offset(x = x.dp).testTag("header_date"),
                 )
             }
         }

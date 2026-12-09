@@ -65,7 +65,7 @@ internal object TemperatureHeaderFit {
             deltaLabelText = deltaLabelText,
             precipText = if (header.isPrecipVisible) header.precipProbability else null,
             precipTextSizeDp = header.precipTextSizeDp,
-            dateText = null,
+            dateText = header.dateText.takeIf { HeaderRemoteViewsBinder.canPositionHeaderDate() },
             includeIcon = header.iconRes != 0,
             baseButtons = headerButtons.baseButtons,
             wantHome = headerButtons.wantHome,
@@ -91,6 +91,7 @@ internal object TemperatureHeaderFit {
             header.currentTempSizeDp * textScale,
             HeaderConstants.WEATHER_ICON_SIZE_DP * textScale,
             if (resolved.fit.showRain) header.precipTextSizeDp * resolved.headerScale else 0f,
+            if (resolved.fit.showDate) HeaderConstants.DATE_TEXT_SIZE_DP * textScale else 0f,
             HeaderConstants.CENTER_ICON_SIZE_DP,
         )
         return GraphLabelArea.headerBandBottomPx(

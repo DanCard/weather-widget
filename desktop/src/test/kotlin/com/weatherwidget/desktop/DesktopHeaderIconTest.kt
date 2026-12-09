@@ -63,10 +63,14 @@ class DesktopHeaderIconTest {
     }
 
     @Test
-    fun hourlyViewPannedToAnotherDayNamesIt() {
+    fun hourlyViewPannedToAnotherDayNamesItInDateTextNotSourceLabel() {
         val s = snapshot(listOf(hour(10, "Cloudy", 99)))
-        assertEquals("Google", content(s, ViewMode.TEMPERATURE).sourceLabel.substringAfter("• "))
-        assertTrue(content(s, ViewMode.TEMPERATURE, centerTime = now.plusDays(1)).sourceLabel.contains("•"))
+        val onToday = content(s, ViewMode.TEMPERATURE)
+        val panned = content(s, ViewMode.TEMPERATURE, centerTime = now.plusDays(1))
+        assertEquals("Google", onToday.sourceLabel)
+        assertEquals("Google", panned.sourceLabel)
+        assertEquals(com.weatherwidget.shared.util.HeaderFormatter.formatHeaderDate(now.toLocalDate()), onToday.dateText)
+        assertEquals(com.weatherwidget.shared.util.HeaderFormatter.formatHeaderDate(now.plusDays(1).toLocalDate()), panned.dateText)
     }
 
     private fun snapshot(hourly: List<HourlyForecast>, dailyCondition: String = "Sunny") = ForecastSnapshot(

@@ -104,7 +104,7 @@ class DesktopHeaderDateIntegrationTest {
         renderPopup(baseConfig.copy(viewMode = ViewMode.DAILY))
 
         // 1. Date must be present and displayed
-        val dateNode = composeTestRule.onAllNodesWithTag("daily_header_date", useUnmergedTree = true)
+        val dateNode = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
             .fetchSemanticsNodes().singleOrNull()
         assertTrue("Daily header date must be visible in 812x701 window", dateNode != null)
         val dateBounds = dateNode!!.boundsInRoot
@@ -153,7 +153,7 @@ class DesktopHeaderDateIntegrationTest {
         renderPopup(baseConfig.copy(viewMode = ViewMode.DAILY, hourlyOffset = 27))
         val after = LocalDate.now().format(formatter)
 
-        val shown = composeTestRule.onAllNodesWithTag("daily_header_date", useUnmergedTree = true)
+        val shown = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
             .fetchSemanticsNodes().single()
             .config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
         println("DesktopHeaderDate: shown=$shown today=$before")
@@ -182,7 +182,7 @@ class DesktopHeaderDateIntegrationTest {
         }
         composeTestRule.waitForIdle()
 
-        val dateNode = composeTestRule.onAllNodesWithTag("daily_header_date", useUnmergedTree = true)
+        val dateNode = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
             .fetchSemanticsNodes().singleOrNull()
         assertTrue("Daily header date must remain visible on tall 778x730 window (uiScale ~ 2.28)", dateNode != null)
     }
@@ -209,8 +209,72 @@ class DesktopHeaderDateIntegrationTest {
         }
         composeTestRule.waitForIdle()
 
-        val dateNode = composeTestRule.onAllNodesWithTag("daily_header_date", useUnmergedTree = true)
+        val dateNode = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
             .fetchSemanticsNodes().singleOrNull()
         assertTrue("Daily header date must remain visible on the 802x785 window (uiScale ~ 2.45)", dateNode != null)
+    }
+
+    @Test
+    fun hourlyViewsShowDateLeftOfButtonsAndKeepBareSourceLabelPinnedWhenPanned() {
+        renderPopup(baseConfig.copy(viewMode = ViewMode.DAILY))
+        val dailySourceBounds = composeTestRule.onAllNodesWithTag("header_source_label", useUnmergedTree = true)
+            .fetchSemanticsNodes().single().boundsInRoot
+        val dailyHistoryRight = composeTestRule.onAllNodesWithTag("open_forecast_comparison_daily_icon", useUnmergedTree = true)
+            .fetchSemanticsNodes().single().boundsInRoot.right
+
+        val pannedHours = 24
+        val expectedTomorrow = com.weatherwidget.shared.util.HeaderFormatter.formatHeaderDate(
+            LocalDateTime.now().plusHours(pannedHours.toLong()).toLocalDate(),
+        )
+        for (mode in listOf(ViewMode.TEMPERATURE, ViewMode.CLOUD_COVER, ViewMode.PRECIPITATION)) {
+            renderPopup(baseConfig.copy(viewMode = mode, hourlyOffset = pannedHours))
+
+            val sourceNode = composeTestRule.onAllNodesWithTag("header_source_label", useUnmergedTree = true)
+                .fetchSemanticsNodes().single()
+            val sourceText = sourceNode.config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+            assertEquals("$mode source label must be bare NWS", "NWS", sourceText)
+            assertEquals("$mode source label stays pinned to daily x", dailySourceBounds.left, sourceNode.boundsInRoot.left, 1.5f)
+
+            val dateNode = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
+                .fetchSemanticsNodes().singleOrNull()
+            assertTrue("$mode panned header date must be visible", dateNode != null)
+            val dateText = dateNode!!.config[androidx.compose.ui.semantics.SemanticsProperties.Text].single().text
+            assertEquals("$mode header date shows panned day", expectedTomorrow, dateText)
+
+            val homeBounds = composeTestRule.onAllNodesWithTag("switch_to_daily_icon", useUnmergedTree = true)
+                .fetchSemanticsNodes().single().boundsInRoot
+            val historyBounds = composeTestRule.onAllNodesWithTag("open_forecast_comparison_icon", useUnmergedTree = true)
+                .fetchSemanticsNodes().single().boundsInRoot
+            assertTrue("$mode date (${dateNode.boundsInRoot}) sits strictly LEFT of buttons ($homeBounds)", dateNode.boundsInRoot.right < homeBounds.left)
+            assertEquals("$mode rightmost button stays pinned to daily x", dailyHistoryRight, historyBounds.right, 1.5f)
+        }
+    }
+
+    @Test
+    fun dailyDateDoesNotJumpWhenTogglingAwayFromHomeApi() {
+        // Home API (NWS): no HOME button.
+        renderPopup(baseConfig.copy(viewMode = ViewMode.DAILY))
+        val homeApiDate = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
+            .fetchSemanticsNodes().single().boundsInRoot
+        assertTrue(
+            "No HOME button on preferred source",
+            composeTestRule.onAllNodesWithTag("daily_home_button", useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
+
+        // Non-home API (GOOGLE_WEATHER): HOME button appears to the left of Observations.
+        renderPopup(
+            baseConfig.copy(
+                viewMode = ViewMode.DAILY,
+                settings = baseConfig.settings.copy(weatherSource = "GOOGLE_WEATHER"),
+            ),
+        )
+        val nonHomeApiDate = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
+            .fetchSemanticsNodes().single().boundsInRoot
+        val homeButton = composeTestRule.onAllNodesWithTag("daily_home_button_icon", useUnmergedTree = true)
+            .fetchSemanticsNodes().single().boundsInRoot
+
+        assertEquals("Daily date left must not jump when HOME appears", homeApiDate.left, nonHomeApiDate.left, 1.5f)
+        assertEquals("Daily date right must not jump when HOME appears", homeApiDate.right, nonHomeApiDate.right, 1.5f)
+        assertTrue("Date ($nonHomeApiDate) clears HOME button ($homeButton)", nonHomeApiDate.right < homeButton.left)
     }
 }

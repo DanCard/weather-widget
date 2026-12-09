@@ -18,8 +18,10 @@ package com.weatherwidget.shared.util
  * pinned. When the corridor is narrower than the preferred button width, buttons narrow evenly down
  * to [Measured.minButtonWidth]. The weather icon may narrow them; the date and "from yest" never do.
  *
- * **Date placement (daily only):** Centered in the remaining free space to the left of the buttons
- * (`[leftCluster + gap, buttonsLeft - gap]`), or dropped if it does not fit.
+ * **Date placement (daily and hourly):** Placed strictly to the left of the buttons inside the
+ * open corridor `[leftCluster + gap, buttonsLeft - gap]` (or dropped if it does not fit without
+ * narrowing buttons). Prefers the widget's horizontal center `(width - date) / 2` when that fits
+ * cleanly in the corridor, and otherwise centers within the corridor.
  *
  * Pure: widths come in already measured, in any one unit (Android px, desktop dp), each including
  * its own leading margin. Each platform measures and draws; this only decides.
@@ -70,6 +72,12 @@ object HeaderFit {
         /** Narrowest an action button may be squeezed to; 0 = not at all. */
         val minButtonWidth: Float = 0f,
         val buttonSpacing: Float = 0f,
+        /**
+         * Minimum button count the date leaves room for (e.g. Daily's count including `HOME` even
+         * while on the preferred source) so showing/hiding `HOME` never shifts the date. `0` = use
+         * `plan.buttons` only.
+         */
+        val dateReservedButtons: Int = 0,
     )
 
     data class Plan(
@@ -143,10 +151,7 @@ object HeaderFit {
         val corridor = corridorRight - corridorLeft
 
         if (plan.placement != ButtonPlacement.SHOWN || plan.buttons <= 0) {
-            if (plan.showDate && m.date > 0f) {
-                val dLeft = (m.width - m.date) / 2f
-                if (dLeft < corridorLeft || dLeft + m.date > corridorRight) return null
-            }
+            if (plan.showDate && m.date > 0f && corridor < m.date) return null
             return plan.copy(buttonZone = 0f)
         }
 
@@ -154,9 +159,7 @@ object HeaderFit {
         if (ceiling <= 0f) return null
         val spacing = (plan.buttons - 1) * m.buttonSpacing
         val buttonsMinLeft = if (plan.showDate && m.date > 0f) {
-            val dLeft = (m.width - m.date) / 2f
-            if (dLeft < corridorLeft) return null
-            maxOf(corridorLeft, dLeft + m.date + m.gap)
+            corridorLeft + m.date + m.gap
         } else {
             corridorLeft
         }
@@ -185,12 +188,38 @@ object HeaderFit {
 
     /**
      * Left edge of the date as [plan] lays it out, or null when not shown.
-     * Pinned to the widget's horizontal center so toggling API sources or adding/removing buttons
-     * never shifts the date; dropped if it does not fit cleanly between the left cluster and buttons.
+     *
+     * Prefers the widget's horizontal center when it fits cleanly inside `[freeLeft, effectiveRight]`,
+     * where `effectiveRight` also reserves room for [Measured.dateReservedButtons] (e.g. Daily's
+     * `HOME` button slot even while on the preferred source). When horizontal center extends past
+     * `effectiveRight` (e.g. 4–5 buttons on Fold-4 or scaled Desktop), right-anchors the date to
+     * `effectiveRight - date` so toggling `HOME` or changing left-cluster width (temp/rain/caption)
+     * never shifts the date horizontally.
      */
     fun dateLeft(m: Measured, plan: Plan): Float? {
         if (!plan.showDate || m.date <= 0f) return null
-        return (m.width - m.date) / 2f
+        val left = leftClusterWidth(m, plan)
+        val freeLeft = if (left > 0f) left + m.gap else 0f
+        val actualButtons = buttonsSpan(m, plan)
+        val freeRight = actualButtons?.first?.minus(m.gap) ?: (m.width - m.rightCluster - m.gap)
+        if (freeRight - freeLeft < m.date) return null
+
+        val reservedCount = maxOf(plan.buttons, m.dateReservedButtons)
+        val reservedFreeRight = if (actualButtons != null && reservedCount > plan.buttons) {
+            val z = zoneWidth(m, plan)
+            val reservedWidth = reservedCount * z + (reservedCount - 1) * m.buttonSpacing
+            val reservedLeft = (m.width - m.rightCluster - m.gap) - reservedWidth
+            (reservedLeft - m.gap).coerceAtLeast(freeLeft + m.date)
+        } else {
+            freeRight
+        }
+        val effectiveRight = minOf(freeRight, reservedFreeRight)
+        val center = (m.width - m.date) / 2f
+        return when {
+            center >= freeLeft && center + m.date <= effectiveRight -> center
+            effectiveRight - m.date >= freeLeft -> effectiveRight - m.date
+            else -> (freeLeft + freeRight - m.date) / 2f
+        }
     }
 
     private fun leftClusterWidth(m: Measured, plan: Plan): Float =

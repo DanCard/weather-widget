@@ -338,8 +338,9 @@ object PrecipViewHandler {
             sourceIndicator = sourceIndicator,
             buttons = headerButtons,
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {
-                HeaderContent.sourceLabel(HeaderContent.View.PRECIPITATION, it.id, now, centerTime, dimensions.widthDp)
+                HeaderContent.sourceLabel(it.id)
             },
+            dateText = content.dateText,
         )
         val headerScale = headerResult.headerScale
         val fit = headerResult.fit

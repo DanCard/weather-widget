@@ -44,6 +44,16 @@ object HeaderButtons {
         val wantHome: Boolean get() = !hourly && home
         val wantMonths: Boolean get() = !hourly && months
         val wantFullscreen: Boolean get() = fullscreen
+
+        /**
+         * Button count the header date reserves room for so toggling Daily's `HOME` button on/off
+         * (clicking API sources or panning) never shifts the date horizontally.
+         */
+        val dateReservedButtons: Int
+            get() = baseButtons +
+                (if (!hourly) 1 else 0) +
+                (if (wantMonths) 1 else 0) +
+                (if (wantFullscreen) 1 else 0)
     }
 
     fun hourly(observationsInView: Boolean, fullscreen: Boolean = false) =

@@ -388,6 +388,17 @@ a same-day UI-only repaint when the level or drop count resolved now differs fro
 Left-cluster header tap routing is shared in `HeaderTapRouting`: temperature/delta toggles `DAILY ↔ TEMPERATURE`,
 rain `%` toggles `PRECIPITATION ↔ DAILY`, and the weather icon follows rain `%` while `HeaderContent.Content.isRainingNow`
 is true or temperature/delta otherwise.
+Header date and source placement are standardized across Daily and Hourly views on both platforms
+(`HeaderFormatter`, `HeaderContent`, `HeaderFit`; `plans/261208-shared-header-date-placement.md`):
+`HeaderContent.sourceLabel` is always the bare short source name (`NWS`, `Meteo`, …) in the right
+cluster so right-anchored action buttons stay pinned across views and pans, while
+`HeaderContent.Content.dateText` (`EEE d` — today in Daily, `centerTime.toLocalDate()` in Hourly)
+sits strictly to the **left** of the action buttons (`HeaderFit.dateLeft`: prefers widget horizontal
+center when it fits cleanly inside `[leftCluster + gap, effectiveRight]` — where `effectiveRight`
+also reserves Daily's `HOME` button slot via `HeaderButtons.Want.dateReservedButtons` so clicking
+API sources never shifts the date — and otherwise right-anchors against `effectiveRight` so
+left-cluster width changes never shift it either, dropping without narrowing buttons when room is
+short; Android renders it on canvas in Daily and via `header_date_center` on API 31+ in Hourly).
 
 Desktop main-window keys: Esc closes, ←/→ pan, ↑/↓ cycle the displayed source, and Space cycles the
 view `DAILY → TEMPERATURE → CLOUD_COVER → PRECIPITATION → DAILY` (`GraphSelector.nextWithDaily`, the

@@ -5,6 +5,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.os.Build
 import android.util.Log
 import android.util.TypedValue
 import android.view.View
@@ -222,6 +223,42 @@ internal object HeaderRemoteViewsBinder {
      * drawn, the daily one as touch targets under its painted header and the inline buttons'
      * anchor. A backfilled item may show while a higher one is dropped.
      */
+    /** Positioning `header_date_center` at [HeaderFit.dateLeft] requires `setViewLayoutMargin` (API 31+). */
+    fun canPositionHeaderDate(): Boolean = Build.VERSION.SDK_INT >= Build.VERSION_CODES.S
+
+    /**
+     * Binds the hourly header's date/day-of-week label (`header_date_center`) at [HeaderFit.dateLeft]
+     * to the left of the action buttons. Always hides `header_date_right`.
+     */
+    fun bindHeaderDate(
+        context: Context,
+        views: RemoteViews,
+        dateText: String?,
+        dateLeftPx: Float?,
+        scale: Float = 1.0f,
+    ) {
+        views.setViewVisibility(R.id.header_date_right, View.GONE)
+        if (!canPositionHeaderDate() || dateText.isNullOrBlank() || dateLeftPx == null) {
+            views.setViewVisibility(R.id.header_date_center, View.GONE)
+            return
+        }
+        val density = context.resources.displayMetrics.density
+        val datePx = TypedValue.applyDimension(
+            TypedValue.COMPLEX_UNIT_DIP,
+            HeaderConstants.DATE_TEXT_SIZE_DP * scale,
+            context.resources.displayMetrics,
+        )
+        views.setTextViewText(R.id.header_date_center, dateText)
+        views.setTextViewTextSize(R.id.header_date_center, TypedValue.COMPLEX_UNIT_PX, datePx)
+        views.setViewLayoutMargin(
+            R.id.header_date_center,
+            RemoteViews.MARGIN_START,
+            dateLeftPx / density,
+            TypedValue.COMPLEX_UNIT_DIP,
+        )
+        views.setViewVisibility(R.id.header_date_center, View.VISIBLE)
+    }
+
     fun applyFit(
         views: RemoteViews,
         fit: HeaderFit.Plan,

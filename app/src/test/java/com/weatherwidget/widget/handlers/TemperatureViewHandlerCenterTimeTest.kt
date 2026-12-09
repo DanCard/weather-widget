@@ -93,11 +93,15 @@ class TemperatureViewHandlerCenterTimeTest {
         val applied = viewsSlot.captured.apply(context, root as ViewGroup)
         val currentTempText = applied.findViewById<TextView>(R.id.current_temp).text.toString()
         val sourceText = applied.findViewById<TextView>(R.id.api_source).text.toString()
+        val dateView = applied.findViewById<TextView>(R.id.header_date_center)
 
         assertEquals("66.0°", currentTempText)
-        val expectedDay = centerTime.dayOfWeek.getDisplayName(TextStyle.FULL, Locale.getDefault())
-        assertEquals("$expectedDay • NWS", sourceText)
-        assertTrue(sourceText.contains("NWS"))
+        assertEquals("NWS", sourceText)
+        assertEquals(android.view.View.VISIBLE, dateView.visibility)
+        assertEquals(
+            com.weatherwidget.shared.util.HeaderFormatter.formatHeaderDate(centerTime.toLocalDate()),
+            dateView.text.toString(),
+        )
     }
 
     private fun hourly(dateTime: LocalDateTime, temp: Float): HourlyForecastEntity {

@@ -90,9 +90,31 @@ class HeaderContentTest {
 
         assertEquals(same.copy(sourceLabel = "Meteo"), other)
         assertEquals(
-            "source=NWS view=DAILY icon=${other.iconName} temp=${other.tempText} delta=${other.deltaText} precip=null label=Meteo",
+            "source=NWS view=DAILY icon=${other.iconName} temp=${other.tempText} delta=${other.deltaText} precip=null date=${other.dateText} label=Meteo",
             HeaderContent.logLine("NWS", View.DAILY, other),
         )
+    }
+
+    @Test
+    fun sourceLabelIsAlwaysBareShortNameAndDateTextFollowsView() {
+        val now = LocalDateTime.of(2026, 12, 8, 23, 21)
+        val tomorrow = LocalDateTime.of(2026, 12, 9, 12, 0)
+        val expectedToday = HeaderFormatter.formatHeaderDate(now.toLocalDate())
+        val expectedTomorrow = HeaderFormatter.formatHeaderDate(tomorrow.toLocalDate())
+
+        val daily = build(View.DAILY, emptyList(), now, centerTime = tomorrow)
+        assertEquals("NWS", daily.sourceLabel)
+        assertEquals(expectedToday, daily.dateText)
+
+        for (view in listOf(View.TEMPERATURE, View.PRECIPITATION, View.CLOUD_COVER)) {
+            val onToday = build(view, emptyList(), now, centerTime = now)
+            assertEquals("$view today sourceLabel", "NWS", onToday.sourceLabel)
+            assertEquals("$view today dateText", expectedToday, onToday.dateText)
+
+            val panned = build(view, emptyList(), now, centerTime = tomorrow)
+            assertEquals("$view panned sourceLabel must not include weekday", "NWS", panned.sourceLabel)
+            assertEquals("$view panned dateText", expectedTomorrow, panned.dateText)
+        }
     }
 
     /** 2026-10-31: NWS 8% fell after sunset, Silurian 5% before it, so the 5% drew bigger. */

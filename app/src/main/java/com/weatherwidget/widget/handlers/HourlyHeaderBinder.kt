@@ -36,6 +36,7 @@ internal object HourlyHeaderBinder {
         /** Which buttons the row wants ([HeaderButtons.hourly]). */
         buttons: HeaderButtons.Want,
         allApiSourceLabels: List<String> = emptyList(),
+        dateText: String? = null,
     ): HeaderResult {
         val safeSourceIndicator = sourceIndicator ?: ""
         val headerScale = HeaderWidthChecker.computeHeaderScale(
@@ -63,7 +64,7 @@ internal object HourlyHeaderBinder {
             deltaLabelText = null,
             precipText = precipText,
             precipTextSizeDp = precipTextSizeDp,
-            dateText = null,
+            dateText = dateText.takeIf { HeaderRemoteViewsBinder.canPositionHeaderDate() },
             includeIcon = iconRes != 0,
             baseButtons = buttons.baseButtons,
             wantHome = buttons.wantHome,
@@ -124,6 +125,13 @@ internal object HourlyHeaderBinder {
             isDeltaVisible = false,
             isPrecipVisible = isPrecipVisible,
             isIconVisible = iconRes != 0,
+        )
+        HeaderRemoteViewsBinder.bindHeaderDate(
+            context = context,
+            views = views,
+            dateText = dateText,
+            dateLeftPx = HeaderFit.dateLeft(measured, fit),
+            scale = headerScale,
         )
 
         return HeaderResult(

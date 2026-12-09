@@ -356,7 +356,7 @@ internal object TemperatureStateResolver {
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             appWidgetId = appWidgetId,
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {
-                HeaderContent.sourceLabel(HeaderContent.View.TEMPERATURE, it.id, now, centerTime, dimensions.widthDp)
+                HeaderContent.sourceLabel(it.id)
             },
         )
 

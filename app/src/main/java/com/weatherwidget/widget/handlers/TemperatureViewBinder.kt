@@ -133,6 +133,13 @@ HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, header.isPrecipVis
             isPrecipVisible = header.isPrecipVisible,
             isIconVisible = header.iconRes != 0,
         )
+        HeaderRemoteViewsBinder.bindHeaderDate(
+            context = context,
+            views = views,
+            dateText = header.dateText,
+            dateLeftPx = HeaderFit.dateLeft(measured, fit),
+            scale = headerScale,
+        )
 
 // 3. Center Icons & Navigation (headerButtons computed above, before the header fit)
 

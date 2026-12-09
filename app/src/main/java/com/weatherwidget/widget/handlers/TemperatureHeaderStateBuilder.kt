@@ -76,6 +76,7 @@ internal object TemperatureHeaderStateBuilder {
             isDeltaVisible = content.deltaText != null,
             isStaleEstimate = currentTempResolution.isStaleEstimate,
             allApiSourceLabels = allApiSourceLabels,
+            dateText = content.dateText,
         )
         return headerState to content.computedPrecipProbability
     }

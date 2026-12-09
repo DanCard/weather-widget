@@ -136,7 +136,7 @@ internal object DailyGraphRenderer {
         val bitmapDims = WidgetSizeCalculator.computeBitmapDimensions(ctx.context, dimensions.widthDp, dimensions.heightDp)
         val dateText =
             if (displayDays.size >= HeaderConstants.DATE_MIN_COLUMNS && fit.showDate) {
-                ctx.today.format(DailyViewHandler.headerDateFormatter())
+                com.weatherwidget.shared.util.HeaderFormatter.formatHeaderDate(ctx.today)
             } else null
 
         val graphRefreshDecisions = computeMissingDataRefreshes(

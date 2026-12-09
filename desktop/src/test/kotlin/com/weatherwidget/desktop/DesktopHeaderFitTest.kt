@@ -103,7 +103,7 @@ class DesktopHeaderFitTest {
         val rain = text("40%")
         val buttons = tag("open_forecast_comparison_daily")
         val icon = tag("header_weather_icon")
-        val date = tag("daily_header_date")
+        val date = tag("header_date")
         val counts = "temp=$temp rain=$rain buttons=$buttons icon=$icon date=$date of ${widths.size}"
 
         assertEquals("\"from yest\" never beside a rain % ($counts)", 0, text("from yest"))
@@ -124,7 +124,7 @@ class DesktopHeaderFitTest {
             .fetchSemanticsNodes().single().boundsInRoot
         val source = composeTestRule.onAllNodesWithTag("header_source_label", useUnmergedTree = true)
             .fetchSemanticsNodes().single().boundsInRoot
-        val date = composeTestRule.onAllNodesWithTag("daily_header_date", useUnmergedTree = true)
+        val date = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
             .fetchSemanticsNodes().single().boundsInRoot
 
         val historyLeftDp = with(composeTestRule.density) { history.left.toDp().value }
@@ -254,7 +254,7 @@ class DesktopHeaderFitTest {
     fun dateRemainsVisibleOnScaledDesktopWindow() {
         // User's desktop window: ~778dp width, scale ~2.08
         header(config.copy(viewMode = ViewMode.DAILY), scale = 2.08f, widthDp = 778)
-        val dateNodes = composeTestRule.onAllNodesWithTag("daily_header_date", useUnmergedTree = true)
+        val dateNodes = composeTestRule.onAllNodesWithTag("header_date", useUnmergedTree = true)
             .fetchSemanticsNodes()
         assertEquals("date must remain visible on scaled desktop window", 1, dateNodes.size)
     }

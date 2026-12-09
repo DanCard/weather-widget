@@ -941,14 +941,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 val win = currentMonthsWindow(data)
                 formatDateRange(win.start, win.end)
             }
-            s.isHourly -> {
-                val fmt = DateTimeFormatter.ofPattern("EEE, MMM d", Locale.getDefault())
-                centerTime.toLocalDate().format(fmt)
-            }
-            else -> {
-                val fmt = DateTimeFormatter.ofPattern("EEE d", Locale.getDefault())
-                now.toLocalDate().format(fmt)
-            }
+            else -> content.dateText
         }
 
         val visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id }

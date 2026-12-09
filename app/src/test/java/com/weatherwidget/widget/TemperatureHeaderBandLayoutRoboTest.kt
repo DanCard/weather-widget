@@ -52,6 +52,7 @@ class TemperatureHeaderBandLayoutRoboTest {
             isDeltaVisible = true,
             isStaleEstimate = false,
             allApiSourceLabels = listOf("NWS", "OM"),
+            dateText = "Wed 9",
         )
         val resolved = TemperatureHeaderFit.resolve(
             context = context,
@@ -80,6 +81,7 @@ class TemperatureHeaderBandLayoutRoboTest {
             R.id.weather_icon_touch_zone,
             R.id.weather_icon,
             R.id.current_temp,
+            R.id.header_date_center,
             R.id.top_right_header_container,
             R.id.settings_icon,
         ).forEach { root.findViewById<View>(it).visibility = View.VISIBLE }
@@ -95,6 +97,12 @@ class TemperatureHeaderBandLayoutRoboTest {
         currentTemp.setTextSize(
             android.util.TypedValue.COMPLEX_UNIT_DIP,
             header.currentTempSizeDp * resolved.headerScale,
+        )
+        val headerDate = root.findViewById<TextView>(R.id.header_date_center)
+        headerDate.text = header.dateText
+        headerDate.setTextSize(
+            android.util.TypedValue.COMPLEX_UNIT_DIP,
+            HeaderConstants.DATE_TEXT_SIZE_DP * resolved.headerScale,
         )
 
         val w = (widgetWidthDp * density).toInt()
@@ -117,10 +125,11 @@ class TemperatureHeaderBandLayoutRoboTest {
 
         val iconBottom = bottomInRoot(weatherIcon)
         val tempBottom = bottomInRoot(currentTemp)
+        val dateBottom = bottomInRoot(headerDate)
         val gearBottom = bottomInRoot(root.findViewById(R.id.settings_icon))
         println(
             "headerScale=${resolved.headerScale} predictedBottomViewPx=$predictedBottomViewPx " +
-                "iconBottom=$iconBottom tempBottom=$tempBottom gearBottom=$gearBottom",
+                "iconBottom=$iconBottom tempBottom=$tempBottom dateBottom=$dateBottom gearBottom=$gearBottom",
         )
         assertTrue(
             "headerBandBottomPx ($predictedBottomViewPx) must cover weather_icon bottom ($iconBottom)",
@@ -129,6 +138,10 @@ class TemperatureHeaderBandLayoutRoboTest {
         assertTrue(
             "headerBandBottomPx ($predictedBottomViewPx) must cover current_temp bottom ($tempBottom)",
             predictedBottomViewPx >= tempBottom - 1f,
+        )
+        assertTrue(
+            "headerBandBottomPx ($predictedBottomViewPx) must cover header_date_center bottom ($dateBottom)",
+            predictedBottomViewPx >= dateBottom - 1f,
         )
         assertTrue(
             "headerBandBottomPx ($predictedBottomViewPx) must cover settings_icon bottom ($gearBottom)",

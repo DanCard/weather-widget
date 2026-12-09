@@ -32,6 +32,7 @@ internal data class TemperatureWidgetState(
         val isDeltaVisible: Boolean,
         val isStaleEstimate: Boolean,
         val allApiSourceLabels: List<String> = emptyList(),
+        val dateText: String? = null,
     )
 
     data class GraphState(

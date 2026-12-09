@@ -1,41 +1,37 @@
 package com.weatherwidget.shared.util
 
+import java.time.LocalDate
 import java.time.LocalDateTime
-import java.time.format.TextStyle
+import java.time.format.DateTimeFormatter
 import java.util.Locale
 
 /**
- * Formats the widget header's source indicator (e.g. "Wednesday • NWS") based on available width.
+ * Formats the widget header's date/day-of-week label (e.g. "Tue 8", "Wed 9") for both platforms
+ * and all views (Daily and Hourly).
  *
- * Pure Kotlin; both platforms' hourly headers reach it through [HeaderContent]. The daily header
- * shows the bare short label (its date is drawn beside the buttons).
+ * Pure Kotlin; both Android and desktop headers reach it through [HeaderContent].
  */
 object HeaderFormatter {
-    private const val WIDTH_THRESHOLD_FULL_DAY = 380
-    private const val WIDTH_THRESHOLD_SHORT_DAY = 300
+    /** Compact weekday + day-of-month format used in the header date slot ("Tue 8", "Wed 9"). */
+    fun formatHeaderDate(
+        date: LocalDate,
+        locale: Locale = Locale.getDefault(),
+    ): String = date.format(DateTimeFormatter.ofPattern("EEE d", locale))
 
-    fun formatSourceIndicator(
-        centerTime: LocalDateTime,
+    /**
+     * The date shown in the header's centered date slot (to the left of the action buttons):
+     * - [HeaderContent.View.DAILY]: always [now]'s local date (unaffected by a saved hourly pan).
+     * - Hourly views ([HeaderContent.View.TEMPERATURE], [HeaderContent.View.PRECIPITATION],
+     *   [HeaderContent.View.CLOUD_COVER]): [centerTime]'s local date (today when unpanned, the
+     *   panned day when viewing another day).
+     */
+    fun headerDate(
+        view: HeaderContent.View,
         now: LocalDateTime,
-        sourceName: String,
-        widthDp: Int,
+        centerTime: LocalDateTime,
         locale: Locale = Locale.getDefault(),
     ): String {
-        // If the graph is showing today, we only need the source indicator.
-        if (centerTime.toLocalDate() == now.toLocalDate()) {
-            return sourceName
-        }
-
-        val dayName = when {
-            widthDp >= WIDTH_THRESHOLD_FULL_DAY -> centerTime.dayOfWeek.getDisplayName(TextStyle.FULL, locale)
-            widthDp >= WIDTH_THRESHOLD_SHORT_DAY -> centerTime.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
-            else -> ""
-        }
-
-        return if (dayName.isNotEmpty()) {
-            "$dayName • $sourceName"
-        } else {
-            sourceName
-        }
+        val date = if (view.isHourly) centerTime.toLocalDate() else now.toLocalDate()
+        return formatHeaderDate(date, locale)
     }
 }

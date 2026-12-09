@@ -161,4 +161,76 @@ class HeaderFitTest {
         val dLeft = HeaderFit.dateLeft(m, plan)!!
         assertEquals((m.width - m.date) / 2f, dLeft, 0.01f)
     }
+
+    @Test
+    fun `hourly date centers in free corridor left of buttons when 4-5 buttons reach across widget center`() {
+        // Exact Fold-4 662dp (1737.75px, scale=1.35) hourly measurements from logcat:
+        // 4 buttons (panned to Wednesday) and 5 buttons (viewing today).
+        for (baseButtons in listOf(3, 4)) {
+            val m = HeaderFit.Measured(
+                width = 1737.75f,
+                rightCluster = 278.25f,
+                gap = 15.75f,
+                temp = 145.8f,
+                rain = 0f,
+                delta = 108.675f,
+                icon = 92.1375f,
+                date = 172.8f,
+                caption = 125.8875f,
+                baseButtons = baseButtons,
+                wantFullscreen = true,
+                buttonWidth = 136.5f,
+                minButtonWidth = 68.25f,
+            )
+            val plan = HeaderFit.resolve(m)
+            assertTrue("Fold-4 hourly (${baseButtons + 1} buttons) must show date: $plan", plan.showDate)
+            assertEquals("buttons keep full preferred width", 136.5f, plan.buttonZone, 0.01f)
+            val (bLeft, _) = HeaderFit.buttonsSpan(m, plan)!!
+            val dLeft = HeaderFit.dateLeft(m, plan)!!
+            val leftEnd = m.icon + m.temp + m.delta + (if (plan.showCaption) m.caption else 0f)
+            assertTrue("date ($dLeft) clears left cluster (${leftEnd + m.gap})", dLeft >= leftEnd + m.gap - 0.01f)
+            assertTrue("date (${dLeft + m.date}) stays strictly left of buttons ($bLeft)", dLeft + m.date <= bLeft - m.gap + 0.01f)
+            // Right-anchored against bLeft - gap so left-cluster changes (temp/rain/caption) never shift the date.
+            val expectedAnchoredLeft = (bLeft - m.gap) - m.date
+            assertEquals(expectedAnchoredLeft, dLeft, 0.01f)
+        }
+    }
+
+    @Test
+    fun `daily date stays at the exact same x when toggling home API on and off or showing rain`() {
+        // Fold-4 662dp (1737.75px, scale=1.35): Daily has 3 buttons on NWS (home API) and 4 buttons
+        // on Google (non-home API with HOME). Reserving 4 buttons keeps the date pinned to the exact pixel.
+        val base = HeaderFit.Measured(
+            width = 1737.75f,
+            rightCluster = 278.25f,
+            gap = 15.75f,
+            temp = 174.15f,
+            rain = 0f,
+            delta = 108.675f,
+            icon = 92.1375f,
+            date = 172.8f,
+            caption = 125.8875f,
+            baseButtons = 2,
+            wantHome = false,
+            wantMonths = false,
+            wantFullscreen = true,
+            buttonWidth = 136.5f,
+            minButtonWidth = 68.25f,
+            dateReservedButtons = 4,
+        )
+        val onHomeApi = HeaderFit.resolve(base)
+        val onOtherApi = HeaderFit.resolve(base.copy(wantHome = true))
+        val onOtherApiWithRain = HeaderFit.resolve(base.copy(wantHome = true, rain = 110f))
+
+        assertTrue(onHomeApi.showDate && !onHomeApi.homeShown)
+        assertTrue(onOtherApi.showDate && onOtherApi.homeShown)
+        assertTrue(onOtherApiWithRain.showDate && onOtherApiWithRain.homeShown && onOtherApiWithRain.showRain)
+
+        val xHome = HeaderFit.dateLeft(base, onHomeApi)!!
+        val xOther = HeaderFit.dateLeft(base.copy(wantHome = true), onOtherApi)!!
+        val xRain = HeaderFit.dateLeft(base.copy(wantHome = true, rain = 110f), onOtherApiWithRain)!!
+
+        assertEquals("date must not jump when HOME appears on API click", xHome, xOther, 0.01f)
+        assertEquals("date must not jump when rain % replaces caption", xHome, xRain, 0.01f)
+    }
 }

@@ -437,11 +437,11 @@ currentCondition = "Sunny"),
             )
         }
 
-        composeTestRule.onNodeWithTag("daily_header_date", useUnmergedTree = true).performClick()
+        composeTestRule.onNodeWithTag("header_date", useUnmergedTree = true).performClick()
         composeTestRule.waitForIdle()
         assertEquals(WeatherSource.OPEN_METEO.id, config.settings.weatherSource)
 
-        composeTestRule.onNodeWithTag("daily_header_date", useUnmergedTree = true).performMouseInput { rightClick() }
+        composeTestRule.onNodeWithTag("header_date", useUnmergedTree = true).performMouseInput { rightClick() }
         composeTestRule.waitForIdle()
         assertEquals(WeatherSource.NWS.id, config.settings.weatherSource)
     }

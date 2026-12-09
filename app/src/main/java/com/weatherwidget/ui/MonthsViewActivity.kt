@@ -379,7 +379,9 @@ class MonthsViewActivity : AppCompatActivity(), MonthsScreenView.Listener {
         val header = DailyForecastGraphRenderer.HeaderRenderData(
             currentTempText = if (todayInView) current.displayTemp?.let { TempUtils.formatTemp(it, useCelsius) } else null,
             dateText = if (days.size >= HeaderConstants.DATE_MIN_COLUMNS) {
-                (if (todayInView) ctx.today else days[(days.size - 1) / 2].date).format(DailyViewHandler.headerDateFormatter())
+                com.weatherwidget.shared.util.HeaderFormatter.formatHeaderDate(
+                    if (todayInView) ctx.today else days[(days.size - 1) / 2].date,
+                )
             } else null,
             apiSourceText = data.source.shortDisplayName,
             apiTextSizeDp = HeaderConstants.apiTextSizeDp(shape.rows),
