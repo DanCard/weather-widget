@@ -86,7 +86,13 @@ object NwsForecastReply {
         logPeriodSummary(grid.forecastUrl, forecastPeriods, log)
 
         val todayDateString = today.toString()
-        val assembly = NwsDailyMapper.assemble(forecastPeriods, gridDailyTemps, hourlyPeriods, today)
+        val assembly = NwsDailyMapper.assemble(
+            periods = forecastPeriods,
+            extremes = gridDailyTemps,
+            hourlyPeriods = hourlyPeriods,
+            today = today,
+            gridTemperatureByHour = gridpoints.temperatureByHour,
+        )
         val acc = assembly.acc
 
         if (assembly.gridMergedDates.isNotEmpty()) {
@@ -102,6 +108,7 @@ object NwsForecastReply {
             log(
                 "NWS_TODAY_SOURCE",
                 "high=${todayTemps.first} (${acc.highTempSourceMap[todayDateString]}) " +
+                    "nativeHigh=${acc.nativeDailyHighMap[todayDateString]} " +
                     "low=${todayTemps.second} (${acc.lowTempSourceMap[todayDateString]}) " +
                     "cond=${acc.conditionMap[todayDateString]} (${acc.conditionSourceMap[todayDateString]})",
                 "DEBUG",

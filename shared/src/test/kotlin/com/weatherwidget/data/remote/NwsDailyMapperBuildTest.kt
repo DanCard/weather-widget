@@ -126,4 +126,89 @@ class NwsDailyMapperBuildTest {
             .single { it.date == "2026-06-14" }
         assertEquals("desktop skipped the divergence check and kept 20", 57f, sunday.lowTemp!!, 1f)
     }
+
+    @Test
+    fun `hourly max overrides NWS MaxT when afternoon peak hours are covered while preserving nativeDailyHighTemp`() {
+        val periods = listOf(
+            day("Today", "2026-12-10T10:00:00-08:00", "2026-12-10T18:00:00-08:00", 62, true),
+        )
+        val extremes = NwsApi.DailyTemperatureExtremes(
+            maxByDate = mapOf("2026-12-10" to 62f),
+            minByDate = mapOf("2026-12-10" to 40f),
+        )
+        val hourly = (10..20).map { h ->
+            hour("2026-12-10", h, if (h in 14..15) 60f else 55f)
+        }
+        val assembly = NwsDailyMapper.assemble(periods, extremes, hourly, LocalDate.parse("2026-12-10"), zone = zone)
+        val today = NwsDailyMapper.dailyForecasts(assembly.acc).single { it.date == "2026-12-10" }
+
+        assertEquals(60f, today.highTemp!!, 0.001f)
+        assertEquals(62f, today.nativeDailyHighTemp!!, 0.001f)
+        assertEquals("low stays on GRID:min", 40f, today.lowTemp!!, 0.001f)
+        assertEquals("HOURLY:max", assembly.acc.highTempSourceMap["2026-12-10"])
+    }
+
+    @Test
+    fun `gridTemperatureByHour supplies hourly max on DAILY-only fetches and after afternoon elapsed`() {
+        val pst = java.time.ZoneOffset.ofHours(-8)
+        val extremes = NwsApi.DailyTemperatureExtremes(
+            maxByDate = mapOf("2026-12-10" to 62f, "2026-12-11" to 58f),
+            minByDate = mapOf("2026-12-10" to 40f, "2026-12-11" to 44f),
+        )
+        // Only grid temperatures (e.g., ForecastParts.DAILY where /forecast/hourly was skipped, or
+        // late afternoon today when /forecast/hourly dropped 12..16).
+        val gridHours = buildMap<Long, Float> {
+            for (h in 10..20) {
+                val ms = java.time.LocalDateTime.parse("2026-12-10T%02d:00".format(h)).atOffset(pst).toInstant().toEpochMilli()
+                put(ms, if (h in 14..15) 60f else 54f)
+            }
+            for (h in 0..23) {
+                val ms = java.time.LocalDateTime.parse("2026-12-11T%02d:00".format(h)).atOffset(pst).toInstant().toEpochMilli()
+                put(ms, if (h == 14) 56f else 48f)
+            }
+        }
+        val assembly = NwsDailyMapper.assemble(
+            periods = emptyList(),
+            extremes = extremes,
+            hourlyPeriods = emptyList(),
+            today = LocalDate.parse("2026-12-10"),
+            gridTemperatureByHour = gridHours,
+            zone = pst,
+        )
+        val byDate = NwsDailyMapper.dailyForecasts(assembly.acc).associateBy { it.date }
+
+        assertEquals(60f, byDate["2026-12-10"]!!.highTemp!!, 0.001f)
+        assertEquals(62f, byDate["2026-12-10"]!!.nativeDailyHighTemp!!, 0.001f)
+        assertEquals("GRID_HOURLY:max", assembly.acc.highTempSourceMap["2026-12-10"])
+        assertEquals(56f, byDate["2026-12-11"]!!.highTemp!!, 0.001f)
+        assertEquals(58f, byDate["2026-12-11"]!!.nativeDailyHighTemp!!, 0.001f)
+    }
+
+    @Test
+    fun `partial afternoon without full 12-16 coverage falls back to native MaxT`() {
+        val extremes = NwsApi.DailyTemperatureExtremes(
+            maxByDate = mapOf("2026-12-10" to 62f),
+            minByDate = mapOf("2026-12-10" to 40f),
+        )
+        // Missing 12:00 and 13:00 (e.g., late-day hourly only and gridpoints temperature failed).
+        val partialHourly = (14..20).map { hour("2026-12-10", it, 58f) }
+        val today = NwsDailyMapper.buildDailyForecasts(emptyList(), extremes, LocalDate.parse("2026-12-10"), partialHourly, zone = zone)
+            .single { it.date == "2026-12-10" }
+
+        assertEquals(62f, today.highTemp!!, 0.001f)
+        assertEquals(62f, today.nativeDailyHighTemp!!, 0.001f)
+    }
+
+    @Test
+    fun `diverged sentinel MaxT is not stored as nativeDailyHighTemp`() {
+        val periods = listOf(
+            day("Sunday", "2026-06-14T06:00:00-07:00", "2026-06-14T18:00:00-07:00", 120, true),
+        )
+        val hourly = (0..23).map { hour("2026-06-14", it, if (it in 13..15) 75f else 62f) }
+        val sunday = NwsDailyMapper.buildDailyForecasts(periods, noExtremes, LocalDate.parse("2026-06-13"), hourly, zone = zone)
+            .single { it.date == "2026-06-14" }
+
+        assertEquals(75f, sunday.highTemp!!, 0.001f)
+        org.junit.Assert.assertNull("diverged MaxT must not be archived as nativeDailyHighTemp", sunday.nativeDailyHighTemp)
+    }
 }

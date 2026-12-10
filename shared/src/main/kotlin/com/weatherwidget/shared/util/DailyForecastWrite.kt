@@ -42,6 +42,7 @@ object DailyForecastWrite {
         val summary: DailyHourlySummaries.Summary = DailyHourlySummaries.Summary(),
         val isClimateNormal: Boolean = false,
         val periodEndMs: Long? = null,
+        val nativeDailyHighTemp: Float? = null,
     )
 
     /** The stored values of one row; [ref] is the platform's handle for re-stamping it. */
@@ -57,6 +58,7 @@ object DailyForecastWrite {
         val hindcastHighTemp: Float?,
         val hindcastLowTemp: Float?,
         val summary: DailyHourlySummaries.Summary,
+        val nativeDailyHighTemp: Float? = null,
     )
 
     /**
@@ -155,6 +157,18 @@ object DailyForecastWrite {
             val lowToStore = lowSettled.value ?: newestLowByDate[day.date].let {
                 SameDayExtremeCutoff.keptTodayLow(isToday, it?.values?.lowTemp, it?.fetchedAt, nowMs)
             }
+            val nativeHigh = day.nativeDailyHighTemp?.takeIf { it.isFinite() }
+            // Keep nativeDailyHighTemp paired with highTemp across today's 16:00 cutoff: when
+            // highTemp holds a pre-cutoff value, hold the pre-cutoff nativeDailyHighTemp too rather
+            // than mixing it with a post-cutoff fetch.
+            val nativeHighToStore = if (highSettled.held) {
+                val cutoffMs = SameDayExtremeCutoff.cutoffMs(day.date, SameDayExtremeCutoff.HIGH_CUTOFF, zone)
+                dayRows.filter { it.values.nativeDailyHighTemp != null && it.fetchedAt <= cutoffMs }
+                    .maxByOrNull { it.fetchedAt }
+                    ?.values?.nativeDailyHighTemp
+            } else {
+                nativeHigh
+            }
             // A held sent value is kept: readers ignore hindcast*, and a past day with no pre-cutoff
             // forecast draws it as a dashed fallback (PastDayForecastOverlay).
             val hindcastHigh = high.takeIf { highSettled.held && it != highSettled.value }
@@ -198,6 +212,7 @@ object DailyForecastWrite {
                     hindcastHighTemp = hindcastHigh,
                     hindcastLowTemp = hindcastLow,
                     summary = summary,
+                    nativeDailyHighTemp = nativeHighToStore,
                 ),
             )
         }

@@ -195,6 +195,7 @@ class DesktopWeatherDatabase(
                     addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_ISSUED_AT_COLUMN, "INTEGER")
                     addForecastPrecipCombinedColumns(stmt)
                     addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_CONFIRMED_AT_COLUMN, "INTEGER")
+                    addNativeDailyHighColumns(stmt)
                     stmt.execute("PRAGMA user_version = $SCHEMA_VERSION")
                 } else {
                     migrate(conn, currentVersion, SCHEMA_VERSION)
@@ -699,6 +700,12 @@ class DesktopWeatherDatabase(
             if (from < 45) {
                 stmt.execute(com.weatherwidget.data.local.RadarFrameSql.DDL)
             }
+            // v46: NWS native daily MaxT archived alongside hourly-max highTemp on forecasts and
+            // daily_history (same-day + prior-day). Room MIGRATION_93_94.
+            // plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md
+            if (from < 46) {
+                addNativeDailyHighColumns(stmt)
+            }
             stmt.execute("PRAGMA user_version = $to")
         }
     }
@@ -755,6 +762,12 @@ class DesktopWeatherDatabase(
     private fun addFogPredawnColumns(stmt: java.sql.Statement) {
         addColumnIfMissing(stmt, "forecasts", FORECAST_FOG_PREDAWN_COLUMN, "INTEGER")
         addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_FOG_PREDAWN_COLUMN, "INTEGER")
+    }
+
+    private fun addNativeDailyHighColumns(stmt: java.sql.Statement) {
+        addColumnIfMissing(stmt, "forecasts", FORECAST_NATIVE_DAILY_HIGH_COLUMN, "REAL")
+        addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_NATIVE_DAILY_HIGH_COLUMN, "REAL")
+        addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_PRIOR_NATIVE_DAILY_HIGH_COLUMN, "REAL")
     }
 
     private fun addColumnIfMissing(stmt: java.sql.Statement, table: String, column: String, type: String) {
@@ -864,7 +877,7 @@ class DesktopWeatherDatabase(
          * the v24 bump, even though that test is about the v22 cloud columns and not about the
          * version number at all.
          */
-        const val SCHEMA_VERSION = 45
+        const val SCHEMA_VERSION = 46
         private const val HOURLY_TABLE_MERGE_VERSION = 36
 
         /** Room's `HourlyActualEntity` declares the same columns (MIGRATION_84_85). */
@@ -956,6 +969,16 @@ class DesktopWeatherDatabase(
         const val HOURLY_VISIBILITY_COLUMN = "visibilityMi"
         const val HOURLY_ISSUED_AT_COLUMN = "issuedAt"
         const val HOURLY_CONFIRMED_AT_COLUMN = "confirmedAt"
+
+        /**
+         * NWS native daily `MaxT` preserved alongside the hourly-max `highTemp` / `forecastHighTemp`
+         * / `priorForecastHighTemp` for multi-season accuracy tracking. Nullable REAL °F. Shared by
+         * desktop v46 and Room MIGRATION_93_94.
+         * plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md
+         */
+        const val FORECAST_NATIVE_DAILY_HIGH_COLUMN = "nativeDailyHighTemp"
+        const val DAILY_HISTORY_NATIVE_DAILY_HIGH_COLUMN = "nativeDailyHighTemp"
+        const val DAILY_HISTORY_PRIOR_NATIVE_DAILY_HIGH_COLUMN = "priorNativeDailyHighTemp"
 
         val FORECAST_FOG_COLUMNS = listOf("fogLevel" to "INTEGER", "fogTopTemp" to "REAL", "fogVisibilityMi" to "REAL")
         val DAILY_HISTORY_FOG_COLUMNS = listOf(

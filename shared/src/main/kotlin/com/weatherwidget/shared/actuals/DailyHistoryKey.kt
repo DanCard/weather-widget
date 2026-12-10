@@ -82,13 +82,31 @@ object DailyHistoryKey {
                     forecastDayPrecipPeakAt = other.forecastDayPrecipPeakAt,
                 )
             }
+            if (merged.forecastHighTemp == null && other.forecastHighTemp != null) {
+                merged = merged.copy(
+                    forecastHighTemp = other.forecastHighTemp,
+                    nativeDailyHighTemp = other.nativeDailyHighTemp,
+                )
+            } else if (merged.nativeDailyHighTemp == null && other.nativeDailyHighTemp != null &&
+                merged.forecastHighTemp == other.forecastHighTemp
+            ) {
+                merged = merged.copy(nativeDailyHighTemp = other.nativeDailyHighTemp)
+            }
+            if (merged.priorForecastHighTemp == null && other.priorForecastHighTemp != null) {
+                merged = merged.copy(
+                    priorForecastHighTemp = other.priorForecastHighTemp,
+                    priorNativeDailyHighTemp = other.priorNativeDailyHighTemp,
+                )
+            } else if (merged.priorNativeDailyHighTemp == null && other.priorNativeDailyHighTemp != null &&
+                merged.priorForecastHighTemp == other.priorForecastHighTemp
+            ) {
+                merged = merged.copy(priorNativeDailyHighTemp = other.priorNativeDailyHighTemp)
+            }
             merged = merged.copy(
                 forecastNightPrecipChance = merged.forecastNightPrecipChance ?: other.forecastNightPrecipChance,
-                forecastHighTemp = merged.forecastHighTemp ?: other.forecastHighTemp,
                 forecastLowTemp = merged.forecastLowTemp ?: other.forecastLowTemp,
                 forecastPrecipAmountMm = merged.forecastPrecipAmountMm ?: other.forecastPrecipAmountMm,
                 noonCloudPercent = merged.noonCloudPercent ?: other.noonCloudPercent,
-                priorForecastHighTemp = merged.priorForecastHighTemp ?: other.priorForecastHighTemp,
                 priorForecastLowTemp = merged.priorForecastLowTemp ?: other.priorForecastLowTemp,
             )
         }

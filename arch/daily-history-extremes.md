@@ -11,6 +11,7 @@ interchangeable measurements.
 | `apiHighTemp` / `apiLowTemp` | Provider or station actual selected for the row, when available |
 | `forecastHighTemp` / `forecastLowTemp` | Frozen forecast used for the past-day comparison |
 | `priorForecastHighTemp` / `priorForecastLowTemp` | Previous day's forecast for this date, selected at the shared cutoff rules |
+| `nativeDailyHighTemp` / `priorNativeDailyHighTemp` | NWS native daily `MaxT` paired with `forecastHighTemp` (same-day) and `priorForecastHighTemp` (yesterday's forecast), archived so multi-season accuracy of NWS hourly-max vs. native `MaxT` can be compared across 18 months (`NwsDailyMapper` uses the combined hourly max for NWS daily `highTemp` whenever local hours 12–16 are covered, keeping `MinT` for lows; `plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md`). Null for non-NWS rows and pre-migration rows |
 | `actualsSource`, `apiStationId`, `apiStationDistanceKm`, `lastWriter` | Provenance used for selection and auditing |
 | `observedFogLevel` / `observedFogTopTemp` / `observedFogVisibilityMi` / `observedFogPredawn` | The morning's observed fog from the source's actuals provider (`ObservedMorningFog`): level code (0 = none, 1 hint … 4 dense), burn-off °F, lowest visibility, and whether every foggy report came before sunrise (drawn petite; null on rows written before the column reads as daylight fog). Written by `DailyBlendRecomputeRun`; a recompute that cannot judge fog keeps the stored values |
 

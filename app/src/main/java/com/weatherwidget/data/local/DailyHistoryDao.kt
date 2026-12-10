@@ -41,6 +41,7 @@ interface DailyHistoryDao {
         UPDATE daily_history SET
             forecastHighTemp = :forecastHighTemp,
             forecastLowTemp = :forecastLowTemp,
+            nativeDailyHighTemp = :nativeDailyHighTemp,
             lastWriter = :lastWriter
         WHERE date = :date
           AND source = :source
@@ -55,6 +56,7 @@ interface DailyHistoryDao {
         locationLon: Double,
         forecastHighTemp: Float?,
         forecastLowTemp: Float?,
+        nativeDailyHighTemp: Float?,
         lastWriter: String?,
     ): Int
 
@@ -67,6 +69,7 @@ interface DailyHistoryDao {
         UPDATE daily_history SET
             priorForecastHighTemp = :priorForecastHighTemp,
             priorForecastLowTemp = :priorForecastLowTemp,
+            priorNativeDailyHighTemp = :priorNativeDailyHighTemp,
             lastWriter = :lastWriter
         WHERE date = :date
           AND source = :source
@@ -81,6 +84,7 @@ interface DailyHistoryDao {
         locationLon: Double,
         priorForecastHighTemp: Float?,
         priorForecastLowTemp: Float?,
+        priorNativeDailyHighTemp: Float?,
         lastWriter: String?,
     ): Int
 

@@ -151,4 +151,18 @@ class ForecastOverlaySettleTest {
         assertEquals(1, plan.logs.size)
         assert(plan.logs.single().contains("high=89.0->88.9")) { plan.logs.single() }
     }
+
+    @Test
+    fun `settle copies nativeDailyHighTemp from the exact same pre-extreme highRow`() {
+        val nws = listOf(
+            fc(at(10, 0), 60f, 40f, source = "NWS").copy(nativeDailyHighTemp = 62f),
+            fc(at(15, 0), 61f, null, source = "NWS").copy(nativeDailyHighTemp = 63f), // picked for 16:15 high
+            fc(at(17, 0), 59f, null, source = "NWS").copy(nativeDailyHighTemp = 64f), // after peak, ignored
+        )
+        val initial = history(source = "NWS", frozenHigh = 59f, frozenLow = 40f).copy(nativeDailyHighTemp = 64f)
+        val settled = ForecastOverlaySettle.settle(initial, nws, todayMs)!!
+        assertEquals(61f, settled.row.forecastHighTemp)
+        assertEquals(63f, settled.row.nativeDailyHighTemp)
+        assertNull("already settled row produces no write", ForecastOverlaySettle.settle(settled.row, nws, todayMs))
+    }
 }

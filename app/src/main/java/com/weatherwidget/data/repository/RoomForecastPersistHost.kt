@@ -114,6 +114,7 @@ internal suspend fun writeForecastPlan(
                 fetchedAt = nowMs,
                 hindcastHighTemp = v.hindcastHighTemp,
                 hindcastLowTemp = v.hindcastLowTemp,
+                nativeDailyHighTemp = v.nativeDailyHighTemp,
             ).withHourlySummary(v.summary)
         }
     if (rows.isNotEmpty()) forecastDao.insertAll(rows)
@@ -133,6 +134,7 @@ internal fun ForecastEntity.toStored(exactKey: Boolean = true) = DailyForecastWr
         hindcastHighTemp = hindcastHighTemp,
         hindcastLowTemp = hindcastLowTemp,
         summary = hourlySummary,
+        nativeDailyHighTemp = nativeDailyHighTemp,
     ),
     dateOfPrediction = dateOfPrediction,
     lastConfirmedAt = lastConfirmedAt,

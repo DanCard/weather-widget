@@ -87,9 +87,13 @@ object ForecastOverlaySettle {
         val updated = history.copy(
             forecastHighTemp = highRow?.highTemp ?: history.forecastHighTemp,
             forecastLowTemp = lowRow?.lowTemp ?: history.forecastLowTemp,
+            nativeDailyHighTemp = if (highRow != null) highRow.nativeDailyHighTemp else history.nativeDailyHighTemp,
             lastWriter = DailyHistoryWriter.FORECAST_FREEZE.storedValue,
         )
-        if (updated.forecastHighTemp == history.forecastHighTemp && updated.forecastLowTemp == history.forecastLowTemp) {
+        if (updated.forecastHighTemp == history.forecastHighTemp &&
+            updated.forecastLowTemp == history.forecastLowTemp &&
+            updated.nativeDailyHighTemp == history.nativeDailyHighTemp
+        ) {
             return null
         }
         return Settled(updated, highRow?.fetchedAt, lowRow?.fetchedAt)

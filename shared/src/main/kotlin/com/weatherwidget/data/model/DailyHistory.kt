@@ -82,6 +82,15 @@ data class DailyHistory(
      */
     val forecastDayPrecipPeakAt: Long? = null,
     /**
+     * NWS's native daily `MaxT` paired with [forecastHighTemp] (same-day) and
+     * [priorForecastHighTemp] (yesterday's forecast), archived so multi-season accuracy of NWS
+     * hourly-max vs native `MaxT` can be evaluated across 18 months. Null for non-NWS rows and rows
+     * written before Room v94 / desktop v46.
+     * plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md
+     */
+    val nativeDailyHighTemp: Float? = null,
+    val priorNativeDailyHighTemp: Float? = null,
+    /**
      * Display-only, never persisted: when non-null, [computedHighTemp]/[computedLowTemp] were
      * measured at ANOTHER site this far away (km) because the current site has no measured row
      * for this day — see `PreviousSiteHistory`. Renderers draw such a day's actual bar dashed.

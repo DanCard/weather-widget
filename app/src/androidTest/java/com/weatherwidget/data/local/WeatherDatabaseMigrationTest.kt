@@ -1363,4 +1363,51 @@ class WeatherDatabaseMigrationTest {
         }
         db.close()
     }
+
+    /**
+     * plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md: adds nativeDailyHighTemp
+     * to forecasts and nativeDailyHighTemp + priorNativeDailyHighTemp to daily_history, preserving
+     * existing rows as NULL and round-tripping new values.
+     */
+    @Test
+    fun migrate93To94AddsNativeDailyHighColumns() {
+        helper.createDatabase(testDb, 93).use { db ->
+            db.execSQL(
+                "INSERT INTO forecasts (targetDate, dateOfPrediction, locationLat, locationLon, highTemp, lowTemp, " +
+                    "condition, isClimateNormal, source, lastConfirmedAt, fetchedAt) " +
+                    "VALUES (1796860800000, 1796860800000, 37.417, -122.089, 60.0, 40.0, 'Sunny', 0, 'NWS', 1000, 1000)",
+            )
+            db.execSQL(
+                "INSERT INTO daily_history (date, source, locationLat, locationLon, computedHighTemp, computedLowTemp, " +
+                    "condition, updatedAt, forecastHighTemp, forecastLowTemp, priorForecastHighTemp, priorForecastLowTemp) " +
+                    "VALUES (1796860800000, 'NWS', 37.417, -122.089, 60.5, 40.2, 'Sunny', 2000, 60.0, 40.0, 59.0, 41.0)",
+            )
+        }
+        val db = helper.runMigrationsAndValidate(testDb, 94, true, WeatherDatabase.MIGRATION_93_94)
+        db.query("SELECT highTemp, nativeDailyHighTemp FROM forecasts").use { c ->
+            assertTrue(c.moveToFirst())
+            println("migrate93To94 forecasts: high=${c.getFloat(0)} nativeIsNull=${c.isNull(1)}")
+            assertEquals(60.0f, c.getFloat(0), 0.001f)
+            assertTrue(c.isNull(1))
+        }
+        db.query("SELECT forecastHighTemp, nativeDailyHighTemp, priorNativeDailyHighTemp FROM daily_history").use { c ->
+            assertTrue(c.moveToFirst())
+            println("migrate93To94 daily_history: fcstHigh=${c.getFloat(0)} nativeIsNull=${c.isNull(1)} priorNativeIsNull=${c.isNull(2)}")
+            assertEquals(60.0f, c.getFloat(0), 0.001f)
+            assertTrue(c.isNull(1))
+            assertTrue(c.isNull(2))
+        }
+        db.execSQL("UPDATE forecasts SET nativeDailyHighTemp = 62.0")
+        db.execSQL("UPDATE daily_history SET nativeDailyHighTemp = 62.0, priorNativeDailyHighTemp = 61.0")
+        db.query("SELECT nativeDailyHighTemp FROM forecasts").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(62.0f, c.getFloat(0), 0.001f)
+        }
+        db.query("SELECT nativeDailyHighTemp, priorNativeDailyHighTemp FROM daily_history").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(62.0f, c.getFloat(0), 0.001f)
+            assertEquals(61.0f, c.getFloat(1), 0.001f)
+        }
+        db.close()
+    }
 }

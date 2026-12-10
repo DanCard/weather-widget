@@ -32,6 +32,7 @@ object ForecastOnlyHistoryPlanner {
         val condition: String,
         val fetchedAt: Long,
         val isClimateNormal: Boolean,
+        val nativeDailyHighTemp: Float? = null,
     )
 
     /** A row this planner decided must be created. */
@@ -44,6 +45,7 @@ object ForecastOnlyHistoryPlanner {
         val forecastLowTemp: Float,
         val forecastPrecipAmountMm: Float?,
         val condition: String,
+        val nativeDailyHighTemp: Float? = null,
     )
 
     /**
@@ -83,6 +85,7 @@ object ForecastOnlyHistoryPlanner {
                     forecastLowTemp = winner.lowTemp!!,
                     forecastPrecipAmountMm = winner.precipAmountMm,
                     condition = winner.condition,
+                    nativeDailyHighTemp = winner.nativeDailyHighTemp,
                 )
             }
             .sortedWith(compareBy({ it.dateMs }, { it.source }))

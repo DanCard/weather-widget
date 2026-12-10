@@ -133,6 +133,7 @@ data class DesktopForecastRow(
     val hourlyNightPrecipMax: Int? = null,
     val hourlyDayPrecipCombined: Int? = null,
     val hourlyNightPrecipCombined: Int? = null,
+    val nativeDailyHighTemp: Float? = null,
 )
 
 data class DesktopStationCacheEntity(

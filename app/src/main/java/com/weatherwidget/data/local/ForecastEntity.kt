@@ -54,6 +54,11 @@ data class ForecastEntity(
     val fogVisibilityMi: Float? = null,
     // True when every foggy hour came before sunrise (drawn petite). Null = no fog, or written before v88.
     val fogPredawn: Boolean? = null,
+    // NWS only: provider's native daily MaxT before hourly-max override, preserved alongside
+    // highTemp for multi-season accuracy tracking on daily_history. Null for other sources and
+    // rows written before Room v94 / desktop v46.
+    // plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md
+    val nativeDailyHighTemp: Float? = null,
 )
 
 val ForecastEntity.hourlySummary: com.weatherwidget.shared.util.DailyHourlySummaries.Summary
@@ -100,6 +105,7 @@ fun ForecastEntity.toDailyForecast(date: java.time.LocalDate) = com.weatherwidge
     fogTopTemp = fogTopTemp,
     fogVisibilityMi = fogVisibilityMi,
     fogPredawn = fogPredawn,
+    nativeDailyHighTemp = nativeDailyHighTemp,
     fetchedAt = fetchedAt,
     lastConfirmedAt = lastConfirmedAt,
 )

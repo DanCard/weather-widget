@@ -44,6 +44,7 @@ class RoomDailyHistoryHostContractTest : DailyHistoryHostContract() {
                     highTemp = row.highTemp, lowTemp = row.lowTemp, condition = row.condition,
                     isClimateNormal = row.isClimateNormal, source = row.source, precipAmountMm = row.precipAmountMm,
                     lastConfirmedAt = row.lastConfirmedAt, fetchedAt = row.fetchedAt,
+                    nativeDailyHighTemp = row.nativeDailyHighTemp,
                 ),
             )
         }

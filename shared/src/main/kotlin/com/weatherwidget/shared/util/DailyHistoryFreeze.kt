@@ -67,6 +67,7 @@ object DailyHistoryFreeze {
         val forecastLowTemp: Float?,
         val forecastPrecipAmountMm: Float?,
         val noonCloudPercent: Int?,
+        val nativeDailyHighTemp: Float? = null,
     )
 
     /**
@@ -86,6 +87,7 @@ object DailyHistoryFreeze {
         resolvedPrecipAmountMm: Float?,
         resolvedNoonCloudPercent: Int?,
         existing: FrozenDisplay,
+        resolvedNativeDailyHigh: Float? = null,
     ): FrozenDisplay {
         val overlayComplete = overlayOpen && resolvedHigh != null && resolvedLow != null
         return FrozenDisplay(
@@ -100,6 +102,11 @@ object DailyHistoryFreeze {
                 resolvedNoonCloudPercent ?: existing.noonCloudPercent
             } else {
                 existing.noonCloudPercent
+            },
+            nativeDailyHighTemp = if (overlayComplete) {
+                resolvedNativeDailyHigh
+            } else {
+                existing.nativeDailyHighTemp
             },
         )
     }

@@ -189,6 +189,7 @@ class ForecastPersistRun<K>(
                 summary = summary,
                 isClimateNormal = day.isClimateNormal,
                 periodEndMs = day.periodEndMs,
+                nativeDailyHighTemp = day.nativeDailyHighTemp,
             )
         }
         host.log(

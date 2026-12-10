@@ -248,4 +248,35 @@ class DailyForecastWriteTest {
         assertEquals(59.5f, v.highTemp)
         assertEquals(41.2f, v.lowTemp)
     }
+
+    @Test
+    fun `nativeDailyHighTemp stays paired with highTemp across 16h cutoff and dedup`() {
+        val tomorrow = today.plusDays(1)
+        val priorTomorrow = stored(tomorrow, 60f, 42f, fetchedAt = at(2)).let {
+            it.copy(values = it.values.copy(nativeDailyHighTemp = 62f))
+        }
+        // Only nativeDailyHighTemp changed (62 -> 63): must write a new row, not re-stamp.
+        val moved = plan(
+            listOf(day(tomorrow, 60f, 42f).copy(nativeDailyHighTemp = 63f)),
+            listOf(priorTomorrow),
+            nowMs = at(4),
+        )
+        assertEquals(listOf(63f), moved.write.map { it.values.nativeDailyHighTemp })
+        assertTrue(moved.restamp.isEmpty())
+
+        // After 16:00 cutoff today, highTemp is held from pre-cutoff 14:00 (60f), so nativeDailyHighTemp
+        // must also hold 14:00's 62f instead of mixing in 17:00's 65f.
+        val preCutoff = stored(today, 60f, 40f, fetchedAt = at(14)).let {
+            it.copy(values = it.values.copy(nativeDailyHighTemp = 62f))
+        }
+        val afterCutoff = plan(
+            listOf(day(today, 64f, 40f).copy(nativeDailyHighTemp = 65f)),
+            listOf(preCutoff),
+            nowMs = at(17),
+        )
+        val v = afterCutoff.write.single().values
+        assertEquals(60f, v.highTemp)
+        assertEquals(64f, v.hindcastHighTemp)
+        assertEquals(62f, v.nativeDailyHighTemp)
+    }
 }

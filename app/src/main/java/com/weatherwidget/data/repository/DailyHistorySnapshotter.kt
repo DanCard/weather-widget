@@ -172,4 +172,5 @@ internal fun ForecastEntity.toMaintenanceRow() =
         daytimePrecipProbability = daytimePrecipProbability,
         nighttimePrecipProbability = nighttimePrecipProbability,
         lastConfirmedAt = lastConfirmedAt,
+        nativeDailyHighTemp = nativeDailyHighTemp,
     )

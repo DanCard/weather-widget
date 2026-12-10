@@ -137,4 +137,23 @@ class PriorForecastFreezeTest {
         val result = plan(rows, listOf(todayRow, history(date = todayMs + 86_400_000L)))
         assertEquals(listOf(todayMs), result.rows.map { it.date })
     }
+
+    @Test
+    fun `freezes priorNativeDailyHighTemp from the exact same highRow and clears it if high is too old`() {
+        val nwsFetches = listOf(
+            fc(prev(5, 30), 60f, 40f, source = "NWS").copy(nativeDailyHighTemp = 61f),
+            fc(prev(15, 45), 60f, 41f, source = "NWS").copy(nativeDailyHighTemp = 62f), // high anchor
+            fc(prev(20, 0), 59f, 42f, source = "NWS").copy(nativeDailyHighTemp = 63f), // after anchor
+        )
+        val frozen = plan(nwsFetches, listOf(history(source = "NWS"))).rows.single()
+        assertEquals(60f, frozen.priorForecastHighTemp)
+        assertEquals(62f, frozen.priorNativeDailyHighTemp)
+        assertTrue("idempotent once frozen", plan(nwsFetches, listOf(frozen)).rows.isEmpty())
+
+        // Too-old frozen high clears priorNativeDailyHighTemp alongside priorForecastHighTemp.
+        val weekOld = fc(prev(11) - 6 * 86_400_000L, 60f, 40f, source = "NWS").copy(nativeDailyHighTemp = 62f)
+        val cleared = plan(listOf(weekOld), listOf(frozen)).rows.single()
+        assertEquals(null, cleared.priorForecastHighTemp)
+        assertEquals(null, cleared.priorNativeDailyHighTemp)
+    }
 }

@@ -83,6 +83,7 @@ internal class RoomDailyHistoryHost(
             locationLon = row.locationLon,
             forecastHighTemp = row.forecastHighTemp,
             forecastLowTemp = row.forecastLowTemp,
+            nativeDailyHighTemp = row.nativeDailyHighTemp,
             lastWriter = row.lastWriter,
         )
     }
@@ -95,6 +96,7 @@ internal class RoomDailyHistoryHost(
             locationLon = row.locationLon,
             priorForecastHighTemp = row.priorForecastHighTemp,
             priorForecastLowTemp = row.priorForecastLowTemp,
+            priorNativeDailyHighTemp = row.priorNativeDailyHighTemp,
             lastWriter = row.lastWriter,
         )
     }

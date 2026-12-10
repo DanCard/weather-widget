@@ -79,6 +79,15 @@ data class DailyHistoryEntity(
      * plans/261113-today-rain-peak-never-hidden.md
      */
     val forecastDayPrecipPeakAt: Long? = null,
+    /**
+     * NWS's native daily `MaxT` paired with [forecastHighTemp] (same-day) and
+     * [priorForecastHighTemp] (yesterday's forecast), archived so multi-season accuracy of NWS
+     * hourly-max vs native `MaxT` can be evaluated across 18 months. Null for non-NWS rows and rows
+     * written before Room v94 / desktop v46.
+     * plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md
+     */
+    val nativeDailyHighTemp: Float? = null,
+    val priorNativeDailyHighTemp: Float? = null,
 )
 
 fun DailyHistoryEntity.toDailyHistory() = com.weatherwidget.data.model.DailyHistory(
@@ -114,6 +123,8 @@ fun DailyHistoryEntity.toDailyHistory() = com.weatherwidget.data.model.DailyHist
     observedFogVisibilityMi = observedFogVisibilityMi,
     observedFogPredawn = observedFogPredawn,
     forecastDayPrecipPeakAt = forecastDayPrecipPeakAt,
+    nativeDailyHighTemp = nativeDailyHighTemp,
+    priorNativeDailyHighTemp = priorNativeDailyHighTemp,
 )
 
 fun com.weatherwidget.data.model.DailyHistory.toEntity() = DailyHistoryEntity(
@@ -149,4 +160,6 @@ fun com.weatherwidget.data.model.DailyHistory.toEntity() = DailyHistoryEntity(
     observedFogVisibilityMi = observedFogVisibilityMi,
     observedFogPredawn = observedFogPredawn,
     forecastDayPrecipPeakAt = forecastDayPrecipPeakAt,
+    nativeDailyHighTemp = nativeDailyHighTemp,
+    priorNativeDailyHighTemp = priorNativeDailyHighTemp,
 )

@@ -62,6 +62,7 @@ internal class DesktopDailyHistoryHost(
             daytimePrecipProbability = daytimePrecipProbability,
             nighttimePrecipProbability = nighttimePrecipProbability,
             lastConfirmedAt = lastConfirmedAt ?: fetchedAt,
+            nativeDailyHighTemp = nativeDailyHighTemp,
         )
 
     companion object {

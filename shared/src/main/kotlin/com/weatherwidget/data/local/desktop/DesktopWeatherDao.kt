@@ -456,6 +456,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                                         rs.getNullableInt("fogPredawn")?.let { it != 0 },
                                     ),
                                 ),
+                                nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
                             ),
                             dateOfPrediction = dateOfPrediction,
                             lastConfirmedAt = rs.getLong("lastConfirmedAt"),
@@ -536,8 +537,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
              daytimePrecipProbability, nighttimePrecipProbability, lastConfirmedAt, fetchedAt,
              hindcastHighTemp, hindcastLowTemp, noonCloudPercent, hourlyDayPrecipMax, hourlyNightPrecipMax,
              hourlyDayPrecipPeakAt, fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn,
-             hourlyDayPrecipCombined, hourlyNightPrecipCombined)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             hourlyDayPrecipCombined, hourlyNightPrecipCombined, nativeDailyHighTemp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         conn.prepareStatement(sql).use { stmt ->
             // The local date of this write (shared with Android), never the UTC date.
@@ -574,6 +575,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setNullableInt(26, com.weatherwidget.shared.fog.MorningFog.predawnColumn(v.summary.fog)?.let { if (it) 1 else 0 })
                 stmt.setNullableInt(27, v.summary.dayPrecipCombined)
                 stmt.setNullableInt(28, v.summary.nightPrecipCombined)
+                stmt.setNullableFloat(29, v.nativeDailyHighTemp)
                 stmt.addBatch()
             }
             stmt.executeBatch()
@@ -610,6 +612,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 summary = d.hourlySummary,
                 isClimateNormal = d.isClimateNormal,
                 periodEndMs = d.periodEndMs,
+                nativeDailyHighTemp = d.nativeDailyHighTemp,
             )
         }
         // app_logs writes use their own connection; never call log() inside this transaction.
@@ -970,8 +973,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
     private fun insertDailyHistory(conn: java.sql.Connection, extremes: List<DailyHistory>) {
         val sql = """
             INSERT OR REPLACE INTO daily_history
-            (date, source, locationLat, locationLon, computedHighTemp, computedLowTemp, condition, updatedAt, precipAmountMm, precipDayMm, precipNightMm, forecastDayPrecipChance, forecastNightPrecipChance, forecastHighTemp, forecastLowTemp, forecastPrecipAmountMm, noonCloudPercent, apiHighTemp, apiLowTemp, apiStationId, apiStationDistanceKm, actualsSource, lastWriter, computedHighAt, computedLowAt, priorForecastHighTemp, priorForecastLowTemp, observedFogLevel, observedFogTopTemp, observedFogVisibilityMi, observedFogPredawn, forecastDayPrecipPeakAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (date, source, locationLat, locationLon, computedHighTemp, computedLowTemp, condition, updatedAt, precipAmountMm, precipDayMm, precipNightMm, forecastDayPrecipChance, forecastNightPrecipChance, forecastHighTemp, forecastLowTemp, forecastPrecipAmountMm, noonCloudPercent, apiHighTemp, apiLowTemp, apiStationId, apiStationDistanceKm, actualsSource, lastWriter, computedHighAt, computedLowAt, priorForecastHighTemp, priorForecastLowTemp, observedFogLevel, observedFogTopTemp, observedFogVisibilityMi, observedFogPredawn, forecastDayPrecipPeakAt, nativeDailyHighTemp, priorNativeDailyHighTemp)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         conn.prepareStatement(sql).use { stmt ->
             for (ex in extremes) {
@@ -1007,6 +1010,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setNullableFloat(30, ex.observedFogVisibilityMi)
                 stmt.setNullableInt(31, ex.observedFogPredawn?.let { if (it) 1 else 0 })
                 stmt.setNullableLong(32, ex.forecastDayPrecipPeakAt)
+                stmt.setNullableFloat(33, ex.nativeDailyHighTemp)
+                stmt.setNullableFloat(34, ex.priorNativeDailyHighTemp)
                 stmt.addBatch()
             }
             stmt.executeBatch()
@@ -2390,6 +2395,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         fogTopTemp = rs.getNullableFloat("fogTopTemp"),
                         fogVisibilityMi = rs.getNullableFloat("fogVisibilityMi"),
                         fogPredawn = rs.getNullableInt("fogPredawn")?.let { it != 0 },
+                        nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
                         fetchedAt = rs.getLong("fetchedAt"),
                         lastConfirmedAt = rs.getLong("lastConfirmedAt"),
                     ))
@@ -2411,7 +2417,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 val candidatesSql = """
                     SELECT highTemp, lowTemp, condition, nativeDailyIconToken,
                            precipProbability, precipAmountMm, isClimateNormal, fetchedAt,
-                           daytimePrecipProbability, nighttimePrecipProbability, locationLat, locationLon
+                           daytimePrecipProbability, nighttimePrecipProbability, locationLat, locationLon,
+                           nativeDailyHighTemp
                     FROM forecasts
                     WHERE ${LocationMatch.JDBC_WHERE} AND source = ? AND targetDate = ?
                         AND (highTemp IS NOT NULL OR lowTemp IS NOT NULL)
@@ -2436,6 +2443,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                                 source = source,
                                 daytimePrecipProbability = rs.getNullableInt("daytimePrecipProbability"),
                                 nighttimePrecipProbability = rs.getNullableInt("nighttimePrecipProbability"),
+                                nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
                             )
                             add(TodayCandidate(row, rs.getLong("fetchedAt"), rs.getDouble("locationLat"), rs.getDouble("locationLon")))
                         }
@@ -2466,6 +2474,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         precipProbability = chosen.precipProbability,
                         precipAmountMm = chosen.precipAmountMm,
                         isClimateNormal = chosen.isClimateNormal,
+                        nativeDailyHighTemp = chosen.nativeDailyHighTemp,
                     )
                     else -> {
                         val insertAt = result.indexOfFirst { it.date > todayStr }.let { if (it < 0) result.size else it }
@@ -2808,6 +2817,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             observedFogVisibilityMi = rs.getNullableFloat("observedFogVisibilityMi"),
             observedFogPredawn = rs.getNullableInt("observedFogPredawn")?.let { it != 0 },
             forecastDayPrecipPeakAt = rs.getNullableLong("forecastDayPrecipPeakAt"),
+            nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
+            priorNativeDailyHighTemp = rs.getNullableFloat("priorNativeDailyHighTemp"),
         )
 
     fun getDailyActuals(startEpoch: Long, endEpoch: Long, locationLat: Double, locationLon: Double, source: String): Map<String, DailyHistory> {
@@ -2821,7 +2832,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         db.getConnection().use { conn ->
             val sql = """
                 SELECT targetDate, dateOfPrediction, source, highTemp, lowTemp, fetchedAt,
-                    lastConfirmedAt, condition, precipAmountMm, isClimateNormal FROM forecasts
+                    lastConfirmedAt, condition, precipAmountMm, isClimateNormal, nativeDailyHighTemp FROM forecasts
                 WHERE ${LocationMatch.JDBC_WHERE} AND source = ? AND targetDate >= ? AND targetDate <= ?
             """.trimIndent()
             conn.prepareStatement(sql).use { stmt ->
@@ -2844,6 +2855,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         precipAmountMm = rs.getNullableFloat("precipAmountMm"),
                         isClimateNormal = rs.getInt("isClimateNormal") == 1,
                         lastConfirmedAt = rs.getNullableLong("lastConfirmedAt") ?: fetchedAt,
+                        nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp").orNullIfImplausibleTempF(),
                     ))
                 }
             }
@@ -2861,7 +2873,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             val sql = """
                 SELECT targetDate, dateOfPrediction, source, highTemp, lowTemp, fetchedAt, lastConfirmedAt,
                     locationLat, locationLon, condition, precipAmountMm, isClimateNormal,
-                    precipProbability, daytimePrecipProbability, nighttimePrecipProbability FROM forecasts
+                    precipProbability, daytimePrecipProbability, nighttimePrecipProbability,
+                    nativeDailyHighTemp FROM forecasts
                 WHERE ${LocationMatch.JDBC_WHERE} AND targetDate >= ? AND targetDate <= ?
                 ORDER BY targetDate ASC, lastConfirmedAt DESC, fetchedAt DESC
             """.trimIndent()
@@ -2888,6 +2901,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         precipProbability = rs.getNullableInt("precipProbability"),
                         daytimePrecipProbability = rs.getNullableInt("daytimePrecipProbability"),
                         nighttimePrecipProbability = rs.getNullableInt("nighttimePrecipProbability"),
+                        nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp").orNullIfImplausibleTempF(),
                     ))
                 }
             }
@@ -2895,26 +2909,41 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         return result
     }
 
-    /** Field-limited: only the forecast overlay and `lastWriter` of an existing row (Room `DailyHistoryDao.updateForecastOverlay`). */
-    fun updateForecastOverlay(row: DailyHistory) = updateDailyHistoryPair(row, "forecastHighTemp", "forecastLowTemp", row.forecastHighTemp, row.forecastLowTemp)
+    /** Field-limited: only the forecast overlay, paired native high, and `lastWriter` of an existing row (Room `DailyHistoryDao.updateForecastOverlay`). */
+    fun updateForecastOverlay(row: DailyHistory) = updateDailyHistoryTriple(
+        row, "forecastHighTemp", "forecastLowTemp", "nativeDailyHighTemp",
+        row.forecastHighTemp, row.forecastLowTemp, row.nativeDailyHighTemp,
+    )
 
-    /** Field-limited: only "yesterday's forecast" and `lastWriter` of an existing row (Room `DailyHistoryDao.updatePriorForecast`). */
-    fun updatePriorForecast(row: DailyHistory) = updateDailyHistoryPair(row, "priorForecastHighTemp", "priorForecastLowTemp", row.priorForecastHighTemp, row.priorForecastLowTemp)
+    /** Field-limited: only "yesterday's forecast", paired native high, and `lastWriter` of an existing row (Room `DailyHistoryDao.updatePriorForecast`). */
+    fun updatePriorForecast(row: DailyHistory) = updateDailyHistoryTriple(
+        row, "priorForecastHighTemp", "priorForecastLowTemp", "priorNativeDailyHighTemp",
+        row.priorForecastHighTemp, row.priorForecastLowTemp, row.priorNativeDailyHighTemp,
+    )
 
-    private fun updateDailyHistoryPair(row: DailyHistory, highColumn: String, lowColumn: String, high: Float?, low: Float?) {
+    private fun updateDailyHistoryTriple(
+        row: DailyHistory,
+        highColumn: String,
+        lowColumn: String,
+        nativeHighColumn: String,
+        high: Float?,
+        low: Float?,
+        nativeHigh: Float?,
+    ) {
         db.getConnection().use { conn ->
             val sql = """
-                UPDATE daily_history SET $highColumn = ?, $lowColumn = ?, lastWriter = ?
+                UPDATE daily_history SET $highColumn = ?, $lowColumn = ?, $nativeHighColumn = ?, lastWriter = ?
                 WHERE date = ? AND source = ? AND locationLat = ? AND locationLon = ?
             """.trimIndent()
             conn.prepareStatement(sql).use { stmt ->
                 stmt.setNullableFloat(1, high)
                 stmt.setNullableFloat(2, low)
-                stmt.setString(3, row.lastWriter)
-                stmt.setLong(4, row.date)
-                stmt.setString(5, row.source)
-                stmt.setDouble(6, row.locationLat)
-                stmt.setDouble(7, row.locationLon)
+                stmt.setNullableFloat(3, nativeHigh)
+                stmt.setString(4, row.lastWriter)
+                stmt.setLong(5, row.date)
+                stmt.setString(6, row.source)
+                stmt.setDouble(7, row.locationLat)
+                stmt.setDouble(8, row.locationLon)
                 stmt.executeUpdate()
             }
         }

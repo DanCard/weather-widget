@@ -45,7 +45,7 @@ abstract class DailyHistoryHostContract {
     @Test
     fun `forecastFetches - every fetch in the box, both ends inclusive, implausible temps nulled`() = runBlocking {
         seed.forecast(fc(DAY0, high = 70f, fetchedAt = T1), dateOfPrediction = DAY0 - DAY)
-        seed.forecast(fc(DAY0, high = 72f, fetchedAt = T2), dateOfPrediction = DAY0 - DAY)
+        seed.forecast(fc(DAY0, high = 72f, fetchedAt = T2, nativeHigh = 74f), dateOfPrediction = DAY0 - DAY)
         seed.forecast(fc(DAY1, high = 65f, fetchedAt = T1, lat = NEARBY_LAT), dateOfPrediction = DAY0)
         seed.forecast(fc(DAY1, high = 999f, fetchedAt = T2), dateOfPrediction = DAY0)
         seed.forecast(fc(DAY1, high = 50f, fetchedAt = T1, lat = OUTSIDE_LAT), dateOfPrediction = DAY0)
@@ -65,6 +65,7 @@ abstract class DailyHistoryHostContract {
         assertEquals(T2, fetch.fetchedAt)
         assertEquals(T2, fetch.lastConfirmedAt)
         assertEquals("NWS", fetch.source)
+        assertEquals(74f, fetch.nativeDailyHighTemp)
     }
 
     @Test
@@ -118,11 +119,15 @@ abstract class DailyHistoryHostContract {
     fun `updateForecastOverlay writes only the overlay and lastWriter`() = runBlocking {
         host.insertDailyHistory(listOf(full()))
         host.updateForecastOverlay(
-            full().copy(forecastHighTemp = 80f, forecastLowTemp = 50f, priorForecastHighTemp = 1f, noonCloudPercent = 1, computedHighTemp = 1f, lastWriter = "NEW"),
+            full().copy(
+                forecastHighTemp = 80f, forecastLowTemp = 50f, nativeDailyHighTemp = 82f,
+                priorForecastHighTemp = 1f, priorNativeDailyHighTemp = 1f,
+                noonCloudPercent = 1, computedHighTemp = 1f, lastWriter = "NEW",
+            ),
         )
 
         val row = host.dailyHistory(DAY0, DAY0, LAT, LON).single()
-        assertEquals(listOf(80f, 50f), listOf(row.forecastHighTemp, row.forecastLowTemp))
+        assertEquals(listOf(80f, 50f, 82f), listOf(row.forecastHighTemp, row.forecastLowTemp, row.nativeDailyHighTemp))
         assertEquals("NEW", row.lastWriter)
         assertUntouched(row, overlay = false, prior = true)
     }
@@ -131,11 +136,15 @@ abstract class DailyHistoryHostContract {
     fun `updatePriorForecast writes only yesterday's forecast and lastWriter`() = runBlocking {
         host.insertDailyHistory(listOf(full()))
         host.updatePriorForecast(
-            full().copy(priorForecastHighTemp = 81f, priorForecastLowTemp = 51f, forecastHighTemp = 1f, noonCloudPercent = 1, computedHighTemp = 1f, lastWriter = "NEW"),
+            full().copy(
+                priorForecastHighTemp = 81f, priorForecastLowTemp = 51f, priorNativeDailyHighTemp = 83f,
+                forecastHighTemp = 1f, nativeDailyHighTemp = 1f,
+                noonCloudPercent = 1, computedHighTemp = 1f, lastWriter = "NEW",
+            ),
         )
 
         val row = host.dailyHistory(DAY0, DAY0, LAT, LON).single()
-        assertEquals(listOf(81f, 51f), listOf(row.priorForecastHighTemp, row.priorForecastLowTemp))
+        assertEquals(listOf(81f, 51f, 83f), listOf(row.priorForecastHighTemp, row.priorForecastLowTemp, row.priorNativeDailyHighTemp))
         assertEquals("NEW", row.lastWriter)
         assertUntouched(row, overlay = true, prior = false)
     }
@@ -146,8 +155,8 @@ abstract class DailyHistoryHostContract {
         assertEquals(before.computedLowTemp, row.computedLowTemp)
         assertEquals(before.noonCloudPercent, row.noonCloudPercent)
         assertEquals(before.forecastDayPrecipChance, row.forecastDayPrecipChance)
-        if (overlay) assertEquals(listOf(before.forecastHighTemp, before.forecastLowTemp), listOf(row.forecastHighTemp, row.forecastLowTemp))
-        if (prior) assertEquals(listOf(before.priorForecastHighTemp, before.priorForecastLowTemp), listOf(row.priorForecastHighTemp, row.priorForecastLowTemp))
+        if (overlay) assertEquals(listOf(before.forecastHighTemp, before.forecastLowTemp, before.nativeDailyHighTemp), listOf(row.forecastHighTemp, row.forecastLowTemp, row.nativeDailyHighTemp))
+        if (prior) assertEquals(listOf(before.priorForecastHighTemp, before.priorForecastLowTemp, before.priorNativeDailyHighTemp), listOf(row.priorForecastHighTemp, row.priorForecastLowTemp, row.priorNativeDailyHighTemp))
     }
 
     companion object {
@@ -166,11 +175,12 @@ abstract class DailyHistoryHostContract {
         val T1: Long = DAY0 - 2 * DAY
         val T2: Long = DAY0 - DAY
 
-        fun fc(dateMs: Long, high: Float?, fetchedAt: Long, lat: Double = LAT) =
+        fun fc(dateMs: Long, high: Float?, fetchedAt: Long, lat: Double = LAT, nativeHigh: Float? = null) =
             DailyHistoryMaintenance.ForecastHistoryRow(
                 dateMs = dateMs, source = "NWS", locationLat = lat, locationLon = LON,
                 highTemp = high, lowTemp = 40f, precipAmountMm = null, condition = "Sunny",
                 fetchedAt = fetchedAt, isClimateNormal = false, lastConfirmedAt = fetchedAt,
+                nativeDailyHighTemp = nativeHigh,
             )
 
         fun hr(dateTime: Long, temp: Float, source: String, lat: Double = LAT, cloud: Int? = null, fetchedAt: Long = T1) =
@@ -186,8 +196,8 @@ abstract class DailyHistoryHostContract {
             )
 
         fun full() = dh(DAY0, high = 70f).copy(
-            forecastHighTemp = 68f, forecastLowTemp = 45f,
-            priorForecastHighTemp = 66f, priorForecastLowTemp = 44f,
+            forecastHighTemp = 68f, forecastLowTemp = 45f, nativeDailyHighTemp = 70f,
+            priorForecastHighTemp = 66f, priorForecastLowTemp = 44f, priorNativeDailyHighTemp = 68f,
             noonCloudPercent = 30, forecastDayPrecipChance = 20, lastWriter = "OLD",
         )
     }

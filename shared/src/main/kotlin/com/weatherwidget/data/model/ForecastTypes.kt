@@ -130,6 +130,11 @@ data class DailyForecast(
     // NWS only: epoch ms the day's daytime period ends; a row whose period is over is not stored
     // (DailyForecastWrite). Never persisted.
     val periodEndMs: Long? = null,
+    // NWS only: provider's native daily maxTemperature/period high before hourly-max override,
+    // preserved alongside highTemp for multi-season accuracy comparison on daily_history.
+    // Null for other providers and rows written before Room v94 / desktop v46.
+    // plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md
+    val nativeDailyHighTemp: Float? = null,
     // Read back only (never written from here): when the stored row was first fetched and when a fetch
     // last confirmed it (`lastConfirmedAt`; an unchanged forecast is stored once and re-stamped). Lets
     // the shown row stand as "yesterday's forecast" (PriorDayForecast) when it has not changed since.

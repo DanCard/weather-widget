@@ -61,6 +61,8 @@ object DailyHistoryMaintenance {
         val nighttimePrecipProbability: Int? = null,
         /** When this forecast was last confirmed; [DailyHistoryRun] picks each day's newest row by it. */
         val lastConfirmedAt: Long = fetchedAt,
+        /** NWS native daily MaxT paired with [highTemp], archived on `daily_history`. */
+        val nativeDailyHighTemp: Float? = null,
     )
 
     /** Result of [planSnapshotDisplayedRainChance]: rows to write plus the log lines they imply. */
@@ -98,6 +100,7 @@ object DailyHistoryMaintenance {
                     condition = row.condition,
                     fetchedAt = row.fetchedAt,
                     isClimateNormal = row.isClimateNormal,
+                    nativeDailyHighTemp = row.nativeDailyHighTemp,
                 )
             },
             existing = existingKeys,
@@ -118,6 +121,7 @@ object DailyHistoryMaintenance {
                 forecastLowTemp = row.forecastLowTemp,
                 forecastPrecipAmountMm = row.forecastPrecipAmountMm,
                 lastWriter = DailyHistoryWriter.FORECAST_ONLY_ROW.storedValue,
+                nativeDailyHighTemp = row.nativeDailyHighTemp,
             )
         }
     }
@@ -231,7 +235,9 @@ object DailyHistoryMaintenance {
                             forecastLowTemp = existingRow.forecastLowTemp,
                             forecastPrecipAmountMm = existingRow.forecastPrecipAmountMm,
                             noonCloudPercent = existingRow.noonCloudPercent,
+                            nativeDailyHighTemp = existingRow.nativeDailyHighTemp,
                         ),
+                        resolvedNativeDailyHigh = overlayRow?.nativeDailyHighTemp,
                     )
                     val updated = existingRow.copy(
                         lastWriter = DailyHistoryWriter.FORECAST_FREEZE.storedValue,
@@ -242,6 +248,7 @@ object DailyHistoryMaintenance {
                         forecastLowTemp = frozen.forecastLowTemp,
                         forecastPrecipAmountMm = frozen.forecastPrecipAmountMm,
                         noonCloudPercent = frozen.noonCloudPercent,
+                        nativeDailyHighTemp = frozen.nativeDailyHighTemp,
                     )
                     traces += "freezeDisplay: date=$date src=${row.source} " +
                         "overlayOpen=$overlayOpen noonCloudOpen=$noonCloudOpen " +
@@ -341,18 +348,23 @@ object DailyHistoryMaintenance {
                 frozen != null && candidates.any {
                     valueOf(it) == frozen && PriorDayForecast.isTooOld(minOf(it.lastConfirmedAt, cutoffMs), cutoffMs)
                 }
+            val highTooOld = tooOldFrozen(history.priorForecastHighTemp, PriorDayForecast.highCutoffMs(date, zoneId)) { r -> r.highTemp }
             val updated = history.copy(
                 priorForecastHighTemp = pick.highRow?.highTemp
-                    ?: history.priorForecastHighTemp.takeUnless {
-                        tooOldFrozen(it, PriorDayForecast.highCutoffMs(date, zoneId)) { r -> r.highTemp }
-                    },
+                    ?: history.priorForecastHighTemp.takeUnless { highTooOld },
                 priorForecastLowTemp = pick.lowRow?.lowTemp
                     ?: history.priorForecastLowTemp.takeUnless {
                         tooOldFrozen(it, PriorDayForecast.lowCutoffMs(date, zoneId)) { r -> r.lowTemp }
                     },
+                priorNativeDailyHighTemp = if (pick.highRow != null) {
+                    pick.highRow.nativeDailyHighTemp
+                } else {
+                    history.priorNativeDailyHighTemp.takeUnless { highTooOld }
+                },
             )
             if (updated.priorForecastHighTemp == history.priorForecastHighTemp &&
-                updated.priorForecastLowTemp == history.priorForecastLowTemp
+                updated.priorForecastLowTemp == history.priorForecastLowTemp &&
+                updated.priorNativeDailyHighTemp == history.priorNativeDailyHighTemp
             ) {
                 return@forEach
             }
@@ -461,6 +473,7 @@ object DailyHistoryMaintenance {
                 forecastLowTemp = row.forecastLowTemp ?: overlay?.lowTemp,
                 forecastPrecipAmountMm = row.forecastPrecipAmountMm ?: overlay?.precipAmountMm,
                 noonCloudPercent = row.noonCloudPercent ?: noonCloud,
+                nativeDailyHighTemp = row.nativeDailyHighTemp ?: overlay?.nativeDailyHighTemp,
             )
             if (updated != row) rows += updated
         }

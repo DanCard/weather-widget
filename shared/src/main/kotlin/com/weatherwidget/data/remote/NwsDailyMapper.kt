@@ -1,7 +1,9 @@
 package com.weatherwidget.data.remote
 
 import com.weatherwidget.data.model.DailyForecast
+import java.time.Instant
 import java.time.LocalDate
+import java.time.ZoneId
 import java.time.ZonedDateTime
 import kotlin.math.abs
 
@@ -181,12 +183,17 @@ object NwsDailyMapper {
      * [buildDailyForecasts]. Order matters, because each step only fills nulls:
      *
      * 1. hourly precip and midday conditions;
-     * 2. gridpoint min/max — primary for temperatures;
+     * 2. gridpoint min/max — baseline for lows and native `MaxT`;
      * 3. day/night forecast periods fill what the gridpoints left; today's condition is its daytime
      *    period's text;
-     * 4. values far from the provider's own hourly series are cleared, then every rejected value is
-     *    repaired from the hourly series where possible;
-     * 5. phantom future days are dropped, keeping NWS's terminal low-only day.
+     * 4. values far from the provider's own hourly series are cleared, native `MaxT` is recorded in
+     *    `acc.nativeDailyHighMap`, and every rejected value is repaired from the hourly series where
+     *    possible;
+     * 5. for every day whose combined hourly temperatures (`hourlyPeriods` + `gridTemperatureByHour`)
+     *    cover the afternoon peak window ([AFTERNOON_PEAK_HOURS], 12:00–16:00 local), `highTemp` is
+     *    replaced with the day's hourly max (eliminating NWS `MaxT`'s warm bias and matching the
+     *    hourly graph; `plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md`);
+     * 6. phantom future days are dropped, keeping NWS's terminal low-only day.
      *
      * A day may end with a null high or low (NWS stops reporting today's low in the evening). That
      * is left null — never filled with the other value. Desktop used to run steps 3 then 2, skip 4's
@@ -198,6 +205,8 @@ object NwsDailyMapper {
         extremes: NwsApi.DailyTemperatureExtremes,
         hourlyPeriods: List<NwsApi.HourlyForecastPeriod>,
         today: LocalDate,
+        gridTemperatureByHour: Map<Long, Float> = emptyMap(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): Assembly {
         val acc = NwsDayAccumulator()
         initPrecipFromHourly(hourlyPeriods, today, acc.precipProbabilityMap, acc.precipAmountMap)
@@ -218,14 +227,63 @@ object NwsDailyMapper {
         // fills nulls.
         val divergedTemps = detectHourlyDivergence(acc.temperatureMap, hourlyPeriods)
         if (divergedTemps.isNotEmpty()) clearRejectedTemps(acc.temperatureMap, divergedTemps)
+        // Snapshot NWS's plausible, non-divergent native MaxT before hourly repair/override.
+        for ((date, temps) in acc.temperatureMap) {
+            temps.first?.let { acc.nativeDailyHighMap[date] = it }
+        }
         val rejectedTemps = extremes.rejected + acc.rejectedTemps + divergedTemps
         val repairs = fillTemperatureGapsFromHourly(
             acc.temperatureMap, rejectedTemps, hourlyPeriods,
             highTempSourceMap = acc.highTempSourceMap,
             lowTempSourceMap = acc.lowTempSourceMap,
         )
+        applyHourlyMaxHighs(acc, hourlyPeriods, gridTemperatureByHour, zone)
         val preserved = removePhantomFutureDays(acc.temperatureMap, today)
         return Assembly(acc, gridMergedDates, todayForecastPeriods, divergedTemps, rejectedTemps, repairs, preserved)
+    }
+
+    /**
+     * Local hours that must all be present in the combined hourly series before replacing NWS's
+     * native `MaxT` with the day's hourly max. Guards against truncated partial days (e.g. a
+     * late-afternoon fetch whose gridpoints leg failed, or a terminal horizon tail day ending
+     * before the afternoon peak).
+     */
+    val AFTERNOON_PEAK_HOURS: IntRange = 12..16
+
+    /**
+     * Replaces each day's high in [acc] with the day's hourly max when the combined plausible
+     * hourly series (`hourlyPeriods` + `gridTemperatureByHour`, with live `hourlyPeriods` winning
+     * any overlapping hour) covers all of [AFTERNOON_PEAK_HOURS]. Lows are untouched.
+     */
+    internal fun applyHourlyMaxHighs(
+        acc: NwsDayAccumulator,
+        hourlyPeriods: List<NwsApi.HourlyForecastPeriod>,
+        gridTemperatureByHour: Map<Long, Float>,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ) {
+        if (hourlyPeriods.isEmpty() && gridTemperatureByHour.isEmpty()) return
+        val hoursByDate = mutableMapOf<String, MutableMap<Int, Float>>()
+        val datesWithLiveHourly = mutableSetOf<String>()
+
+        for ((hourMs, tempF) in gridTemperatureByHour) {
+            if (!NwsTemperaturePlausibility.isPlausibleF(tempF)) continue
+            val local = Instant.ofEpochMilli(hourMs).atZone(zone)
+            val dateStr = local.toLocalDate().toString()
+            hoursByDate.getOrPut(dateStr) { mutableMapOf() }[local.hour] = tempF
+        }
+        for (period in hourlyPeriods) {
+            if (!NwsTemperaturePlausibility.isPlausibleF(period.temperature)) continue
+            hoursByDate.getOrPut(period.localDate) { mutableMapOf() }[period.localHour] = period.temperature
+            datesWithLiveHourly += period.localDate
+        }
+
+        for ((dateStr, temps) in acc.temperatureMap.entries) {
+            val dayHours = hoursByDate[dateStr] ?: continue
+            if (!AFTERNOON_PEAK_HOURS.all { it in dayHours }) continue
+            val hourlyMax = dayHours.values.maxOrNull() ?: continue
+            acc.temperatureMap[dateStr] = hourlyMax to temps.second
+            acc.highTempSourceMap[dateStr] = if (dateStr in datesWithLiveHourly) "HOURLY:max" else "GRID_HOURLY:max"
+        }
     }
 
     /**
@@ -237,7 +295,9 @@ object NwsDailyMapper {
         extremes: NwsApi.DailyTemperatureExtremes,
         today: LocalDate,
         hourlyPeriods: List<NwsApi.HourlyForecastPeriod> = emptyList(),
-    ): List<DailyForecast> = dailyForecasts(assemble(periods, extremes, hourlyPeriods, today).acc)
+        gridTemperatureByHour: Map<Long, Float> = emptyMap(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): List<DailyForecast> = dailyForecasts(assemble(periods, extremes, hourlyPeriods, today, gridTemperatureByHour, zone).acc)
 
     /** The assembled days as the shared model (Android logs [assemble]'s diagnostics first). */
     fun dailyForecasts(acc: NwsDayAccumulator): List<DailyForecast> =
@@ -259,6 +319,7 @@ object NwsDailyMapper {
                 periodEndMs = acc.periodTimeMap[date]?.second?.let {
                     runCatching { java.time.ZonedDateTime.parse(it).toInstant().toEpochMilli() }.getOrNull()
                 },
+                nativeDailyHighTemp = acc.nativeDailyHighMap[date],
             )
         }.sortedBy { it.date }
 
@@ -329,6 +390,8 @@ object NwsDailyMapper {
         val conditionSourceMap: MutableMap<String, String> = mutableMapOf(),
         val highTempSourceMap: MutableMap<String, String> = mutableMapOf(),
         val lowTempSourceMap: MutableMap<String, String> = mutableMapOf(),
+        /** NWS's plausible native daily high (`MaxT` / daytime period) before hourly-max override. */
+        val nativeDailyHighMap: MutableMap<String, Float> = mutableMapOf(),
         val precipProbabilityMap: MutableMap<String, Int> = mutableMapOf(),
         val daytimePrecipProbabilityMap: MutableMap<String, Int> = mutableMapOf(),
         val nighttimePrecipProbabilityMap: MutableMap<String, Int> = mutableMapOf(),
