@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Nhiệt độ cao nhất</string>
     <string name="forecast_comparison_low_temp_title">Nhiệt độ thấp nhất</string>
+    <string name="forecast_comparison_today_cutoff_warning">Nhiệt độ dự báo có thể không khớp với thanh Hôm nay vì các cập nhật gần khung giờ cực trị thông thường (sau %1$s cao nhất / %2$s thấp nhất) bị bỏ qua.</string>
     <string name="legend_location_actual">Thực tế tại vị trí</string>
     <string name="evolution_api_actual_format">Thực tế API: %1$s</string>
     <string name="evolution_location_actual_format">Thực tế tại vị trí: %1$s</string>

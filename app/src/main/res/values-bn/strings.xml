@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">সর্বোচ্চ তাপমাত্রা</string>
     <string name="forecast_comparison_low_temp_title">সর্বনিম্ন তাপমাত্রা</string>
+    <string name="forecast_comparison_today_cutoff_warning">পূর্বাভাসের তাপমাত্রা আজকের বারের সাথে নাও মিলতে পারে, কারণ সাধারণ চরম সময়ের কাছাকাছি আপডেটগুলো (সর্বোচ্চ %1$s / সর্বনিম্ন %2$s-এর পরে) উপেক্ষা করা হয়।</string>
     <string name="legend_location_actual">অবস্থানের প্রকৃত</string>
     <string name="evolution_api_actual_format">API প্রকৃত: %1$s</string>
     <string name="evolution_location_actual_format">অবস্থানের প্রকৃত: %1$s</string>

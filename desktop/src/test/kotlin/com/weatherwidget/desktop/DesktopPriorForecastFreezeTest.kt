@@ -77,11 +77,11 @@ class DesktopPriorForecastFreezeTest {
     @Test
     fun `repository freezes the prior forecast and the settled overlay together`() {
         val dayBefore = yesterday.minusDays(1)
-        insertFetch(at(dayBefore, 5, 30), 88f, 56f) // low anchor
-        insertFetch(at(dayBefore, 15, 30), 92f, 57f) // high anchor
-        insertFetch(at(dayBefore, 20), 95f, 61f)
-        insertFetch(at(yesterday, 4, 48), 90.0f, 58.3f) // last before the low (05:15)
-        insertFetch(at(yesterday, 15, 47), 88.9f, 58.1f) // last before the high (16:15)
+        insertFetch(at(dayBefore, 5, 30), 88f, 56f) // low anchor (24h prior)
+        insertFetch(at(dayBefore, 15, 30), 92f, 57f) // high anchor (24h prior)
+        insertFetch(at(dayBefore, 20), 95f, 61f) // 6h-prior low (<= 00:00, confirmed 4h before midnight)
+        insertFetch(at(yesterday, 4, 48), 90.0f, 58.3f) // 6h-prior high (<= 09:00)
+        insertFetch(at(yesterday, 15, 47), 88.9f, 58.1f) // after 09:00, ignored
         insertFetch(at(yesterday, 22, 25), 89.0f, 58.0f) // hindcast
         dao.upsertDailyHistory(listOf(pastRow()))
         val repository = DesktopWeatherRepository(DesktopWeatherService(lat, lon, "OPEN_METEO"), dao, lat, lon, "OPEN_METEO")
@@ -90,8 +90,8 @@ class DesktopPriorForecastFreezeTest {
         val stored = dao.getExtremesInRange(dateMs, dateMs, lat, lon).single()
         assertEquals(92f, stored.priorForecastHighTemp)
         assertEquals(56f, stored.priorForecastLowTemp)
-        assertEquals("the settle's columns survive the same REPLACE", 88.9f, stored.forecastHighTemp)
-        assertEquals(58.3f, stored.forecastLowTemp)
+        assertEquals("the settle's columns survive the same REPLACE", 90.0f, stored.forecastHighTemp)
+        assertEquals(61f, stored.forecastLowTemp)
         assertTrue(dao.getRecentLogsByTags(listOf("PRIOR_FORECAST_FREEZE"), limit = 5).isNotEmpty())
     }
 

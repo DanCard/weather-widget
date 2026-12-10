@@ -105,6 +105,8 @@ Examples include:
 - **Forecast Comparison evolution graphs** (`ForecastEvolutionGeometry`, `ForecastEvolutionCutoff`,
   `ForecastEvolutionStyle`, `ForecastComparisonViewLogic`): Android (`ForecastComparisonActivity` /
   `ForecastEvolutionRenderer`) and desktop (`ForecastComparisonWindow`) share bucketing (4 h),
+  temperature 6-hour-prior cutoffs (`09:00` high / `00:00` low on both past days and today, with a
+  today-only warning banner via `shouldShowTodayCutoffWarning`), and rain evolution curves per
   cutoffs, colors, and axes to plot **High**, **Low**, and **Rain chance evolution** for the viewed
   `(targetDate, source)`. Rain chance evolution plots **Day** (8am–8pm, solid blue) and **Night**
   (8pm–8am, dashed violet) on a fixed 0%–100% scale (`RAIN_CHANCE_AXIS`) over the trailing 7 days

@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">उच्चतम तापमान</string>
     <string name="forecast_comparison_low_temp_title">न्यूनतम तापमान</string>
+    <string name="forecast_comparison_today_cutoff_warning">पूर्वानुमान तापमान आज के बार से मेल नहीं खा सकते हैं क्योंकि सामान्य चरम घंटों के पास के अपडेट (अधिकतम %1$s / न्यूनतम %2$s के बाद) अनदेखे किए जाते हैं।</string>
     <string name="legend_location_actual">स्थान का वास्तविक</string>
     <string name="evolution_api_actual_format">API वास्तविक: %1$s</string>
     <string name="evolution_location_actual_format">स्थान का वास्तविक: %1$s</string>

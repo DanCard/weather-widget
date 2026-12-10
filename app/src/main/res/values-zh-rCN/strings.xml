@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">最高温度</string>
     <string name="forecast_comparison_low_temp_title">最低温度</string>
+    <string name="forecast_comparison_today_cutoff_warning">由于系统会忽略接近典型极值时段的更新（最高温 %1$s / 最低温 %2$s 之后），预报温度可能与“今天”柱状条不一致。</string>
     <string name="legend_location_actual">位置实测</string>
     <string name="evolution_api_actual_format">API 实测：%1$s</string>
     <string name="evolution_location_actual_format">位置实测：%1$s</string>

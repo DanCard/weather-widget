@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">최고 기온</string>
     <string name="forecast_comparison_low_temp_title">최저 기온</string>
+    <string name="forecast_comparison_today_cutoff_warning">일반적인 최고·최저 기온 시간대 근처의 업데이트(최고 %1$s / 최저 %2$s 이후)는 무시되므로 예보 기온이 오늘 막대와 다를 수 있습니다.</string>
     <string name="legend_location_actual">위치 실측</string>
     <string name="evolution_api_actual_format">API 실측: %1$s</string>
     <string name="evolution_location_actual_format">위치 실측: %1$s</string>

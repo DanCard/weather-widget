@@ -88,7 +88,8 @@ class NwsHistoryIntegrationTest {
             source = WeatherSource.NWS.id,
             locationLat = 37.42,
             locationLon = -122.08,
-            fetchedAt = 1000L
+            fetchedAt = yesterday.minusDays(1).atTime(20, 0).toMs(),
+            lastConfirmedAt = yesterday.atTime(8, 0).toMs(),
         )
 
         val partialForecast = ForecastEntity(
@@ -100,7 +101,8 @@ class NwsHistoryIntegrationTest {
             source = WeatherSource.NWS.id,
             locationLat = 37.42,
             locationLon = -122.08,
-            fetchedAt = 2000L
+            fetchedAt = yesterday.atTime(14, 0).toMs(),
+            lastConfirmedAt = yesterday.atTime(14, 0).toMs(),
         )
 
         val days = DailyViewLogic.prepareGraphDays(

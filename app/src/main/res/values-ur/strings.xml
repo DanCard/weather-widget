@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">زیادہ سے زیادہ درجہ حرارت</string>
     <string name="forecast_comparison_low_temp_title">کم سے کم درجہ حرارت</string>
+    <string name="forecast_comparison_today_cutoff_warning">پیش گوئی کے درجہ حرارت آج کے بار سے مماثل نہ ہو سکتے ہیں کیونکہ عام انتہائی اوقات کے قریب اپ ڈیٹس (زیادہ سے زیادہ %1$s / کم سے کم %2$s کے بعد) نظر انداز کر دیے جاتے ہیں۔</string>
     <string name="legend_location_actual">مقام کا اصل</string>
     <string name="evolution_api_actual_format">API اصل: %1$s</string>
     <string name="evolution_location_actual_format">مقام کا اصل: %1$s</string>

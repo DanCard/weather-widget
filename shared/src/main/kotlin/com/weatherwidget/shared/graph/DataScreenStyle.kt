@@ -18,4 +18,7 @@ object DataScreenStyle {
     /** The navy pill behind the API source button; its text is [ACCENT]. */
     const val SOURCE_BUTTON_FILL = "#0D2B45"
     const val DIVIDER = "#222226"
+
+    /** Warm amber warning notice text (e.g. today's cutoff warning in Forecast Comparison). */
+    const val WARNING_TEXT = "#FFB340"
 }

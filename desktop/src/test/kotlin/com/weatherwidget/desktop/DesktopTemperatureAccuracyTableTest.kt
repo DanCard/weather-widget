@@ -86,4 +86,32 @@ class DesktopTemperatureAccuracyTableTest {
 
         rule.onNodeWithTag("temp_accuracy_empty").assertIsDisplayed()
     }
+
+    @Test
+    fun `today cutoff warning banner shows for today and hides for past and future days`() {
+        val today = java.time.LocalDate.of(2026, 12, 10)
+        var targetDate = today
+        rule.setContent {
+            MaterialTheme(colorScheme = WeatherDarkColorScheme, typography = WeatherTypography) {
+                TodayCutoffWarningBanner(targetDate = targetDate, today = today, use24HourClock = false)
+            }
+        }
+
+        rule.onNodeWithTag("today_cutoff_warning")
+            .assertIsDisplayed()
+            .assertTextContains("Today bar", substring = true)
+            .assertTextContains("9am high / 12am low", substring = true)
+    }
+
+    @Test
+    fun `today cutoff warning banner does not render for yesterday`() {
+        val today = java.time.LocalDate.of(2026, 12, 10)
+        rule.setContent {
+            MaterialTheme(colorScheme = WeatherDarkColorScheme, typography = WeatherTypography) {
+                TodayCutoffWarningBanner(targetDate = today.minusDays(1), today = today, use24HourClock = false)
+            }
+        }
+
+        rule.onNodeWithTag("today_cutoff_warning").assertDoesNotExist()
+    }
 }

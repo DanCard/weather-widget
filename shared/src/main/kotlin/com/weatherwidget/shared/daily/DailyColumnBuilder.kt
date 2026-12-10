@@ -326,15 +326,28 @@ object DailyColumnBuilder {
                     Instant.ofEpochMilli(it.dateTime).atZone(zone).toLocalDate() == date &&
                         (it.source == null || it.source == pastSourceId)
                 }
+                val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone)
+                val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
+                val highExtremeLimit = actual?.computedHighAt
+                    ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
+                        date, com.weatherwidget.shared.util.SameDayExtremeCutoff.HIGH_CUTOFF, zone,
+                    )
+                val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone)
+                val lowExtremeLimit = actual?.computedLowAt
+                    ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
+                        date, com.weatherwidget.shared.util.SameDayExtremeCutoff.LOW_CUTOFF, zone,
+                    )
                 val overlay = PastDayForecastOverlay.resolve(
                     frozenHigh = actual?.forecastHighTemp,
                     frozenLow = actual?.forecastLowTemp,
                     candidates = snapshots +
                         listOfNotNull(
                             forecast?.let {
+                                val fAt = it.fetchedAt ?: Long.MAX_VALUE
                                 DailyForecastSnapshot(
                                     date = it.date, highTemp = it.highTemp, lowTemp = it.lowTemp,
-                                    condition = it.condition, fetchedAt = Long.MAX_VALUE,
+                                    condition = it.condition, fetchedAt = fAt,
+                                    lastConfirmedAt = it.lastConfirmedAt ?: fAt,
                                 )
                             },
                         ),
@@ -347,6 +360,11 @@ object DailyColumnBuilder {
                         dayHourly, { it.dateTime }, { it.fetchedAt }, { it.temperature },
                     ),
                     hourlyHindcastTemps = dayHourly.map { it.temperature },
+                    highCutoffMs = highCutoff,
+                    lowCutoffMs = lowCutoff,
+                    highExtremeLimitMs = highExtremeLimit,
+                    lowExtremeLimitMs = lowExtremeLimit,
+                    lastConfirmedAt = { it.lastConfirmedAt },
                 )
                 forecastHigh = overlay?.high
                 forecastLow = overlay?.low

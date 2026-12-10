@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Temperatura massima</string>
     <string name="forecast_comparison_low_temp_title">Temperatura minima</string>
+    <string name="forecast_comparison_today_cutoff_warning">Le temperature previste potrebbero non corrispondere alla barra di Oggi perché gli aggiornamenti vicini alle ore estreme tipiche (dopo %1$s massima / %2$s minima) vengono ignorati.</string>
     <string name="legend_location_actual">Reale della località</string>
     <string name="evolution_api_actual_format">Reale API: %1$s</string>
     <string name="evolution_location_actual_format">Reale della località: %1$s</string>

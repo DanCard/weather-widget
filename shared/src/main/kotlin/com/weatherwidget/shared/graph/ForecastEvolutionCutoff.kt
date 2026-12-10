@@ -2,21 +2,20 @@ package com.weatherwidget.shared.graph
 
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.EvolutionPoint
+import com.weatherwidget.shared.stats.AccuracyBreakdown
 import com.weatherwidget.shared.util.DailyHistoryFreeze
-import com.weatherwidget.shared.util.SameDayExtremeCutoff
 import java.time.LocalDate
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 
 /**
- * The "Forecast Comparison" graphs show forecasts only: a high fetched after the high was reached
- * (or a low after the low) is a hindcast and is removed (user, 2026-10-09: "remove them entirely").
- * Same rule as the past-day overlay ([com.weatherwidget.shared.actuals.ForecastOverlaySettle]).
+ * The "Forecast Comparison" graphs show honest forecasts only: temperature points fetched after
+ * the 6-hour-prior cutoffs ([AccuracyBreakdown.HIGH_CUTOFF] = 09:00 local,
+ * [AccuracyBreakdown.LOW_CUTOFF] = 00:00 local) — or after the extreme was reached if earlier —
+ * are dropped per side on **both past days and today** (user, 2026-12-10;
+ * plans/261210-6h-prior-historical-forecasts.md).
  *
- * The fixed [SameDayExtremeCutoff] times always apply as well: after 16:00 the writer stores a copy
- * of the last pre-cutoff high, which would otherwise be drawn again at the later fetch time; a low
- * fetched after 06:00 is written as sent but is past the night's low, so it is trimmed as a hindcast.
- * See plans/261009-forecast-history-drops-hindcast-points.md.
+ * Day/night rain-chance points keep their existing [DailyHistoryFreeze] windows.
  */
 object ForecastEvolutionCutoff {
     /** One stored forecast row for the target day, as both platforms' DAOs return it. */
@@ -99,9 +98,9 @@ object ForecastEvolutionCutoff {
     private const val MS_PER_DAY = 24L * 60L * 60L * 1000L
 
     /**
-     * [points] with each side nulled when fetched after its cutoff; points left with neither side
-     * are dropped. [highReachedAt]/[lowReachedAt] are `daily_history.computedHighAt/LowAt` for the
-     * same source and day, null when unknown (today, or no actuals).
+     * [points] with each side nulled when fetched after its 6-hour-prior cutoff (09:00 high /
+     * 00:00 low) or after [highReachedAt]/[lowReachedAt] if earlier; points left with neither
+     * temperature nor rain side are dropped.
      */
     fun apply(
         points: List<EvolutionPoint>,
@@ -110,11 +109,11 @@ object ForecastEvolutionCutoff {
         lowReachedAt: Long?,
         zone: ZoneId = ZoneId.systemDefault(),
     ): List<EvolutionPoint> {
-        val fixedHigh = targetDate.atTime(SameDayExtremeCutoff.HIGH_CUTOFF).atZone(zone).toInstant().toEpochMilli()
-        val fixedLow = targetDate.atTime(SameDayExtremeCutoff.LOW_CUTOFF).atZone(zone).toInstant().toEpochMilli()
+        val fixedHigh = AccuracyBreakdown.highCutoffMs(targetDate, zone)
+        val fixedLow = AccuracyBreakdown.lowCutoffMs(targetDate, zone)
 
         fun isForecast(fetchedAt: Long, fixedMs: Long, reachedAt: Long?) =
-            fetchedAt < fixedMs && (reachedAt == null || fetchedAt <= reachedAt)
+            fetchedAt <= fixedMs && (reachedAt == null || fetchedAt <= reachedAt)
 
         return points.mapNotNull { p ->
             val high = p.highTemp.takeIf { isForecast(p.fetchedAt, fixedHigh, highReachedAt) }

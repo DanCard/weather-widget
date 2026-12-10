@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">En yüksek sıcaklık</string>
     <string name="forecast_comparison_low_temp_title">En düşük sıcaklık</string>
+    <string name="forecast_comparison_today_cutoff_warning">Tipik en yüksek/en düşük saatlere yakın güncellemeler (en yüksek %1$s / en düşük %2$s sonrası) yoksayıldığı için tahmin sıcaklıkları Bugün çubuğuyla eşleşmeyebilir.</string>
     <string name="legend_location_actual">Konum gerçek</string>
     <string name="evolution_api_actual_format">API gerçek: %1$s</string>
     <string name="evolution_location_actual_format">Konum gerçek: %1$s</string>

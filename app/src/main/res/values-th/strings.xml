@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">อุณหภูมิสูงสุด</string>
     <string name="forecast_comparison_low_temp_title">อุณหภูมิต่ำสุด</string>
+    <string name="forecast_comparison_today_cutoff_warning">อุณหภูมิพยากรณ์อาจไม่ตรงกับแถบวันนี้ เนื่องจากระบบละเว้นการอัปเดตใกล้ช่วงเวลาสูงสุด/ต่ำสุดตามปกติ (หลัง %1$s สูงสุด / %2$s ต่ำสุด)</string>
     <string name="legend_location_actual">ค่าจริงของตำแหน่ง</string>
     <string name="evolution_api_actual_format">ค่าจริงจาก API: %1$s</string>
     <string name="evolution_location_actual_format">ค่าจริงของตำแหน่ง: %1$s</string>

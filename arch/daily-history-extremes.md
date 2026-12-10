@@ -133,16 +133,33 @@ METAR is an actuals feed, not a user-selectable forecast provider.
 
 `DailyHistoryRun` owns cross-platform history maintenance:
 
-- After a fetch, it performs the small time-sensitive rain-chance freeze and ensures yesterday's
-  forecast-only history row exists.
+- After a fetch, it performs the small time-sensitive rain-chance freeze, ensures yesterday's
+  forecast-only history row exists, and settles yesterday's forecast overlay to the 6-hour-prior
+  cutoff so yesterday flips off today's live forecast right after midnight without waiting for
+  charging upkeep.
 - Broader month-wide maintenance runs only when due on a charger. It creates missing forecast-only
-  rows, performs gated backfills, settles past forecast overlays, and freezes prior-day forecasts.
+  rows, performs gated backfills, settles past forecast overlays (both actuals-backed and
+  forecast-only rows), and freezes prior-day forecasts.
 - Field-specific host writes protect independent actual and forecast columns from being clobbered by
   an unrelated maintenance pass.
 
 `DailyHistoryFreeze`, `ForecastOverlaySettle`, and `PriorDayForecast` define which forecast values
 are frozen. A display-only hindcast or hourly-range fallback is not rewritten into history as though
-it had been captured before the day occurred.
+it had been captured before the day occurred. For past days (`date < today`), `ForecastOverlaySettle`
+(and the live unfrozen fallback in `PastDayForecastOverlay`) settles the right (yellow) bar to the
+same 6-hour-prior cutoffs as `AccuracyBreakdown` (**09:00** local for high, capped at
+`computedHighAt` on rare early-morning highs; **00:00** local for low): it keeps the newest usable
+pre-cutoff fetch when confirmed within **8 h** of the cutoff (`ForecastOverlaySettle.MAX_PRIOR_AGE_MS`,
+matching `HindcastGuard.hourlyMaxPriorAgeMs`), otherwise falls back to the earliest pre-extreme fetch
+after the cutoff (or the stale pre-cutoff fetch rather than a post-extreme hindcast). Today's live
+yellow bar remains up-to-the-minute via `SameDayExtremeCutoff` (`plans/261210-6h-prior-historical-forecasts.md`).
+
+`ForecastEvolutionCutoff` applies the same **09:00** (high) and **00:00** (low) cutoffs to the
+Forecast Comparison temperature evolution graphs on **both past days and today** (rain chance curves
+keep their `DailyHistoryFreeze` windows). When viewing today, Forecast Comparison displays a warning
+banner (`ForecastComparisonViewLogic.shouldShowTodayCutoffWarning`, styled with
+`DataScreenStyle.WARNING_TEXT`) explaining that forecast temperatures may not match the Today bar
+because updates after the 6h-prior cutoffs are ignored.
 
 ## Accuracy baselines and temperature accuracy
 

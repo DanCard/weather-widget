@@ -466,6 +466,8 @@ private fun Content(
     }
     Spacer(Modifier.height(8.dp))
 
+    TodayCutoffWarningBanner(targetDate = targetDate)
+
     if (!hasPoints) {
         Text("No forecast snapshots for ${source.displayName} on this day.", color = ObsStyle.textSecondary, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
@@ -599,6 +601,25 @@ private fun LegendLine(color: Color, label: String, dashed: Boolean) {
         Spacer(Modifier.width(4.dp))
         Text(label, fontSize = 11.sp, color = color)
     }
+}
+
+@Composable
+internal fun TodayCutoffWarningBanner(
+    targetDate: LocalDate,
+    today: LocalDate = LocalDate.now(),
+    use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+) {
+    if (!ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(targetDate, today)) return
+    val (highCutoffLabel, lowCutoffLabel) = com.weatherwidget.shared.stats.TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
+    DataCard(Modifier.fillMaxWidth()) {
+        Text(
+            "Forecast temperatures may not match the Today bar because updates near the typical extreme hours (after $highCutoffLabel high / $lowCutoffLabel low) are ignored.",
+            color = parseHexColor(DataScreenStyle.WARNING_TEXT),
+            fontSize = 12.sp,
+            modifier = Modifier.padding(10.dp).testTag("today_cutoff_warning"),
+        )
+    }
+    Spacer(Modifier.height(8.dp))
 }
 
 @Composable

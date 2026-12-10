@@ -633,13 +633,16 @@ a substitute for the runtime receiver.
 ## Started hours and stale forecasts
 
 An hour that has not started shows the newest fetch. A started hour (`SettledForecastPick`, `:shared`)
-keeps the last forecast made at or before it, unless that forecast is missing or older than the
-hourly hindcast guard (`HindcastGuard.hourlyMaxPriorAgeMs`, 8 h: the daily guard's 6 h plus
-`HOURLY_EXTRA_PRIOR_AGE_HOURS`, so a fetch the 06:00 daily low keeps also holds a 07:00–08:00 low);
-then the **first** fetch after the hour starts stands in, and later hindcasts do not move it. With
-only a stale prior and nothing after, the stale prior stays. Both ages are fixed (the temporary
-Settings → Experimental slider was removed 2026-12-10). Rain chance and rain amount are stricter: a started hour keeps any pre-hour forecast,
-however old, and takes a hindcast only when none exists. The stitched row records that fetch in
+uses `cutoffMs = hourMs - leadMs` with `leadMs = 0` on today's started hours and `leadMs = 6 h`
+(`SettledForecastPick.HISTORICAL_LEAD_MS`) on historical days (`date < today`, resolved in
+`HourlyForecastStitcher`; `plans/261210-6h-prior-historical-forecasts.md`). It keeps the last
+forecast made at or before `cutoffMs`, unless that forecast is missing or older than the hourly
+hindcast guard (`HindcastGuard.hourlyMaxPriorAgeMs`, 8 h before `cutoffMs`); then the **earliest**
+fetch after `cutoffMs` stands in, and later fetches do not move it. With only a stale prior and
+nothing after, the stale prior stays. Both ages are fixed (the temporary Settings → Experimental
+slider was removed 2026-12-10). Rain chance and rain amount are stricter: a started hour keeps any
+pre-cutoff forecast, however old, and takes a later fetch only when none exists. The stitched row
+records that fetch in
 `precipFetchedAt` (and that row's `confirmedAt` as `precipConfirmedAt`), and the rain graphs dim by it. Archived `forecastPrecipAmountMm` is the 00–24 sum
 of the stitched hours ([plan](../plans/261113-rain-no-hindcast-any-prior.md)). A device that slept
 keeps its old rain prior, so devices can disagree there.

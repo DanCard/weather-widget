@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Suhu tertinggi</string>
     <string name="forecast_comparison_low_temp_title">Suhu terendah</string>
+    <string name="forecast_comparison_today_cutoff_warning">Suhu prakiraan mungkin tidak sesuai dengan bilah Hari Ini karena pembaruan mendekati jam ekstrem biasanya (setelah %1$s tertinggi / %2$s terendah) diabaikan.</string>
     <string name="legend_location_actual">Aktual lokasi</string>
     <string name="evolution_api_actual_format">Aktual API: %1$s</string>
     <string name="evolution_location_actual_format">Aktual lokasi: %1$s</string>

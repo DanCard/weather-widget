@@ -284,20 +284,20 @@ object DailyHistoryMaintenance {
     data class SettlePlan(val rows: List<DailyHistory>, val logs: List<String>)
 
     /**
-     * Settles every past row's forecast overlay to the last forecast fetched before each extreme
-     * happened ([ForecastOverlaySettle]). Runs after every fetch over the forecast rows the platform
-     * already loads for [planForecastOnlyRows] (31 days), which also re-settles the retained past;
-     * idempotent, and re-settles if late observations move an extreme's time.
+     * Settles every past row's forecast overlay to the 6-hour-prior forecast (with 8 h staleness
+     * fallback, [ForecastOverlaySettle]). Idempotent; runs for yesterday in `afterFetch` and across
+     * the 31-day window during charging upkeep.
      */
     fun planSettledForecastOverlays(
         forecastRows: List<ForecastHistoryRow>,
         existing: List<DailyHistory>,
         todayMs: Long,
+        zoneId: ZoneId = ZoneId.systemDefault(),
     ): SettlePlan {
         val rows = mutableListOf<DailyHistory>()
         val logs = mutableListOf<String>()
         existing.forEach { history ->
-            val settled = ForecastOverlaySettle.settle(history, forecastRows, todayMs) ?: return@forEach
+            val settled = ForecastOverlaySettle.settle(history, forecastRows, todayMs, zoneId) ?: return@forEach
             rows += settled.row
             logs += "date=${LocalDate.ofEpochDay(history.date / 86_400_000L)} src=${history.source} " +
                 "high=${history.forecastHighTemp}->${settled.row.forecastHighTemp} " +

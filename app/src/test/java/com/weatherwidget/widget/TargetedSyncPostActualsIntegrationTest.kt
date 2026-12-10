@@ -115,6 +115,7 @@ class TargetedSyncPostActualsIntegrationTest {
         ActiveLocationResolver.persist(context, lat, lon)
         WidgetTargetedSync.run.resetForTesting()
         WidgetBackfillDeferral.policy.resetForTesting()
+        WidgetTimedRepaintGate.gate.resetForTesting()
         workManager().cancelUniqueWork(WidgetWorkScheduler.WORK_NAME_POST_SYNC_ACTUALS).result.get()
         workManager().pruneWork().result.get()
 
@@ -154,6 +155,7 @@ class TargetedSyncPostActualsIntegrationTest {
     fun tearDown() {
         workManager().cancelUniqueWork(WidgetWorkScheduler.WORK_NAME_POST_SYNC_ACTUALS).result.get()
         WidgetTargetedSync.run.resetForTesting()
+        WidgetTimedRepaintGate.gate.resetForTesting()
         WeatherDatabase.resetInstanceForTesting()
     }
 

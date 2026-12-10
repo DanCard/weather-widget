@@ -2,6 +2,8 @@ package com.weatherwidget.data.model
 
 import com.weatherwidget.data.local.LocationMatch
 import com.weatherwidget.shared.graph.PriorDayCloudForecast
+import java.time.Instant
+import java.time.ZoneId
 
 /**
  * Reduces every fetch's rows in `hourly_forecasts` to one forecast per hour, shared by Android
@@ -99,15 +101,23 @@ object HourlyForecastStitcher {
         centerLat: Double,
         centerLon: Double,
         nowMs: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): List<HourlyForecast> {
+        val todayStartMs = Instant.ofEpochMilli(nowMs)
+            .atZone(zone)
+            .toLocalDate()
+            .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
         val byTime = groupSameSite(rows.withoutSyntheticSources(), centerLat, centerLon)
         return byTime.keys.sorted().mapNotNull { time ->
             val hourRows = byTime.getValue(time)
-            val backfillPool = SettledForecastPick.backfillOrder(hourRows, hourMs = time, nowMs = nowMs)
+            val leadMs = if (time < todayStartMs) SettledForecastPick.HISTORICAL_LEAD_MS else 0L
+            val backfillPool = SettledForecastPick.backfillOrder(hourRows, hourMs = time, nowMs = nowMs, leadMs = leadMs)
             val base = backfillPool.firstOrNull() ?: return@mapNotNull null
-            // Rain keeps any pre-hour forecast, however old (plans/261113-rain-no-hindcast-any-prior.md).
+            // Rain keeps any pre-cutoff forecast, however old (plans/261113-rain-no-hindcast-any-prior.md).
             val rainPool = SettledForecastPick.backfillOrder(
-                hourRows, time, nowMs, maxPriorAgeMs = RAIN_MAX_PRIOR_AGE_MS,
+                hourRows, time, nowMs, maxPriorAgeMs = RAIN_MAX_PRIOR_AGE_MS, leadMs = leadMs,
             ) { it.madeAt }
             val rainChanceRow = rainPool.firstOrNull { it.precipProbability != null }
             val rainAmountRow = rainPool.firstOrNull { it.precipAmountMm != null }
@@ -140,9 +150,10 @@ object HourlyForecastStitcher {
         centerLat: Double,
         centerLon: Double,
         nowMs: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
     ): List<HourlyForecast> =
         rows.withoutSyntheticSources().groupBy { it.source }.values
-            .flatMap { sourceRows -> stitch(sourceRows, centerLat, centerLon, nowMs) }
+            .flatMap { sourceRows -> stitch(sourceRows, centerLat, centerLon, nowMs, zone) }
             .sortedBy { it.dateTime }
 
     private fun groupSameSite(

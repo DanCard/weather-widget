@@ -148,13 +148,18 @@ object HistorySnapshotRetention {
     private data class GroupKey(val source: String, val dateTime: Long, val lat: Double, val lon: Double)
 
     /**
-     * Newest, newest made at-or-before [hour], and earliest made after it: every head
-     * [SettledForecastPick] can choose. "Made" = [Row.madeAt] (issuance when known), as the pick compares.
+     * Newest, newest made at-or-before [hour], earliest made after it, and the same pair at
+     * `hour - 6h` ([SettledForecastPick.HISTORICAL_LEAD_MS]): every head [SettledForecastPick] can
+     * choose on today (`leadMs = 0`) and on historical days (`leadMs = 6h`). "Made" = [Row.madeAt]
+     * (issuance when known), as the pick compares.
      */
     private fun keepSettledCandidates(rows: List<Row>, hour: Long, into: MutableSet<Key>) {
         keepMax(rows, into) { it.madeAt }
         keepMax(rows.filter { it.madeAt <= hour }, into) { it.madeAt }
         keepMax(rows.filter { it.madeAt > hour }, into) { -it.madeAt }
+        val historicalCutoff = hour - SettledForecastPick.HISTORICAL_LEAD_MS
+        keepMax(rows.filter { it.madeAt <= historicalCutoff }, into) { it.madeAt }
+        keepMax(rows.filter { it.madeAt > historicalCutoff }, into) { -it.madeAt }
     }
 
     private inline fun keepMax(rows: List<Row>, into: MutableSet<Key>, selector: (Row) -> Long) {

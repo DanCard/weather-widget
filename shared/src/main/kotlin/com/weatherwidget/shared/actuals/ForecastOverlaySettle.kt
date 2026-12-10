@@ -2,22 +2,28 @@ package com.weatherwidget.shared.actuals
 
 import com.weatherwidget.data.local.LocationMatch
 import com.weatherwidget.data.model.DailyHistory
+import com.weatherwidget.data.model.HindcastGuard
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.stats.AccuracyBreakdown
+import com.weatherwidget.shared.util.SameDayExtremeCutoff
+import java.time.LocalDate
+import java.time.ZoneId
 
 /**
- * A past day's forecast overlay (the yellow bar) is the last forecast fetched **before the thing it
- * predicts happened**: the forecast high is the newest valid forecast fetched at or before the time
- * the actual high was reached, and the forecast low likewise for the low.
+ * A past day's forecast overlay (the right/yellow bar of the triple bar) is the last forecast
+ * fetched at least 6 hours before the typical extreme — matching [AccuracyBreakdown]:
+ * - **high:** newest valid forecast fetched at or before **09:00** local (6 h before 15:00), capped
+ *   at `computedHighAt` if an early-morning high happened before 09:00;
+ * - **low:** newest valid forecast fetched at or before **00:00** local (6 h before 06:00).
  *
- * User's rule, 2026-10-04: "I find it useful when forecast is updated, even an hour before the high
- * is reached. I don't find it useful when it is updated after." Fetches after an extreme are
- * hindcasts — Open-Meteo documents its past hours as "stitching the first hours of each successive
- * model run … initialised from real measurements", with nothing in the response to mark them.
+ * If the newest pre-cutoff forecast is missing or stale (last confirmed more than [MAX_PRIOR_AGE_MS]
+ * = 8 h before the cutoff), the **earliest** valid pre-extreme forecast after the cutoff stands in
+ * instead; if none exists, the stale pre-cutoff forecast stands rather than a post-extreme hindcast.
  *
  * The two values may come from different fetches; that is the rule, not a mixing defect. Today is
- * not settled (whether its high has happened is only known afterwards); the live freeze in
- * [DailyHistoryMaintenance.planSnapshotDisplayedRainChance] keeps it current until the day is over.
- * See plans/261004-forecast-overlay-frozen-at-extreme-time.md.
+ * not settled (today's bar stays up-to-the-minute via [SameDayExtremeCutoff]); the live freeze in
+ * [DailyHistoryMaintenance.planSnapshotDisplayedRainChance] keeps it current until midnight.
+ * See plans/261210-6h-prior-historical-forecasts.md.
  */
 object ForecastOverlaySettle {
     /**
@@ -26,6 +32,13 @@ object ForecastOverlaySettle {
      * effectively peaked.
      */
     const val EXTREME_REACHED_TOLERANCE_F = 0.5f
+
+    /**
+     * Maximum age before the 6 h cutoff (by `lastConfirmedAt`, clamped at the cutoff) before a
+     * pre-cutoff forecast is considered stale and yields to the earliest post-cutoff pre-extreme
+     * forecast. Matches [HindcastGuard.hourlyMaxPriorAgeMs] (8 h).
+     */
+    const val MAX_PRIOR_AGE_MS: Long = HindcastGuard.hourlyMaxPriorAgeMs
 
     /** Epoch ms of the first point within [EXTREME_REACHED_TOLERANCE_F] of [target]; null if none. */
     fun <T> firstReachedAt(
@@ -59,15 +72,43 @@ object ForecastOverlaySettle {
     )
 
     /**
+     * Picks one side for [cutoffMs] with the 8-hour staleness rule and [extremeLimitMs] ceiling:
+     * 1. newest row with `fetchedAt <= cutoffMs`, if confirmed within [maxPriorAgeMs] of [cutoffMs];
+     * 2. else earliest row with `fetchedAt` in `(cutoffMs, extremeLimitMs]`;
+     * 3. else the stale pre-cutoff row (never a post-extreme hindcast).
+     */
+    internal fun <T> pickSide(
+        usableRows: List<T>,
+        cutoffMs: Long,
+        extremeLimitMs: Long,
+        fetchedAt: (T) -> Long,
+        lastConfirmedAt: (T) -> Long = fetchedAt,
+        maxPriorAgeMs: Long = MAX_PRIOR_AGE_MS,
+    ): T? {
+        val bestPre = usableRows.filter { fetchedAt(it) <= cutoffMs }.maxByOrNull(fetchedAt)
+        val preAgeMs = bestPre?.let {
+            val confirmed = minOf(maxOf(lastConfirmedAt(it), fetchedAt(it)), cutoffMs)
+            cutoffMs - confirmed
+        }
+        if (bestPre != null && preAgeMs != null && preAgeMs <= maxPriorAgeMs) {
+            return bestPre
+        }
+        val earliestAfter = usableRows
+            .filter { val t = fetchedAt(it); t > cutoffMs && t <= extremeLimitMs }
+            .minByOrNull(fetchedAt)
+        return earliestAfter ?: bestPre
+    }
+
+    /**
      * The settled overlay for one past [history] row, or null when nothing changes. Only forecasts
-     * for the same date, source and site are candidates. A side with no known extreme time, or no
-     * usable forecast fetched before it (e.g. the site was first fetched after the high), keeps its
-     * existing value — a frozen value is never erased.
+     * for the same date, source and site are candidates. A side with no qualifying forecast keeps
+     * its existing value — a frozen value is never erased.
      */
     fun settle(
         history: DailyHistory,
         forecasts: List<DailyHistoryMaintenance.ForecastHistoryRow>,
         todayMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): Settled? {
         if (history.date >= todayMs) return null
         val candidates = forecasts.filter {
@@ -77,13 +118,30 @@ object ForecastOverlaySettle {
         }
         if (candidates.isEmpty()) return null
 
-        fun pick(at: Long?, valueOf: (DailyHistoryMaintenance.ForecastHistoryRow) -> Float?) =
-            at?.let { t ->
-                candidates.filter { it.fetchedAt <= t && usable(it, valueOf(it)) }.maxByOrNull { it.fetchedAt }
-            }
+        val date = LocalDate.ofEpochDay(history.date / AccuracyBreakdown.MS_IN_A_DAY)
+        val baseHighCutoff = AccuracyBreakdown.highCutoffMs(date, zone)
+        val highCutoff = history.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
+        val highExtremeLimit = history.computedHighAt
+            ?: SameDayExtremeCutoff.cutoffMs(date, SameDayExtremeCutoff.HIGH_CUTOFF, zone)
 
-        val highRow = pick(history.computedHighAt) { it.highTemp }
-        val lowRow = pick(history.computedLowAt) { it.lowTemp }
+        val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone)
+        val lowExtremeLimit = history.computedLowAt
+            ?: SameDayExtremeCutoff.cutoffMs(date, SameDayExtremeCutoff.LOW_CUTOFF, zone)
+
+        val highRow = pickSide(
+            usableRows = candidates.filter { usable(it, it.highTemp) },
+            cutoffMs = highCutoff,
+            extremeLimitMs = highExtremeLimit,
+            fetchedAt = { it.fetchedAt },
+            lastConfirmedAt = { it.lastConfirmedAt },
+        )
+        val lowRow = pickSide(
+            usableRows = candidates.filter { usable(it, it.lowTemp) },
+            cutoffMs = lowCutoff,
+            extremeLimitMs = lowExtremeLimit,
+            fetchedAt = { it.fetchedAt },
+            lastConfirmedAt = { it.lastConfirmedAt },
+        )
         val updated = history.copy(
             forecastHighTemp = highRow?.highTemp ?: history.forecastHighTemp,
             forecastLowTemp = lowRow?.lowTemp ?: history.forecastLowTemp,

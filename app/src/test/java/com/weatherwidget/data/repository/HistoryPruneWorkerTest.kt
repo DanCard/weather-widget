@@ -52,7 +52,7 @@ class HistoryPruneWorkerTest : RobolectricTest() {
 
         assertEquals(ListenableWorker.Result.success(), result)
         val left = dao.getAllInDateTimeRange(Long.MIN_VALUE, Long.MAX_VALUE)
-        assertTrue("30 copies with no fields -> at most newest + prior-day survive: ${left.size}", left.size in 1..3)
+        assertTrue("30 copies with no fields -> only what readers need survive: ${left.size}", left.size in 1..5)
         val recorded = SharedPreferencesUtil.getPrefs(context, "weather_prefs")
             .getLong("history_prune_last_completed_start_ms", 0L)
         assertTrue(recorded >= before)

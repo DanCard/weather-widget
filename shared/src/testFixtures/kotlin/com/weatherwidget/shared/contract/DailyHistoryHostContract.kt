@@ -149,6 +149,36 @@ abstract class DailyHistoryHostContract {
         assertUntouched(row, overlay = true, prior = false)
     }
 
+    @Test
+    fun `afterFetch settles yesterday's forecast overlay to 6h-prior immediately`() = runBlocking {
+        val zone = ZoneOffset.UTC
+        val yesterdayDate = LocalDate.of(2030, 1, 10)
+        val todayDate = yesterdayDate.plusDays(1)
+        val yMs = yesterdayDate.toEpochDay() * DAY
+        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        // Forecast-only row (null computedHighAt/LowAt) starting with evening cheating values.
+        host.insertDailyHistory(
+            listOf(
+                DailyHistory(
+                    date = yMs, source = "NWS", locationLat = LAT, locationLon = LON,
+                    computedHighTemp = null, computedLowTemp = null, condition = "Clear", updatedAt = 1L,
+                    forecastHighTemp = 77f, forecastLowTemp = 57f,
+                ),
+            ),
+        )
+        // Prior evening low (<= 00:00), morning high (<= 09:00), and post-cutoff cheating update (12:00).
+        seed.forecast(fc(yMs, high = 71f, fetchedAt = at(yesterdayDate.minusDays(1), 22, 0)).copy(lowTemp = 51f), dateOfPrediction = yMs - DAY)
+        seed.forecast(fc(yMs, high = 73f, fetchedAt = at(yesterdayDate, 8, 30)).copy(lowTemp = 53f), dateOfPrediction = yMs)
+        seed.forecast(fc(yMs, high = 77f, fetchedAt = at(yesterdayDate, 12, 0)).copy(lowTemp = 57f), dateOfPrediction = yMs)
+
+        DailyHistoryRun(host) { zone }.afterFetch(LAT, LON, nowMs = at(todayDate, 1, 0))
+
+        val settled = host.dailyHistory(yMs, yMs, LAT, LON).single()
+        assertEquals(73f, settled.forecastHighTemp)
+        assertEquals(51f, settled.forecastLowTemp)
+    }
+
     private fun assertUntouched(row: DailyHistory, overlay: Boolean, prior: Boolean) {
         val before = full()
         assertEquals(before.computedHighTemp, row.computedHighTemp)

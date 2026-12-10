@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Максимальная температура</string>
     <string name="forecast_comparison_low_temp_title">Минимальная температура</string>
+    <string name="forecast_comparison_today_cutoff_warning">Прогнозные температуры могут не совпадать со столбцом «Сегодня», так как обновления вблизи обычных часов экстремумов (после %1$s макс. / %2$s мин.) игнорируются.</string>
     <string name="legend_location_actual">Факт по месту</string>
     <string name="evolution_api_actual_format">Факт API: %1$s</string>
     <string name="evolution_location_actual_format">Факт по месту: %1$s</string>

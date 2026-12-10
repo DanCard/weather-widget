@@ -401,6 +401,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">High Temperature</string>
     <string name="forecast_comparison_low_temp_title">Low Temperature</string>
+    <string name="forecast_comparison_today_cutoff_warning">Forecast temperatures may not match the Today bar because updates near the typical extreme hours (after %1$s high / %2$s low) are ignored.</string>
     <string name="legend_location_actual">Location actual</string>
     <string name="evolution_api_actual_format">API actual: %1$s</string>
     <string name="evolution_location_actual_format">Location actual: %1$s</string>

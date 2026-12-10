@@ -71,8 +71,11 @@ class DesktopSettleForecastOverlayTest {
     }
 
     @Test
-    fun `repository settles a past day to the fetches before its extremes`() {
-        insertFetch(at(4, 48), 90.0f, 58.3f)
+    fun `repository settles a past day to the 6h-prior fetches (09_00 high, 00_00 low)`() {
+        val dayBefore = yesterday.minusDays(1)
+        val preMidnight = dayBefore.atTime(21, 30).atZone(zone).toInstant().toEpochMilli()
+        insertFetch(preMidnight, 89.5f, 59.1f)
+        insertFetch(at(8, 15), 90.0f, 58.3f)
         insertFetch(at(15, 47), 88.9f, 58.1f)
         insertFetch(at(22, 25), 89.0f, 58.0f)
         dao.upsertDailyHistory(listOf(pastRow()))
@@ -80,8 +83,8 @@ class DesktopSettleForecastOverlayTest {
 
         runBlocking { repository.settlePastForecastOverlays(System.currentTimeMillis()) }
         val stored = dao.getExtremesInRange(dateMs, dateMs, lat, lon).single()
-        assertEquals(88.9f, stored.forecastHighTemp)
-        assertEquals(58.3f, stored.forecastLowTemp)
+        assertEquals(90.0f, stored.forecastHighTemp)
+        assertEquals(59.1f, stored.forecastLowTemp)
         assertTrue(dao.getRecentLogsByTags(listOf("FORECAST_OVERLAY_SETTLED"), limit = 5).isNotEmpty())
     }
 

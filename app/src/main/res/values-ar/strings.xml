@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">درجة الحرارة العظمى</string>
     <string name="forecast_comparison_low_temp_title">درجة الحرارة الصغرى</string>
+    <string name="forecast_comparison_today_cutoff_warning">قد لا تطابق درجات الحرارة المتوقعة شريط اليوم لأن التحديثات القريبة من ساعات الذروة المعتادة (بعد %1$s للعظمى / %2$s للصغرى) يتم تجاهلها.</string>
     <string name="legend_location_actual">فعلي الموقع</string>
     <string name="evolution_api_actual_format">فعلي الواجهة: %1$s</string>
     <string name="evolution_location_actual_format">فعلي الموقع: %1$s</string>

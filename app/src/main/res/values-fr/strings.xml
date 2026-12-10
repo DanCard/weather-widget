@@ -351,6 +351,7 @@
 
     <string name="forecast_comparison_high_temp_title">Température maximale</string>
     <string name="forecast_comparison_low_temp_title">Température minimale</string>
+    <string name="forecast_comparison_today_cutoff_warning">Les températures prévues peuvent ne pas correspondre à la barre d\'aujourd\'hui car les mises à jour proches des heures extrêmes habituelles (après %1$s max / %2$s min) sont ignorées.</string>
     <string name="legend_location_actual">Réel du lieu</string>
     <string name="evolution_api_actual_format">Réel API : %1$s</string>
     <string name="evolution_location_actual_format">Réel du lieu : %1$s</string>

@@ -4,6 +4,8 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.ForecastEvolutionGeometry.EvolutionPoint
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 import java.time.LocalDate
@@ -32,62 +34,75 @@ class ForecastEvolutionCutoffTest {
     private fun apply(points: List<EvolutionPoint>, highAt: Long?, lowAt: Long?) =
         ForecastEvolutionCutoff.apply(points, oct8, highAt, lowAt, zone)
 
-    /** Fold 4, Oct 8, Open-Meteo: high reached 14:15, low 06:55. */
+    /** Fold 4, Oct 8, Open-Meteo: high cut off at 09:00, low cut off at 00:00. */
     @Test
-    fun `fold oct 8 keeps only the pre-extreme fetches`() {
+    fun `fold oct 8 keeps only pre-6h-cutoff fetches (00_00 low, 09_00 high)`() {
         val prior = point(at(oct8.minusDays(1), 17, 5), 77f, 58f)
         val early = point(at(oct8, 2, 29), 79.5f, 57.2f)
+        val lateMorning = point(at(oct8, 10, 0), 81.5f, 57.5f)
         val hindcast = point(at(oct8, 15, 50), 82.4f, 57.8f)
-        val carried = point(at(oct8, 21, 4), 82.4f, 57.8f)
 
-        val result = apply(listOf(prior, early, hindcast, carried), at(oct8, 14, 15), at(oct8, 6, 55))
+        val result = apply(listOf(prior, early, lateMorning, hindcast), at(oct8, 14, 15), at(oct8, 6, 55))
 
-        assertEquals(listOf(prior, early), result)
+        assertEquals(
+            listOf(
+                prior,
+                early.copy(lowTemp = null), // 02:29 is after 00:00 low cutoff, before 09:00 high cutoff
+            ),
+            result,
+        )
     }
 
     @Test
-    fun `sides are cut independently`() {
-        val afterLowBeforeHigh = point(at(oct8, 10), 81f, 57f)
+    fun `sides are cut independently at 00_00 low and 09_00 high`() {
+        val betweenCutoffs = point(at(oct8, 7), 81f, 57f)
 
-        val result = apply(listOf(afterLowBeforeHigh), at(oct8, 14, 15), at(oct8, 6, 55))
+        val result = apply(listOf(betweenCutoffs), at(oct8, 14, 15), at(oct8, 6, 55))
 
-        assertEquals(listOf(point(at(oct8, 10), 81f, null)), result)
+        assertEquals(listOf(point(at(oct8, 7), 81f, null)), result)
     }
 
     @Test
-    fun `fixed cutoff wins when the extreme came later - post-cutoff rows are carried copies`() {
-        // Low reached 06:55; a 06:30 row's low is the writer's copy of the pre-06:00 value.
+    fun `fixed cutoff wins when the extreme came later`() {
         val result = apply(listOf(point(at(oct8, 6, 30), 81f, 57f)), at(oct8, 14, 15), at(oct8, 6, 55))
 
         assertEquals(listOf(point(at(oct8, 6, 30), 81f, null)), result)
     }
 
     @Test
-    fun `settled today high drops fetches after the peak but keeps earlier ones`() {
-        val beforePeak = point(at(oct8, 12), 81f, null)
-        val afterPeak = point(at(oct8, 15), 82f, null)
+    fun `today cuts off cheating hours even when extreme times are null`() {
+        val beforeMidnight = point(at(oct8.minusDays(1), 23, 59), 80f, 56f)
+        val atMidnight = point(at(oct8, 0, 0), 80.5f, 56.5f)
+        val morning = point(at(oct8, 9, 0), 81f, 57f)
+        val afterNine = point(at(oct8, 9, 1), 82f, 58f)
 
-        val result = apply(listOf(beforePeak, afterPeak), at(oct8, 14, 15), null)
+        val result = apply(listOf(beforeMidnight, atMidnight, morning, afterNine), null, null)
+
+        assertEquals(
+            listOf(
+                beforeMidnight,
+                atMidnight,
+                morning.copy(lowTemp = null),
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun `early morning high before 09_00 drops fetches after the peak`() {
+        val beforePeak = point(at(oct8, 4), 81f, null)
+        val afterPeak = point(at(oct8, 7), 82f, null)
+
+        val result = apply(listOf(beforePeak, afterPeak), at(oct8, 5, 30), null)
 
         assertEquals(listOf(beforePeak), result)
     }
 
     @Test
-    fun `unknown extreme time falls back to the fixed cutoffs`() {
-        val beforeLow = point(at(oct8, 5, 59), 80f, 56f)
-        val midday = point(at(oct8, 12), 80f, 56f)
-        val evening = point(at(oct8, 16), 80f, 56f)
+    fun `a fetch at the exact 09_00 high cutoff is still a forecast`() {
+        val atCutoff = point(at(oct8, 9, 0), 82f, null)
 
-        val result = apply(listOf(beforeLow, midday, evening), null, null)
-
-        assertEquals(listOf(beforeLow, point(at(oct8, 12), 80f, null)), result)
-    }
-
-    @Test
-    fun `a fetch at the exact extreme time is still a forecast`() {
-        val atHigh = point(at(oct8, 14, 15), 82f, null)
-
-        assertEquals(listOf(atHigh), apply(listOf(atHigh), at(oct8, 14, 15), null))
+        assertEquals(listOf(atCutoff), apply(listOf(atCutoff), at(oct8, 14, 15), null))
     }
 
     @Test
@@ -118,20 +133,20 @@ class ForecastEvolutionCutoffTest {
     }
 
     @Test
-    fun `points drops confirmation point when lastConfirmedAt is after extreme cutoff`() {
+    fun `points drops confirmation point when lastConfirmedAt is after 09_00 high cutoff`() {
         val row = ForecastEvolutionCutoff.Row(
             dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
-            fetchedAt = at(oct8, 14),
+            fetchedAt = at(oct8, 8),
             highTemp = 80f,
             lowTemp = null,
             sourceId = WeatherSource.NWS.id,
-            lastConfirmedAt = at(oct8, 18), // after 16:00 high cutoff
+            lastConfirmedAt = at(oct8, 10), // after 09:00 high cutoff
         )
 
         val points = ForecastEvolutionCutoff.points(listOf(row), oct8, null, null, zone)
 
         assertEquals(1, points.size)
-        assertEquals(at(oct8, 14), points.single().fetchedAt)
+        assertEquals(at(oct8, 8), points.single().fetchedAt)
     }
 
     @Test
@@ -157,7 +172,7 @@ class ForecastEvolutionCutoffTest {
     fun `day rain chance cuts off at 20_00 while night rain chance survives past 20_00`() {
         val beforeHigh = ForecastEvolutionCutoff.Row(
             dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
-            fetchedAt = at(oct8, 12),
+            fetchedAt = at(oct8, 8),
             highTemp = 72f,
             lowTemp = 54f,
             sourceId = WeatherSource.SILURIAN.id,
@@ -166,7 +181,7 @@ class ForecastEvolutionCutoffTest {
         )
         val afterHighBeforeDayRain = ForecastEvolutionCutoff.Row(
             dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
-            fetchedAt = at(oct8, 17, 30),
+            fetchedAt = at(oct8, 12, 0),
             highTemp = 73f,
             lowTemp = 54f,
             sourceId = WeatherSource.SILURIAN.id,
@@ -192,12 +207,12 @@ class ForecastEvolutionCutoffTest {
         )
 
         assertEquals(3, result.size)
-        // 12:00: high + dayRain + nightRain survive; low cut off at 06:00.
+        // 08:00: high + dayRain + nightRain survive; low cut off at 00:00.
         assertEquals(72f, result[0].highTemp)
         assertEquals(null, result[0].lowTemp)
         assertEquals(65, result[0].dayRainChance)
         assertEquals(20, result[0].nightRainChance)
-        // 17:30: temp cut off at 16:00, both rain chances still open.
+        // 12:00: high cut off at 09:00, both rain chances still open.
         assertEquals(null, result[1].highTemp)
         assertEquals(null, result[1].lowTemp)
         assertEquals(75, result[1].dayRainChance)
@@ -228,5 +243,12 @@ class ForecastEvolutionCutoffTest {
         assertEquals(10, result[0].nightRainChance)
         assertEquals(80, result[1].dayRainChance)
         assertEquals(10, result[1].nightRainChance)
+    }
+
+    @Test
+    fun `today cutoff warning shows only for today`() {
+        assertTrue(ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(oct8, today = oct8))
+        assertFalse(ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(oct8.minusDays(1), today = oct8))
+        assertFalse(ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(oct8.plusDays(1), today = oct8))
     }
 }

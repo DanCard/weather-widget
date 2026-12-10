@@ -112,4 +112,25 @@ class SettledForecastPickTest {
     fun `no rows picks nothing`() {
         assertNull(pick(emptyList()))
     }
+
+    @Test
+    fun `6h historical lead picks newest snapshot at or before hour-6h when fresh and falls back to earliest after when stale`() {
+        val lead = SettledForecastPick.HISTORICAL_LEAD_MS
+        val guard = HindcastGuard.hourlyMaxPriorAgeMs // 8 h
+        val freshSixPrior = row(hour - lead - 30 * minute, "sixPrior")
+        val lateCheat = row(hour - 15 * minute, "lateCheat")
+        val afterHour = row(hour + 10 * minute, "hindcast")
+
+        assertEquals(
+            "sixPrior",
+            SettledForecastPick.pick(listOf(afterHour, lateCheat, freshSixPrior), hour, now, guard, lead) { it.fetchedAt }?.condition,
+        )
+
+        // Prior 9 h before (hour - 6h) = 15 h before hour is stale (> 8 h) -> earliest after (hour - 6h), i.e. lateCheat before hindcast.
+        val stalePrior = row(hour - lead - 9 * hourMs, "stalePrior")
+        assertEquals(
+            "lateCheat",
+            SettledForecastPick.pick(listOf(afterHour, lateCheat, stalePrior), hour, now, guard, lead) { it.fetchedAt }?.condition,
+        )
+    }
 }

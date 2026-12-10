@@ -67,8 +67,13 @@ object ForecastComparisonViewLogic {
     fun effectiveGraphMode(buttonMode: ButtonMode): GraphMode =
         if (buttonMode == ButtonMode.ERROR) GraphMode.ERROR else GraphMode.EVOLUTION
 
-    /**
-     * Show the rain-chance evolution card only in Evolution mode (not temperature Error mode) and
+    /** Whether to show the today cutoff warning banner above the evolution graphs (today only). */
+    fun shouldShowTodayCutoffWarning(
+        date: LocalDate,
+        today: LocalDate = LocalDate.now(),
+    ): Boolean = date == today
+
+    /** Show the rain-chance evolution card only in Evolution mode (not temperature Error mode) and
      * only when at least one snapshot has a resolved day or night rain probability.
      */
     fun shouldShowRainEvolution(isErrorMode: Boolean, hasRainPoints: Boolean): Boolean =

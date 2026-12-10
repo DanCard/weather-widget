@@ -364,6 +364,7 @@
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">最高気温</string>
     <string name="forecast_comparison_low_temp_title">最低気温</string>
+    <string name="forecast_comparison_today_cutoff_warning">一般的な最高・最低気温の時間帯付近の更新（最高%1$s・最低%2$s以降）は無視されるため、予想気温は「今日」のバーと一致しない場合があります。</string>
     <string name="legend_location_actual">地点の実測</string>
     <string name="evolution_api_actual_format">API 実測：%1$s</string>
     <string name="evolution_location_actual_format">地点の実測：%1$s</string>

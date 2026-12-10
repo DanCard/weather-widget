@@ -351,6 +351,7 @@
 
     <string name="forecast_comparison_high_temp_title">Максимальна температура</string>
     <string name="forecast_comparison_low_temp_title">Мінімальна температура</string>
+    <string name="forecast_comparison_today_cutoff_warning">Прогнозні температури можуть не збігатися зі стовпцем «Сьогодні», оскільки оновлення поблизу типових годин екстремумів (після %1$s макс. / %2$s мін.) ігноруються.</string>
     <string name="legend_location_actual">Факт місця</string>
     <string name="evolution_api_actual_format">Факт API: %1$s</string>
     <string name="evolution_location_actual_format">Факт місця: %1$s</string>

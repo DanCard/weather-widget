@@ -600,6 +600,20 @@ class ForecastComparisonActivity : AppCompatActivity() {
         updateFreshnessCard()
 
         val isPastDate = date.isBefore(LocalDate.now())
+        val todayCutoffWarningView = findViewById<TextView>(R.id.today_cutoff_warning_text)
+        if (ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(date)) {
+            val use24h = android.text.format.DateFormat.is24HourFormat(this)
+            val (highCutoffLabel, lowCutoffLabel) = com.weatherwidget.shared.stats.TemperatureAccuracyTable.cutoffTimeLabels(use24h)
+            todayCutoffWarningView.text = getString(
+                R.string.forecast_comparison_today_cutoff_warning,
+                highCutoffLabel,
+                lowCutoffLabel,
+            )
+            todayCutoffWarningView.setTextColor(android.graphics.Color.parseColor(com.weatherwidget.shared.graph.DataScreenStyle.WARNING_TEXT))
+            todayCutoffWarningView.visibility = View.VISIBLE
+        } else {
+            todayCutoffWarningView.visibility = View.GONE
+        }
         // Single forecast legend (one color for every API), relabeled to the selected API.
         findViewById<TextView>(R.id.legend_forecast_text).text =
             requestedSource?.shortDisplayName ?: getString(R.string.forecast_comparison_api_fallback_label)

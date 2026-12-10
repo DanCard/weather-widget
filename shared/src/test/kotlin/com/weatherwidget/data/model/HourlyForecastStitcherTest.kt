@@ -180,20 +180,21 @@ class HourlyForecastStitcherTest {
         assertEquals(60, row.cloudCover)
     }
 
-    /** Every started hour follows one rule: yesterday's 23:00 reads the same before and after midnight. */
+    /** Today's 23:00 uses 0 h lead before midnight, and switches to 6 h prior once the day becomes historical. */
     @Test
-    fun `yesterday's hour keeps its pre-hour forecast across midnight`() {
-        val zone = java.time.ZoneId.systemDefault()
+    fun `yesterday's hour keeps pre-hour on today and switches to 6h-prior across midnight`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
         val day = java.time.LocalDate.of(2026, 10, 26)
         fun at(h: Int, m: Int, d: java.time.LocalDate = day) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
         val hour = at(23, 0)
         val history = listOf(
+            fc(hour, 62f, "SixHourPrior", fetchedAt = at(16, 45)),
             fc(hour, 60f, "PreHour", fetchedAt = at(22, 40)),
             fc(hour, 55f, "Hindcast", fetchedAt = at(23, 30)),
         )
-        fun stitchAt(nowMs: Long) = HourlyForecastStitcher.stitch(history, lat, lon, nowMs).single().condition
+        fun stitchAt(nowMs: Long) = HourlyForecastStitcher.stitch(history, lat, lon, nowMs, zone).single().condition
         assertEquals("PreHour", stitchAt(at(23, 59)))
-        assertEquals("PreHour", stitchAt(at(0, 1, day.plusDays(1))))
+        assertEquals("SixHourPrior", stitchAt(at(0, 1, day.plusDays(1))))
     }
 
     @Test
@@ -332,20 +333,53 @@ class HourlyForecastStitcherTest {
     }
 
     @Test
-    fun `rain keeps a 9 h-old prior while temperature takes the first hindcast`() {
-        val hour = 100 * hourMs
+    fun `rain keeps a 9 h-old prior on today while temperature takes the first hindcast`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val day = java.time.LocalDate.of(2026, 10, 26)
+        val hour = day.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
         val rows = listOf(
             fc(hour, 60f, "Prior", precipProbability = 61, precipAmountMm = 1.2f, fetchedAt = hour - 9 * hourMs),
-            fc(hour, 58f, "Hindcast", precipProbability = 29, precipAmountMm = 0.1f, fetchedAt = hour + 14 * hourMs),
-            fc(hour, 57f, "Later", precipProbability = 10, precipAmountMm = 0f, fetchedAt = hour + 15 * hourMs),
+            fc(hour, 58f, "Hindcast", precipProbability = 29, precipAmountMm = 0.1f, fetchedAt = hour + 2 * hourMs),
+            fc(hour, 57f, "Later", precipProbability = 10, precipAmountMm = 0f, fetchedAt = hour + 3 * hourMs),
         )
-        val row = HourlyForecastStitcher.stitch(rows, lat, lon, nowMs = hour + 16 * hourMs).single()
+        val row = HourlyForecastStitcher.stitch(rows, lat, lon, nowMs = hour + 4 * hourMs, zone = zone).single()
         println("row=$row")
-        assertEquals("temperature: the 9 h prior is stale, the first hindcast stands in", 58f, row.temperature, 0f)
+        assertEquals("temperature: the 9 h prior is stale on today, the first hindcast stands in", 58f, row.temperature, 0f)
         assertEquals(61, row.precipProbability)
         assertEquals(1.2f, row.precipAmountMm!!, 0f)
         assertEquals(hour - 9 * hourMs, row.precipFetchedAt)
         assertEquals(hour - 9 * hourMs, row.rainFetchedAt)
+    }
+
+    @Test
+    fun `historical day uses 6h-prior cutoff and falls back to earliest post-cutoff when stale over 8h`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val yesterday = java.time.LocalDate.of(2026, 10, 25)
+        val today = yesterday.plusDays(1)
+        val hour = yesterday.atTime(14, 0).atZone(zone).toInstant().toEpochMilli()
+        val nowMs = today.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+
+        // Fresh 6h-prior (made at 07:30, 30 min before 08:00 cutoff) beats 13:30 cheating update.
+        val freshRows = listOf(
+            fc(hour, 70f, "SixHourPrior", cloudCover = 20, precipProbability = 45, fetchedAt = hour - 6 * hourMs - 30 * 60_000L),
+            fc(hour, 74f, "LateCheat", cloudCover = 80, precipProbability = 10, fetchedAt = hour - 30 * 60_000L),
+            fc(hour, 75f, "Hindcast", cloudCover = 90, precipProbability = 5, fetchedAt = hour + 30 * 60_000L),
+        )
+        val fresh = HourlyForecastStitcher.stitch(freshRows, lat, lon, nowMs = nowMs, zone = zone).single()
+        assertEquals(70f, fresh.temperature, 0f)
+        assertEquals(20, fresh.cloudCover)
+        assertEquals(45, fresh.precipProbability)
+
+        // Stale prior (made 9 h before the 08:00 cutoff = 15 h before hour) yields to earliest after 08:00 (11:00),
+        // while rain still keeps the <= 08:00 prior.
+        val staleRows = listOf(
+            fc(hour, 68f, "StalePrior", precipProbability = 55, fetchedAt = hour - 15 * hourMs),
+            fc(hour, 72f, "EarliestAfter6h", precipProbability = 25, fetchedAt = hour - 3 * hourMs),
+            fc(hour, 75f, "Hindcast", precipProbability = 5, fetchedAt = hour + 1 * hourMs),
+        )
+        val stale = HourlyForecastStitcher.stitch(staleRows, lat, lon, nowMs = nowMs, zone = zone).single()
+        assertEquals(72f, stale.temperature, 0f)
+        assertEquals(55, stale.precipProbability)
     }
 
     @Test

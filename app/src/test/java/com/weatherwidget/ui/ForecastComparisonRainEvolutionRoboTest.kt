@@ -214,5 +214,37 @@ class ForecastComparisonRainEvolutionRoboTest {
         awaitCondition { highCard.visibility == View.VISIBLE }
 
         assertEquals(View.GONE, activity.findViewById<View>(R.id.rain_graph_card).visibility)
+        assertEquals(View.GONE, activity.findViewById<View>(R.id.today_cutoff_warning_text).visibility)
+    }
+
+    @Test
+    fun `today cutoff warning shows when viewing today and hides on yesterday`() {
+        val today = LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        val todayEpoch = today.toEpochDay() * 86_400_000L
+        val priorEpoch = today.minusDays(1).toEpochDay() * 86_400_000L
+        val preCutoff = today.minusDays(1).atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        runBlocking {
+            db.forecastDao().insertAll(
+                listOf(
+                    ForecastEntity(
+                        targetDate = todayEpoch, dateOfPrediction = priorEpoch,
+                        locationLat = lat, locationLon = lon, highTemp = 66f, lowTemp = 50f, condition = "Clear",
+                        source = WeatherSource.NWS.id, fetchedAt = preCutoff, lastConfirmedAt = preCutoff,
+                    ),
+                ),
+            )
+        }
+
+        val todayActivity = launch(today, WeatherSource.NWS)
+        val warning = todayActivity.findViewById<TextView>(R.id.today_cutoff_warning_text)
+        awaitCondition { warning.visibility == View.VISIBLE }
+        assertEquals(View.VISIBLE, warning.visibility)
+        assert(warning.text.toString().contains("Today bar")) { "Expected Today bar warning, got: ${warning.text}" }
+
+        val yesterdayActivity = launch(today.minusDays(1), WeatherSource.NWS)
+        val ySummary = yesterdayActivity.findViewById<TextView>(R.id.snapshot_summary_text)
+        awaitCondition { ySummary.text.isNotEmpty() }
+        assertEquals(View.GONE, yesterdayActivity.findViewById<View>(R.id.today_cutoff_warning_text).visibility)
     }
 }

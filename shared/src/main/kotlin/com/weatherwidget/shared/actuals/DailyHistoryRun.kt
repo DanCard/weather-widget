@@ -65,13 +65,15 @@ class DailyHistoryRun(
     enum class Marker { CHANCE_BACKFILL, FROZEN_DISPLAY_BACKFILL }
 
     /**
-     * After every fetch: the rain-chance freeze ([snapshotDisplayedRainChance]), which must see each
-     * window while it is open, and the forecast-only row it needs for yesterday — a source without
-     * actuals has no row for the freeze to update until one exists. Two days, so cheap.
+     * After every fetch: the rain-chance freeze ([snapshotDisplayedRainChance]), the forecast-only
+     * row it needs for yesterday, and settling yesterday's forecast overlay to the 6h-prior cutoff
+     * so yesterday flips off today's live forecast right after midnight without waiting for charging
+     * upkeep. Two days, so cheap and idempotent.
      */
     suspend fun afterFetch(latitude: Double, longitude: Double, nowMs: Long) {
         ensureForecastOnlyHistoryRows(latitude, longitude, nowMs, lookbackDays = 1)
         snapshotDisplayedRainChance(latitude, longitude, nowMs)
+        settlePastForecastOverlays(latitude, longitude, nowMs, lookbackDays = 1)
     }
 
     /**
@@ -162,29 +164,35 @@ class DailyHistoryRun(
     }
 
     /**
-     * Settles each past day's forecast overlay to the last forecast fetched before its extreme, and
-     * freezes each day's "yesterday's forecast" — field-limited writes, so a concurrent blend write
-     * is never clobbered.
+     * Settles each past day's forecast overlay to the 6-hour-prior forecast (with 8 h staleness
+     * fallback, [ForecastOverlaySettle]), and freezes each day's "yesterday's forecast" —
+     * field-limited writes, so a concurrent blend write is never clobbered.
      */
-    suspend fun settlePastForecastOverlays(latitude: Double, longitude: Double, nowMs: Long) {
+    suspend fun settlePastForecastOverlays(
+        latitude: Double,
+        longitude: Double,
+        nowMs: Long,
+        lookbackDays: Long = DailyHistoryMaintenance.FORECAST_ONLY_LOOKBACK_DAYS,
+    ) {
+        val zone = zoneId()
         val today = localDate(nowMs)
-        val startMs = utcMs(today.minusDays(DailyHistoryMaintenance.FORECAST_ONLY_LOOKBACK_DAYS))
+        val startMs = utcMs(today.minusDays(lookbackDays))
         val todayMs = utcMs(today)
         // Through today: the "yesterday's forecast" freeze covers today's row too (its anchors are
         // already past); the settle only ever touches days before today.
         val rowsThroughToday = host.dailyHistory(startMs, todayMs, latitude, longitude)
         if (rowsThroughToday.isEmpty()) return
-        // Every stored fetch, not each day's newest: the newest is the post-extreme hindcast this
+        // Every stored fetch, not each day's newest: the newest is the post-cutoff fetch this
         // step exists to look past.
         val forecastRows = host.forecastFetches(startMs, todayMs, latitude, longitude)
         if (forecastRows.isEmpty()) return
 
-        val priorPlan = DailyHistoryMaintenance.planPriorForecasts(forecastRows, rowsThroughToday, todayMs, zoneId())
+        val priorPlan = DailyHistoryMaintenance.planPriorForecasts(forecastRows, rowsThroughToday, todayMs, zone)
         priorPlan.rows.forEach { host.updatePriorForecast(it) }
         priorPlan.logs.forEach { host.log(PRIOR_FORECAST_FREEZE_TAG, it, "INFO") }
 
-        val existing = rowsThroughToday.filter { it.date < todayMs && (it.computedHighAt != null || it.computedLowAt != null) }
-        val plan = DailyHistoryMaintenance.planSettledForecastOverlays(forecastRows, existing, todayMs)
+        val existing = rowsThroughToday.filter { it.date < todayMs }
+        val plan = DailyHistoryMaintenance.planSettledForecastOverlays(forecastRows, existing, todayMs, zone)
         plan.rows.forEach { host.updateForecastOverlay(it) }
         plan.logs.forEach { host.log(FORECAST_OVERLAY_SETTLED_TAG, it, "INFO") }
     }

@@ -73,12 +73,13 @@ class SettlePastForecastOverlaysTest : RobolectricTest() {
     )
 
     @Test
-    fun `past day settles to the fetches before its extremes and keeps updatedAt`() = runTest {
+    fun `past day settles to the 6h-prior fetches (09_00 high, 00_00 low) and keeps updatedAt`() = runTest {
         db.forecastDao().insertAll(
             listOf(
-                fetch(at(4, 48), 90.0f, 58.3f),
-                fetch(at(10, 35), 91.3f, 58.1f),
-                fetch(at(15, 47), 88.9f, 58.1f),
+                fetch(before(1, 21, 30), 89.5f, 59.1f), // <= 00:00 low cutoff (confirmed 2.5 h before midnight)
+                fetch(at(8, 15), 90.0f, 58.3f), // <= 09:00 high cutoff
+                fetch(at(10, 35), 91.3f, 58.1f), // after 09:00, ignored
+                fetch(at(15, 47), 88.9f, 58.1f), // after 09:00, ignored
                 fetch(at(22, 25), 89.0f, 58.0f), // after both extremes: a hindcast
             ),
         )
@@ -104,8 +105,8 @@ class SettlePastForecastOverlaysTest : RobolectricTest() {
         snapshotter.settlePastForecastOverlays(lat, lon)
 
         val row = db.dailyHistoryDao().getExtremesInRange(dateMs, dateMs, lat, lon).single()
-        assertEquals(88.9f, row.forecastHighTemp)
-        assertEquals(58.3f, row.forecastLowTemp)
+        assertEquals(90.0f, row.forecastHighTemp)
+        assertEquals(59.1f, row.forecastLowTemp)
         assertEquals("settle must not trip the blend's optimistic check", 12345L, row.updatedAt)
         assertEquals(DailyHistoryWriter.FORECAST_FREEZE.storedValue, row.lastWriter)
         assertEquals(1, db.appLogDao().getLogsByTag("FORECAST_OVERLAY_SETTLED", 10).size)
@@ -157,7 +158,8 @@ class SettlePastForecastOverlaysTest : RobolectricTest() {
         val y = db.dailyHistoryDao().getExtremesInRange(dateMs, dateMs, lat, lon).single()
         assertEquals(82f, y.priorForecastHighTemp)
         assertEquals(51f, y.priorForecastLowTemp)
-        assertEquals("other columns untouched", 70f, y.forecastHighTemp)
+        assertEquals("forecast-only past row also settles its overlay to 6h-prior", 85f, y.forecastHighTemp)
+        assertEquals("forecast-only past row also settles its low overlay to 6h-prior", 55f, y.forecastLowTemp)
         assertEquals("field-limited write keeps updatedAt", 777L, y.updatedAt)
 
         val todayMs = today.toEpochDay() * 86_400_000L

@@ -68,7 +68,7 @@ abstract class HistoryPruneHostContract {
         val left = rowCount()
         host.pruneSnapshots()
 
-        assertTrue("30 copies leave only what readers need: $left", left in 1..3)
+        assertTrue("30 copies leave only what readers need: $left", left in 1..5)
         assertEquals(left, rowCount())
     }
 

@@ -49,17 +49,31 @@ abstract class StitchedHourlyReadContract {
     private fun history(hour: Long, temp: Float, fetchedAt: Long, cloud: Int? = null) =
         seed.hourlyHistory(hr(hour, temp, fetchedAt, cloud), snapshotBucketMs = fetchedAt)
 
-    /** Desktop 2026-10-26: Open-Meteo's 12:27 fetch rewrote noon to 94% after noon had passed. */
+    /** Desktop 2026-10-26: on today, Open-Meteo's 12:27 fetch rewrote noon to 94% after noon had passed. */
     @Test
-    fun `a past hour keeps the newest pre-hour forecast, cloud from the nearest snapshot`() = runBlocking {
+    fun `today's started hour keeps the newest pre-hour forecast, cloud from the nearest snapshot`() = runBlocking {
         history(H0, 58f, fetchedAt = H0 - 6 * DAY, cloud = 10) // long-range
         history(H0, 61f, fetchedAt = H0 - HOUR, cloud = 40)
         history(H0, 62f, fetchedAt = H0 - 20 * MINUTE) // NWS near-term: no sky cover
         history(H0, 70f, fetchedAt = H0 + 27 * MINUTE, cloud = 94)
         seed.hourly(hr(H0, 70f, fetchedAt = H0 + 27 * MINUTE, cloud = 94))
 
-        // Two days later: a past day, not just today's elapsed hours.
-        assertEquals(62f to 40, readHour(H0, nowMs = H0 + 2 * DAY))
+        // Same day (today): keeps newest pre-hour (H0 - 20m) and backfills cloud from H0 - 1h.
+        assertEquals(62f to 40, readHour(H0, nowMs = H0 + 30 * MINUTE))
+    }
+
+    /** Historical days (date < today) use 6h-prior snapshots instead of late pre-hour updates. */
+    @Test
+    fun `a past day hour keeps the newest 6h-prior forecast, ignoring late same-day updates`() = runBlocking {
+        history(H0, 58f, fetchedAt = H0 - 6 * DAY, cloud = 10) // long-range
+        history(H0, 59f, fetchedAt = H0 - 7 * HOUR, cloud = 30) // 6h-prior cloud backfill
+        history(H0, 60f, fetchedAt = H0 - 6 * HOUR) // exact 6h-prior temp, missing cloud
+        history(H0, 62f, fetchedAt = H0 - 20 * MINUTE, cloud = 50) // late cheating update
+        history(H0, 70f, fetchedAt = H0 + 27 * MINUTE, cloud = 94) // hindcast
+        seed.hourly(hr(H0, 70f, fetchedAt = H0 + 27 * MINUTE, cloud = 94))
+
+        // Two days later: historical day uses 6h-prior (60f, cloud backfilled to 30 from H0 - 7h).
+        assertEquals(60f to 30, readHour(H0, nowMs = H0 + 2 * DAY))
     }
 
     /** The header's reserve must match the rain % it reserves for, not a post-hour rewrite. */
@@ -75,7 +89,7 @@ abstract class StitchedHourlyReadContract {
         assertEquals(mapOf(SOURCE to 61f, OTHER_SOURCE to 52f), rows.associate { it.source to it.temperature })
     }
 
-    /** User, 2026-10-27: "Freeze wins always" — a stale forecast beats a later live rewrite (a Google refill). */
+    /** User, 2026-10-27: "Freeze wins always" — a pre-hour forecast beats a later live rewrite (a Google refill). */
     @Test
     fun `a past hour keeps its fresh pre-hour forecast over a refilled live row`() = runBlocking {
         history(H0, 71.7f, fetchedAt = H0 - 3 * HOUR, cloud = 20)
@@ -85,8 +99,8 @@ abstract class StitchedHourlyReadContract {
     }
 
     /**
-     * Desktop 2026-12-10 Tomorrow.io: a 00:03 forecast is 6.95 h before 07:00. Past the 6 h daily
-     * guard but within the 8 h hourly one, so it holds over the 08:42 hindcast. Fails at 6 h.
+     * Desktop 2026-12-10 Tomorrow.io: a 00:03 forecast is 6.95 h before 07:00. Within the 8 h guard
+     * (and before the 6 h historical cutoff), so it holds over the 08:42 hindcast.
      */
     @Test
     fun `a past hour keeps a 7 h-old prior over the first hindcast`() = runBlocking {
@@ -99,11 +113,11 @@ abstract class StitchedHourlyReadContract {
         assertEquals(43.11f to 10, picked)
     }
 
-    /** Older than the 8 h hourly guard age: the prior counts as missing (plans/261113-no-hindcasts-unless-prior-missing.md). */
+    /** Older than 8 h before the 6 h historical cutoff (> 14 h before the hour): counts as stale, earliest after cutoff stands in. */
     @Test
-    fun `a past hour whose only prior is stale takes the first fetch after it`() = runBlocking {
-        history(H0, 71.7f, fetchedAt = H0 - 9 * HOUR, cloud = 20)
-        history(H0, 70.1f, fetchedAt = H0 + 2 * HOUR, cloud = 45)
+    fun `a past day hour whose only 6h-prior is stale takes the earliest fetch after the 6h cutoff`() = runBlocking {
+        history(H0, 71.7f, fetchedAt = H0 - 15 * HOUR, cloud = 20)
+        history(H0, 70.1f, fetchedAt = H0 - 2 * HOUR, cloud = 45)
         seed.hourly(hr(H0, 69.5f, fetchedAt = H0 + 20 * HOUR, cloud = 60))
 
         assertEquals(70.1f to 45, readHour(H0, nowMs = H0 + DAY))
