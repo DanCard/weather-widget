@@ -274,7 +274,9 @@ class DailyViewHandlerTest {
 
         // Official API says 80/60
         val weatherByDate = mapOf(
-            today to createWeather(todayStr, highTemp = 80f, lowTemp = 60f)
+            today to createWeather(todayStr, highTemp = 80f, lowTemp = 60f).copy(
+                fetchedAt = today.atTime(4, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            )
         )
         
         // Hourly samples only reached 74/65
@@ -323,7 +325,9 @@ class DailyViewHandlerTest {
         val todayStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
 
         val weatherByDate = mapOf(
-            today to createWeather(todayStr, highTemp = 80f, lowTemp = 60f)
+            today to createWeather(todayStr, highTemp = 80f, lowTemp = 60f).copy(
+                fetchedAt = today.atTime(4, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            )
         )
 
         // Snapshot from 24h ago
@@ -465,7 +469,9 @@ class DailyViewHandlerTest {
         val todayStr = today.format(DateTimeFormatter.ISO_LOCAL_DATE)
 
         val weatherByDate = mapOf(
-            today to createWeather(todayStr, highTemp = 80f, lowTemp = 60f)
+            today to createWeather(todayStr, highTemp = 80f, lowTemp = 60f).copy(
+                fetchedAt = today.atTime(4, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            )
         )
 
         val hourlyForecasts = listOf(

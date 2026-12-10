@@ -143,11 +143,20 @@ object DailyViewLogic {
                     DailyColumnSource.mayDraw(it.source, displaySource.id, date, today)
                 }?.toDailyForecast(date)
         }
-        // The day's older fetches of the display source. A past day's are all of them: the shown
-        // rows (ForecastSnapshotStore.shownRows) start at the newest batch's first day, as desktop's.
-        val olderRows = forecastSnapshots[date].orEmpty()
-            .filter { it.source == displaySource.id }
-            .map { it.toDailyForecastSnapshot(date) }
+        // The day's older fetches of the display source at the widget's site (never another town's
+        // batch when this site has rows). A past day's are all of them: the shown rows
+        // (ForecastSnapshotStore.shownRows) start at the newest batch's first day, as desktop's.
+        val resolvedLat = centerLat ?: weatherByDate[date]?.locationLat
+        val resolvedLon = centerLon ?: weatherByDate[date]?.locationLon
+        val sourceSnapshots = forecastSnapshots[date].orEmpty().filter { it.source == displaySource.id }
+        val siteSnapshots = if (resolvedLat != null && resolvedLon != null) {
+            sourceSnapshots.filter {
+                com.weatherwidget.data.local.LocationMatch.sameSite(resolvedLat, resolvedLon, it.locationLat, it.locationLon)
+            }.ifEmpty { sourceSnapshots }
+        } else {
+            sourceSnapshots
+        }
+        val olderRows = siteSnapshots.map { it.toDailyForecastSnapshot(date) }
         val column = com.weatherwidget.shared.daily.DailyColumnBuilder.build(
             date = date,
             label = label,

@@ -404,13 +404,62 @@ object DailyColumnBuilder {
                     epochMs = { it.dateTime },
                     temperature = { it.temperature },
                 ).settled
-                val (todayForecastHigh, todayForecastLow) = PartialForecastDays.todayForecastRange(
+                val (liveForecastHigh, liveForecastLow) = PartialForecastDays.todayForecastRange(
                     dailyHigh = forecast?.highTemp,
                     dailyLow = forecast?.lowTemp,
                     todayHourly = todayHourly,
                     hourOf = { Instant.ofEpochMilli(it.dateTime).atZone(zone).hour },
                     temperature = { it.temperature },
                 )
+                // Once an extreme is settled, revert that side of today's yellow (forecast) bar from the
+                // live up-to-the-minute forecast back to the non-cheating 6h-prior forecast (same
+                // ForecastOverlaySettle.pickSide rule with 8 h staleness fallback).
+                // plans/261210-today-column-revert-to-non-cheat-after-extremes.md
+                val lowRevertsToNonCheat = lowSettled ||
+                    now.hour >= com.weatherwidget.shared.util.TodayLowSettle.ABSOLUTE_CUTOFF_HOUR
+                val highRevertsToNonCheat =
+                    com.weatherwidget.shared.util.DailyDayValueResolver.isHighSettled(now.hour)
+                val todayNonCheatCandidates = if (lowRevertsToNonCheat || highRevertsToNonCheat) {
+                    val shownNonGap = if (forecast?.source == WeatherSource.GENERIC_GAP.id) null else shownAsSnapshot
+                    (snapshots + listOfNotNull(shownNonGap)).filter {
+                        !(it.highTemp != null && it.lowTemp != null && it.highTemp == it.lowTemp)
+                    }
+                } else {
+                    emptyList()
+                }
+                val todayForecastHigh = if (highRevertsToNonCheat) {
+                    val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone)
+                    val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
+                    val highExtremeLimit = actual?.computedHighAt
+                        ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
+                            date, com.weatherwidget.shared.util.SameDayExtremeCutoff.HIGH_CUTOFF, zone,
+                        )
+                    com.weatherwidget.shared.actuals.ForecastOverlaySettle.pickSide(
+                        usableRows = todayNonCheatCandidates.filter { it.highTemp != null },
+                        cutoffMs = highCutoff,
+                        extremeLimitMs = highExtremeLimit,
+                        fetchedAt = { it.fetchedAt },
+                        lastConfirmedAt = { it.lastConfirmedAt },
+                    )?.highTemp ?: liveForecastHigh
+                } else {
+                    liveForecastHigh
+                }
+                val todayForecastLow = if (lowRevertsToNonCheat) {
+                    val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone)
+                    val lowExtremeLimit = actual?.computedLowAt
+                        ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
+                            date, com.weatherwidget.shared.util.SameDayExtremeCutoff.LOW_CUTOFF, zone,
+                        )
+                    com.weatherwidget.shared.actuals.ForecastOverlaySettle.pickSide(
+                        usableRows = todayNonCheatCandidates.filter { it.lowTemp != null },
+                        cutoffMs = lowCutoff,
+                        extremeLimitMs = lowExtremeLimit,
+                        fetchedAt = { it.fetchedAt },
+                        lastConfirmedAt = { it.lastConfirmedAt },
+                    )?.lowTemp ?: liveForecastLow
+                } else {
+                    liveForecastLow
+                }
                 val todayValues = com.weatherwidget.shared.util.DailyDayValueResolver.resolveTodayLineValues(
                     actualHigh = actual?.computedHighTemp,
                     actualLow = actual?.computedLowTemp,

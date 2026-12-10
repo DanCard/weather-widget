@@ -151,8 +151,13 @@ same 6-hour-prior cutoffs as `AccuracyBreakdown` (**09:00** local for high, capp
 `computedHighAt` on rare early-morning highs; **00:00** local for low): it keeps the newest usable
 pre-cutoff fetch when confirmed within **8 h** of the cutoff (`ForecastOverlaySettle.MAX_PRIOR_AGE_MS`,
 matching `HindcastGuard.hourlyMaxPriorAgeMs`), otherwise falls back to the earliest pre-extreme fetch
-after the cutoff (or the stale pre-cutoff fetch rather than a post-extreme hindcast). Today's live
-yellow bar remains up-to-the-minute via `SameDayExtremeCutoff` (`plans/261210-6h-prior-historical-forecasts.md`).
+after the cutoff (or the stale pre-cutoff fetch rather than a post-extreme hindcast). On today's
+column (`DailyColumnBuilder`), each side of the yellow bar stays live/up-to-the-minute via
+`SameDayExtremeCutoff` while its extreme is ahead, then reverts independently to the same 6-hour-prior
+non-cheating pick (`ForecastOverlaySettle.pickSide`) once today's low settles (`TodayLowSettle` or
+09:00) and once today's high settles at **17:00** (`DailyDayValueResolver.isHighSettled`;
+`plans/261210-6h-prior-historical-forecasts.md`,
+`plans/261210-today-column-revert-to-non-cheat-after-extremes.md`).
 
 `ForecastEvolutionCutoff` applies the same **09:00** (high) and **00:00** (low) cutoffs to the
 Forecast Comparison temperature evolution graphs on **both past days and today** (rain chance curves
