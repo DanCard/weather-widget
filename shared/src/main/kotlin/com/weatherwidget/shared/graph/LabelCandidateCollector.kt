@@ -19,12 +19,15 @@ internal object LabelCandidateCollector {
     private const val MAX_TEMP_LABEL_CANDIDATES = 6
     private val DENSE_TEMP_DIFF_THRESHOLDS = listOf(3, 4, 5)
 
-    // Labels that make a graph-center label redundant when drawn close to the midpoint.
-    private val EXTREMUM_ROLES = setOf(
+    // Labels that make a graph-center label redundant when drawn inside the middle half of the
+    // graph. Includes LOCAL so secondary-day peaks/valleys (and forecast-region midpoints) in the
+    // middle half also suppress an extra CENTER label.
+    private val CENTER_SUPPRESSING_ROLES = setOf(
         TemperatureRole.HIGH, TemperatureRole.LOW,
         TemperatureRole.FORECAST_HIGH, TemperatureRole.FORECAST_LOW,
         TemperatureRole.PAST_FORECAST_HIGH, TemperatureRole.PAST_FORECAST_LOW,
         TemperatureRole.ACTUAL_HIGH, TemperatureRole.ACTUAL_LOW,
+        TemperatureRole.LOCAL,
     )
 
     // Minimum forecast-region length (in indices ≈ hours) before its bare middle is worth a label.
@@ -43,8 +46,11 @@ internal object LabelCandidateCollector {
         TemperatureRole.PAST_FORECAST_HIGH, TemperatureRole.PAST_FORECAST_LOW,
     )
 
-    /** NOW within this fraction of the graph width of the midpoint suppresses the center label. */
-    internal const val NOW_NEAR_CENTER_WIDTH_FRACTION = 0.25f
+    /**
+     * Any extremum/local label or NOW dot within this fraction of the graph width of the midpoint
+     * (the middle half, [25%..75%]) suppresses the center label.
+     */
+    internal const val CENTER_EXCLUSION_WIDTH_FRACTION = 0.25f
 
     internal fun collect(
         hours: List<HourData>,
@@ -281,7 +287,10 @@ internal object LabelCandidateCollector {
             "COINCIDENT_WITH_FORECAST_LOW",
             useCelsius = useCelsius,
         )
-        addForecastMidpointLabel(specialCandidates, effectiveActualEndIndex, hours, labelTemps, useCelsius = useCelsius)
+        // Run addCenterLabel before addForecastMidpointLabel so CENTER only yields to REAL extrema
+        // (including significantLocalExtrema LOCAL peaks/valleys), not a synthetic forecast
+        // midpoint — and when CENTER lands inside the future sub-region, addForecastMidpointLabel
+        // sees it via hasInteriorLabel and avoids emitting a second midpoint beside it.
         addCenterLabel(
             specialCandidates = specialCandidates,
             hours = hours,
@@ -293,6 +302,7 @@ internal object LabelCandidateCollector {
             fetchDotX = fetchDotX,
             useCelsius = useCelsius,
         )
+        addForecastMidpointLabel(specialCandidates, effectiveActualEndIndex, hours, labelTemps, useCelsius = useCelsius)
 
         return specialCandidates
     }
@@ -303,17 +313,17 @@ internal object LabelCandidateCollector {
      * elapsed time. When the actual line covers that sample its value wins; otherwise the forecast
      * value is used. Any other candidate at the same sample is replaced so the center stays singular.
      *
-     * Skipped when a high/low label is already drawn within [LabelGeometryResolver.REDUNDANT_PAIR_PX]
-     * of the midpoint: the middle is then already labelled, and because the center is placed first it
-     * would take the extremum's slot. On 2026-10-01 a 16:00 center "82" sat above the 15:00 high "83"
-     * and pushed it below the curve (plans/261001-center-label-yields-to-nearby-extremum.md).
-     *
-     * Also skipped when the NOW dot is near the middle — within [NOW_NEAR_CENTER_WIDTH_FRACTION] of
-     * the graph width (the middle half): its bold current-temperature label (drawn outside this
-     * pipeline) already labels the middle. On 2026-10-03 the desktop drew a 14:00 center "86.2" next
-     * to the NOW "87.7" (57 px) and later "88.1" (91 px); a pixel budget had a knife edge as NOW
-     * drifted, so the user set the rule as a width fraction
-     * (plans/261003-center-label-yields-to-now-dot-label.md).
+     * Skipped when any extremum/local label or the NOW dot sits inside the middle half of the
+     * graph — within [CENTER_EXCLUSION_WIDTH_FRACTION] (±25%) of [widthPx] from the midpoint.
+     * The middle is then already labelled by a more meaningful value, and because the center is
+     * placed first it would crowd or displace it.
+     * - 2026-10-01: 16:00 center "82" displaced 15:00 high "83" on Pixel 7 Pro
+     *   (plans/261001-center-label-yields-to-nearby-extremum.md).
+     * - 2026-10-03: 14:00 center "86.2" sat beside NOW "87.7"/"88.1" on desktop; switched NOW from
+     *   the 64 px budget to 25% of graph width (plans/261003-center-label-yields-to-now-dot-label.md).
+     * - 2026-12-10: 08:00 center "45.6" sat 75 px (6%) from the overnight actual low "43.2" on the
+     *   1248 px desktop graph because NEAR_EXTREMUM was still using raw 64 px; unified extrema and
+     *   LOCAL onto the same 25% width fraction (plans/261210-center-label-yields-to-middle-half-extrema.md).
      */
     private fun addCenterLabel(
         specialCandidates: MutableList<TempLabelCandidate>,
@@ -343,16 +353,10 @@ internal object LabelCandidateCollector {
         val temps = if (actualAvailable) actualLabelTemps else labelTemps
         if (mid !in temps.indices || temps[mid].isNaN()) return
 
-        val nearbyExtremum = specialCandidates.firstOrNull { candidate ->
-            candidate.role in EXTREMUM_ROLES &&
-                LabelGeometryResolver.pixelGapByTime(
-                    hours, candidate.index, candidate.role, candidate.labelTemps,
-                    mid, TemperatureRole.CENTER, temps, widthPx,
-                ) < LabelGeometryResolver.REDUNDANT_PAIR_PX
-        }
+        val exclusionPx = widthPx * CENTER_EXCLUSION_WIDTH_FRACTION
         val centerX = LabelGeometryResolver.xByTime(hours, mid, widthPx)
         if (fetchDotX != null && centerX != null &&
-            kotlin.math.abs(centerX - fetchDotX) < widthPx * NOW_NEAR_CENTER_WIDTH_FRACTION
+            kotlin.math.abs(centerX - fetchDotX) < exclusionPx
         ) {
             Log.v(
                 TAG,
@@ -361,11 +365,26 @@ internal object LabelCandidateCollector {
             )
             return
         }
+        var nearbyExtremum: TempLabelCandidate? = null
+        var nearbyExtremumGapPx = Float.MAX_VALUE
+        for (candidate in specialCandidates) {
+            if (candidate.role !in CENTER_SUPPRESSING_ROLES) continue
+            val gapPx = LabelGeometryResolver.pixelGapByTime(
+                hours, candidate.index, candidate.role, candidate.labelTemps,
+                mid, TemperatureRole.CENTER, temps, widthPx,
+            )
+            if (gapPx < exclusionPx) {
+                nearbyExtremum = candidate
+                nearbyExtremumGapPx = gapPx
+                break
+            }
+        }
         if (nearbyExtremum != null) {
             Log.v(
                 TAG,
                 "LabelSuppressed: role=CENTER idx=$mid reason=NEAR_EXTREMUM " +
-                    "extremum=${nearbyExtremum.role}@${nearbyExtremum.index}",
+                    "extremum=${nearbyExtremum.role}@${nearbyExtremum.index} " +
+                    "gapPx=${"%.1f".format(nearbyExtremumGapPx)} thresholdPx=${"%.1f".format(exclusionPx)}",
             )
             return
         }

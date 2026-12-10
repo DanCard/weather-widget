@@ -128,13 +128,13 @@ class TemperatureCenterLabelTest {
 
     /**
      * 05:00 -> 23:00. Actual rises monotonically to [nowHour] (an edge, never an extremum); the
-     * forecast peaks at 18:00, far enough from the 14:00 center that NEAR_EXTREMUM cannot fire.
+     * forecast peaks at 20:00 (33% from the 14:00 center), outside the 25% NEAR_EXTREMUM zone.
      */
     private fun actualRisingToNow(nowHour: Int): List<HourData> {
         val start = LocalDateTime.of(2026, 10, 3, 5, 0)
         return (0L..18L).map { offset ->
             val time = start.plusHours(offset)
-            val forecast = 92f - 3f * kotlin.math.abs(time.hour - 18)
+            val forecast = 92f - 3f * kotlin.math.abs(time.hour - 20)
             val isActual = time.hour <= nowHour
             HourData(
                 dateTime = time,
@@ -143,6 +143,153 @@ class TemperatureCenterLabelTest {
                 isActual = isActual,
                 actualTemperature = if (isActual) 59f + 2.8f * offset else null,
             )
+        }
+    }
+
+    // Desktop 2026-12-10 00:38: Wed Dec 9 view (Tue 23:00 -> Wed 17:00, 18h, widthPx=1248).
+    // ACTUAL_LOW 43.2 at 06:55 (548.9 px) and forecast LOW 42 at 07:00 (554.7 px) sat 75.1 px and
+    // 69.3 px from the 08:00 midpoint (624.0 px). Both cleared the old 64 px constant, so an
+    // unimportant 45.6 CENTER label printed right beside the overnight low.
+    @Test
+    fun `center label is skipped on wide desktop graph when actual low is 75 px from midpoint`() {
+        val hours = dec09DesktopWindow()
+
+        val candidates = candidates(hours, effectiveActualEndIndex = hours.lastIndex, widthPx = 1248)
+
+        assertTrue("CENTER 45.6 must yield to nearby overnight low 43.2", candidates.none { it.isCenter })
+        assertTrue(candidates.any { it.role == TemperatureRole.ACTUAL_LOW && it.labelTemps[it.index] in 43.1f..43.3f })
+    }
+
+    @Test
+    fun `center label yields to extrema inside the middle half and survives outside it`() {
+        // 20h window (00:00 -> 20:00), widthPx = 1000 (50 px/h). Midpoint = 10:00 (500 px).
+        // Middle-half exclusion = +-25% = +-250 px (+-5h), so peaks at 06:00..14:00 suppress CENTER,
+        // while peaks at 04:00 (30% away) and 16:00 (30% away) keep CENTER.
+        for (peakHour in listOf(6, 8, 12, 14)) {
+            val hours = singlePeakWindow(totalHours = 20, peakHour = peakHour)
+            val candidates = candidates(hours, effectiveActualEndIndex = -1, widthPx = 1000)
+            assertTrue("peakHour=$peakHour should suppress CENTER", candidates.none { it.isCenter })
+        }
+        for (peakHour in listOf(4, 16)) {
+            val hours = singlePeakWindow(totalHours = 20, peakHour = peakHour)
+            val candidates = candidates(hours, effectiveActualEndIndex = -1, widthPx = 1000)
+            assertEquals("peakHour=$peakHour should keep CENTER", 1, candidates.count { it.isCenter })
+        }
+    }
+
+    @Test
+    fun `center label yields to a LOCAL extremum inside the middle half`() {
+        // 3-day forecast-only window (00:00 day 1 -> 00:00 day 4, 72h), widthPx = 1200.
+        // Global LOW is day 1 (06:00, 8%), global HIGH is day 3 (15:00, 87.5%) — both outside the
+        // middle half. Day 2 has a LOCAL peak at 14:00 (38h = 52.8%, inside the middle half).
+        val start = LocalDateTime.of(2026, 12, 10, 0, 0)
+        val hours = (0L..72L).map { h ->
+            val t = start.plusHours(h)
+            val temp = when {
+                h <= 6L -> 50f - 2f * h                         // dips to global LOW 38 at h=6
+                h <= 14L -> 38f + 2f * (h - 6)                  // rises to 54 at h=14
+                h <= 28L -> 54f - 0.5f * (h - 14)               // dips to 47 at h=28
+                h <= 38L -> 47f + 1.1f * (h - 28)               // LOCAL peak 58 at h=38 (middle!)
+                h <= 52L -> 58f - 1.0f * (h - 38)               // dips to 44 at h=52
+                h <= 63L -> 44f + 3.0f * (h - 52)               // rises to global HIGH 77 at h=63
+                else -> 77f - 1.5f * (h - 63)
+            }
+            HourData(dateTime = t, temperature = temp, label = t.toLocalTime().toString(), isActual = false)
+        }
+
+        val candidates = candidates(hours, effectiveActualEndIndex = -1, widthPx = 1200)
+
+        assertTrue("Expected a LOCAL extremum in the middle half", candidates.any { it.role == TemperatureRole.LOCAL })
+        assertTrue("CENTER must yield to a middle-half LOCAL extremum", candidates.none { it.isCenter })
+    }
+
+    // Integration test across TemperatureExtrema -> LabelCandidateCollector -> TemperatureLabelEngine:
+    // reproduces the 2026-12-09 desktop 1248x935 render and checks final placed labels.
+    @Test
+    fun `full label engine omits center 45_6 beside overnight actual low 43_2 on desktop 1248 px window`() {
+        val hours = dec09DesktopWindow()
+        val widthPx = 1248
+        val heightPx = 935
+        val startEpoch = hours.first().dateTime.toEpochSecond(java.time.ZoneOffset.UTC)
+        val spanSec = (hours.last().dateTime.toEpochSecond(java.time.ZoneOffset.UTC) - startEpoch).toFloat()
+        fun xOf(h: HourData): Float = ((h.dateTime.toEpochSecond(java.time.ZoneOffset.UTC) - startEpoch) / spanSec) * widthPx
+        fun tempToY(temp: Float): Float = 80f + (64f - temp) / (64f - 42f) * (762f - 80f)
+
+        val forecastPoints = hours.map { xOf(it) to tempToY(it.temperature) }
+        val actualPoints = hours.map { xOf(it) to tempToY(it.actualTemperature ?: it.temperature) }
+        val desktopMetrics = object : LabelTextMetrics {
+            override val ascent: Float = -61f
+            override val descent: Float = 0f
+            override fun width(text: String, isFuture: Boolean): Float = if (text.contains('.')) 109f else 71f
+        }
+
+        val placements = TemperatureLabelEngine.computePlacements(
+            hours = hours,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            density = 2.5f,
+            originalPoints = actualPoints,
+            forecastPoints = forecastPoints,
+            actualVisiblePoints = actualPoints,
+            transitionX = null,
+            fetchDotX = null,
+            lastObservedTemp = null,
+            observedAt = null,
+            effectiveActualEndIndex = hours.lastIndex,
+            fetchTime = null,
+            numColumns = hours.size,
+            tempToY = ::tempToY,
+            metrics = desktopMetrics,
+            useCelsius = false,
+        )
+
+        assertTrue("CENTER 45.6 must not be placed. placements=$placements", placements.none { it.role == TemperatureRole.CENTER })
+        assertTrue("Overnight ACTUAL_LOW 43.2 must be placed. placements=$placements", placements.any { it.role == TemperatureRole.ACTUAL_LOW && it.text == "43.2°" })
+        assertTrue("Forecast LOW 42 must be placed. placements=$placements", placements.any { it.role == TemperatureRole.LOW && it.text == "42°" })
+        assertTrue("Afternoon ACTUAL_HIGH 62.6 must be placed. placements=$placements", placements.any { it.role == TemperatureRole.ACTUAL_HIGH && it.text == "62.6°" })
+        assertTrue("Forecast HIGH 64 must be placed. placements=$placements", placements.any { it.role == TemperatureRole.HIGH && it.text == "64°" })
+    }
+
+    /**
+     * Reproduces the 2026-12-08 23:00 -> 2026-12-09 17:00 (18h, 5-min actuals) desktop window:
+     * forecast LOW 42 at 07:00 and HIGH 64 at 14:00; observed ACTUAL_LOW 43.2 at 06:55, rising
+     * through 45.6 at the 08:00 midpoint to ACTUAL_HIGH 62.6 at 14:15.
+     */
+    private fun dec09DesktopWindow(): List<HourData> {
+        val start = LocalDateTime.of(2026, 12, 8, 23, 0)
+        val totalSteps = 18 * 12 // 5-minute steps across 18 hours
+        return (0..totalSteps).map { step ->
+            val time = start.plusMinutes(step * 5L)
+            val hoursFromStart = step / 12f
+            val forecast = when {
+                hoursFromStart <= 8f -> 48f - (6f * hoursFromStart / 8f)                  // 48 -> 42 at 07:00 (h=8)
+                hoursFromStart <= 15f -> 42f + (22f * (hoursFromStart - 8f) / 7f)         // 42 -> 64 at 14:00 (h=15)
+                else -> 64f - (4f * (hoursFromStart - 15f) / 3f)                          // 64 -> 60 at 17:00 (h=18)
+            }
+            val actual = when {
+                step < 95 -> 46.5f - 0.01f * step                                         // gently cools overnight
+                step == 95 -> 43.22f                                                      // 06:55 ACTUAL_LOW
+                step <= 108 -> 43.22f + (45.60f - 43.22f) * (step - 95) / 13f             // 08:00 midpoint = 45.60
+                step <= 183 -> 45.60f + (62.58f - 45.60f) * (step - 108) / 75f            // 14:15 ACTUAL_HIGH = 62.58
+                else -> 62.58f - 0.1f * (step - 183)                                      // cools into 17:00
+            }
+            HourData(
+                dateTime = time,
+                temperature = forecast,
+                label = time.toLocalTime().toString(),
+                isActual = true,
+                actualTemperature = actual,
+            )
+        }
+    }
+
+    private fun singlePeakWindow(totalHours: Int, peakHour: Int): List<HourData> {
+        val start = LocalDateTime.of(2026, 12, 10, 0, 0)
+        return (0..totalHours).map { h ->
+            val t = start.plusHours(h.toLong())
+            val dist = kotlin.math.abs(h - peakHour)
+            val temp = 80f - 2f * dist
+            HourData(dateTime = t, temperature = temp, label = t.toLocalTime().toString(), isActual = false)
         }
     }
 

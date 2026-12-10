@@ -279,7 +279,10 @@ Android's `FullscreenWidgetActivity` mirrors all three targets on tap via `Fulls
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
 no placer carries its own exception. Value and ghost labels do not check for collision with the header
-row. The free-floating annotations — the forecast delta (`+0.8 from forecast`), dominant station
+row. `LabelCandidateCollector` adds a `CENTER` temperature label at the window's temporal midpoint
+only when no extremum, `LOCAL` peak/valley, or NOW dot sits within `CENTER_EXCLUSION_WIDTH_FRACTION`
+(±25% of graph width, the middle half; `plans/261210-center-label-yields-to-middle-half-extrema.md`).
+The free-floating annotations — the forecast delta (`+0.8 from forecast`), dominant station
 (`knuq 71.6° @ 2:35 pm`), and "Actual temperature data from X" — search only below Android's header
 band (`GraphLabelArea.contextRect` / `GraphLabelArea.headerBandBottomPx`, wired via
 `TemperatureHeaderFit.headerBandBottomPx` with `HEADER_ROW_CENTER_DP = 15 dp` matching

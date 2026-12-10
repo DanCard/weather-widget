@@ -91,7 +91,9 @@ class TemperatureGraphLabelPlacementRobolectricTest {
     fun `wide widget keeps center label when temperature graph already has interior labels`() {
         val placements = mutableListOf<LabelPlacementDebug>()
         val start = LocalDateTime.of(2026, 3, 19, 10, 0)
-        val temps = listOf(50f, 55f, 61f, 55f, 49f, 52f, 54f, 56f, 58f, 60f, 62f, 64f)
+        // Interior LOW at idx 2 (18%, >25% from idx 5 center) and HIGH at idx 9 (82%, >25% from
+        // center) leave the middle half unlabeled, so CENTER at idx 5 survives.
+        val temps = listOf(58f, 52f, 48f, 50f, 52f, 54f, 56f, 58f, 60f, 66f, 62f, 58f)
 
         TemperatureGraphRenderer.renderGraph(
             context = context,
@@ -103,8 +105,8 @@ class TemperatureGraphLabelPlacementRobolectricTest {
             onLabelPlaced = { placements.add(it) }, useCelsius = false,
         )
 
-        assertTrue("Center should remain labeled when interior extrema are present. placements=$placements", placements.any { it.index == 5 && it.role == TemperatureRole.CENTER })
-        assertTrue("Expected at least one real interior extrema label. placements=$placements", placements.any { it.index !in listOf(0, temps.lastIndex) })
+        assertTrue("Center should remain labeled when interior extrema sit outside the middle half. placements=$placements", placements.any { it.index == 5 && it.role == TemperatureRole.CENTER })
+        assertTrue("Expected at least one real interior extrema label. placements=$placements", placements.any { it.index !in listOf(0, temps.lastIndex) && it.role != TemperatureRole.CENTER })
     }
 
     @Test
