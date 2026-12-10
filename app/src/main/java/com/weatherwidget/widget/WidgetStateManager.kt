@@ -98,15 +98,6 @@ class WidgetStateManager internal constructor(
         displayPreferences.setPersonalStationDiscountPercent(percent)
     }
 
-    /** Temporary experiment (plans/261113-no-hindcasts-unless-prior-missing.md). */
-    fun getHindcastMaxPriorAgeHours(): Int = displayPreferences.hindcastMaxPriorAgeHours()
-
-    /** Stores the setting and applies it to the shared [com.weatherwidget.data.model.HindcastGuard] now. */
-    fun setHindcastMaxPriorAgeHours(hours: Int) {
-        displayPreferences.setHindcastMaxPriorAgeHours(hours)
-        com.weatherwidget.data.model.HindcastGuard.setMaxPriorAgeHours(hours)
-    }
-
     /** Forward window (1..8h, default 1) scanned for the header's rain % in daily & hourly views. */
     fun getHeaderRainLookaheadHours(): Int = displayPreferences.headerRainLookaheadHours()
 

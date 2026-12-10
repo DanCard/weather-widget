@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">media prevista meno misurata (+ = troppo piovoso, − = troppo asciutto)</string>
     <string name="rain_legend_hit_note" formatted="false">% di giorni pioggia / non pioggia corretti</string>
     <string name="rain_legend_days_note">giorni di pioggia valutati (servono ≥ 3 per la classifica)</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Intestazione</string>
     <string name="header_rain_lookahead_description">Quante ore in avanti guarda la probabilità di pioggia nell\'intestazione del widget, sia nella vista giornaliera che in quella oraria.</string>
     <string name="header_rain_lookahead_value_singular">Prossima 1 ora</string>
     <string name="header_rain_lookahead_value">Prossime %1$d ore</string>
-    <string name="experimental_title">Sperimentale</string>
-    <string name="hindcast_guard_description" formatted="false">Protezione dalle previsioni a posteriori: quando inizia una fascia oraria (o la minima di oggi dopo le 6 / la massima dopo le 16), resta la previsione più recente fatta prima, se non supera questa età. Se è più vecchia o manca, si usa il primo aggiornamento successivo. Impostazione temporanea per i test.</string>
-    <string name="hindcast_guard_value">Età max. della previsione %1$d h</string>
-    <string name="hindcast_guard_off">Disattivato — le ore passate usano il dato più recente</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">Meteo a schermo intero</string>

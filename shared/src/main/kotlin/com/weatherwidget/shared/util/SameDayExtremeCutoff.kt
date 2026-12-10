@@ -19,7 +19,7 @@ import com.weatherwidget.data.model.HindcastGuard
  * 3. if this fetch is that first one, its own value (the stale prior when it sends none).
  *
  * The age limit is what the earlier freezes lacked: the 06:00 low freeze (removed 2026-11-06) held a
- * 53 h-old 57° low against a fresh 46.6° hourly. With [HindcastGuard] off (0 h), every fetch writes.
+ * 53 h-old 57° low against a fresh 46.6° hourly.
  * [LOW_CUTOFF] is also the D−1 anchor for [PriorDayForecast] and the Forecast Comparison trim.
  * See plans/261113-no-hindcasts-unless-prior-missing.md.
  *
@@ -33,7 +33,7 @@ object SameDayExtremeCutoff {
     /** One stored row's value for the extreme being settled, with its fetch stamps. */
     data class Prior(val value: Float?, val fetchedAt: Long, val lastConfirmedAt: Long)
 
-    enum class Reason { BEFORE_CUTOFF, GUARD_OFF, FRESH_PRIOR, FIRST_AFTER_CUTOFF, THIS_FETCH_FIRST }
+    enum class Reason { BEFORE_CUTOFF, FRESH_PRIOR, FIRST_AFTER_CUTOFF, THIS_FETCH_FIRST }
 
     /**
      * The value to store. [held] = the sent value was not used (it belongs in the hindcast column).
@@ -57,7 +57,6 @@ object SameDayExtremeCutoff {
         maxPriorAgeMs: Long = HindcastGuard.maxPriorAgeMs,
     ): Settled {
         if (nowMs < cutoffMs) return Settled(sent, held = false, Reason.BEFORE_CUTOFF, null)
-        if (maxPriorAgeMs <= 0) return Settled(sent, held = false, Reason.GUARD_OFF, null)
         val withValue = priors.filter { it.value != null }
         val pre = withValue.filter { it.fetchedAt <= cutoffMs }
             .maxByOrNull { maxOf(it.fetchedAt, minOf(it.lastConfirmedAt, cutoffMs)) }

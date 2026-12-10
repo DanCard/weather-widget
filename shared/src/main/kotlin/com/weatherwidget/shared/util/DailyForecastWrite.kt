@@ -185,7 +185,7 @@ object DailyForecastWrite {
                     settled.reason == SameDayExtremeCutoff.Reason.THIS_FETCH_FIRST && sent != null -> lines += Line(
                         "SNAPSHOT_HINDCAST_ACCEPTED",
                         "date=${day.date} source=$sourceId $name=${settled.value} prior_age_h=$ageH " +
-                            "max_age_h=${HindcastGuard.maxPriorAgeHours} neighbour_rows=$neighbourRows",
+                            "max_age_h=${HindcastGuard.MAX_PRIOR_AGE_HOURS} neighbour_rows=$neighbourRows",
                     )
                 }
             }

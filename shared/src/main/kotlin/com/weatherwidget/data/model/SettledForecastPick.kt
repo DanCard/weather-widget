@@ -3,15 +3,14 @@ package com.weatherwidget.data.model
 /**
  * Which of an hour's forecast rows stands for that hour — the one rule shared by
  * [HourlyForecastStitcher], `DailyNoonCloudCover`, `CurrentTemperatureResolver`, and
- * `HistorySnapshotRetention` (which must keep every row this can read, for any [HindcastGuard] age).
+ * `HistorySnapshotRetention` (which must keep every row this can read).
  *
  * - **Hour not yet started** (`hourMs >= nowMs`): the newest fetch, so the forecast keeps updating.
- * - **Hour started**, with `T` = [HindcastGuard.maxPriorAgeMs]:
+ * - **Hour started**, with `T` = [HindcastGuard.hourlyMaxPriorAgeMs] (8 h):
  *   1. the newest fetch at or before the hour, if it is at most `T` older than the hour;
  *   2. otherwise (no prior, or only a stale one) the **earliest** fetch after the hour starts — the
  *      closest thing to a prediction, and it stays put as more hindcasts arrive;
  *   3. otherwise (only a stale prior) that prior.
- *   `T = 0` turns the guard off: the newest fetch, as from 2026-11-04 to 2026-11-13.
  *
  * User, 2026-11-13: "don't allow hindcasts unless prior data is missing". The 2026-10-27 freeze had
  * no age limit, so a stale prior won: desktop asleep 19:33–03:10 drew NWS 3am as its 18:45 4% beside
@@ -31,7 +30,7 @@ object SettledForecastPick {
         rows: List<T>,
         hourMs: Long,
         nowMs: Long,
-        maxPriorAgeMs: Long = HindcastGuard.maxPriorAgeMs,
+        maxPriorAgeMs: Long = HindcastGuard.hourlyMaxPriorAgeMs,
         fetchedAt: (T) -> Long,
     ): T? = backfillOrder(rows, hourMs, nowMs, maxPriorAgeMs, fetchedAt).firstOrNull()
 
@@ -46,10 +45,10 @@ object SettledForecastPick {
         rows: List<T>,
         hourMs: Long,
         nowMs: Long,
-        maxPriorAgeMs: Long = HindcastGuard.maxPriorAgeMs,
+        maxPriorAgeMs: Long = HindcastGuard.hourlyMaxPriorAgeMs,
         fetchedAt: (T) -> Long,
     ): List<T> {
-        if (hourMs >= nowMs || maxPriorAgeMs <= 0) return rows.sortedByDescending(fetchedAt)
+        if (hourMs >= nowMs) return rows.sortedByDescending(fetchedAt)
         val pre = rows.filter { fetchedAt(it) <= hourMs }.sortedByDescending(fetchedAt)
         val post = rows.filter { fetchedAt(it) > hourMs }.sortedBy(fetchedAt)
         val freshPrior = pre.firstOrNull()?.let { hourMs - fetchedAt(it) <= maxPriorAgeMs } == true

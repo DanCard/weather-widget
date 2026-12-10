@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">予報と実測の平均差（+ = 多め、− = 少なめ）</string>
     <string name="rain_legend_hit_note" formatted="false">降水の有無が一致した日数の%</string>
     <string name="rain_legend_days_note">評価した降水日数（順位には3日以上必要）</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">ヘッダー</string>
     <string name="header_rain_lookahead_description">日別・時間別の両方のビューで、ウィジェットヘッダーの降水確率が何時間先まで見るかを設定します。</string>
     <string name="header_rain_lookahead_value_singular">今後1時間</string>
     <string name="header_rain_lookahead_value">今後%1$d時間</string>
-    <string name="experimental_title">試験運用</string>
-    <string name="hindcast_guard_description" formatted="false">後出し予報ガード: ある時間帯が始まった後（または午前6時以降の今日の最低／午後4時以降の最高）は、それ以前に出された最後の予報がこの時間以内なら保持します。古いか存在しない場合は、開始後の最初の取得を使います。テスト用の一時的な設定です。</string>
-    <string name="hindcast_guard_value">予報の最大経過時間 %1$d 時間</string>
-    <string name="hindcast_guard_off">オフ — 過去の時間は最新の取得を使用</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">全画面で天気を表示</string>

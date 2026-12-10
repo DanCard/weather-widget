@@ -607,11 +607,6 @@
     <string name="header_rain_lookahead_description">How far ahead the rain chance in the widget header looks, in both daily and hourly views.</string>
     <string name="header_rain_lookahead_value_singular">Next 1 hour</string>
     <string name="header_rain_lookahead_value">Next %1$d hours</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
-    <string name="experimental_title">Experimental</string>
-    <string name="hindcast_guard_description" formatted="false">Hindcast guard: once an hour has started (or today\'s low after 6 AM, high after 4 PM), keep the last forecast made before it if it is at most this old. If it is older or missing, the first fetch after the start is used. Temporary setting for testing.</string>
-    <string name="hindcast_guard_value">Max forecast age %1$d h</string>
-    <string name="hindcast_guard_off">Off — past hours take the newest fetch</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">Full-screen weather</string>

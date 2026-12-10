@@ -68,11 +68,6 @@ class SettledForecastPickTest {
         assertEquals("earlier", pick(listOf(row(hour - 30 * hourMs, "older"), row(hour - 7 * hourMs, "earlier"))))
     }
 
-    @Test
-    fun `the guard off takes the newest fetch, hindcast included`() {
-        assertEquals("lateHindcast", pick(listOf(hindcast, earlier, lateHindcast, preHour), maxAge = 0))
-    }
-
     /** HourlyStaleFragmentCollapseTest's shape: a jitter fragment's weeks-old long-range row. */
     @Test
     fun `a weeks-old pre-hour row loses to the fresh post-hour row`() {

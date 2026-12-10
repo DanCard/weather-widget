@@ -33,9 +33,6 @@ data class DesktopSettings(
     // App-wide discount (0..100%) applied to personal weather stations in the actual-temperature
     // IDW blend. 0 = no discount; 100 = personal stations ignored.
     val personalStationDiscount: Int = DisplaySettings.PERSONAL_STATION_DISCOUNT.default,
-    // Temporary experiment: HindcastGuard's max prior age in hours (0 = off). Android:
-    // WeatherDisplayPreferences.hindcastMaxPriorAgeHours. plans/261113-no-hindcasts-unless-prior-missing.md
-    val hindcastMaxPriorAgeHours: Int = DisplaySettings.HINDCAST_MAX_PRIOR_AGE.default,
     // Forward window (1..8h, default 1) scanned for the header's rain % in daily & hourly views.
     val headerRainLookaheadHours: Int = DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
     // Daily cloud-cover measurement hour (0..23, default 12 / noon; Settings slider spans 8am–8pm).
@@ -63,7 +60,6 @@ data class DesktopSettings(
     /** Shared cross-platform view of all display settings. */
     fun toDisplaySettings(): DisplaySettings = DisplaySettings(
         personalStationDiscount = personalStationDiscount,
-        hindcastMaxPriorAgeHours = hindcastMaxPriorAgeHours,
         headerRainLookaheadHours = headerRainLookaheadHours,
         cloudCoverHour = cloudCoverHour,
         useCelsius = useCelsius,

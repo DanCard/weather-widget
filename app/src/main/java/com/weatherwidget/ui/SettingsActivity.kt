@@ -153,9 +153,6 @@ class SettingsActivity : AppCompatActivity() {
         // Header: rain forecast lookahead slider
         setupHeaderRainLookahead()
 
-        // Experimental: hindcast guard age slider
-        setupHindcastGuard()
-
         // Location Settings
         setupLocationSettings()
 
@@ -809,25 +806,6 @@ class SettingsActivity : AppCompatActivity() {
             onCommit = { hours ->
                 widgetStateManager.setHeaderRainLookaheadHours(hours)
                 Log.d("SETTINGS", "Header rain lookahead set to ${hours}h")
-                repaintWidgets()
-            },
-        )
-    }
-
-    /** Temporary experiment; desktop: SettingsWindow `HindcastGuardSlider`. */
-    private fun setupHindcastGuard() {
-        bindSlider(
-            seekBarId = R.id.hindcast_guard_seekbar,
-            valueLabelId = R.id.hindcast_guard_value,
-            spec = com.weatherwidget.shared.settings.DisplaySettings.HINDCAST_MAX_PRIOR_AGE,
-            initialValue = widgetStateManager.getHindcastMaxPriorAgeHours(),
-            labelFor = { hours ->
-                if (hours == 0) getString(R.string.hindcast_guard_off)
-                else getString(R.string.hindcast_guard_value, hours)
-            },
-            onCommit = { hours ->
-                widgetStateManager.setHindcastMaxPriorAgeHours(hours)
-                Log.d("SETTINGS", "Hindcast guard max prior age set to ${hours}h")
                 repaintWidgets()
             },
         )

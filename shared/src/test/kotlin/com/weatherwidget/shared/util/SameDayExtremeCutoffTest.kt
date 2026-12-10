@@ -96,13 +96,6 @@ class SameDayExtremeCutoffTest {
     }
 
     @Test
-    fun `the guard off writes every fetch`() {
-        val s = settle(listOf(prior(55f, at(5, 30))), 49f, lowCutoff, at(9, 0), maxAge = 0)
-        assertEquals(49f, s.value)
-        assertFalse(s.held)
-    }
-
-    @Test
     fun `cutoffs use the local wall clock in the given zone`() {
         // 23:30 UTC is 16:30 PDT the same calendar day -> past the high cutoff.
         val nowMs = java.time.Instant.parse("2026-10-04T23:30:00Z").toEpochMilli()

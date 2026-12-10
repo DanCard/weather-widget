@@ -103,25 +103,17 @@ class HistorySnapshotRetentionTest {
      */
     @Test
     fun `stitched hourly series is identical on full and pruned history for started hours`() {
-        // The guard's age is a user setting, so one prune must serve every value of it.
         // plans/261113-no-hindcasts-unless-prior-missing.md
-        val saved = HindcastGuard.maxPriorAgeHours
-        try {
-            for (hours in listOf(0, 1, 6, 48)) {
-                HindcastGuard.setMaxPriorAgeHours(hours)
-                repeat(300) { seed ->
-                    val full = generate(seed, postHour = true)
-                    val kept = pruned(full)
-                    val live = full.filter { it.bucket % 7 == 0L }.map { it.toHourly() }
-                    val expected = HourlyForecastStitcher.stitchBySource(live + daoOrder(full).map { it.toHourly() }, centre.first, centre.second, t0)
-                    val actual = HourlyForecastStitcher.stitchBySource(live + daoOrder(kept).map { it.toHourly() }, centre.first, centre.second, t0)
-                    assertEquals("T=${hours}h seed=$seed", expected, actual)
-                }
-                println("T=${hours}h: 300 seeds identical after prune")
-            }
-        } finally {
-            HindcastGuard.setMaxPriorAgeHours(saved)
+        val hours = HindcastGuard.hourlyMaxPriorAgeMs / hourMs
+        repeat(300) { seed ->
+            val full = generate(seed, postHour = true)
+            val kept = pruned(full)
+            val live = full.filter { it.bucket % 7 == 0L }.map { it.toHourly() }
+            val expected = HourlyForecastStitcher.stitchBySource(live + daoOrder(full).map { it.toHourly() }, centre.first, centre.second, t0)
+            val actual = HourlyForecastStitcher.stitchBySource(live + daoOrder(kept).map { it.toHourly() }, centre.first, centre.second, t0)
+            assertEquals("T=${hours}h seed=$seed", expected, actual)
         }
+        println("T=${hours}h: 300 seeds identical after prune")
     }
 
     /** Desktop DB, NWS 2026-10-25 12:00: last pre-noon fetch 11:44, newest 12:01 — neither rule 1–4 kept 11:44. */

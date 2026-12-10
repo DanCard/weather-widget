@@ -46,19 +46,6 @@ internal class WeatherDisplayPreferences(
         ).apply()
     }
 
-    /** Temporary experiment: [com.weatherwidget.data.model.HindcastGuard]'s max prior age (desktop: `DesktopConfig.hindcastMaxPriorAgeHours`). */
-    fun hindcastMaxPriorAgeHours(): Int =
-        DisplaySettings.HINDCAST_MAX_PRIOR_AGE.clamp(
-            prefs.getInt(KEY_HINDCAST_MAX_PRIOR_AGE_HOURS, DisplaySettings.HINDCAST_MAX_PRIOR_AGE.default),
-        )
-
-    fun setHindcastMaxPriorAgeHours(hours: Int) {
-        prefs.edit().putInt(
-            KEY_HINDCAST_MAX_PRIOR_AGE_HOURS,
-            DisplaySettings.HINDCAST_MAX_PRIOR_AGE.clamp(hours),
-        ).apply()
-    }
-
     /** Forward window (1..8 h, default 1) scanned for the header's rain chance in daily & hourly views. */
     fun headerRainLookaheadHours(): Int =
         DisplaySettings.HEADER_RAIN_LOOKAHEAD.clamp(
@@ -117,7 +104,6 @@ internal class WeatherDisplayPreferences(
     /** Shared cross-platform snapshot of every display setting. */
     fun snapshot(): DisplaySettings = DisplaySettings(
         personalStationDiscount = personalStationDiscountPercent(),
-        hindcastMaxPriorAgeHours = hindcastMaxPriorAgeHours(),
         headerRainLookaheadHours = headerRainLookaheadHours(),
         cloudCoverHour = cloudCoverHour(),
         useCelsius = useCelsius(),
@@ -138,7 +124,6 @@ internal class WeatherDisplayPreferences(
         const val TAG = "UNIT_DEFAULT"
         const val KEY_USE_CELSIUS = "use_celsius"
         const val KEY_PERSONAL_STATION_DISCOUNT = "personal_station_discount"
-        const val KEY_HINDCAST_MAX_PRIOR_AGE_HOURS = "hindcast_max_prior_age_hours"
         const val KEY_HEADER_RAIN_LOOKAHEAD_HOURS = "header_rain_lookahead_hours"
         const val KEY_CLOUD_COVER_HOUR = "cloud_cover_hour"
         const val KEY_SHOW_TODAY_OVERLAY_DELTA = "show_today_overlay_delta"

@@ -84,10 +84,25 @@ abstract class StitchedHourlyReadContract {
         assertEquals(71.7f to 20, readHour(H0, nowMs = H0 + DAY))
     }
 
-    /** Older than the 6 h default guard age: the prior counts as missing (plans/261113-no-hindcasts-unless-prior-missing.md). */
+    /**
+     * Desktop 2026-12-10 Tomorrow.io: a 00:03 forecast is 6.95 h before 07:00. Past the 6 h daily
+     * guard but within the 8 h hourly one, so it holds over the 08:42 hindcast. Fails at 6 h.
+     */
+    @Test
+    fun `a past hour keeps a 7 h-old prior over the first hindcast`() = runBlocking {
+        history(H0, 43.11f, fetchedAt = H0 - 7 * HOUR, cloud = 10)
+        history(H0, 42.35f, fetchedAt = H0 + 2 * HOUR, cloud = 15)
+        seed.hourly(hr(H0, 42.35f, fetchedAt = H0 + 4 * HOUR, cloud = 15))
+
+        val picked = readHour(H0, nowMs = H0 + DAY)
+        println("7 h prior: picked=$picked")
+        assertEquals(43.11f to 10, picked)
+    }
+
+    /** Older than the 8 h hourly guard age: the prior counts as missing (plans/261113-no-hindcasts-unless-prior-missing.md). */
     @Test
     fun `a past hour whose only prior is stale takes the first fetch after it`() = runBlocking {
-        history(H0, 71.7f, fetchedAt = H0 - 8 * HOUR, cloud = 20)
+        history(H0, 71.7f, fetchedAt = H0 - 9 * HOUR, cloud = 20)
         history(H0, 70.1f, fetchedAt = H0 + 2 * HOUR, cloud = 45)
         seed.hourly(hr(H0, 69.5f, fetchedAt = H0 + 20 * HOUR, cloud = 60))
 

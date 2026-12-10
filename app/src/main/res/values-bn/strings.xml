@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">গড় পূর্বাভাস বিয়োগ পরিমাপ (+ = বেশি ভেজা, − = বেশি শুকনো)</string>
     <string name="rain_legend_hit_note" formatted="false">বৃষ্টি / বৃষ্টিহীন মিলে যাওয়ার দিনের %</string>
     <string name="rain_legend_days_note">মূল্যায়িত বৃষ্টির দিন (র‍্যাঙ্কের জন্য ≥ ৩ প্রয়োজন)</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">হেডার</string>
     <string name="header_rain_lookahead_description">দৈনিক ও ঘণ্টাভিত্তিক উভয় ভিউতে উইজেট হেডারের বৃষ্টির সম্ভাবনা কত ঘণ্টা আগে পর্যন্ত দেখাবে।</string>
     <string name="header_rain_lookahead_value_singular">পরবর্তী ১ ঘণ্টা</string>
     <string name="header_rain_lookahead_value">পরবর্তী %1$d ঘণ্টা</string>
-    <string name="experimental_title">পরীক্ষামূলক</string>
-    <string name="hindcast_guard_description" formatted="false">হিন্ডকাস্ট সুরক্ষা: একটি ঘণ্টা শুরু হলে (বা সকাল ৬টার পর আজকের সর্বনিম্ন / বিকেল ৪টার পর সর্বোচ্চ), তার আগে করা শেষ পূর্বাভাসটি রাখা হয় যদি তা এর চেয়ে পুরোনো না হয়। পুরোনো বা অনুপস্থিত হলে শুরুর পরের প্রথম আপডেট ব্যবহৃত হয়। পরীক্ষার জন্য অস্থায়ী সেটিং।</string>
-    <string name="hindcast_guard_value">পূর্বাভাসের সর্বোচ্চ বয়স %1$d ঘ</string>
-    <string name="hindcast_guard_off">বন্ধ — অতীত ঘণ্টাগুলো নতুনতম আপডেট নেয়</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">পূর্ণ-স্ক্রিন আবহাওয়া</string>

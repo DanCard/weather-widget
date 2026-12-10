@@ -1,6 +1,5 @@
 package com.weatherwidget.shared.settings
 
-import com.weatherwidget.data.model.HindcastGuard
 import com.weatherwidget.shared.util.WeatherTimeUtils
 import kotlinx.serialization.Serializable
 import java.time.LocalDateTime
@@ -48,7 +47,6 @@ data class IntSliderSpec(
 @Serializable
 data class DisplaySettings(
     val personalStationDiscount: Int = PERSONAL_STATION_DISCOUNT.default,
-    val hindcastMaxPriorAgeHours: Int = HINDCAST_MAX_PRIOR_AGE.default,
     val headerRainLookaheadHours: Int = HEADER_RAIN_LOOKAHEAD.default,
     val cloudCoverHour: Int = DEFAULT_CLOUD_COVER_HOUR,
     val useCelsius: Boolean = false,
@@ -59,7 +57,6 @@ data class DisplaySettings(
 ) {
     fun sanitized(): DisplaySettings = copy(
         personalStationDiscount = PERSONAL_STATION_DISCOUNT.clamp(personalStationDiscount),
-        hindcastMaxPriorAgeHours = HINDCAST_MAX_PRIOR_AGE.clamp(hindcastMaxPriorAgeHours),
         headerRainLookaheadHours = HEADER_RAIN_LOOKAHEAD.clamp(headerRainLookaheadHours),
         cloudCoverHour = clampCloudCoverHour(cloudCoverHour),
     )
@@ -74,7 +71,6 @@ data class DisplaySettings(
             if (current != previous) add("$name: $previous -> $current")
         }
         add("personalStationDiscount", personalStationDiscount, other.personalStationDiscount)
-        add("hindcastMaxPriorAgeHours", hindcastMaxPriorAgeHours, other.hindcastMaxPriorAgeHours)
         add("headerRainLookaheadHours", headerRainLookaheadHours, other.headerRainLookaheadHours)
         add("cloudCoverHour", cloudCoverHour, other.cloudCoverHour)
         add("useCelsius", useCelsius, other.useCelsius)
@@ -89,11 +85,6 @@ data class DisplaySettings(
             min = 0,
             max = 100,
             default = 95,
-        )
-        val HINDCAST_MAX_PRIOR_AGE = IntSliderSpec(
-            min = 0,
-            max = HindcastGuard.MAX_PRIOR_AGE_HOURS_LIMIT,
-            default = HindcastGuard.DEFAULT_MAX_PRIOR_AGE_HOURS,
         )
         // Default 1 h (user, 2026-11-20: was 6 h). Unstored values follow it, so installs that never
         // moved the slider also read 1 h.

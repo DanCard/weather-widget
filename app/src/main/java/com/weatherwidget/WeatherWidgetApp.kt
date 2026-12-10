@@ -48,11 +48,6 @@ class WeatherWidgetApp : Application(), Configuration.Provider {
         com.weatherwidget.shared.observations.ActualsProviderResolver.installLocationSource {
             com.weatherwidget.widget.ActiveLocationResolver.current(this)
         }
-        // Temporary experiment: the hindcast guard's age limit, read by :shared pick/settle rules.
-        // SharedPreferences only. plans/261113-no-hindcasts-unless-prior-missing.md
-        com.weatherwidget.data.model.HindcastGuard.setMaxPriorAgeHours(
-            com.weatherwidget.widget.WidgetStateManager(this).getHindcastMaxPriorAgeHours(),
-        )
         com.weatherwidget.widget.DebugTouchZoneOverlay.init(this)
         installCrashLogger()
         processStartElapsedRealtime = SystemClock.elapsedRealtime()

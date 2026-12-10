@@ -91,11 +91,8 @@ object HourlyForecastStitcher {
     private fun List<HourlyForecast>.withoutSyntheticSources(): List<HourlyForecast> =
         filter { it.source != PriorDayCloudForecast.SOURCE_ID }
 
-    /**
-     * Rain's age limit: none (any pre-hour forecast wins) while the guard is on; with the guard off
-     * (0 h) rain takes the newest fetch like everything else.
-     */
-    private fun rainMaxPriorAgeMs(): Long = if (HindcastGuard.enabled) Long.MAX_VALUE else 0L
+    /** Rain's age limit: none, so any pre-hour forecast wins (plans/261113-rain-no-hindcast-any-prior.md). */
+    private const val RAIN_MAX_PRIOR_AGE_MS = Long.MAX_VALUE
 
     fun stitch(
         rows: List<HourlyForecast>,
@@ -110,7 +107,7 @@ object HourlyForecastStitcher {
             val base = backfillPool.firstOrNull() ?: return@mapNotNull null
             // Rain keeps any pre-hour forecast, however old (plans/261113-rain-no-hindcast-any-prior.md).
             val rainPool = SettledForecastPick.backfillOrder(
-                hourRows, time, nowMs, maxPriorAgeMs = rainMaxPriorAgeMs(),
+                hourRows, time, nowMs, maxPriorAgeMs = RAIN_MAX_PRIOR_AGE_MS,
             ) { it.madeAt }
             val rainChanceRow = rainPool.firstOrNull { it.precipProbability != null }
             val rainAmountRow = rainPool.firstOrNull { it.precipAmountMm != null }

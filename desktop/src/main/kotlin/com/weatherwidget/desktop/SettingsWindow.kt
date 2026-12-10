@@ -518,16 +518,6 @@ internal fun SettingsWindow(
                                 },
                             )
                         }
-
-                        // Experimental -- Android: R.string.experimental_title, hindcast_guard_* SeekBar.
-                        SettingsCard(title = SettingsSection.EXPERIMENTAL.title) {
-                            HindcastGuardSlider(
-                                hours = currentConfig.settings.hindcastMaxPriorAgeHours,
-                                onChanged = { hours ->
-                                    updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(hindcastMaxPriorAgeHours = hours)))
-                                },
-                            )
-                        }
                     }
 
                     // Footer
@@ -768,25 +758,6 @@ private fun HeaderRainLookaheadSlider(
         onChanged = onChanged,
         minLabel = "1 hour",
         maxLabel = "${DisplaySettings.HEADER_RAIN_LOOKAHEAD.max} hours",
-    )
-}
-
-/** Temporary experiment (plans/261113-no-hindcasts-unless-prior-missing.md); Android: `setupHindcastGuard`. */
-@Composable
-private fun HindcastGuardSlider(
-    hours: Int,
-    onChanged: (Int) -> Unit,
-) {
-    IntSliderSetting(
-        description = "Hindcast guard: once an hour has started (or today's low after 6 AM, high after 4 PM), keep " +
-            "the last forecast made before it if it is at most this old. If it is older or missing, " +
-            "the first fetch after the start is used. Temporary setting for testing.",
-        spec = DisplaySettings.HINDCAST_MAX_PRIOR_AGE,
-        value = hours,
-        valueLabel = com.weatherwidget.data.model.HindcastGuard.formatMaxPriorAge(hours),
-        sliderTestTag = "hindcast_guard_slider",
-        valueTestTag = "hindcast_guard_value",
-        onChanged = onChanged,
     )
 }
 

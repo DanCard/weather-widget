@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">平均预报减实测（+ = 偏多，− = 偏少）</string>
     <string name="rain_legend_hit_note" formatted="false">有雨/无雨判断准确的天数%</string>
     <string name="rain_legend_days_note">已评分雨日数（需≥3天才参与排名）</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">标题栏</string>
     <string name="header_rain_lookahead_description">在每日和每小时视图中，小组件标题栏里的降雨概率向前查看的小时数。</string>
     <string name="header_rain_lookahead_value_singular">未来 1 小时</string>
     <string name="header_rain_lookahead_value">未来 %1$d 小时</string>
-    <string name="experimental_title">实验性</string>
-    <string name="hindcast_guard_description" formatted="false">事后预报防护：某个小时开始后（或今天的最低温在早上6点后／最高温在下午4点后），若此前最后一次预报不超过此时长，则保留它。若更旧或缺失，则使用开始后的第一次更新。用于测试的临时设置。</string>
-    <string name="hindcast_guard_value">预报最长时效 %1$d 小时</string>
-    <string name="hindcast_guard_off">关闭 — 过去的小时使用最新更新</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">全屏天气</string>

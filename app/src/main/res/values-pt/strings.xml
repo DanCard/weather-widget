@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">média prevista menos medida (+ = úmido demais, − = seco demais)</string>
     <string name="rain_legend_hit_note" formatted="false">% de dias com chuva / sem chuva acertados</string>
     <string name="rain_legend_days_note">dias de chuva avaliados (precisa de ≥ 3 para classificar)</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Cabeçalho</string>
     <string name="header_rain_lookahead_description">Quantas horas à frente a chance de chuva no cabeçalho do widget considera, nas visualizações diária e por hora.</string>
     <string name="header_rain_lookahead_value_singular">Próxima 1 hora</string>
     <string name="header_rain_lookahead_value">Próximas %1$d horas</string>
-    <string name="experimental_title">Experimental</string>
-    <string name="hindcast_guard_description" formatted="false">Proteção contra retroprevisões: depois que uma hora começa (ou a mínima de hoje após as 6h / a máxima após as 16h), mantém-se a última previsão feita antes, se não for mais antiga que este limite. Se for mais antiga ou faltar, usa-se a primeira atualização após o início. Configuração temporária para testes.</string>
-    <string name="hindcast_guard_value">Idade máx. da previsão %1$d h</string>
-    <string name="hindcast_guard_off">Desligado — horas passadas usam a atualização mais recente</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">Clima em tela cheia</string>

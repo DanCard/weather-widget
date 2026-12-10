@@ -71,10 +71,15 @@ class ElapsedHourRecoveryTest {
         val stitchedRows = HourlyForecastStitcher.stitch(store.rows, lat, lon, nowMs = refresh + 60_000L)
         val stitched = stitchedRows.associate { it.dateTime to it.precipProbability }
         println("stitched 1a..4a=${hours.map { stitched[it] }} temps from=${stitchedRows.map { it.fetchedAt }}")
-        // The recovered hours are stored (temperature, stale prior > 6 h, takes them), but rain keeps
-        // the evening's pre-hour 5% (plans/261113-rain-no-hindcast-any-prior.md); 25% was the
-        // 2026-11-04 behaviour.
+        // All recovered elapsed hours are stored; under the 8 h hourly guard, 1a (6.25 h) and 2a
+        // (7.25 h) keep the 18:45 forecast while 3a (8.25 h) and 4a (9.25 h) are stale and take the
+        // refresh. Rain keeps the evening's pre-hour 5% across all four
+        // (plans/261113-rain-no-hindcast-any-prior.md).
+        assertEquals(hours, store.rows.filter { it.fetchedAt == refresh }.map { it.dateTime }.sorted())
         assertEquals(listOf(5, 5, 5, 5), hours.map { stitched[it] })
-        assertEquals(hours.map { refresh }, stitchedRows.filter { it.dateTime in hours }.map { it.fetchedAt })
+        assertEquals(
+            listOf(evening, evening, refresh, refresh),
+            stitchedRows.filter { it.dateTime in hours }.map { it.fetchedAt },
+        )
     }
 }

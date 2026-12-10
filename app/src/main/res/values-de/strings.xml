@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">mittlere Vorhersage minus Messwert (+ = zu nass, − = zu trocken)</string>
     <string name="rain_legend_hit_note" formatted="false">% der Tage mit richtigem Regen/kein-Regen</string>
     <string name="rain_legend_days_note">bewertete Regentage (mind. 3 für Rang)</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Kopfzeile</string>
     <string name="header_rain_lookahead_description">Wie weit im Voraus die Regenwahrscheinlichkeit in der Widget-Kopfzeile in der Tages- und Stundenansicht schaut.</string>
     <string name="header_rain_lookahead_value_singular">Nächste 1 Stunde</string>
     <string name="header_rain_lookahead_value">Nächste %1$d Stunden</string>
-    <string name="experimental_title">Experimentell</string>
-    <string name="hindcast_guard_description" formatted="false">Hindcast-Schutz: Hat eine Stunde begonnen (oder das heutige Tief nach 6 Uhr / Hoch nach 16 Uhr), bleibt die letzte vorher erstellte Vorhersage, sofern sie höchstens so alt ist. Ist sie älter oder fehlt sie, gilt der erste Abruf nach Beginn. Vorübergehende Testeinstellung.</string>
-    <string name="hindcast_guard_value">Max. Vorhersagealter %1$d h</string>
-    <string name="hindcast_guard_off">Aus — vergangene Stunden zeigen den neuesten Abruf</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">Wetter im Vollbild</string>

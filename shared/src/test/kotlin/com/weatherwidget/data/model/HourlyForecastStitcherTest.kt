@@ -312,6 +312,26 @@ class HourlyForecastStitcherTest {
     private val hourMs = 3_600_000L
 
     @Test
+    fun `hourly guard adds 2 h over the daily guard so a midnight fetch covers a 7 am winter low`() {
+        // Desktop 2026-12-10 Tomorrow.io: 00:03 fetch forecast 43.11 at 07:00 (6.95 h old); 08:42
+        // hindcast sent 42.35. Daily stays at 6 h (5.95 h before 06:00 holds 43.11) while hourly
+        // adds HOURLY_EXTRA_PRIOR_AGE_HOURS (+2 h -> 8 h), so 07:00 also holds 43.11.
+        val hour7am = 100 * hourMs
+        val fetch0003 = hour7am - 6 * hourMs - 57 * 60_000L
+        val fetch0842 = hour7am + 1 * hourMs + 42 * 60_000L
+        val rows = listOf(
+            fc(hour7am, 43.11f, "Clear", fetchedAt = fetch0003),
+            fc(hour7am, 42.35f, "Clear", fetchedAt = fetch0842),
+        )
+        assertEquals(6 * hourMs, HindcastGuard.maxPriorAgeMs)
+        assertEquals(8 * hourMs, HindcastGuard.hourlyMaxPriorAgeMs)
+        val row = HourlyForecastStitcher.stitch(rows, lat, lon, nowMs = hour7am + 4 * hourMs).single()
+        println("07:00 picked temp=${row.temperature} fetchedAt=${row.fetchedAt} hourlyGuardMs=${HindcastGuard.hourlyMaxPriorAgeMs}")
+        assertEquals(43.11f, row.temperature, 0.001f)
+        assertEquals(fetch0003, row.fetchedAt)
+    }
+
+    @Test
     fun `rain keeps a 9 h-old prior while temperature takes the first hindcast`() {
         val hour = 100 * hourMs
         val rows = listOf(
@@ -338,24 +358,6 @@ class HourlyForecastStitcherTest {
         val row = HourlyForecastStitcher.stitch(rows, lat, lon, nowMs = hour + 6 * hourMs).single()
         assertEquals(29, row.precipProbability)
         assertNull("rain came from the row's own fetch", row.precipFetchedAt)
-    }
-
-    @Test
-    fun `with the guard off rain takes the newest fetch too`() {
-        val hour = 100 * hourMs
-        val rows = listOf(
-            fc(hour, 60f, "Prior", precipProbability = 61, fetchedAt = hour - 1 * hourMs),
-            fc(hour, 57f, "Later", precipProbability = 10, fetchedAt = hour + 5 * hourMs),
-        )
-        val saved = HindcastGuard.maxPriorAgeHours
-        try {
-            HindcastGuard.setMaxPriorAgeHours(0)
-            val row = HourlyForecastStitcher.stitch(rows, lat, lon, nowMs = hour + 6 * hourMs).single()
-            assertEquals(10, row.precipProbability)
-            assertEquals(57f, row.temperature, 0f)
-        } finally {
-            HindcastGuard.setMaxPriorAgeHours(saved)
-        }
     }
 
     @Test

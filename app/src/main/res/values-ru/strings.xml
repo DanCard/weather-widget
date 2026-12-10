@@ -580,15 +580,10 @@
     <string name="rain_legend_bias_note">средний прогноз минус измеренное (+ = завышен, − = занижен)</string>
     <string name="rain_legend_hit_note" formatted="false">% дней с верным прогнозом дождь / без дождя</string>
     <string name="rain_legend_days_note">оценённых дождливых дней (нужно ≥ 3 для рейтинга)</string>
-    <!-- Temporary experiment: HindcastGuard (plans/261113-no-hindcasts-unless-prior-missing.md) -->
     <string name="header_settings_title">Заголовок</string>
     <string name="header_rain_lookahead_description">На сколько часов вперёд смотрит вероятность дождя в заголовке виджета в дневном и почасовом режимах.</string>
     <string name="header_rain_lookahead_value_singular">Ближайший 1 час</string>
     <string name="header_rain_lookahead_value">Ближайшие %1$d ч</string>
-    <string name="experimental_title">Экспериментальное</string>
-    <string name="hindcast_guard_description" formatted="false">Защита от ретропрогнозов: когда час начался (или сегодняшний минимум после 6:00 / максимум после 16:00), сохраняется последний прогноз, сделанный до него, если он не старше этого предела. Если он старше или отсутствует, используется первое обновление после начала. Временная настройка для тестирования.</string>
-    <string name="hindcast_guard_value">Макс. возраст прогноза %1$d ч</string>
-    <string name="hindcast_guard_off">Выкл. — прошедшие часы берут новейшее обновление</string>
 
     <!-- Full-screen interactive viewer & inspection cards -->
     <string name="fullscreen_open">Погода на весь экран</string>
