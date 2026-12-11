@@ -102,6 +102,7 @@ object HourlyForecastStitcher {
         centerLon: Double,
         nowMs: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS,
     ): List<HourlyForecast> {
         val todayStartMs = Instant.ofEpochMilli(nowMs)
             .atZone(zone)
@@ -112,7 +113,7 @@ object HourlyForecastStitcher {
         val byTime = groupSameSite(rows.withoutSyntheticSources(), centerLat, centerLon)
         return byTime.keys.sorted().mapNotNull { time ->
             val hourRows = byTime.getValue(time)
-            val leadMs = if (time < todayStartMs) SettledForecastPick.HISTORICAL_LEAD_MS else 0L
+            val leadMs = if (time < todayStartMs) historicalLeadMs else 0L
             val backfillPool = SettledForecastPick.backfillOrder(hourRows, hourMs = time, nowMs = nowMs, leadMs = leadMs)
             val base = backfillPool.firstOrNull() ?: return@mapNotNull null
             // Rain keeps any pre-cutoff forecast, however old (plans/261113-rain-no-hindcast-any-prior.md).
@@ -151,9 +152,10 @@ object HourlyForecastStitcher {
         centerLon: Double,
         nowMs: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
+        historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS,
     ): List<HourlyForecast> =
         rows.withoutSyntheticSources().groupBy { it.source }.values
-            .flatMap { sourceRows -> stitch(sourceRows, centerLat, centerLon, nowMs, zone) }
+            .flatMap { sourceRows -> stitch(sourceRows, centerLat, centerLon, nowMs, zone, historicalLeadMs) }
             .sortedBy { it.dateTime }
 
     private fun groupSameSite(

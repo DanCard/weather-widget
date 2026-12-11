@@ -192,9 +192,11 @@ class HourlyForecastStitcherTest {
             fc(hour, 60f, "PreHour", fetchedAt = at(22, 40)),
             fc(hour, 55f, "Hindcast", fetchedAt = at(23, 30)),
         )
-        fun stitchAt(nowMs: Long) = HourlyForecastStitcher.stitch(history, lat, lon, nowMs, zone).single().condition
+        fun stitchAt(nowMs: Long, historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS) =
+            HourlyForecastStitcher.stitch(history, lat, lon, nowMs, zone, historicalLeadMs).single().condition
         assertEquals("PreHour", stitchAt(at(23, 59)))
         assertEquals("SixHourPrior", stitchAt(at(0, 1, day.plusDays(1))))
+        assertEquals("PreHour", stitchAt(at(0, 1, day.plusDays(1)), historicalLeadMs = 0L))
     }
 
     @Test

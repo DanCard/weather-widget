@@ -401,6 +401,8 @@ object DailyHistoryMaintenance {
                 centerLat = centerLat,
                 centerLon = centerLon,
                 nowMs = nowMs,
+                zone = zoneId,
+                historicalLeadMs = 0L,
             )
             val dayNight = DailyRainLabels.calculateDayNightPrecipProbabilities(
                 hourly = stitched,
@@ -460,6 +462,8 @@ object DailyHistoryMaintenance {
                         centerLat = centerLat,
                         centerLon = centerLon,
                         nowMs = nowMs,
+                        zone = zoneId,
+                        historicalLeadMs = 0L,
                     ),
                     date = date,
                     displaySourceId = row.source,

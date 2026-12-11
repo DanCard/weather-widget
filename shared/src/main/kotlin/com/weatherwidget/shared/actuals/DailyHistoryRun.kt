@@ -135,10 +135,11 @@ class DailyHistoryRun(
         // Today's night window runs 8pm today -> 8am tomorrow, so the hourly reaches a day past tomorrow's midnight.
         val hourlyStartMs = yesterday.atStartOfDay(zone).toInstant().toEpochMilli()
         val hourlyEndMs = today.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
-        // The stitched hourly the graph draws (SettledForecastPick: a started hour keeps its fresh
-        // pre-hour forecast; a hindcast only when that is missing), so the archived noon cloud and
-        // rain chance match the graph. plans/261027-daily-freeze-reads-stitched-hourly.md,
-        // plans/261113-no-hindcasts-unless-prior-missing.md
+        // Pre-hour stitched hourly (historicalLeadMs = 0L): the freeze stays open until 8am the next
+        // morning to record the live displayed night rain chance (8pm-8am) and noon cloud, matching
+        // ForecastEvolutionCutoff's rain windows. Applying the past-day 6h-prior hourly-graph lead
+        // after midnight splits one night in half (20:00-23:00 jump back 6h while 00:00-07:00 stay
+        // pre-hour) and reverts frozen chances (Fold-4 NWS 7%->15%, desktop Google 20%->25%, 2026-12-11).
         val history = dailyRows.map { it.source }.distinct().flatMap { source ->
             host.hourlyHistory(hourlyStartMs, hourlyEndMs, latitude, longitude, source)
         }
@@ -147,6 +148,8 @@ class DailyHistoryRun(
             centerLat = latitude,
             centerLon = longitude,
             nowMs = nowMs,
+            zone = zone,
+            historicalLeadMs = 0L,
         )
         val plan = DailyHistoryMaintenance.planSnapshotDisplayedRainChance(
             dailyRows = dailyRows,
