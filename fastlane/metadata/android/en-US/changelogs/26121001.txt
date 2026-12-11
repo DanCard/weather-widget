@@ -1,0 +1,1 @@
+Past-day Today/History views now use honest 6-hour-prior forecasts (high by 9am, low by 12am) so late "cheating" updates no longer hide forecast error; Today's yellow forecast bar stays live until each extreme settles, then reverts to the 6-hour-prior value; Forecast Comparison shows a Today-only note about the cutoff; NWS daily highs now use the hourly maximum.
