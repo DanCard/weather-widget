@@ -254,6 +254,18 @@ class WidgetStateManager internal constructor(
         presentationStore.setViewMode(widgetId, mode)
     }
 
+    /**
+     * Atomically syncs the widget's display mode, offset, and zoom from `FullscreenWidgetActivity`.
+     * Returns `true` if persisted state changed and the widget should be repainted.
+     */
+    fun syncPresentation(
+        widgetId: Int,
+        viewMode: ViewMode,
+        dateOffset: Int,
+        hourlyOffset: Int,
+        zoom: ZoomStage,
+    ): Boolean = presentationStore.syncPresentation(widgetId, viewMode, dateOffset, hourlyOffset, zoom)
+
     fun toggleViewMode(widgetId: Int): ViewMode =
         presentationStore.toggleViewMode(widgetId)
 

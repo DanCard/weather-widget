@@ -279,12 +279,11 @@ object InteractiveWeatherController {
 
     /**
      * Android Back navigation inside the full-screen viewer:
-     * - Hourly → Daily
-     * - Months → Daily
-     * - Daily → null (close Activity)
+     * - Months → Daily (home-screen widgets have no inline Months view)
+     * - Hourly or Daily → null (close Activity and sync the active mode back to the widget;
+     *   header Home button / temp tap still return Hourly → Daily inside Fullscreen)
      */
     fun backAction(state: InteractiveWeatherState): InteractiveWeatherState? = when {
-        state.isHourly -> state.copy(viewMode = ViewMode.DAILY, monthsView = false)
         state.monthsView -> state.copy(monthsView = false)
         else -> null
     }

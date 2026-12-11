@@ -204,6 +204,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private lateinit var btnClose: ImageButton
 
     private var appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+    private var presentationSyncDirty: Boolean = false
     internal var state: InteractiveWeatherState = InteractiveWeatherState()
         private set
     internal var displaySource: WeatherSource = WeatherSource.NWS
@@ -370,6 +371,9 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         widgetStateManager.unregisterSourceChangeListener(sourcePrefListener)
         minuteTickJob?.cancel()
         secondTickJob?.cancel()
+        if (!isChangingConfigurations) {
+            syncPresentationToWidget(repaint = true)
+        }
     }
 
     /**
@@ -403,6 +407,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         outState.putInt(STATE_HOURLY_OFFSET, state.hourlyOffset)
         outState.putFloat(STATE_ZOOM_FACTOR, state.zoomFactor)
         outState.putString(STATE_SOURCE_ID, displaySource.id)
+        outState.putBoolean(STATE_PRESENTATION_SYNC_DIRTY, presentationSyncDirty)
     }
 
     private fun bindViews() {
@@ -461,6 +466,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 zoomFactor = saved.getFloat(STATE_ZOOM_FACTOR, HourlyZoomCurve.DEFAULT_ZOOM_FACTOR),
             )
             displaySource = WeatherSource.fromId(saved.getString(STATE_SOURCE_ID) ?: WeatherSource.NWS.id)
+            presentationSyncDirty = saved.getBoolean(STATE_PRESENTATION_SYNC_DIRTY, false)
             return
         }
 
@@ -674,6 +680,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         if (target == displaySource) return
         displaySource = target
         dismissOverlay()
+        syncPresentationToWidget(repaint = false)
         DataScreenSourceSwitch.launch(
             appContext = applicationContext,
             scope = applicationIoScope,
@@ -685,10 +692,45 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         loadData()
     }
 
+    private fun syncPresentationToWidget(repaint: Boolean) {
+        if (!presentationSyncDirty || appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        presentationSyncDirty = false
+        val targetZoom = HourlyZoomCurve.nearestStage(state.zoomFactor)
+        val changed = widgetStateManager.syncPresentation(
+            widgetId = appWidgetId,
+            viewMode = state.viewMode,
+            dateOffset = state.dateOffset,
+            hourlyOffset = state.hourlyOffset,
+            zoom = targetZoom,
+        )
+        if (!changed) return
+        Log.d(
+            TAG,
+            "syncPresentationToWidget: widget=$appWidgetId mode=${state.viewMode} " +
+                "dateOffset=${state.dateOffset} hourlyOffset=${state.hourlyOffset} zoom=$targetZoom repaint=$repaint",
+        )
+        if (!repaint) return
+        val appCtx = applicationContext
+        val widgetId = appWidgetId
+        val repo = if (::weatherRepository.isInitialized) weatherRepository else null
+        if (::applicationIoScope.isInitialized) {
+            applicationIoScope.launch {
+                try {
+                    WidgetIntentActionHandler.syncPresentationFromFullscreen(appCtx, widgetId, repo)
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Failed to repaint widget=$widgetId after fullscreen sync", e)
+                }
+            }
+        }
+    }
+
     private fun applyState(next: InteractiveWeatherState) {
         if (next == state) return
         val wasHourly = state.isHourly
         state = next
+        presentationSyncDirty = true
         graphView.clearScrub()
         graphView.clearRadarDetail()
         graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER
@@ -2353,6 +2395,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         private const val STATE_HOURLY_OFFSET = "state_hourly_offset"
         private const val STATE_ZOOM_FACTOR = "state_zoom_factor"
         private const val STATE_SOURCE_ID = "state_source_id"
+        private const val STATE_PRESENTATION_SYNC_DIRTY = "state_presentation_sync_dirty"
 
         fun intent(
             context: Context,

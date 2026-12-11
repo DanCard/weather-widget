@@ -16,11 +16,13 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.FetchDotLabel
 import com.weatherwidget.shared.graph.GraphPopupPositioner
 import com.weatherwidget.shared.graph.TemperatureOverlayLogic
+import com.weatherwidget.shared.graph.ZoomStage
 import com.weatherwidget.shared.util.FetchScheduleSnapshot
 import com.weatherwidget.test.category.MediumDuration
 import com.weatherwidget.testutil.TestDatabase
 import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.widget.AndroidFetchScheduleReader
+import com.weatherwidget.widget.ViewMode
 import com.weatherwidget.widget.WidgetStateManager
 import com.weatherwidget.widget.WidgetWorkScheduler
 import com.weatherwidget.widget.handlers.WidgetIntentActionHandler
@@ -666,6 +668,126 @@ class FullscreenWidgetRoboTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(View.GONE, card.visibility)
         assertEquals(initialZoom, activity.currentZoomFactor(), 0.0001f)
+    }
+
+    @Test
+    fun `changing Daily to Hourly in Fullscreen syncs mode, offset, and zoom to widget on pause`() {
+        val widgetId = 77
+        val stateManager = WidgetStateManager(app)
+        stateManager.setViewMode(widgetId, ViewMode.DAILY)
+        stateManager.setDateOffset(widgetId, 0)
+        stateManager.setHourlyOffset(widgetId, 0)
+        stateManager.setZoomLevel(widgetId, ZoomStage.WIDE)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = widgetId,
+                viewMode = ViewMode.DAILY,
+                source = WeatherSource.NWS,
+                dateOffset = 0,
+                hourlyOffset = 0,
+                zoomStage = ZoomStage.WIDE,
+            ),
+        )
+        controller.create().start().resume()
+        val activity = controller.get()
+
+        // Tap current temp cluster to switch Daily -> Hourly Temperature.
+        activity.findViewById<View>(R.id.fullscreen_temp_cluster).performClick()
+        assertEquals(ViewMode.TEMPERATURE, activity.state.viewMode)
+
+        // Step hourly nav left (WIDE navJump = 3h -> hourlyOffset = -3).
+        val expectedOffset = -ZoomStage.WIDE.window().navJump
+        activity.findViewById<View>(R.id.fullscreen_nav_left).performClick()
+        assertEquals(expectedOffset, activity.state.hourlyOffset)
+
+        // Pause/leave Fullscreen -> widget state reflects Temperature at the stepped offset.
+        controller.pause()
+        assertEquals(ViewMode.TEMPERATURE, stateManager.getViewMode(widgetId))
+        assertEquals(expectedOffset, stateManager.getHourlyOffset(widgetId))
+        assertEquals(ZoomStage.WIDE, stateManager.getZoomStage(widgetId))
+    }
+
+    @Test
+    fun `pressing Back in Fullscreen Hourly mode closes activity directly and syncs Hourly to widget`() {
+        val widgetId = 78
+        val stateManager = WidgetStateManager(app)
+        stateManager.setViewMode(widgetId, ViewMode.DAILY)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = widgetId,
+                viewMode = ViewMode.DAILY,
+                source = WeatherSource.NWS,
+            ),
+        )
+        controller.create().start().resume()
+        val activity = controller.get()
+
+        // Switch to Temperature, then cycle Graph Selector to Cloud Cover.
+        activity.findViewById<View>(R.id.fullscreen_temp_cluster).performClick()
+        activity.findViewById<View>(R.id.fullscreen_btn_graph_selector).performClick()
+        assertEquals(ViewMode.CLOUD_COVER, activity.state.viewMode)
+
+        // Press Android Back: closes directly while staying in CLOUD_COVER.
+        activity.onBackPressedDispatcher.onBackPressed()
+        assertTrue("Back from Hourly should finish Fullscreen directly", activity.isFinishing)
+        assertEquals(ViewMode.CLOUD_COVER, activity.state.viewMode)
+
+        controller.pause()
+        assertEquals(ViewMode.CLOUD_COVER, stateManager.getViewMode(widgetId))
+    }
+
+    @Test
+    fun `returning to Daily from Hourly in Fullscreen syncs Daily back to widget`() {
+        val widgetId = 79
+        val stateManager = WidgetStateManager(app)
+        stateManager.setViewMode(widgetId, ViewMode.TEMPERATURE)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = widgetId,
+                viewMode = ViewMode.TEMPERATURE,
+                source = WeatherSource.NWS,
+            ),
+        )
+        controller.create().start().resume()
+        val activity = controller.get()
+
+        // Tap header Home button to return to Daily inside Fullscreen.
+        activity.findViewById<View>(R.id.fullscreen_btn_home).performClick()
+        assertEquals(ViewMode.DAILY, activity.state.viewMode)
+
+        controller.pause()
+        assertEquals(ViewMode.DAILY, stateManager.getViewMode(widgetId))
+    }
+
+    @Test
+    fun `closing Fullscreen without changing state leaves widget mode untouched`() {
+        val widgetId = 80
+        val stateManager = WidgetStateManager(app)
+        stateManager.setViewMode(widgetId, ViewMode.PRECIPITATION)
+        stateManager.setHourlyOffset(widgetId, 12)
+        stateManager.setZoomLevel(widgetId, ZoomStage.TWO_DAY)
+
+        // Launch without explicit widget extras (simulating opening in DAILY) and pause immediately without interacting.
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = widgetId,
+                viewMode = ViewMode.DAILY,
+                source = WeatherSource.NWS,
+            ),
+        )
+        controller.create().start().resume()
+        controller.pause()
+
+        assertEquals(ViewMode.PRECIPITATION, stateManager.getViewMode(widgetId))
+        assertEquals(12, stateManager.getHourlyOffset(widgetId))
+        assertEquals(ZoomStage.TWO_DAY, stateManager.getZoomStage(widgetId))
     }
 
     private fun awaitCondition(timeoutMs: Long, condition: () -> Boolean) {

@@ -112,8 +112,9 @@ class InteractiveWeatherControllerTest {
         val toPrecip = InteractiveWeatherController.applyHeaderLeftTap(daily, HeaderTapRouting.Zone.ICON, isRainingNow = true)
         assertEquals(ViewMode.PRECIPITATION, toPrecip.viewMode)
 
-        // Back from hourly -> daily; back from months -> daily; back from daily -> null (close)
-        assertEquals(ViewMode.DAILY, InteractiveWeatherController.backAction(toTemp)?.viewMode)
+        // Back from hourly or daily -> null (close and sync mode to widget); back from months -> daily
+        assertNull(InteractiveWeatherController.backAction(toTemp))
+        assertNull(InteractiveWeatherController.backAction(toPrecip))
         val months = daily.copy(monthsView = true)
         assertFalse(InteractiveWeatherController.backAction(months)!!.monthsView)
         assertNull(InteractiveWeatherController.backAction(daily))

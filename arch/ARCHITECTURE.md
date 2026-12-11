@@ -561,7 +561,10 @@ modules:
   with no Hourly Zoom settings controls; `plans/261209-remove-hourly-zoom-settings.md`).
 - `InteractiveWeatherState` & `InteractiveWeatherController`: pan, continuous zoom, body-tap `ZoomStage`
   cycling, history-biased daily zoom-out with seamless `DAILY ↔ MONTHS` transitions (`MonthsZoomController`),
-  header tap routing, Home, and Back rules.
+  header tap routing, Home, and Back rules (on Android Fullscreen, Back steps `MONTHS → DAILY` or closes
+  directly from Hourly/Daily; leaving Fullscreen or switching source syncs changed `viewMode`, offsets,
+  and nearest `ZoomStage` back to the owning home-screen widget and repaints it;
+  `plans/261210-sync-fullscreen-display-mode-to-widget.md`).
 - `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, and `RadarStripHitTest`: shared
   hit-testing, station selection, scrub-readout clamping, and floating overlay placement (Now-dot nearest
   official station card, live 1-second `20m` observation age card, live 1-second header source schedule

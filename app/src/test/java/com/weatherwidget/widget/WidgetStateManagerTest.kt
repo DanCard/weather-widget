@@ -880,4 +880,36 @@ class WidgetStateManagerTest {
         stateManager.clearPendingLocationFetch()
         assertNull(stateManager.getPendingLocationFetch())
     }
+
+    @Test
+    fun `syncPresentation updates changed mode atomically and returns false when unchanged`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = SharedPreferencesUtil.getPrefs(context, "test_widget_state_prefs")
+        val fixedClock = Clock.fixed(Instant.parse("2026-12-10T20:00:00Z"), ZoneId.of("UTC"))
+        val store = WidgetPresentationStateStore(prefs, clock = fixedClock) { ZoneId.of("UTC") }
+
+        // Initially DAILY with offset 0: syncing identical state is a no-op.
+        assertFalse(store.syncPresentation(testWidgetId, ViewMode.DAILY, dateOffset = 0, hourlyOffset = 0, zoom = ZoomStage.WIDE))
+
+        // Switch to TEMPERATURE with offset -6 and NARROW zoom: writes atomically including anchor.
+        assertTrue(store.syncPresentation(testWidgetId, ViewMode.TEMPERATURE, dateOffset = 0, hourlyOffset = -6, zoom = ZoomStage.NARROW))
+        val afterHourly = store.state(testWidgetId)
+        assertEquals(ViewMode.TEMPERATURE, afterHourly.viewMode)
+        assertEquals(-6, afterHourly.hourlyOffset)
+        assertEquals(ZoomStage.NARROW, afterHourly.zoom)
+        assertEquals(Instant.parse("2026-12-10T14:00:00Z").toEpochMilli(), afterHourly.graphAnchorMs)
+
+        // Identical hourly sync is a no-op.
+        assertFalse(store.syncPresentation(testWidgetId, ViewMode.TEMPERATURE, dateOffset = 99, hourlyOffset = -6, zoom = ZoomStage.NARROW))
+
+        // Switch to CLOUD_COVER with same offset/zoom detects mode change.
+        assertTrue(store.syncPresentation(testWidgetId, ViewMode.CLOUD_COVER, dateOffset = 0, hourlyOffset = -6, zoom = ZoomStage.NARROW))
+        assertEquals(ViewMode.CLOUD_COVER, store.viewMode(testWidgetId))
+
+        // Switch back to DAILY with dateOffset -2 persists mode and dateOffset.
+        assertTrue(store.syncPresentation(testWidgetId, ViewMode.DAILY, dateOffset = -2, hourlyOffset = -6, zoom = ZoomStage.NARROW))
+        assertEquals(ViewMode.DAILY, store.viewMode(testWidgetId))
+        assertEquals(-2, store.dateOffset(testWidgetId))
+        assertFalse(store.syncPresentation(testWidgetId, ViewMode.DAILY, dateOffset = -2, hourlyOffset = 12, zoom = ZoomStage.TWO_DAY))
+    }
 }

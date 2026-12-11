@@ -92,6 +92,39 @@ internal class WidgetPresentationStateStore(
         prefs.edit().putString(viewModeKey(widgetId), mode.name).apply()
     }
 
+    /**
+     * Atomically syncs the widget's persisted presentation state from the full-screen viewer.
+     *
+     * Returns `true` if any visible field for the target mode actually changed (and was written),
+     * or `false` when the widget already matches (no prefs write or repaint needed).
+     */
+    fun syncPresentation(
+        widgetId: Int,
+        viewMode: ViewMode,
+        dateOffset: Int,
+        hourlyOffset: Int,
+        zoom: ZoomStage,
+    ): Boolean {
+        val current = state(widgetId)
+        val clampedDate = dateOffset.coerceIn(WidgetStateManager.MIN_DATE_OFFSET, WidgetStateManager.MAX_DATE_OFFSET)
+        val clampedHourly = hourlyOffset.coerceIn(NavigationUtils.MIN_HOURLY_OFFSET, NavigationUtils.MAX_HOURLY_OFFSET)
+        val unchanged = if (viewMode.isHourly) {
+            current.viewMode == viewMode && current.hourlyOffset == clampedHourly && current.zoom == zoom
+        } else {
+            current.viewMode == viewMode && current.dateOffset == clampedDate
+        }
+        if (unchanged) return false
+
+        val editor = prefs.edit().putString(viewModeKey(widgetId), viewMode.name)
+        if (viewMode.isHourly) {
+            putHourlyPosition(editor, widgetId, clampedHourly, zoom)
+        } else {
+            editor.putInt(dateOffsetKey(widgetId), clampedDate)
+        }
+        editor.apply()
+        return true
+    }
+
     fun toggleViewMode(widgetId: Int): ViewMode {
         val current = viewMode(widgetId)
         val newMode = com.weatherwidget.shared.util.HeaderTapRouting.target(

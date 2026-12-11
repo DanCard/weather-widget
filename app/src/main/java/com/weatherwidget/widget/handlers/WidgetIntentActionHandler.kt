@@ -65,6 +65,30 @@ internal object WidgetIntentActionHandler {
         repository: WeatherRepository?,
     ) = renderWidgetsFromCache(context, intArrayOf(appWidgetId), repository)
 
+    /**
+     * Repaints a single widget from cache after [com.weatherwidget.ui.FullscreenWidgetActivity]
+     * persists a changed display mode, pan offset, or zoom stage. Uses a full RemoteViews push
+     * (`partialPush = false`) so Daily ↔ Hourly visibility and touch targets switch cleanly.
+     */
+    suspend fun syncPresentationFromFullscreen(
+        context: Context,
+        appWidgetId: Int,
+        repository: WeatherRepository?,
+    ) {
+        if (appWidgetId == AppWidgetManager.INVALID_APPWIDGET_ID) return
+        WidgetInteractionCoordinator.withWidgetLock(appWidgetId) {
+            refreshWidget(
+                context = context,
+                appWidgetId = appWidgetId,
+                reason = "fullscreen_sync",
+                repository = repository,
+                actionTag = "FULLSCREEN_SYNC",
+                partialPush = false,
+                origin = WidgetPushDispatcher.Origin.USER_INTERACTION,
+            )
+        }
+    }
+
     /** Returns what the widgets' stale checks queued, merged — for "Tap to refresh"'s toast. */
     private suspend fun renderWidgetsFromCache(
         context: Context,
