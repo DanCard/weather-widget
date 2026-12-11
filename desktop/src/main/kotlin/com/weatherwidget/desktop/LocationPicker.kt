@@ -30,11 +30,10 @@ import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateListOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.foundation.text.KeyboardOptions
@@ -59,6 +58,8 @@ import com.weatherwidget.desktop.theme.WeatherDarkColorScheme
 import com.weatherwidget.desktop.theme.WeatherTypography
 import com.weatherwidget.shared.util.Log
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -79,21 +80,15 @@ fun LocationPicker(
     var lonText by remember { mutableStateOf("") }
     var status by remember { mutableStateOf("Choose a location") }
     var selectionFinalized by remember { mutableStateOf(false) }
-    val acquisitionLog = remember { mutableStateListOf<String>() }
-    val uiScope = rememberCoroutineScope()
+    val acquisitionLogFlow = remember { MutableStateFlow<List<String>>(emptyList()) }
+    val acquisitionLog by acquisitionLogFlow.collectAsState()
 
     fun appendLog(message: String) {
         Log.i(TAG, message)
-        acquisitionLog.add(message)
-    }
-
-    fun appendLogFromBackground(message: String) {
-        Log.i(TAG, message)
-        // Dispatch on Compose's UI scope rather than SwingUtilities.invokeLater so headless Skiko
-        // tests and live windows both mutate acquisitionLog on the same thread that measures LazyColumn.
-        uiScope.launch {
-            acquisitionLog.add(message)
-        }
+        // Atomic immutable-list update so background threads and Compose's LazyColumn never share a
+        // mutable SnapshotStateList (under UnconfinedTestDispatcher, Dispatchers.IO continuations
+        // and callbacks can execute inline off the EDT while LazyColumn is measuring).
+        acquisitionLogFlow.update { it + message }
     }
 
     fun selectLocation(location: ResolvedLocation) {
@@ -103,12 +98,12 @@ fun LocationPicker(
     }
 
     LaunchedEffect(Unit) {
-        acquisitionLog.clear()
+        acquisitionLogFlow.value = emptyList()
         appendLog("Starting location acquisition.")
 
         launch {
             val prefill = withContext(Dispatchers.IO) {
-                resolver.suggestPrefill(::appendLogFromBackground)
+                resolver.suggestPrefill(::appendLog)
             }
             if (!selectionFinalized) {
                 suggested = prefill
@@ -121,7 +116,7 @@ fun LocationPicker(
 
         launch {
             val phone = withContext(Dispatchers.IO) {
-                resolver.fromPhone(::appendLogFromBackground)
+                resolver.fromPhone(::appendLog)
             }
             if (!selectionFinalized) {
                 phoneLocation = phone
@@ -375,7 +370,7 @@ fun LocationPicker(
                     }
                     LaunchedEffect(status) {
                         if (status == "Reading phone GPS...") {
-                            val phone = withContext(Dispatchers.IO) { resolver.fromPhone(::appendLogFromBackground) }
+                            val phone = withContext(Dispatchers.IO) { resolver.fromPhone(::appendLog) }
                             if (!selectionFinalized) {
                                 phoneLocation = phone
                                 status = if (phone == null) {

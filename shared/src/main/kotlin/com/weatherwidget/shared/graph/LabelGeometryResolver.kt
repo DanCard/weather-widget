@@ -21,6 +21,11 @@ internal object LabelGeometryResolver {
     // apart, at the same x — 84.5 over a dot reading 84.4 is one plateau labeled twice. Forecast
     // labels keep the exact-text rule: they are a different series, compared against the dot.
     internal const val FETCH_DOT_SAME_READING_DEGREES = 1f
+    // Distant (>12dp) plateau-into-NOW threshold (°F): tighter than the close-in proximity band so
+    // a clear rebound like a morning low 45.8° rising to a 46.3° NOW dot (0.48°F, desktop
+    // 2026-12-11) keeps its label, while a genuinely flat trace into NOW (60.65° -> 60.9°, 0.25°F,
+    // desktop 2026-10-07) stays suppressed.
+    internal const val FETCH_DOT_PLATEAU_DEGREES = 0.4f
     private val ACTUAL_SERIES_ROLES = setOf(
         TemperatureRole.ACTUAL_HIGH, TemperatureRole.ACTUAL_LOW, TemperatureRole.ACTUAL_END,
     )
@@ -241,15 +246,19 @@ internal object LabelGeometryResolver {
         if (fetchDotX != null && lastObservedTemp != null && candidate.role !in setOf(TemperatureRole.START, TemperatureRole.END)) {
             val fetchDotLabel = TemperatureLabelResolver.formatTemp(lastObservedTemp, useCelsius) + "°"
             val dist = abs(clampedX - fetchDotX)
-            val sameReading = candidate.role in ACTUAL_SERIES_ROLES &&
+            val isActualRole = candidate.role in ACTUAL_SERIES_ROLES
+            val sameReading = isActualRole &&
                 abs(temps[idx] - lastObservedTemp) < FETCH_DOT_SAME_READING_DEGREES
-            // Further than 12dp, the same reading is still one value labeled twice when the observed
-            // line runs flat from the extremum into the dot: 60.6° at 05:55 beside a dot reading
-            // 60.9° at 07:10, the curve never leaving that band (desktop 2026-10-07). A dip that
-            // recovered and came back to the same value is a separate event and keeps its label.
-            if (sameReading && dist >= 12f * density) {
+            // Further than 12dp, a distant observed extreme is still one value labeled twice only
+            // when the observed line runs genuinely flat into the dot (< FETCH_DOT_PLATEAU_DEGREES):
+            // 60.6° at 05:55 beside a dot reading 60.9° at 07:10 (Δ0.25°F, desktop 2026-10-07). A
+            // clearer rebound like 45.8° -> 46.3° (Δ0.48°F, desktop 2026-12-11) or a dip that
+            // recovered and came back to the same value is a separate turn and keeps its label.
+            val flatIntoDot = isActualRole &&
+                abs(temps[idx] - lastObservedTemp) < FETCH_DOT_PLATEAU_DEGREES
+            if (flatIntoDot && dist >= 12f * density) {
                 val maxDev = plateauDeviationIntoDot(idx, temps, originalPoints, fetchDotX)
-                if (maxDev != null && maxDev < FETCH_DOT_SAME_READING_DEGREES) {
+                if (maxDev != null && maxDev < FETCH_DOT_PLATEAU_DEGREES) {
                     Log.v(
                         TAG,
                         "LabelSuppressed: role=${candidate.role} idx=$idx reason=FETCH_DOT_PLATEAU " +

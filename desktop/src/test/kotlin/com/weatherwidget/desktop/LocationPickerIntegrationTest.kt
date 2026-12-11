@@ -4,7 +4,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.size
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.test.assertIsDisplayed
-import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.test.junit4.v2.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -83,6 +83,11 @@ class LocationPickerIntegrationTest {
         // Search for "lviv, ukraine"
         composeTestRule.onNodeWithText("Address, ZIP, or city").performTextInput("lviv, ukraine")
         composeTestRule.onNodeWithText("Search").performClick()
+
+        // The search runs on Dispatchers.IO, which the compose clock does not track: wait for it.
+        composeTestRule.waitUntil(timeoutMillis = 5_000) {
+            composeTestRule.onAllNodesWithText("Choose one of these 2 matches:").fetchSemanticsNodes().isNotEmpty()
+        }
 
         // Verify search results are displayed
         composeTestRule.onNodeWithText("Choose one of these 2 matches:").assertIsDisplayed()

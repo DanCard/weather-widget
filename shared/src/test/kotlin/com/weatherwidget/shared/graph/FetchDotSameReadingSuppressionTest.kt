@@ -1,8 +1,13 @@
 package com.weatherwidget.shared.graph
 
 import com.weatherwidget.test.category.ShortDuration
+import java.time.LocalDateTime
+import java.time.ZoneId
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
 
@@ -99,10 +104,87 @@ class FetchDotSameReadingSuppressionTest {
     }
 
     @Test
+    fun `observed low rebounding half a degree into the dot keeps its label`() {
+        // 2026-12-11 desktop: ACTUAL_LOW "45.8°" at 06:55, NOW dot "46.3°" at 07:55 (Δ0.48°F, ~68px).
+        val temps = MutableList(160) { 51.8f }
+        temps[130] = 45.85f
+        for (i in 131..145) temps[i] = 45.85f + (i - 130) * (0.48f / 15f) // 45.85 → 46.33
+        for (i in 146..159) temps[i] = 47f + (i - 146) * 0.5f
+        assertNotNull(resolveLowAt(temps, lowIdx = 130, dotIdx = 145))
+    }
+
+    @Test
     fun `observed low more than a degree under the dot keeps its label`() {
         val temps = MutableList(160) { 66f }
         for (i in 130..145) temps[i] = 59.5f + (i - 130) * 0.09f
         assertNotNull(resolveLowAt(temps, lowIdx = 130, dotIdx = 145))
+    }
+
+    @Test
+    fun `engine places morning actual low when it rebounds half a degree into NOW dot`() {
+        // End-to-end through TemperatureLabelEngine (extrema + suppression + resolver + placer)
+        // mirroring the 2026-12-11 desktop morning shape: 48.4° -> 51.8° -> 45.85° trough at 07:00
+        // rebounding to a 46.33° NOW dot at 08:00, with forecast climbing to 55° later.
+        val start = LocalDateTime.of(2026, 12, 10, 22, 0)
+        val forecast = listOf(
+            51.0f, 51.4f, 51.6f, 51.7f, 51.0f, 50.6f, 49.0f, 47.6f, 47.4f, 47.4f,
+            47.4f, 49.0f, 50.6f, 52.9f, 54.4f, 55.0f, 55.0f, 55.0f,
+        )
+        val actual = listOf<Float?>(
+            49.5f, 48.4f, 50.0f, 51.6f, 51.7f, 51.8f, 50.2f, 48.5f, 47.5f, 45.85f,
+            46.33f, null, null, null, null, null, null, null,
+        )
+        val hours = forecast.indices.map { i ->
+            val dt = start.plusHours(i.toLong())
+            HourData(
+                dateTime = dt,
+                temperature = forecast[i],
+                actualTemperature = actual[i],
+                isActual = actual[i] != null,
+                label = "${dt.hour}",
+                showLabel = true,
+            )
+        }
+        val widthPx = 1200
+        val heightPx = 700
+        val graphTop = 44f
+        val graphHeight = 560f
+        val minTemp = 44.5f
+        val maxTemp = 56.5f
+        fun tempToY(t: Float) = graphTop + graphHeight * (1f - (t - minTemp) / (maxTemp - minTemp))
+        val xs = hours.indices.map { it.toFloat() / hours.lastIndex * widthPx }
+        val originalPoints = hours.indices.map { i -> xs[i] to tempToY(actual[i] ?: forecast[i]) }
+        val forecastPoints = hours.indices.map { i -> xs[i] to tempToY(forecast[i]) }
+        val dotIdx = 10
+        val fetchTime = hours[dotIdx].dateTime
+        val observedAt = fetchTime.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        val placements = TemperatureLabelEngine.computePlacements(
+            hours = hours,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            density = 1f,
+            originalPoints = originalPoints,
+            forecastPoints = forecastPoints,
+            actualVisiblePoints = originalPoints.take(dotIdx + 1),
+            transitionX = xs[dotIdx],
+            fetchDotX = xs[dotIdx],
+            lastObservedTemp = actual[dotIdx],
+            observedAt = observedAt,
+            effectiveActualEndIndex = dotIdx,
+            fetchTime = fetchTime,
+            numColumns = hours.size,
+            tempToY = ::tempToY,
+            metrics = Metrics,
+            drawnIconBounds = emptyList(),
+            useCelsius = false,
+        )
+
+        val morningLow = placements.firstOrNull { it.role == TemperatureRole.ACTUAL_LOW && it.index == 9 }
+        assertNotNull("Expected 45.8° morning ACTUAL_LOW to be placed; got $placements", morningLow)
+        assertEquals("45.8°", morningLow!!.text)
+        assertFalse("Morning ACTUAL_LOW should sit below its trough", morningLow.placedAbove)
+        assertTrue("Morning ACTUAL_LOW must sit on the observed side of NOW", morningLow.x < xs[dotIdx])
     }
 
     @Test
