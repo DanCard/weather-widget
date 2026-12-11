@@ -195,12 +195,12 @@ abstract class DaySourceComparisonHostContract {
     }
 
     /**
-     * Today's yellow forecast bar (shared via DailyColumnBuilder) keeps live forecasts before each
-     * extreme settles, reverts low to 6h-prior (<= 00:00) once today's low settles, and reverts high
-     * to 6h-prior (<= 09:00) at 17:00. plans/261210-today-column-revert-to-non-cheat-after-extremes.md
+     * Forecast Comparison's "All sources" table uses the 6h-prior non-cheating cutoffs on today
+     * too (<= 09:00 high / <= 00:00 low, with 8h staleness fallback) at every hour of the day,
+     * matching ForecastEvolutionCutoff's temperature evolution graphs on the same screen.
      */
     @Test
-    fun `today reverts low after morning low settles and high at 5pm to 6h-prior non-cheat`() = runBlocking {
+    fun `today uses 6h-prior non-cheat cutoffs immediately to match evolution graphs`() = runBlocking {
         fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(ZONE).toInstant().toEpochMilli()
         val todayEpoch = TODAY.toEpochDay() * DAY_MS
         val priorEpoch = TODAY.minusDays(1).toEpochDay() * DAY_MS
@@ -214,20 +214,15 @@ abstract class DaySourceComparisonHostContract {
         val tz = java.util.TimeZone.getDefault()
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ZONE))
         try {
-            val preDawn = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(5, 0), ZONE, use24HourClock = false)
+            val midday = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(15, 4), ZONE, use24HourClock = false)
                 .first { it.source.id == "OPEN_METEO" }
-            assertEquals("live high before 5pm", 58.2f, preDawn.high)
-            assertEquals("live low before morning settle", 39.9f, preDawn.low)
-
-            val midday = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(12, 45), ZONE, use24HourClock = false)
-                .first { it.source.id == "OPEN_METEO" }
-            assertEquals("live high still active before 5pm", 58.2f, midday.high)
-            assertEquals("low reverted to 6h-prior after 09:00", 40.4f, midday.low)
+            assertEquals("high uses <= 09:00 6h-prior before 5pm", 56.0f, midday.high)
+            assertEquals("low uses <= 00:00 6h-prior", 40.4f, midday.low)
 
             val evening = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(17, 0), ZONE, use24HourClock = false)
                 .first { it.source.id == "OPEN_METEO" }
-            assertEquals("high reverted to 6h-prior at 5pm", 56.0f, evening.high)
-            assertEquals("low stays on 6h-prior", 40.4f, evening.low)
+            assertEquals("high stays on <= 09:00 6h-prior at 5pm", 56.0f, evening.high)
+            assertEquals("low stays on <= 00:00 6h-prior", 40.4f, evening.low)
         } finally {
             java.util.TimeZone.setDefault(tz)
         }

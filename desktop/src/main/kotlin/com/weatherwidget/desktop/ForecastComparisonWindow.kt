@@ -437,6 +437,8 @@ private fun Content(
         Spacer(Modifier.height(12.dp))
     }
 
+    TodayCutoffWarningBanner(targetDate = targetDate)
+
     // Legend + past-day Evolution/Error toggle right above the graphs they control (mirrors Android's summary_card).
     Row(
         modifier = Modifier.fillMaxWidth(),
@@ -465,8 +467,6 @@ private fun Content(
         }
     }
     Spacer(Modifier.height(8.dp))
-
-    TodayCutoffWarningBanner(targetDate = targetDate)
 
     if (!hasPoints) {
         Text("No forecast snapshots for ${source.displayName} on this day.", color = ObsStyle.textSecondary, fontSize = 13.sp)

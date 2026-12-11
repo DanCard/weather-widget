@@ -772,4 +772,46 @@ class DaySourceComparisonTest {
         assertEquals(85, cloudAt(15))
         assertEquals(40, cloudAt(22))
     }
+
+    @Test
+    fun `today uses 6h-prior cutoffs for high and low immediately to match evolution graphs`() {
+        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val row0750 = storedToday(WeatherSource.OPEN_WEATHER_MAP, 54.9f).let {
+            val fa = at(today, 7, 50)
+            it.copy(
+                forecast = it.forecast.copy(lowTemp = 50.5f, fetchedAt = fa, lastConfirmedAt = fa),
+                snapshot = it.snapshot.copy(lowTemp = 50.5f, fetchedAt = fa, lastConfirmedAt = fa),
+            )
+        }
+        val row1448 = storedToday(WeatherSource.OPEN_WEATHER_MAP, 56.1f).let {
+            val fa = at(today, 14, 48)
+            it.copy(
+                forecast = it.forecast.copy(lowTemp = 50.5f, fetchedAt = fa, lastConfirmedAt = fa),
+                snapshot = it.snapshot.copy(lowTemp = 50.5f, fetchedAt = fa, lastConfirmedAt = fa),
+            )
+        }
+        val rowYesterday = storedToday(WeatherSource.OPEN_WEATHER_MAP, 59.7f).let {
+            val fa = at(today.minusDays(1), 19, 17)
+            it.copy(
+                forecast = it.forecast.copy(lowTemp = 48.0f, fetchedAt = fa, lastConfirmedAt = at(today.minusDays(1), 21, 24)),
+                snapshot = it.snapshot.copy(lowTemp = 48.0f, fetchedAt = fa, lastConfirmedAt = at(today.minusDays(1), 21, 24)),
+            )
+        }
+
+        val rows = DaySourceComparison.build(
+            date = today,
+            now = today.atTime(15, 4),
+            lat = lat,
+            lon = lon,
+            sources = listOf(WeatherSource.OPEN_WEATHER_MAP),
+            stored = listOf(rowYesterday, row0750, row1448),
+            history = emptyList(),
+            hourly = emptyList(),
+            use24HourClock = false,
+            zone = zone,
+        )
+        val owm = rows.single()
+        assertEquals(54.9f, owm.high)
+        assertEquals(48.0f, owm.low)
+    }
 }

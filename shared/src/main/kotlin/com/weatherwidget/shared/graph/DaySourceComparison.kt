@@ -7,12 +7,15 @@ import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.HourlyForecastStitcher
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.actuals.ForecastOverlaySettle
 import com.weatherwidget.shared.daily.DailyColumnBuilder
 import com.weatherwidget.shared.settings.DisplaySettings
+import com.weatherwidget.shared.stats.AccuracyBreakdown
 import com.weatherwidget.shared.util.DailyRainLabels
 import com.weatherwidget.shared.util.HeaderContent
 import com.weatherwidget.shared.util.Log
 import com.weatherwidget.shared.util.PartialForecastDays
+import com.weatherwidget.shared.util.SameDayExtremeCutoff
 import com.weatherwidget.shared.util.TempUtils
 import java.time.LocalDate
 import java.time.LocalDateTime
@@ -366,9 +369,41 @@ object DaySourceComparison {
             cloudCoverHour = cloudCoverHour,
         )
         val isFuture = date.isAfter(today)
-        // The forecast, never the observed line: future days' bar, today's and past days' forecast bar.
-        val high = if (isFuture) column.solidHigh else column.forecastHigh
-        val low = if (isFuture) column.solidLow else column.forecastLow
+        // The forecast, never the observed line: future days' bar, past days' settled forecast, and
+        // today's 6h-prior forecast (<= 09:00 high / <= 00:00 low with 8h staleness fallback) so
+        // "All sources" matches Forecast Comparison's evolution graphs on today too (user, 2026-12-11).
+        val high: Float?
+        val low: Float?
+        if (date == today) {
+            val todayCandidates = sited.filter {
+                val f = it.forecast
+                !(f.highTemp != null && f.lowTemp != null && f.highTemp == f.lowTemp)
+            }
+            val baseHighCutoff = AccuracyBreakdown.highCutoffMs(date, zone)
+            val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
+            val highExtremeLimit = actual?.computedHighAt
+                ?: SameDayExtremeCutoff.cutoffMs(date, SameDayExtremeCutoff.HIGH_CUTOFF, zone)
+            val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone)
+            val lowExtremeLimit = actual?.computedLowAt
+                ?: SameDayExtremeCutoff.cutoffMs(date, SameDayExtremeCutoff.LOW_CUTOFF, zone)
+            high = ForecastOverlaySettle.pickSide(
+                usableRows = todayCandidates.filter { it.forecast.highTemp != null },
+                cutoffMs = highCutoff,
+                extremeLimitMs = highExtremeLimit,
+                fetchedAt = { it.forecast.fetchedAt ?: 0L },
+                lastConfirmedAt = { it.forecast.lastConfirmedAt ?: it.forecast.fetchedAt ?: 0L },
+            )?.forecast?.highTemp ?: column.forecastHigh
+            low = ForecastOverlaySettle.pickSide(
+                usableRows = todayCandidates.filter { it.forecast.lowTemp != null },
+                cutoffMs = lowCutoff,
+                extremeLimitMs = lowExtremeLimit,
+                fetchedAt = { it.forecast.fetchedAt ?: 0L },
+                lastConfirmedAt = { it.forecast.lastConfirmedAt ?: it.forecast.fetchedAt ?: 0L },
+            )?.forecast?.lowTemp ?: column.forecastLow
+        } else {
+            high = if (isFuture) column.solidHigh else column.forecastHigh
+            low = if (isFuture) column.solidLow else column.forecastLow
+        }
         // The widget's day amount: the source's hourly forecast summed over 8am–8pm, null unless every
         // hour is covered. Not the row's midnight-to-midnight total, which also holds 8pm–midnight.
         // Past days read the same stored hours; past their hourly retention the cell is blank.

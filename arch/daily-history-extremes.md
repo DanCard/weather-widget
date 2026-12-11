@@ -163,7 +163,9 @@ non-cheating pick (`ForecastOverlaySettle.pickSide`) once today's low settles (`
 
 `ForecastEvolutionCutoff` applies the same **09:00** (high) and **00:00** (low) cutoffs to the
 Forecast Comparison temperature evolution graphs on **both past days and today** (rain chance curves
-keep their `DailyHistoryFreeze` windows). When viewing today, Forecast Comparison displays a warning
+keep their `DailyHistoryFreeze` windows), and `DaySourceComparison` ("All sources" table) applies
+the same 6-hour-prior cutoffs (`ForecastOverlaySettle.pickSide`) to today's High and Low so the
+table and evolution graphs agree throughout the day. When viewing today, Forecast Comparison displays a warning
 banner (`ForecastComparisonViewLogic.shouldShowTodayCutoffWarning`, styled with
 `DataScreenStyle.WARNING_TEXT`) explaining that forecast temperatures may not match the Today bar
 because updates after the 6h-prior cutoffs are ignored.
