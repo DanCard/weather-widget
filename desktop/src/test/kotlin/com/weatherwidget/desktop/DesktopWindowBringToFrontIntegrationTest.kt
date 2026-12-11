@@ -34,7 +34,6 @@ class DesktopWindowBringToFrontIntegrationTest {
         val observations = sourceRoot.resolve("CurrentObservationsWindow.kt").readText()
         val history = sourceRoot.resolve("ForecastComparisonWindow.kt").readText()
         val logs = sourceRoot.resolve("AppLogsWindow.kt").readText()
-        val stats = sourceRoot.resolve("StatisticsWindow.kt").readText()
 
         val checks = listOf(
             "PopupWindowHost in DesktopWindowHosts" to (windowHosts.contains("BringToFrontOnShow") && windowHosts.contains("showRequestId")),
@@ -44,7 +43,6 @@ class DesktopWindowBringToFrontIntegrationTest {
             "CurrentObservationsWindow" to (observations.contains("BringToFrontOnShow") && observations.contains("showRequestId")),
             "ForecastComparisonWindow" to (history.contains("BringToFrontOnShow") && history.contains("showRequestId")),
             "AppLogsWindow" to (logs.contains("BringToFrontOnShow") && logs.contains("showRequestId")),
-            "StatisticsWindow" to (stats.contains("BringToFrontOnShow") && stats.contains("showRequestId")),
         )
 
         for ((name, condition) in checks) {

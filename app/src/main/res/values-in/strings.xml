@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — ditampilkan sebagai Meteo (cakupan global)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — ditampilkan sebagai WAPI (cakupan global)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — ditampilkan sebagai OWM (cakupan global)</string>
-    <string name="statistics">Statistik</string>
-    <string name="view_detailed_statistics">Statistik terperinci</string>
     <string name="months_view_title">Bulan</string>
     <string name="months_view_open">Tampilan bulanan</string>
     <string name="months_view_hint">Cubit untuk zoom · geser untuk menggulir · ketuk satu hari</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">Beri lokasi ini nama khusus (mis. Rumah, Kantor, Sekolah)</string>
     <string name="save">Simpan</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">Ringkasan akurasi 30 hari</string>
-    <string name="stats_loading">Memuat...</string>
-    <string name="stats_daily_breakdown">Rincian akurasi harian</string>
-    <string name="stats_rain_accuracy">Akurasi hujan siang/malam</string>
-    <string name="stats_no_weather_data">Belum ada data cuaca.</string>
-    <string name="stats_no_history_yet">Belum ada data riwayat prakiraan.\n\nSnapshot prakiraan disimpan setiap hari. Kembali besok untuk perbandingan akurasi pertama Anda!</string>
-    <string name="stats_source_line">%1$s: Tertinggi ±%2$s, Terendah ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: Belum ada data</string>
-    <string name="stats_error_loading">Gagal memuat statistik: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s terlalu rendah)"</string>
     <string name="bias_high_suffix">" (%1$s terlalu tinggi)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"Tertinggi ±%1$s  Terendah ±%2$s"</string>
     <string name="accuracy_within_line">"%% dalam %1$s: %2$s  Prakiraan: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">Aktual lokasi:</string>
-    <string name="label_forecast">Prakiraan:</string>
-    <string name="label_error">Galat:</string>
-    <string name="label_rain_day">Siang (8.00–20.00):</string>
-    <string name="label_rain_night">Malam (20.00–8.00):</string>
-    <string name="rain_pred_act_format">prakiraan %1$s / aktual %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Suhu tertinggi</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">Belum ada titik campuran yang tersedia.</string>
     <string name="blend_no_location">Tidak ada lokasi untuk campuran.</string>
     <string name="blend_load_failed">Tidak dapat membuat tabel campuran: %1$s</string>
-    <string name="stats_baseline_heading">Ukur akurasi terhadap</string>
-    <string name="stats_baseline_native_actual">Pembacaan stasiun resmi</string>
-    <string name="stats_baseline_blended_location">Perkiraan gabungan lokasi</string>
-    <string name="stats_baseline_explainer_native">Suhu tertinggi dan terendah yang dicatat sendiri oleh stasiun cuaca resmi terdekat. Hanya satu termometer, jadi bisa berbeda dari kondisi di alamat persis Anda — tetapi tidak ada bagiannya yang berasal dari prakiraan.</string>
-    <string name="stats_baseline_explainer_blended">Semua stasiun terdekat digabungkan dan diinterpolasikan ke koordinat Anda. Lebih dekat dengan alamat Anda, tetapi celah antar pembacaan dijembatani dengan prakiraan, sehingga galat prakiraan sedikit terlalu kecil.</string>
-    <string name="stats_baseline_vs_source">vs %1$s</string>
-    <string name="stats_baseline_blend_fallback">gabungan (tanpa stasiun)</string>
     <string name="forecast_comparison_actual_from_cache">dari pembacaan tersimpan</string>
     <string name="notifications_title">Notifikasi</string>
     <string name="notify_dominant_temp_change_label">Beri tahu sekali saat bacaan stasiun dominan berubah</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">Salju</string>
     <string name="rain_map_hrrr_mix">Campur</string>
     <string name="rain_map_hrrr_ice">Es</string>
-    <string name="label_rain_total">Total:</string>
-    <string name="rain_paired_hours">%1$d/24 jam terukur</string>
     <string name="accuracy_section_temperature">Suhu</string>
     <string name="accuracy_section_rain">Jumlah hujan</string>
     <string name="accuracy_table_col_err">±Galat</string>

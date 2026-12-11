@@ -2,8 +2,7 @@ package com.weatherwidget.shared.stats
 
 /**
  * Which pair of temperatures on the resolved `daily_history` row counts as "the actual" when
- * scoring forecast accuracy. Chosen by the user on the statistics screen; persisted as
- * `accuracy_baseline_field` in `weather_prefs`.
+ * scoring forecast accuracy. Both Android and desktop use [DEFAULT] ([NATIVE_ACTUAL]).
  *
  * Orthogonal to [ActualsBaselineResolver], which chooses *whose row* to read. This chooses which
  * field on it.

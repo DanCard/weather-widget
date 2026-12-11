@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — hiển thị là Meteo (phủ sóng toàn cầu)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — hiển thị là WAPI (phủ sóng toàn cầu)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — hiển thị là OWM (phủ sóng toàn cầu)</string>
-    <string name="statistics">Thống kê</string>
-    <string name="view_detailed_statistics">Thống kê chi tiết</string>
     <string name="months_view_title">Tháng</string>
     <string name="months_view_open">Xem theo tháng</string>
     <string name="months_view_hint">Chụm để thu phóng · kéo để cuộn · chạm vào một ngày</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">Đặt cho vị trí này một tên tùy chỉnh (vd: Nhà, Cơ quan, Trường học)</string>
     <string name="save">Lưu</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">Tóm tắt độ chính xác 30 ngày</string>
-    <string name="stats_loading">Đang tải...</string>
-    <string name="stats_daily_breakdown">Phân tích độ chính xác theo ngày</string>
-    <string name="stats_rain_accuracy">Độ chính xác mưa ngày/đêm</string>
-    <string name="stats_no_weather_data">Chưa có dữ liệu thời tiết.</string>
-    <string name="stats_no_history_yet">Chưa có dữ liệu dự báo lịch sử.\n\nẢnh chụp dự báo đang được lưu hằng ngày. Hãy quay lại vào ngày mai để xem so sánh độ chính xác đầu tiên!</string>
-    <string name="stats_source_line">%1$s: Cao ±%2$s, Thấp ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: Chưa có dữ liệu</string>
-    <string name="stats_error_loading">Lỗi tải thống kê: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s thấp)"</string>
     <string name="bias_high_suffix">" (%1$s cao)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"Cao ±%1$s  Thấp ±%2$s"</string>
     <string name="accuracy_within_line">"%% trong khoảng %1$s: %2$s  Dự báo: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">Thực tế tại vị trí:</string>
-    <string name="label_forecast">Dự báo:</string>
-    <string name="label_error">Sai số:</string>
-    <string name="label_rain_day">Ngày (8h–20h):</string>
-    <string name="label_rain_night">Đêm (20h–8h):</string>
-    <string name="rain_pred_act_format">dự báo %1$s / thực tế %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Nhiệt độ cao nhất</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">Chưa có điểm pha trộn nào.</string>
     <string name="blend_no_location">Không có vị trí cho việc pha trộn.</string>
     <string name="blend_load_failed">Không thể tạo bảng pha trộn: %1$s</string>
-    <string name="stats_baseline_heading">Đo độ chính xác so với</string>
-    <string name="stats_baseline_native_actual">Số đo của trạm chính thức</string>
-    <string name="stats_baseline_blended_location">Ước tính kết hợp cho vị trí</string>
-    <string name="stats_baseline_explainer_native">Nhiệt độ cao nhất và thấp nhất do chính trạm khí tượng chính thức gần nhất ghi lại. Đây là một nhiệt kế duy nhất nên có thể khác với điều kiện tại đúng địa chỉ của bạn — nhưng không phần nào của nó bắt nguồn từ dự báo.</string>
-    <string name="stats_baseline_explainer_blended">Kết hợp mọi trạm lân cận và nội suy về tọa độ của bạn. Gần địa chỉ của bạn hơn, nhưng khoảng trống giữa các lần đo được lấp bằng dự báo, nên sai số dự báo bị đánh giá thấp một chút.</string>
-    <string name="stats_baseline_vs_source">so với %1$s</string>
-    <string name="stats_baseline_blend_fallback">kết hợp (không có trạm)</string>
     <string name="forecast_comparison_actual_from_cache">từ số đo đã lưu</string>
     <string name="notifications_title">Thông báo</string>
     <string name="notify_dominant_temp_change_label">Báo một lần khi số đo của trạm chủ đạo thay đổi</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">Tuyết</string>
     <string name="rain_map_hrrr_mix">Hỗn hợp</string>
     <string name="rain_map_hrrr_ice">Băng</string>
-    <string name="label_rain_total">Tổng:</string>
-    <string name="rain_paired_hours">đo được %1$d/24 giờ</string>
     <string name="accuracy_section_temperature">Nhiệt độ</string>
     <string name="accuracy_section_rain">Lượng mưa</string>
     <string name="accuracy_table_col_err">±Sai số</string>

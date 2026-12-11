@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — Meteo کے نام سے دکھتا ہے (عالمی کوریج)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — WAPI کے نام سے دکھتا ہے (عالمی کوریج)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — OWM کے نام سے دکھتا ہے (عالمی کوریج)</string>
-    <string name="statistics">اعداد و شمار</string>
-    <string name="view_detailed_statistics">تفصیلی اعداد و شمار</string>
     <string name="months_view_title">مہینے</string>
     <string name="months_view_open">ماہانہ منظر</string>
     <string name="months_view_hint">زوم کے لیے چٹکی لیں · اسکرول کے لیے گھسیٹیں · کسی دن پر ٹیپ کریں</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">اس مقام کو اپنی مرضی کا نام دیں (مثلاً گھر، دفتر، اسکول)</string>
     <string name="save">محفوظ کریں</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">30 دن کی درستگی کا خلاصہ</string>
-    <string name="stats_loading">لوڈ ہو رہا ہے...</string>
-    <string name="stats_daily_breakdown">روزانہ درستگی کی تفصیل</string>
-    <string name="stats_rain_accuracy">دن/رات بارش کی درستگی</string>
-    <string name="stats_no_weather_data">ابھی تک کوئی موسمی ڈیٹا دستیاب نہیں۔</string>
-    <string name="stats_no_history_yet">ابھی تک کوئی تاریخی پیشن گوئی ڈیٹا نہیں۔\n\nپیشن گوئی سنیپ شاٹس روزانہ محفوظ ہو رہے ہیں۔ پہلی درستگی کے موازنے کے لیے کل دوبارہ دیکھیں!</string>
-    <string name="stats_source_line">%1$s: زیادہ ±%2$s، کم ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: ابھی کوئی ڈیٹا نہیں</string>
-    <string name="stats_error_loading">اعداد و شمار لوڈ کرنے میں خطا: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s کم)"</string>
     <string name="bias_high_suffix">" (%1$s زیادہ)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"زیادہ ±%1$s  کم ±%2$s"</string>
     <string name="accuracy_within_line">"%1$s کے اندر %%: %2$s  پیشن گوئیاں: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">مقام کا اصل:</string>
-    <string name="label_forecast">پیشن گوئی:</string>
-    <string name="label_error">خطا:</string>
-    <string name="label_rain_day">دن (صبح 8 – رات 8):</string>
-    <string name="label_rain_night">رات (رات 8 – صبح 8):</string>
-    <string name="rain_pred_act_format">پیشن گوئی %1$s / اصل %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">زیادہ سے زیادہ درجہ حرارت</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">ابھی کوئی مخلوط پوائنٹ دستیاب نہیں۔</string>
     <string name="blend_no_location">امتزاج کے لیے کوئی مقام دستیاب نہیں۔</string>
     <string name="blend_load_failed">امتزاج ٹیبل نہیں بنایا جا سکا: %1$s</string>
-    <string name="stats_baseline_heading">درستگی کس کے مقابلے میں ناپیں</string>
-    <string name="stats_baseline_native_actual">سرکاری اسٹیشن کی ریڈنگ</string>
-    <string name="stats_baseline_blended_location">مقام کا مخلوط تخمینہ</string>
-    <string name="stats_baseline_explainer_native">قریب ترین سرکاری موسمی اسٹیشن کا خود ریکارڈ کیا ہوا زیادہ سے زیادہ اور کم سے کم درجہ حرارت۔ یہ ایک ہی تھرمامیٹر ہے، اس لیے آپ کے عین پتے کے حالات سے مختلف ہو سکتا ہے — مگر اس کا کوئی حصہ پیش گوئی سے اخذ نہیں کیا گیا۔</string>
-    <string name="stats_baseline_explainer_blended">قریبی تمام اسٹیشنوں کو ملا کر آپ کے کوآرڈینیٹس پر انٹرپولیٹ کیا جاتا ہے۔ آپ کے پتے کے زیادہ قریب، مگر ریڈنگز کے درمیان خلا پیش گوئی سے پُر کیا جاتا ہے، اس لیے پیش گوئی کی خامی کچھ کم دکھائی دیتی ہے۔</string>
-    <string name="stats_baseline_vs_source">بمقابلہ %1$s</string>
-    <string name="stats_baseline_blend_fallback">مخلوط (کوئی اسٹیشن نہیں)</string>
     <string name="forecast_comparison_actual_from_cache">محفوظ ریڈنگز سے</string>
     <string name="notifications_title">اطلاعات</string>
     <string name="notify_dominant_temp_change_label">غالب اسٹیشن کی ریڈنگ بدلنے پر ایک بار اطلاع دیں</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">برف</string>
     <string name="rain_map_hrrr_mix">مخلوط</string>
     <string name="rain_map_hrrr_ice">اولے</string>
-    <string name="label_rain_total">کل:</string>
-    <string name="rain_paired_hours">%1$d/24 گھنٹے ناپے گئے</string>
     <string name="accuracy_section_temperature">درجہ حرارت</string>
     <string name="accuracy_section_rain">بارش کی مقدار</string>
     <string name="accuracy_table_col_err">±غلطی</string>

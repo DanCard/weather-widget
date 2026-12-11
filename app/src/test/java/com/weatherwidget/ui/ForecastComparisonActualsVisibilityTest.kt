@@ -173,4 +173,37 @@ class ForecastComparisonActualsVisibilityTest {
         )
         assertEquals("NWS API actual: 77.2° / 56.1°", apiActualText.text.toString())
     }
+
+    @Test
+    fun `accuracy card omits Detailed Statistics and Months view buttons for desktop parity`() {
+        val intent = Intent(context, ForecastComparisonActivity::class.java).apply {
+            putExtra(ForecastComparisonActivity.EXTRA_TARGET_DATE, LocalDate.now().toString())
+            putExtra(ForecastComparisonActivity.EXTRA_LAT, 37.0)
+            putExtra(ForecastComparisonActivity.EXTRA_LON, -122.0)
+            putExtra(ForecastComparisonActivity.EXTRA_SOURCE, WeatherSource.NWS.displayName)
+        }
+
+        val controller = Robolectric.buildActivity(ForecastComparisonActivity::class.java, intent)
+        opened += controller
+        controller.setup()
+        ShadowLooper.idleMainLooper()
+
+        val accuracyCard = controller.get().findViewById<android.view.ViewGroup>(R.id.accuracy_card)
+        assertNotNull("Accuracy card must exist", accuracyCard)
+
+        val buttons = mutableListOf<android.widget.Button>()
+        fun collectButtons(group: android.view.ViewGroup) {
+            for (i in 0 until group.childCount) {
+                val child = group.getChildAt(i)
+                if (child is android.widget.Button) buttons += child
+                if (child is android.view.ViewGroup) collectButtons(child)
+            }
+        }
+        collectButtons(accuracyCard)
+        assertEquals(
+            "Accuracy card should not contain Detailed Statistics or Months view buttons, found: ${buttons.map { it.text }}",
+            emptyList<String>(),
+            buttons.map { it.text.toString() },
+        )
+    }
 }

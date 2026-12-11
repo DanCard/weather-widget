@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — แสดงเป็น Meteo (ครอบคลุมทั่วโลก)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — แสดงเป็น WAPI (ครอบคลุมทั่วโลก)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — แสดงเป็น OWM (ครอบคลุมทั่วโลก)</string>
-    <string name="statistics">สถิติ</string>
-    <string name="view_detailed_statistics">สถิติโดยละเอียด</string>
     <string name="months_view_title">เดือน</string>
     <string name="months_view_open">มุมมองรายเดือน</string>
     <string name="months_view_hint">บีบเพื่อซูม · ลากเพื่อเลื่อน · แตะวันที่ต้องการ</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">ตั้งชื่อตำแหน่งนี้ตามต้องการ (เช่น บ้าน ที่ทำงาน โรงเรียน)</string>
     <string name="save">บันทึก</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">สรุปความแม่นยำ 30 วัน</string>
-    <string name="stats_loading">กำลังโหลด...</string>
-    <string name="stats_daily_breakdown">ความแม่นยำรายวัน</string>
-    <string name="stats_rain_accuracy">ความแม่นยำฝนกลางวัน/กลางคืน</string>
-    <string name="stats_no_weather_data">ยังไม่มีข้อมูลสภาพอากาศ</string>
-    <string name="stats_no_history_yet">ยังไม่มีข้อมูลพยากรณ์ย้อนหลัง\n\nสแนปช็อตพยากรณ์กำลังถูกบันทึกทุกวัน กลับมาพรุ่งนี้เพื่อดูการเปรียบเทียบความแม่นยำครั้งแรกของคุณ!</string>
-    <string name="stats_source_line">%1$s: สูงสุด ±%2$s, ต่ำสุด ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: ยังไม่มีข้อมูล</string>
-    <string name="stats_error_loading">เกิดข้อผิดพลาดในการโหลดสถิติ: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (ต่ำไป %1$s)"</string>
     <string name="bias_high_suffix">" (สูงไป %1$s)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"สูงสุด ±%1$s  ต่ำสุด ±%2$s"</string>
     <string name="accuracy_within_line">"%% ภายใน %1$s: %2$s  พยากรณ์: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">ค่าจริงของตำแหน่ง:</string>
-    <string name="label_forecast">พยากรณ์:</string>
-    <string name="label_error">ค่าคลาดเคลื่อน:</string>
-    <string name="label_rain_day">กลางวัน (8:00–20:00):</string>
-    <string name="label_rain_night">กลางคืน (20:00–8:00):</string>
-    <string name="rain_pred_act_format">พยากรณ์ %1$s / จริง %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">อุณหภูมิสูงสุด</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">ยังไม่มีจุดผสม</string>
     <string name="blend_no_location">ไม่มีตำแหน่งสำหรับการผสม</string>
     <string name="blend_load_failed">ไม่สามารถสร้างตารางการผสมได้: %1$s</string>
-    <string name="stats_baseline_heading">วัดความแม่นยำเทียบกับ</string>
-    <string name="stats_baseline_native_actual">ค่าที่สถานีทางการวัดได้</string>
-    <string name="stats_baseline_blended_location">ค่าประมาณผสมของตำแหน่ง</string>
-    <string name="stats_baseline_explainer_native">อุณหภูมิสูงสุดและต่ำสุดที่สถานีตรวจอากาศทางการที่ใกล้ที่สุดบันทึกไว้เอง เป็นเทอร์โมมิเตอร์เพียงตัวเดียว จึงอาจต่างจากสภาพอากาศที่อยู่ของคุณพอดี แต่ไม่มีส่วนใดมาจากการพยากรณ์</string>
-    <string name="stats_baseline_explainer_blended">รวมสถานีใกล้เคียงทั้งหมดแล้วประมาณค่าไปยังพิกัดของคุณ ใกล้เคียงที่อยู่ของคุณมากกว่า แต่ช่วงว่างระหว่างการตรวจวัดถูกเติมด้วยค่าพยากรณ์ ทำให้ค่าคลาดเคลื่อนของการพยากรณ์ต่ำกว่าความจริงเล็กน้อย</string>
-    <string name="stats_baseline_vs_source">เทียบกับ %1$s</string>
-    <string name="stats_baseline_blend_fallback">ค่าผสม (ไม่มีสถานี)</string>
     <string name="forecast_comparison_actual_from_cache">จากค่าที่บันทึกไว้</string>
     <string name="notifications_title">การแจ้งเตือน</string>
     <string name="notify_dominant_temp_change_label">แจ้งเตือนครั้งเดียวเมื่อค่าจากสถานีหลักเปลี่ยน</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">หิมะ</string>
     <string name="rain_map_hrrr_mix">ผสม</string>
     <string name="rain_map_hrrr_ice">น้ำแข็ง</string>
-    <string name="label_rain_total">รวม:</string>
-    <string name="rain_paired_hours">วัดได้ %1$d/24 ชม.</string>
     <string name="accuracy_section_temperature">อุณหภูมิ</string>
     <string name="accuracy_section_rain">ปริมาณฝน</string>
     <string name="accuracy_table_col_err">±คลาด</string>

@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — يظهر باسم Meteo (تغطية عالمية)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — يظهر باسم WAPI (تغطية عالمية)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — يظهر باسم OWM (تغطية عالمية)</string>
-    <string name="statistics">الإحصاءات</string>
-    <string name="view_detailed_statistics">إحصاءات مفصّلة</string>
     <string name="months_view_title">الأشهر</string>
     <string name="months_view_open">عرض الأشهر</string>
     <string name="months_view_hint">اقرص للتكبير · اسحب للتمرير · اضغط على يوم</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">امنح هذا الموقع اسمًا مخصصًا (مثل المنزل، العمل، المدرسة)</string>
     <string name="save">حفظ</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">ملخص الدقة لـ 30 يومًا</string>
-    <string name="stats_loading">جارٍ التحميل...</string>
-    <string name="stats_daily_breakdown">تفصيل الدقة اليومي</string>
-    <string name="stats_rain_accuracy">دقة المطر نهارًا/ليلًا</string>
-    <string name="stats_no_weather_data">لا تتوفر بيانات طقس بعد.</string>
-    <string name="stats_no_history_yet">لا توجد بيانات توقعات تاريخية بعد.\n\nتُحفظ لقطات التوقعات يوميًا. عد غدًا لأول مقارنة للدقة!</string>
-    <string name="stats_source_line">%1$s: العظمى ±%2$s، الصغرى ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: لا بيانات بعد</string>
-    <string name="stats_error_loading">خطأ في تحميل الإحصاءات: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s أقل)"</string>
     <string name="bias_high_suffix">" (%1$s أعلى)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"العظمى ±%1$s  الصغرى ±%2$s"</string>
     <string name="accuracy_within_line">"%% ضمن %1$s: %2$s  التوقعات: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">فعلي الموقع:</string>
-    <string name="label_forecast">التوقع:</string>
-    <string name="label_error">الخطأ:</string>
-    <string name="label_rain_day">نهارًا (8ص–8م):</string>
-    <string name="label_rain_night">ليلًا (8م–8ص):</string>
-    <string name="rain_pred_act_format">متوقع %1$s / فعلي %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">درجة الحرارة العظمى</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">لا توجد نقطة مزج متاحة بعد.</string>
     <string name="blend_no_location">لا يوجد موقع متاح للمزج.</string>
     <string name="blend_load_failed">تعذر إنشاء جدول المزج: %1$s</string>
-    <string name="stats_baseline_heading">قياس الدقة مقابل</string>
-    <string name="stats_baseline_native_actual">قراءة المحطة الرسمية</string>
-    <string name="stats_baseline_blended_location">تقدير مُدمج للموقع</string>
-    <string name="stats_baseline_explainer_native">درجتا الحرارة العظمى والصغرى كما سجّلتهما أقرب محطة أرصاد رسمية بنفسها. إنه مقياس حرارة واحد، لذا قد يختلف عن الأحوال في عنوانك بالضبط، لكن لا شيء فيه مشتق من التوقعات.</string>
-    <string name="stats_baseline_explainer_blended">دمج جميع المحطات القريبة واستيفاؤها عند إحداثياتك. أقرب إلى عنوانك، لكن الفجوات بين القراءات تُسدّ باستخدام التوقعات، لذا يظهر خطأ التوقعات أقل قليلاً مما هو عليه.</string>
-    <string name="stats_baseline_vs_source">مقابل %1$s</string>
-    <string name="stats_baseline_blend_fallback">مُدمج (بلا محطة)</string>
     <string name="forecast_comparison_actual_from_cache">من القراءات المخزّنة</string>
     <string name="notifications_title">الإشعارات</string>
     <string name="notify_dominant_temp_change_label">إشعار لمرة واحدة عند تغيّر قراءة المحطة المهيمنة</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">ثلج</string>
     <string name="rain_map_hrrr_mix">مختلط</string>
     <string name="rain_map_hrrr_ice">جليد</string>
-    <string name="label_rain_total">الإجمالي:</string>
-    <string name="rain_paired_hours">قيس %1$d/24 ساعة</string>
     <string name="accuracy_section_temperature">درجة الحرارة</string>
     <string name="accuracy_section_rain">كمية المطر</string>
     <string name="accuracy_table_col_err">±خطأ</string>

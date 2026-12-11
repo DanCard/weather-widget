@@ -198,7 +198,7 @@ Those documents explain prior bugs; the current rules are the shared code descri
 
 `RainAccuracyRunner` (`:shared`) grades each source's rain-amount forecast for Forecast Comparison's
 accuracy card ("Rain amount" section, rendered on both platforms via the shared `RainAccuracyTable`
-with a legend and viewed-day line) and the Statistics day/night list. Android reads through
+with a legend and viewed-day line). Android reads through
 `RoomRainAccuracyHost`, desktop through `DesktopRainAccuracyHost`; `RainAccuracyHostContract` holds
 both to one scenario.
 

@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — отображается как Meteo (глобальное покрытие)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — отображается как WAPI (глобальное покрытие)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — отображается как OWM (глобальное покрытие)</string>
-    <string name="statistics">Статистика</string>
-    <string name="view_detailed_statistics">Подробная статистика</string>
     <string name="months_view_title">Месяцы</string>
     <string name="months_view_open">Обзор по месяцам</string>
     <string name="months_view_hint">Сведите пальцы для масштаба · проведите для прокрутки · коснитесь дня</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">Дайте этому месту своё название (напр. Дом, Работа, Школа)</string>
     <string name="save">Сохранить</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">Сводка точности за 30 дней</string>
-    <string name="stats_loading">Загрузка...</string>
-    <string name="stats_daily_breakdown">Точность по дням</string>
-    <string name="stats_rain_accuracy">Точность дождя день/ночь</string>
-    <string name="stats_no_weather_data">Данных о погоде пока нет.</string>
-    <string name="stats_no_history_yet">Исторических данных прогнозов пока нет.\n\nСнимки прогнозов сохраняются ежедневно. Загляните завтра для первого сравнения точности!</string>
-    <string name="stats_source_line">%1$s: Макс ±%2$s, Мин ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: данных пока нет</string>
-    <string name="stats_error_loading">Ошибка загрузки статистики: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s ниже)"</string>
     <string name="bias_high_suffix">" (%1$s выше)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"Макс ±%1$s  Мин ±%2$s"</string>
     <string name="accuracy_within_line">"%% в пределах %1$s: %2$s  Прогнозов: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">Факт по месту:</string>
-    <string name="label_forecast">Прогноз:</string>
-    <string name="label_error">Ошибка:</string>
-    <string name="label_rain_day">День (8:00–20:00):</string>
-    <string name="label_rain_night">Ночь (20:00–8:00):</string>
-    <string name="rain_pred_act_format">прогноз %1$s / факт %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Максимальная температура</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">Точка смешения пока недоступна.</string>
     <string name="blend_no_location">Нет местоположения для смешения.</string>
     <string name="blend_load_failed">Не удалось построить таблицу смешения: %1$s</string>
-    <string name="stats_baseline_heading">Измерять точность относительно</string>
-    <string name="stats_baseline_native_actual">Показания официальной станции</string>
-    <string name="stats_baseline_blended_location">Смешанная оценка для местоположения</string>
-    <string name="stats_baseline_explainer_native">Максимум и минимум, записанные самой ближайшей официальной метеостанцией. Это один термометр, поэтому значения могут отличаться от условий по вашему точному адресу, но ничто в них не получено из прогноза.</string>
-    <string name="stats_baseline_explainer_blended">Все ближайшие станции объединены и интерполированы к вашим координатам. Ближе к вашему адресу, но промежутки между измерениями заполняются прогнозом, поэтому ошибка прогноза немного занижается.</string>
-    <string name="stats_baseline_vs_source">против %1$s</string>
-    <string name="stats_baseline_blend_fallback">смешанные (нет станции)</string>
     <string name="forecast_comparison_actual_from_cache">из сохранённых измерений</string>
     <string name="notifications_title">Уведомления</string>
     <string name="notify_dominant_temp_change_label">Уведомить один раз при изменении показаний доминирующей станции</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">Снег</string>
     <string name="rain_map_hrrr_mix">Смеш.</string>
     <string name="rain_map_hrrr_ice">Лёд</string>
-    <string name="label_rain_total">Всего:</string>
-    <string name="rain_paired_hours">измерено %1$d/24 ч</string>
     <string name="accuracy_section_temperature">Температура</string>
     <string name="accuracy_section_rain">Количество осадков</string>
     <string name="accuracy_table_col_err">±Ош.</string>

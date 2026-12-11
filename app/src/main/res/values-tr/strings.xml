@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — Meteo olarak gösterilir (küresel kapsama)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — WAPI olarak gösterilir (küresel kapsama)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — OWM olarak gösterilir (küresel kapsama)</string>
-    <string name="statistics">İstatistikler</string>
-    <string name="view_detailed_statistics">Ayrıntılı istatistikler</string>
     <string name="months_view_title">Aylar</string>
     <string name="months_view_open">Aylık görünüm</string>
     <string name="months_view_hint">Yakınlaştırmak için sıkıştırın · kaydırmak için sürükleyin · bir güne dokunun</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">Bu konuma özel bir ad verin (örn. Ev, İş, Okul)</string>
     <string name="save">Kaydet</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">30 günlük doğruluk özeti</string>
-    <string name="stats_loading">Yükleniyor...</string>
-    <string name="stats_daily_breakdown">Günlük doğruluk dökümü</string>
-    <string name="stats_rain_accuracy">Gündüz/gece yağmur doğruluğu</string>
-    <string name="stats_no_weather_data">Henüz hava durumu verisi yok.</string>
-    <string name="stats_no_history_yet">Henüz geçmiş tahmin verisi yok.\n\nTahmin anlık görüntüleri her gün kaydediliyor. İlk doğruluk karşılaştırmanız için yarın tekrar bakın!</string>
-    <string name="stats_source_line">%1$s: Yüksek ±%2$s, Düşük ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: Henüz veri yok</string>
-    <string name="stats_error_loading">İstatistikler yüklenirken hata: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s düşük)"</string>
     <string name="bias_high_suffix">" (%1$s yüksek)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"Yüksek ±%1$s  Düşük ±%2$s"</string>
     <string name="accuracy_within_line">"%1$s içinde %%: %2$s  Tahminler: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">Konum gerçek:</string>
-    <string name="label_forecast">Tahmin:</string>
-    <string name="label_error">Hata:</string>
-    <string name="label_rain_day">Gündüz (8–20):</string>
-    <string name="label_rain_night">Gece (20–8):</string>
-    <string name="rain_pred_act_format">tah %1$s / ger %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">En yüksek sıcaklık</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">Henüz karışım noktası yok.</string>
     <string name="blend_no_location">Karışım için konum yok.</string>
     <string name="blend_load_failed">Karışım tablosu oluşturulamadı: %1$s</string>
-    <string name="stats_baseline_heading">Doğruluğu şuna göre ölç</string>
-    <string name="stats_baseline_native_actual">Resmî istasyon ölçümü</string>
-    <string name="stats_baseline_blended_location">Karma konum tahmini</string>
-    <string name="stats_baseline_explainer_native">En yakın resmî meteoroloji istasyonunun kendi kaydettiği en yüksek ve en düşük değer. Tek bir termometre olduğundan tam adresinizdeki koşullardan farklı olabilir — ancak hiçbir kısmı tahminden türetilmemiştir.</string>
-    <string name="stats_baseline_explainer_blended">Yakındaki tüm istasyonlar birleştirilip koordinatlarınıza göre enterpole edilir. Adresinize daha yakındır, ancak ölçümler arasındaki boşluklar tahmin kullanılarak doldurulur, bu yüzden tahmin hatası biraz olduğundan az görünür.</string>
-    <string name="stats_baseline_vs_source">%1$s ile</string>
-    <string name="stats_baseline_blend_fallback">karma (istasyon yok)</string>
     <string name="forecast_comparison_actual_from_cache">kayıtlı ölçümlerden</string>
     <string name="notifications_title">Bildirimler</string>
     <string name="notify_dominant_temp_change_label">Baskın istasyonun ölçümü değiştiğinde bir kez bildir</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">Kar</string>
     <string name="rain_map_hrrr_mix">Karışık</string>
     <string name="rain_map_hrrr_ice">Buz</string>
-    <string name="label_rain_total">Toplam:</string>
-    <string name="rain_paired_hours">%1$d/24 sa ölçüldü</string>
     <string name="accuracy_section_temperature">Sıcaklık</string>
     <string name="accuracy_section_rain">Yağış miktarı</string>
     <string name="accuracy_table_col_err">±Hata</string>

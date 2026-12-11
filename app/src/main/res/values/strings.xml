@@ -83,8 +83,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — shown as Meteo (global coverage)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — shown as WAPI (global coverage)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — shown as OWM (global coverage)</string>
-    <string name="statistics">Statistics</string>
-    <string name="view_detailed_statistics">Detailed Statistics</string>
     <string name="months_view_title">Months</string>
     <string name="months_view_open">Months view</string>
     <string name="months_view_hint">Pinch to zoom · drag to scroll · tap a day</string>
@@ -365,38 +363,12 @@
     <string name="name_location_message">Give this location a custom name (e.g., Home, Work, School)</string>
     <string name="save">Save</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">30-Day Accuracy Summary</string>
-    <string name="stats_loading">Loading...</string>
-    <string name="stats_daily_breakdown">Daily Accuracy Breakdown</string>
-    <string name="stats_rain_accuracy">Day/Night Rain Accuracy</string>
-    <string name="stats_baseline_heading">Measure accuracy against</string>
-    <string name="stats_baseline_native_actual">Official station reading</string>
-    <string name="stats_baseline_blended_location">Blended location estimate</string>
-    <string name="stats_baseline_explainer_native">The nearest official weather station\'s own recorded high and low. A single thermometer, so it may differ from conditions at your exact address — but nothing about it is derived from a forecast.</string>
-    <string name="stats_baseline_explainer_blended">All nearby stations combined and interpolated to your coordinates. Closer to your address, but gaps between readings are bridged using the forecast, so forecast error is slightly understated.</string>
-    <!-- e.g. "vs NWS · KNUQ 3.8 km" -->
-    <string name="stats_baseline_vs_source">vs %1$s</string>
-    <string name="stats_baseline_blend_fallback">blend (no station)</string>
-    <string name="stats_no_weather_data">No weather data available yet.</string>
-    <string name="stats_no_history_yet">No historical forecast data available yet.\n\nForecast snapshots are being saved daily. Check back tomorrow for your first accuracy comparison!</string>
-    <string name="stats_source_line">%1$s: High ±%2$s, Low ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: No data yet</string>
-    <string name="stats_error_loading">Error loading statistics: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s low)"</string>
     <string name="bias_high_suffix">" (%1$s high)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"High ±%1$s  Low ±%2$s"</string>
     <string name="accuracy_within_line">"%% within %1$s: %2$s  Forecasts: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">Location actual:</string>
-    <string name="label_forecast">Forecast:</string>
-    <string name="label_error">Error:</string>
-    <string name="label_rain_day">Day (8a–8p):</string>
-    <string name="label_rain_night">Night (8p–8a):</string>
-    <string name="rain_pred_act_format">pred %1$s / act %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">High Temperature</string>
@@ -574,8 +546,6 @@
     <string name="rain_map_hrrr_snow">Snow</string>
     <string name="rain_map_hrrr_mix">Mix</string>
     <string name="rain_map_hrrr_ice">Ice</string>
-    <string name="label_rain_total">Total:</string>
-    <string name="rain_paired_hours">%1$d/24 h measured</string>
     <string name="accuracy_section_temperature">Temperature</string>
     <string name="accuracy_section_rain">Rain amount</string>
     <string name="accuracy_table_col_err">±Err</string>

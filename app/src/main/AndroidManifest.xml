@@ -57,11 +57,6 @@
             android:label="@string/settings" />
 
         <activity
-            android:name=".ui.StatisticsActivity"
-            android:exported="false"
-            android:label="@string/statistics" />
-
-        <activity
             android:name=".ui.UsageStatsActivity"
             android:exported="false"
             android:label="@string/usage_stats_title" />

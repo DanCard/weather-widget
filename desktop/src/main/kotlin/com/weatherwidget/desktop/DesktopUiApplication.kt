@@ -1,6 +1,5 @@
 package com.weatherwidget.desktop
 
-import androidx.compose.material.icons.filled.BarChart
 import androidx.compose.material.icons.filled.DataUsage
 import androidx.compose.material.icons.filled.Description
 import androidx.compose.material.icons.filled.GridView
@@ -176,8 +175,6 @@ internal fun runDesktopUiApplication() = application {
         var pickerShowRequestId by remember { mutableStateOf(0) }
         var settingsVisible by remember { mutableStateOf(false) }
         var settingsShowRequestId by remember { mutableStateOf(0) }
-        var statsVisible by remember { mutableStateOf(false) }
-        var statsShowRequestId by remember { mutableStateOf(0) }
         var comparisonVisible by remember { mutableStateOf(false) }
         var comparisonShowRequestId by remember { mutableStateOf(0) }
         // Day the forecast-history window opens on. Seeded from the hourly graph's viewed center
@@ -591,7 +588,7 @@ internal fun runDesktopUiApplication() = application {
         }
 
         // Exit on close logic:
-        val anyWindowOpen = popupVisible || pickerVisible || settingsVisible || statsVisible || comparisonVisible || currentObservationsVisible || appLogsVisible || iconGalleryVisible || simLoopVisible || radarVisible
+        val anyWindowOpen = popupVisible || pickerVisible || settingsVisible || comparisonVisible || currentObservationsVisible || appLogsVisible || iconGalleryVisible || simLoopVisible || radarVisible
         LaunchedEffect(anyWindowOpen) {
             if (!anyWindowOpen) {
                 Log.i(TAG, "All windows closed. Ephemeral UI process exiting...")
@@ -1458,16 +1455,6 @@ internal fun runDesktopUiApplication() = application {
             }
             if (notice !is RefreshNotice.Queued) refreshInFlight = false
             refreshNotice.show(notice, refreshNoticeSurface(origin), origin, source.id)
-        }
-
-        if (statsVisible && currentConfig != null) {
-            StatisticsWindow(
-                icon = rememberWindowGlyphIcon(Icons.Default.BarChart),
-                weatherDao = weatherDao,
-                config = currentConfig,
-                showRequestId = statsShowRequestId,
-                onClose = { statsVisible = false },
-            )
         }
 
         if (comparisonVisible && currentConfig != null) {

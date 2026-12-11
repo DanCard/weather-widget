@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — Meteo로 표시 (전 세계 지원)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — WAPI로 표시 (전 세계 지원)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — OWM로 표시 (전 세계 지원)</string>
-    <string name="statistics">통계</string>
-    <string name="view_detailed_statistics">상세 통계</string>
     <string name="months_view_title">월별</string>
     <string name="months_view_open">월별 보기</string>
     <string name="months_view_hint">핀치하여 확대/축소 · 드래그하여 스크롤 · 날짜를 탭하세요</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">이 위치에 원하는 이름을 지정하세요 (예: 집, 회사, 학교)</string>
     <string name="save">저장</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">30일 정확도 요약</string>
-    <string name="stats_loading">로드 중...</string>
-    <string name="stats_daily_breakdown">일별 정확도 내역</string>
-    <string name="stats_rain_accuracy">주간/야간 강우 정확도</string>
-    <string name="stats_no_weather_data">아직 날씨 데이터가 없습니다.</string>
-    <string name="stats_no_history_yet">아직 과거 예보 데이터가 없습니다.\n\n예보 스냅샷은 매일 저장되고 있습니다. 첫 정확도 비교는 내일 확인하세요!</string>
-    <string name="stats_source_line">%1$s: 최고 ±%2$s, 최저 ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: 아직 데이터 없음</string>
-    <string name="stats_error_loading">통계 로드 오류: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s 낮음)"</string>
     <string name="bias_high_suffix">" (%1$s 높음)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"최고 ±%1$s  최저 ±%2$s"</string>
     <string name="accuracy_within_line">"%1$s 이내 %%: %2$s  예보 수: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">위치 실측:</string>
-    <string name="label_forecast">예보:</string>
-    <string name="label_error">오차:</string>
-    <string name="label_rain_day">주간 (8시–20시):</string>
-    <string name="label_rain_night">야간 (20시–8시):</string>
-    <string name="rain_pred_act_format">예보 %1$s / 실측 %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">최고 기온</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">아직 혼합 지점이 없습니다.</string>
     <string name="blend_no_location">혼합에 사용할 위치가 없습니다.</string>
     <string name="blend_load_failed">혼합 표를 만들 수 없습니다: %1$s</string>
-    <string name="stats_baseline_heading">정확도 비교 기준</string>
-    <string name="stats_baseline_native_actual">공식 관측소 실측값</string>
-    <string name="stats_baseline_blended_location">지점 혼합 추정값</string>
-    <string name="stats_baseline_explainer_native">가장 가까운 공식 기상 관측소가 직접 기록한 최고·최저 기온입니다. 온도계 한 대의 값이므로 정확한 주소의 상황과 다를 수 있지만, 예보에서 파생된 부분은 전혀 없습니다.</string>
-    <string name="stats_baseline_explainer_blended">인근 모든 관측소를 합성해 사용자의 좌표로 보간한 값입니다. 주소에는 더 가깝지만 관측 사이의 공백을 예보로 메우므로 예보 오차가 다소 작게 나타납니다.</string>
-    <string name="stats_baseline_vs_source">대 %1$s</string>
-    <string name="stats_baseline_blend_fallback">혼합값(관측소 없음)</string>
     <string name="forecast_comparison_actual_from_cache">저장된 관측값 기준</string>
     <string name="notifications_title">알림</string>
     <string name="notify_dominant_temp_change_label">주요 관측소 값이 바뀌면 한 번 알림</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">눈</string>
     <string name="rain_map_hrrr_mix">혼합</string>
     <string name="rain_map_hrrr_ice">얼음</string>
-    <string name="label_rain_total">합계:</string>
-    <string name="rain_paired_hours">%1$d/24시간 측정</string>
     <string name="accuracy_section_temperature">기온</string>
     <string name="accuracy_section_rain">강수량</string>
     <string name="accuracy_table_col_err">±오차</string>

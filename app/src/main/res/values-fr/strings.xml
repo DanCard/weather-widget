@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — affiché comme Meteo (couverture mondiale)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — affiché comme WAPI (couverture mondiale)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — affiché comme OWM (couverture mondiale)</string>
-    <string name="statistics">Statistiques</string>
-    <string name="view_detailed_statistics">Statistiques détaillées</string>
     <string name="months_view_title">Mois</string>
     <string name="months_view_open">Vue par mois</string>
     <string name="months_view_hint">Pincez pour zoomer · glissez pour défiler · touchez un jour</string>
@@ -328,26 +326,10 @@
     <string name="name_location_message">Donnez un nom personnalisé à cette position (ex. Maison, Travail, École)</string>
     <string name="save">Enregistrer</string>
 
-    <string name="stats_summary_title">Résumé de précision (30 jours)</string>
-    <string name="stats_loading">Chargement...</string>
-    <string name="stats_daily_breakdown">Détail quotidien de la précision</string>
-    <string name="stats_rain_accuracy">Précision pluie jour/nuit</string>
-    <string name="stats_no_weather_data">Aucune donnée météo pour l\'instant.</string>
-    <string name="stats_no_history_yet">Aucune donnée historique de prévisions pour l\'instant.\n\nLes instantanés sont enregistrés chaque jour. Revenez demain pour votre première comparaison de précision !</string>
-    <string name="stats_source_line">%1$s : Max ±%2$s, Min ±%3$s</string>
-    <string name="stats_source_no_data">%1$s : pas encore de données</string>
-    <string name="stats_error_loading">Erreur de chargement des statistiques : %1$s</string>
     <string name="bias_low_suffix">" (%1$s trop bas)"</string>
     <string name="bias_high_suffix">" (%1$s trop haut)"</string>
     <string name="accuracy_high_low_line">"Max ±%1$s  Min ±%2$s"</string>
     <string name="accuracy_within_line">"%% à moins de %1$s : %2$s  Prévisions : %3$d"</string>
-
-    <string name="label_location_actual">Réel du lieu :</string>
-    <string name="label_forecast">Prévision :</string>
-    <string name="label_error">Erreur :</string>
-    <string name="label_rain_day">Jour (8h–20h) :</string>
-    <string name="label_rain_night">Nuit (20h–8h) :</string>
-    <string name="rain_pred_act_format">prév %1$s / réel %2$s</string>
 
     <string name="forecast_comparison_high_temp_title">Température maximale</string>
     <string name="forecast_comparison_low_temp_title">Température minimale</string>
@@ -369,13 +351,6 @@
     <string name="blend_no_points">Aucun point mélangé disponible pour le moment.</string>
     <string name="blend_no_location">Aucune position disponible pour le mélange.</string>
     <string name="blend_load_failed">Impossible de créer le tableau de mélange : %1$s</string>
-    <string name="stats_baseline_heading">Mesurer la précision par rapport à</string>
-    <string name="stats_baseline_native_actual">Relevé de la station officielle</string>
-    <string name="stats_baseline_blended_location">Estimation combinée du lieu</string>
-    <string name="stats_baseline_explainer_native">Le maximum et le minimum enregistrés par la station météo officielle la plus proche. Un seul thermomètre, donc cela peut différer des conditions à votre adresse exacte — mais rien n\'en provient d\'une prévision.</string>
-    <string name="stats_baseline_explainer_blended">Toutes les stations proches combinées et interpolées à vos coordonnées. Plus proche de votre adresse, mais les écarts entre relevés sont comblés à l\'aide de la prévision, ce qui sous-estime légèrement l\'erreur de prévision.</string>
-    <string name="stats_baseline_vs_source">vs %1$s</string>
-    <string name="stats_baseline_blend_fallback">combiné (aucune station)</string>
     <string name="forecast_comparison_actual_from_cache">d\'après les relevés enregistrés</string>
     <string name="notifications_title">Notifications</string>
     <string name="notify_dominant_temp_change_label">M\'avertir une fois lorsque le relevé de la station dominante change</string>
@@ -537,8 +512,6 @@
     <string name="rain_map_hrrr_snow">Neige</string>
     <string name="rain_map_hrrr_mix">Mixte</string>
     <string name="rain_map_hrrr_ice">Verglas</string>
-    <string name="label_rain_total">Total :</string>
-    <string name="rain_paired_hours">%1$d/24 h mesurées</string>
     <string name="accuracy_section_temperature">Température</string>
     <string name="accuracy_section_rain">Quantité de pluie</string>
     <string name="accuracy_table_col_err">±Err</string>

@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — Meteo と表示（全世界対応）</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — WAPI と表示（全世界対応）</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — OWM と表示（全世界対応）</string>
-    <string name="statistics">統計</string>
-    <string name="view_detailed_statistics">詳細な統計</string>
     <string name="months_view_title">月</string>
     <string name="months_view_open">月表示</string>
     <string name="months_view_hint">ピンチでズーム・ドラッグでスクロール・日付をタップ</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">この位置にカスタム名を付けてください（例：自宅、職場、学校）</string>
     <string name="save">保存</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">30 日間の精度サマリー</string>
-    <string name="stats_loading">読み込み中...</string>
-    <string name="stats_daily_breakdown">日別の精度内訳</string>
-    <string name="stats_rain_accuracy">昼/夜の降雨精度</string>
-    <string name="stats_no_weather_data">気象データはまだありません。</string>
-    <string name="stats_no_history_yet">過去の予報データはまだありません。\n\n予報スナップショットは毎日保存されています。初回の精度比較は明日ご確認ください！</string>
-    <string name="stats_source_line">%1$s：最高 ±%2$s、最低 ±%3$s</string>
-    <string name="stats_source_no_data">%1$s：データはまだありません</string>
-    <string name="stats_error_loading">統計の読み込みエラー：%1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">"（%1$s 低め）"</string>
     <string name="bias_high_suffix">"（%1$s 高め）"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"最高 ±%1$s  最低 ±%2$s"</string>
     <string name="accuracy_within_line">"%1$s 以内の%%：%2$s  予報数：%3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">地点の実測：</string>
-    <string name="label_forecast">予報：</string>
-    <string name="label_error">誤差：</string>
-    <string name="label_rain_day">昼（8時–20時）：</string>
-    <string name="label_rain_night">夜（20時–8時）：</string>
-    <string name="rain_pred_act_format">予報 %1$s / 実測 %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">最高気温</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">ブレンド地点はまだありません。</string>
     <string name="blend_no_location">ブレンドに使用できる位置情報がありません。</string>
     <string name="blend_load_failed">ブレンド表を作成できませんでした: %1$s</string>
-    <string name="stats_baseline_heading">精度の比較対象</string>
-    <string name="stats_baseline_native_actual">公式観測所の実測値</string>
-    <string name="stats_baseline_blended_location">地点の合成推定値</string>
-    <string name="stats_baseline_explainer_native">最寄りの公式気象観測所が実際に記録した最高気温と最低気温です。単一の温度計なので正確なご住所の状況とは異なる場合がありますが、予報に由来する要素は一切含まれません。</string>
-    <string name="stats_baseline_explainer_blended">近隣のすべての観測所を合成し、お客様の座標へ内挿した値です。ご住所により近くなりますが、観測の空白は予報で補間するため、予報誤差がわずかに小さく見積もられます。</string>
-    <string name="stats_baseline_vs_source">対 %1$s</string>
-    <string name="stats_baseline_blend_fallback">合成値（観測所なし）</string>
     <string name="forecast_comparison_actual_from_cache">保存済みの観測値から</string>
     <string name="notifications_title">通知</string>
     <string name="notify_dominant_temp_change_label">主力観測所の値が変わったら一度だけ通知</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">雪</string>
     <string name="rain_map_hrrr_mix">みぞれ</string>
     <string name="rain_map_hrrr_ice">氷</string>
-    <string name="label_rain_total">合計：</string>
-    <string name="rain_paired_hours">%1$d/24 時間計測</string>
     <string name="accuracy_section_temperature">気温</string>
     <string name="accuracy_section_rain">雨量</string>
     <string name="accuracy_table_col_err">±誤差</string>

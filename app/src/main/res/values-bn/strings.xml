@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — Meteo হিসেবে দেখায় (বিশ্বব্যাপী কভারেজ)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — WAPI হিসেবে দেখায় (বিশ্বব্যাপী কভারেজ)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — OWM হিসেবে দেখায় (বিশ্বব্যাপী কভারেজ)</string>
-    <string name="statistics">পরিসংখ্যান</string>
-    <string name="view_detailed_statistics">বিস্তারিত পরিসংখ্যান</string>
     <string name="months_view_title">মাস</string>
     <string name="months_view_open">মাসিক দৃশ্য</string>
     <string name="months_view_hint">জুম করতে চিমটি দিন · স্ক্রল করতে টানুন · একটি দিনে ট্যাপ করুন</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">এই অবস্থানকে একটি নিজস্ব নাম দিন (যেমন বাড়ি, অফিস, স্কুল)</string>
     <string name="save">সংরক্ষণ</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">৩০ দিনের নির্ভুলতার সারাংশ</string>
-    <string name="stats_loading">লোড হচ্ছে...</string>
-    <string name="stats_daily_breakdown">দৈনিক নির্ভুলতার বিবরণ</string>
-    <string name="stats_rain_accuracy">দিন/রাত বৃষ্টির নির্ভুলতা</string>
-    <string name="stats_no_weather_data">এখনও কোনো আবহাওয়া ডেটা নেই।</string>
-    <string name="stats_no_history_yet">এখনও কোনো ঐতিহাসিক পূর্বাভাস ডেটা নেই।\n\nপূর্বাভাস স্ন্যাপশট প্রতিদিন সংরক্ষিত হচ্ছে। প্রথম নির্ভুলতা তুলনার জন্য আগামীকাল আবার দেখুন!</string>
-    <string name="stats_source_line">%1$s: সর্বোচ্চ ±%2$s, সর্বনিম্ন ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: এখনও কোনো ডেটা নেই</string>
-    <string name="stats_error_loading">পরিসংখ্যান লোডে ত্রুটি: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s কম)"</string>
     <string name="bias_high_suffix">" (%1$s বেশি)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"সর্বোচ্চ ±%1$s  সর্বনিম্ন ±%2$s"</string>
     <string name="accuracy_within_line">"%1$s-এর মধ্যে %%: %2$s  পূর্বাভাস: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">অবস্থানের প্রকৃত:</string>
-    <string name="label_forecast">পূর্বাভাস:</string>
-    <string name="label_error">ত্রুটি:</string>
-    <string name="label_rain_day">দিন (৮টা–২০টা):</string>
-    <string name="label_rain_night">রাত (২০টা–৮টা):</string>
-    <string name="rain_pred_act_format">পূর্বা. %1$s / প্রকৃত %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">সর্বোচ্চ তাপমাত্রা</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">এখনও কোনো মিশ্রিত পয়েন্ট নেই।</string>
     <string name="blend_no_location">মিশ্রণের জন্য কোনো অবস্থান নেই।</string>
     <string name="blend_load_failed">মিশ্রণ টেবিল তৈরি করা যায়নি: %1$s</string>
-    <string name="stats_baseline_heading">নির্ভুলতা কীসের সাপেক্ষে মাপা হবে</string>
-    <string name="stats_baseline_native_actual">সরকারি স্টেশনের পাঠ</string>
-    <string name="stats_baseline_blended_location">অবস্থানের মিশ্র অনুমান</string>
-    <string name="stats_baseline_explainer_native">নিকটতম সরকারি আবহাওয়া স্টেশনের নিজের নথিভুক্ত সর্বোচ্চ ও সর্বনিম্ন তাপমাত্রা। এটি একটিমাত্র থার্মোমিটার, তাই আপনার সঠিক ঠিকানার অবস্থা থেকে আলাদা হতে পারে — তবে এর কোনো অংশই পূর্বাভাস থেকে আসেনি।</string>
-    <string name="stats_baseline_explainer_blended">কাছাকাছি সব স্টেশন একত্র করে আপনার স্থানাঙ্কে ইন্টারপোলেট করা হয়। আপনার ঠিকানার আরও কাছাকাছি, তবে পাঠের মধ্যেকার ফাঁক পূর্বাভাস দিয়ে পূরণ করা হয়, ফলে পূর্বাভাসের ত্রুটি সামান্য কম দেখায়।</string>
-    <string name="stats_baseline_vs_source">বনাম %1$s</string>
-    <string name="stats_baseline_blend_fallback">মিশ্র (স্টেশন নেই)</string>
     <string name="forecast_comparison_actual_from_cache">সংরক্ষিত পাঠ থেকে</string>
     <string name="notifications_title">বিজ্ঞপ্তি</string>
     <string name="notify_dominant_temp_change_label">প্রভাবশালী স্টেশনের রিডিং বদলালে একবার জানান</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">তুষার</string>
     <string name="rain_map_hrrr_mix">মিশ্র</string>
     <string name="rain_map_hrrr_ice">বরফ</string>
-    <string name="label_rain_total">মোট:</string>
-    <string name="rain_paired_hours">%1$d/24 ঘ. মাপা হয়েছে</string>
     <string name="accuracy_section_temperature">তাপমাত্রা</string>
     <string name="accuracy_section_rain">বৃষ্টির পরিমাণ</string>
     <string name="accuracy_table_col_err">±ত্রুটি</string>

@@ -48,7 +48,6 @@ class AccuracyCalculatorIntegrationTest {
             db.forecastDao(),
             db.dailyHistoryDao(),
             com.weatherwidget.widget.WidgetStateManager(context),
-            AccuracyPreferences(context),
         )
     }
 
@@ -437,5 +436,39 @@ class AccuracyCalculatorIntegrationTest {
         assertEquals(1, stats!!.totalForecasts)
         assertEquals(WeatherSource.NWS.id, day.baselineSourceId)
         assertEquals(-2f, day.highError, 0.001f) // actual − forecast, as elsewhere in this file
+    }
+
+    @Test
+    fun `accuracy always uses native actual even if legacy blended baseline pref exists`() = runTest {
+        val context = androidx.test.core.app.ApplicationProvider.getApplicationContext<android.content.Context>()
+        com.weatherwidget.util.SharedPreferencesUtil.getPrefs(context, "weather_prefs")
+            .edit()
+            .putString("accuracy_baseline_field", "blended_location")
+            .commit()
+
+        val target = dateStr(1)
+        db.dailyHistoryDao().insertAll(
+            listOf(
+                DailyHistoryEntity(
+                    date = dateEpoch(target),
+                    source = WeatherSource.NWS.id,
+                    locationLat = lat,
+                    locationLon = lon,
+                    computedHighTemp = 90f,
+                    computedLowTemp = 70f,
+                    apiHighTemp = 74f,
+                    apiLowTemp = 54f,
+                    condition = "Clear",
+                    updatedAt = System.currentTimeMillis(),
+                ),
+            ),
+        )
+        insertForecastSnapshot(target, dateStr(2), WeatherSource.NWS, highTemp = 72f, lowTemp = 52f)
+
+        val day = calculator.getDailyAccuracyBreakdown(WeatherSource.NWS, lat, lon, 30).single()
+        assertEquals("Should score against native apiHighTemp, ignoring legacy blended pref", 74f, day.computedHighTemp, 0.001f)
+        assertEquals("Should score against native apiLowTemp, ignoring legacy blended pref", 54f, day.computedLowTemp, 0.001f)
+        assertEquals(2f, day.highError, 0.001f)
+        assertEquals(2f, day.lowError, 0.001f)
     }
 }

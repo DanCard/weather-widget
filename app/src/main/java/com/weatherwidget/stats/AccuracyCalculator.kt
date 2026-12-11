@@ -4,6 +4,7 @@ import com.weatherwidget.data.local.DailyHistoryDao
 import com.weatherwidget.data.local.ForecastDao
 import com.weatherwidget.data.local.toDailyHistory
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.stats.AccuracyBaselineField
 import com.weatherwidget.shared.stats.AccuracyBreakdown
 import com.weatherwidget.shared.stats.AccuracyPure
 import com.weatherwidget.shared.stats.ComparisonStatistics
@@ -21,7 +22,6 @@ class AccuracyCalculator
         private val forecastDao: ForecastDao,
         private val dailyHistoryDao: DailyHistoryDao,
         private val widgetStateManager: WidgetStateManager,
-        private val accuracyPreferences: AccuracyPreferences,
     ) {
         suspend fun calculateAccuracy(
             source: WeatherSource,
@@ -90,7 +90,7 @@ class AccuracyCalculator
                 forecasts = forecasts,
                 gradedSource = source,
                 orderedVisibleSources = widgetStateManager.getVisibleSourcesOrder(),
-                baselineField = accuracyPreferences.baselineField(),
+                baselineField = AccuracyBaselineField.DEFAULT,
                 lat = lat,
                 lon = lon,
             )

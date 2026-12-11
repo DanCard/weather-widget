@@ -267,12 +267,6 @@ class ForecastComparisonActivity : AppCompatActivity() {
             startActivity(Intent(this, SettingsActivity::class.java))
         }
         applyDataScreenStyle()
-        findViewById<Button>(R.id.detailed_stats_button).setOnClickListener {
-            startActivity(Intent(this, StatisticsActivity::class.java))
-        }
-        findViewById<Button>(R.id.months_view_button).setOnClickListener {
-            startActivity(MonthsViewActivity.intent(this, cachedRequestedSource, targetLat, targetLon))
-        }
         findViewById<Button>(R.id.source_comparison_apply_order_button).setOnClickListener {
             applySourceComparisonOrder()
         }
@@ -1521,8 +1515,6 @@ class ForecastComparisonActivity : AppCompatActivity() {
         listOf(
             R.id.api_source_button,
             R.id.graph_mode_button,
-            R.id.detailed_stats_button,
-            R.id.months_view_button,
             R.id.source_comparison_apply_order_button,
         ).forEach { DataScreenStyler.pillButton(findViewById(it)) }
     }

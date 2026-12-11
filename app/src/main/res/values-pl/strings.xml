@@ -82,8 +82,6 @@
     <string name="api_source_openmeteo_desc">Open-Meteo — wyświetlane jako Meteo (zasięg globalny)</string>
     <string name="api_source_weatherapi_desc">WeatherAPI — wyświetlane jako WAPI (zasięg globalny)</string>
     <string name="api_source_openweathermap_desc">OpenWeatherMap — wyświetlane jako OWM (zasięg globalny)</string>
-    <string name="statistics">Statystyki</string>
-    <string name="view_detailed_statistics">Szczegółowe statystyki</string>
     <string name="months_view_title">Miesiące</string>
     <string name="months_view_open">Widok miesięcy</string>
     <string name="months_view_hint">Uszczypnij, aby powiększyć · przeciągnij, aby przewinąć · dotknij dnia</string>
@@ -336,30 +334,12 @@
     <string name="name_location_message">Nadaj tej lokalizacji własną nazwę (np. Dom, Praca, Szkoła)</string>
     <string name="save">Zapisz</string>
 
-    <!-- Statistics screen -->
-    <string name="stats_summary_title">Podsumowanie trafności z 30 dni</string>
-    <string name="stats_loading">Ładowanie...</string>
-    <string name="stats_daily_breakdown">Dzienny podział trafności</string>
-    <string name="stats_rain_accuracy">Trafność deszczu dzień/noc</string>
-    <string name="stats_no_weather_data">Brak jeszcze danych pogodowych.</string>
-    <string name="stats_no_history_yet">Brak jeszcze historycznych danych prognoz.\n\nMigawki prognoz są zapisywane codziennie. Wróć jutro po pierwsze porównanie trafności!</string>
-    <string name="stats_source_line">%1$s: Maks ±%2$s, Min ±%3$s</string>
-    <string name="stats_source_no_data">%1$s: brak jeszcze danych</string>
-    <string name="stats_error_loading">Błąd ładowania statystyk: %1$s</string>
     <!-- Suffix appended to an accuracy figure describing directional bias; %1$s is a formatted temperature like "1.2°" -->
     <string name="bias_low_suffix">" (%1$s za nisko)"</string>
     <string name="bias_high_suffix">" (%1$s za wysoko)"</string>
     <!-- Accuracy summary lines; args are preformatted values like "1.2° (0.3° low)", "3.0°", "85%" -->
     <string name="accuracy_high_low_line">"Maks ±%1$s  Min ±%2$s"</string>
     <string name="accuracy_within_line">"%% w granicach %1$s: %2$s  Prognoz: %3$d"</string>
-
-    <!-- Daily accuracy list rows -->
-    <string name="label_location_actual">Rzeczywiste dla lokalizacji:</string>
-    <string name="label_forecast">Prognoza:</string>
-    <string name="label_error">Błąd:</string>
-    <string name="label_rain_day">Dzień (8–20):</string>
-    <string name="label_rain_night">Noc (20–8):</string>
-    <string name="rain_pred_act_format">progn. %1$s / rzecz. %2$s</string>
 
     <!-- Forecast history screen -->
     <string name="forecast_comparison_high_temp_title">Temperatura maksymalna</string>
@@ -384,13 +364,6 @@
     <string name="blend_no_points">Brak dostępnego punktu mieszania.</string>
     <string name="blend_no_location">Brak lokalizacji do mieszania.</string>
     <string name="blend_load_failed">Nie udało się utworzyć tabeli mieszania: %1$s</string>
-    <string name="stats_baseline_heading">Mierz dokładność względem</string>
-    <string name="stats_baseline_native_actual">Odczyt oficjalnej stacji</string>
-    <string name="stats_baseline_blended_location">Szacunek mieszany dla lokalizacji</string>
-    <string name="stats_baseline_explainer_native">Maksimum i minimum zarejestrowane przez najbliższą oficjalną stację meteorologiczną. To pojedynczy termometr, więc może różnić się od warunków pod Twoim dokładnym adresem — ale nic w nim nie pochodzi z prognozy.</string>
-    <string name="stats_baseline_explainer_blended">Wszystkie pobliskie stacje połączone i interpolowane do Twoich współrzędnych. Bliżej Twojego adresu, ale przerwy między odczytami są uzupełniane prognozą, więc błąd prognozy jest nieco zaniżony.</string>
-    <string name="stats_baseline_vs_source">vs %1$s</string>
-    <string name="stats_baseline_blend_fallback">mieszany (brak stacji)</string>
     <string name="forecast_comparison_actual_from_cache">z zapisanych odczytów</string>
     <string name="notifications_title">Powiadomienia</string>
     <string name="notify_dominant_temp_change_label">Powiadom raz, gdy zmieni się odczyt dominującej stacji</string>
@@ -552,8 +525,6 @@
     <string name="rain_map_hrrr_snow">Śnieg</string>
     <string name="rain_map_hrrr_mix">Miesz.</string>
     <string name="rain_map_hrrr_ice">Lód</string>
-    <string name="label_rain_total">Razem:</string>
-    <string name="rain_paired_hours">zmierzono %1$d/24 h</string>
     <string name="accuracy_section_temperature">Temperatura</string>
     <string name="accuracy_section_rain">Ilość opadów</string>
     <string name="accuracy_table_col_err">±Błąd</string>
