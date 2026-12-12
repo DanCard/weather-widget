@@ -69,38 +69,10 @@ object DominantTempChangeNotifier {
         if (!store.isArmed()) return
 
         val displaySource = primarySource(stateManager)
-        val now = LocalDateTime.now()
-        val zoneId = ZoneId.systemDefault()
-        val window = CurrentTemperatureResolver.resolutionWindowMs(
-            com.weatherwidget.shared.util.WeatherTimeUtils.liveEpochMs(now),
-        )
-        val minEpoch = window.first
-        val maxEpoch = window.last
-
-        // Scoped: resolveCurrentObservationDetails filters by this same rule, so the other apis
-        // were read only to be dropped.
-        val observations = repository.getObservationsInRange(
-            minEpoch, maxEpoch, lat, lon,
-            com.weatherwidget.widget.handlers.ActualsReadScope.apisFor(displaySource),
-        )
-        val hourly = HourlyForecastLoader(context, stateManager)
-            .load(lat, lon, listOf(displaySource.id))
-
-        val details = ActualsAggregator.resolveCurrentObservationDetails(
-            observations = observations.map { it.toReading() },
-            hourlyForecasts = hourly.map { it.toHourlyForecast() },
-            displaySourceId = displaySource.id,
-            userLat = lat,
-            userLon = lon,
-            nowMs = com.weatherwidget.shared.util.WeatherTimeUtils.liveEpochMs(now, zoneId),
-            lookbackHours = CurrentTemperatureResolver.RESOLUTION_LOOKBACK_HOURS,
-            lookaheadHours = CurrentTemperatureResolver.RESOLUTION_LOOKAHEAD_HOURS,
-            personalStationWeight = stateManager.getPersonalStationWeight(),
-        )
-
+        val (dominant, obsCount) = resolveDominant(context, repository, stateManager, displaySource, lat, lon)
         val decision = DominantTempWatch.evaluate(
             state = store.load(),
-            dominant = details?.dominantContribution?.contribution,
+            dominant = dominant,
             useCelsius = stateManager.useCelsius(),
             strings = DominantTempWatchStrings(
                 title = context.getString(R.string.notify_dominant_temp_title),
@@ -116,7 +88,7 @@ object DominantTempChangeNotifier {
                 appLogDao.log(
                     TAG,
                     "hold reason=${decision.reason} origin=$origin source=${displaySource.id} " +
-                        "obs=${observations.size}",
+                        "obs=$obsCount",
                     "DEBUG",
                 )
             is DominantTempWatchDecision.Capture -> {
@@ -141,6 +113,81 @@ object DominantTempChangeNotifier {
                 )
             }
         }
+    }
+
+    /**
+     * Records the arm-time baseline right after the user turns the switch on: the dominant station's
+     * reading as the widget shows it now ([DominantTempWatch.primeBaseline]). Without it the next
+     * sync's fetch set the baseline, swallowing the change that fetch carried.
+     */
+    suspend fun primeBaseline(
+        context: Context,
+        repository: WeatherRepository,
+        stateManager: WidgetStateManager,
+        appLogDao: AppLogDao,
+        lat: Double,
+        lon: Double,
+    ) {
+        val store = stateManager.dominantTempWatchPreferences
+        if (!store.isArmed()) return
+        val displaySource = primarySource(stateManager)
+        val (dominant, obsCount) = resolveDominant(context, repository, stateManager, displaySource, lat, lon)
+        val saved = DominantTempWatch.primeBaseline(store.load(), dominant)?.also(store::save)
+        appLogDao.log(
+            TAG,
+            if (saved != null) {
+                "baseline station=${saved.baselineStationId} tempF=${saved.baselineTempF} origin=arm " +
+                    "source=${displaySource.id}"
+            } else {
+                "arm_no_baseline dominant=${dominant?.stationId} obs=$obsCount origin=arm source=${displaySource.id}"
+            },
+            "INFO",
+        )
+    }
+
+    /**
+     * The dominant contribution behind the temperature the widget shows now, resolved over the same
+     * current-temperature window the widget renders from
+     * ([CurrentTemperatureResolver.resolutionWindowMs]) — a different window would select a
+     * different "latest" reading than the one on screen. Shared by arm time and every check, so the
+     * baseline and the comparison cannot disagree on what "the reading" is.
+     *
+     * @return the contribution (null when nothing blended) and the observation count, for the log.
+     */
+    private suspend fun resolveDominant(
+        context: Context,
+        repository: WeatherRepository,
+        stateManager: WidgetStateManager,
+        displaySource: com.weatherwidget.data.model.WeatherSource,
+        lat: Double,
+        lon: Double,
+    ): Pair<com.weatherwidget.shared.actuals.BlendContribution?, Int> {
+        val now = LocalDateTime.now()
+        val zoneId = ZoneId.systemDefault()
+        val window = CurrentTemperatureResolver.resolutionWindowMs(
+            com.weatherwidget.shared.util.WeatherTimeUtils.liveEpochMs(now),
+        )
+        // Scoped: resolveCurrentObservationDetails filters by this same rule, so the other apis
+        // were read only to be dropped.
+        val observations = repository.getObservationsInRange(
+            window.first, window.last, lat, lon,
+            com.weatherwidget.widget.handlers.ActualsReadScope.apisFor(displaySource),
+        )
+        val hourly = HourlyForecastLoader(context, stateManager)
+            .load(lat, lon, listOf(displaySource.id))
+
+        val details = ActualsAggregator.resolveCurrentObservationDetails(
+            observations = observations.map { it.toReading() },
+            hourlyForecasts = hourly.map { it.toHourlyForecast() },
+            displaySourceId = displaySource.id,
+            userLat = lat,
+            userLon = lon,
+            nowMs = com.weatherwidget.shared.util.WeatherTimeUtils.liveEpochMs(now, zoneId),
+            lookbackHours = CurrentTemperatureResolver.RESOLUTION_LOOKBACK_HOURS,
+            lookaheadHours = CurrentTemperatureResolver.RESOLUTION_LOOKAHEAD_HOURS,
+            personalStationWeight = stateManager.getPersonalStationWeight(),
+        )
+        return details?.dominantContribution?.contribution to observations.size
     }
 
     /**

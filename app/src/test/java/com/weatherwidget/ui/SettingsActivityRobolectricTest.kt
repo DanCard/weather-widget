@@ -270,6 +270,71 @@ class SettingsActivityRobolectricTest {
         }
     }
 
+    /**
+     * 2026-12-12 desktop + Fold 4: armed while KNUQ showed 55.4°, the next fetch brought 57.2°, and
+     * that fetch's check recorded 57.2° as the baseline, so the watch never fired. The baseline must be
+     * the reading on screen when the switch is turned on.
+     *
+     * Integration: SettingsActivity → DominantTempChangeNotifier → real Room observations → the
+     * :shared blend and watch → DominantTempWatchPreferences; then the sync path's check() fires.
+     */
+    @Test
+    fun `arming records the on-screen reading so the next fetched reading fires`() {
+        val lat = 37.4166
+        val lon = -122.0889
+        com.weatherwidget.widget.ActiveLocationResolver.persist(context, lat, lon)
+        val manager = WidgetStateManager(context)
+        manager.setVisibleSourcesOrder(listOf(WeatherSource.NWS))
+        val db = com.weatherwidget.data.local.WeatherDatabase.getDatabase(context)
+        val now = System.currentTimeMillis()
+        fun knuq(tempF: Float, ageMin: Long) = com.weatherwidget.data.local.ObservationEntity(
+            stationId = "KNUQ", stationName = "Moffett Field", timestamp = now - ageMin * 60_000L,
+            temperature = tempF, condition = "Clear", locationLat = lat, locationLon = lon,
+            distanceKm = 3.8f, stationType = com.weatherwidget.data.model.StationType.OFFICIAL,
+            fetchedAt = now, api = WeatherSource.NWS.id,
+        )
+        kotlinx.coroutines.runBlocking { db.observationDao().insertAll(listOf(knuq(55.4f, ageMin = 30))) }
+
+        ActivityScenario.launch<SettingsActivity>(Intent(context, SettingsActivity::class.java)).onActivity { activity ->
+            activity.findViewById<androidx.appcompat.widget.SwitchCompat>(
+                R.id.notify_dominant_temp_change_switch,
+            ).performClick()
+        }
+
+        // The baseline is written on the application IO scope; wait for it.
+        val prefs = manager.dominantTempWatchPreferences
+        val deadline = System.currentTimeMillis() + 10_000L
+        while (prefs.load().baselineTempF == null && System.currentTimeMillis() < deadline) {
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            Thread.sleep(20)
+        }
+        val primed = prefs.load()
+        println("arm-time watch state: $primed")
+        assertTrue(primed.armed)
+        assertEquals("KNUQ", primed.baselineStationId)
+        assertEquals(55.4f, primed.baselineTempF!!, 0.01f)
+
+        // The fetch that used to become the baseline: a newer 57.2° report, then the sync path's check.
+        kotlinx.coroutines.runBlocking {
+            db.observationDao().insertAll(listOf(knuq(57.2f, ageMin = 5)))
+            val repository = dagger.hilt.android.EntryPointAccessors
+                .fromApplication(context, com.weatherwidget.di.RepositoryEntryPoint::class.java)
+                .weatherRepository()
+            com.weatherwidget.notify.DominantTempChangeNotifier.check(
+                context = context,
+                repository = repository,
+                stateManager = manager,
+                appLogDao = db.appLogDao(),
+                lat = lat,
+                lon = lon,
+                origin = "test_fetch",
+            )
+        }
+        val after = prefs.load()
+        println("after-fetch watch state: $after")
+        assertFalse("the 55.4 → 57.2 change must fire and disarm the watch", after.armed)
+    }
+
     @Test
     fun `the switch un-checks itself when the watch fires under an open settings screen`() {
         val intent = Intent(context, SettingsActivity::class.java)

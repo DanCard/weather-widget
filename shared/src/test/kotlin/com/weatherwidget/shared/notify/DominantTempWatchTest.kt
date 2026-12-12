@@ -198,4 +198,39 @@ class DominantTempWatchTest {
         val decision = DominantTempWatch.evaluate(primed, contribution(rawTemp = Float.NaN), useCelsius = false)
         assertEquals(DominantTempWatchDecision.Hold("non_finite_temp"), decision)
     }
+
+    // --- arm-time baseline (2026-12-12: armed at KNUQ 55.4°, next fetch 57.2° became the baseline) ---
+
+    @Test
+    fun `primeBaseline records the on-screen reading when just armed`() {
+        val primedNow = DominantTempWatch.primeBaseline(armed, contribution(rawTemp = 55.4f))!!
+        assertTrue(primedNow.armed)
+        assertEquals("KNUQ", primedNow.baselineStationId)
+        assertEquals(55.4f, primedNow.baselineTempF!!, 0.0001f)
+    }
+
+    @Test
+    fun `the reading that arrives after arming fires against the arm-time baseline`() {
+        val primedNow = DominantTempWatch.primeBaseline(armed, contribution(rawTemp = 55.4f))!!
+        val decision = DominantTempWatch.evaluate(primedNow, contribution(rawTemp = 57.2f), useCelsius = false)
+        val fire = decision as DominantTempWatchDecision.Fire
+        assertEquals("KNUQ 57.2°, was 55.4°", fire.body)
+        assertEquals(DominantTempWatchState.DISARMED, fire.state)
+    }
+
+    @Test
+    fun `primeBaseline leaves an already primed watch alone`() {
+        assertNull(DominantTempWatch.primeBaseline(primed, contribution(rawTemp = 99f)))
+    }
+
+    @Test
+    fun `primeBaseline never re-arms a disarmed or spent watch`() {
+        assertNull(DominantTempWatch.primeBaseline(DominantTempWatchState.DISARMED, contribution()))
+    }
+
+    @Test
+    fun `primeBaseline records nothing without a usable station`() {
+        assertNull(DominantTempWatch.primeBaseline(armed, dominant = null))
+        assertNull(DominantTempWatch.primeBaseline(armed, contribution(isSynthetic = true)))
+    }
 }

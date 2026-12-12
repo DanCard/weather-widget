@@ -1,5 +1,7 @@
 package com.weatherwidget.desktop
 
+import com.weatherwidget.shared.actuals.BlendContribution
+import com.weatherwidget.shared.notify.DominantTempWatch
 import com.weatherwidget.shared.notify.DominantTempWatchState
 import com.weatherwidget.shared.util.Log
 import kotlinx.serialization.Serializable
@@ -79,8 +81,19 @@ class DominantTempWatchStore(
         save(DominantTempWatchState(armed = armed))
     }
 
+    /**
+     * Records the arm-time baseline ([DominantTempWatch.primeBaseline]) from [dominant], the station
+     * behind the temperature on screen when the switch was turned on. Returns the saved state, or
+     * null when nothing was written (not armed any more, already primed by the daemon, or no station).
+     */
+    fun primeBaseline(dominant: BlendContribution?): DominantTempWatchState? =
+        DominantTempWatch.primeBaseline(load(), dominant)?.also(::save)
+
     companion object {
         const val FILE_NAME = "dominant-temp-watch.json"
+
+        /** app_logs tag for every watch transition, written by both the daemon and the UI process. */
+        const val LOG_TAG = "DOMINANT_TEMP_WATCH"
         private const val TAG = "DominantTempWatchStore"
     }
 }

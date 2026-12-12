@@ -85,4 +85,54 @@ class DominantTempWatchStoreTest {
         // nothing for DominantTempWatch to compare a real reading against.
         assertNull(loaded.baselineTempF)
     }
+
+    private fun knuq(tempF: Float) = com.weatherwidget.shared.actuals.BlendContribution(
+        stationId = "KNUQ",
+        stationName = "Moffett Field",
+        stationType = com.weatherwidget.data.model.StationType.OFFICIAL,
+        distanceKm = 3.8f,
+        lastReadingMs = 1_797_112_500_000L,
+        rawTemp = tempF,
+        resolvedTemp = tempF,
+        sourceKind = "observed",
+        ageMs = 600_000L,
+        weight = 1.0,
+        weightShare = 0.6,
+    )
+
+    /**
+     * 2026-12-12: armed while KNUQ showed 55.4°; the daemon's next fetch brought 57.2° and recorded
+     * THAT as the baseline, so nothing fired. Real file, then the daemon's own decision.
+     */
+    @Test
+    fun `arm-time baseline lets the next fetched reading fire`() {
+        val (store, _) = tempStore()
+        store.setArmed(true)
+        val primed = store.primeBaseline(knuq(55.4f))
+        println("arm-time state: $primed")
+        assertEquals(55.4f, store.load().baselineTempF!!, 0.0001f)
+
+        val decision = com.weatherwidget.shared.notify.DominantTempWatch.evaluate(
+            store.load(), knuq(57.2f), useCelsius = false,
+        )
+        val fire = decision as com.weatherwidget.shared.notify.DominantTempWatchDecision.Fire
+        assertEquals("KNUQ 57.2°, was 55.4°", fire.body)
+    }
+
+    @Test
+    fun `arm-time prime never overwrites a baseline the daemon already captured`() {
+        val (store, _) = tempStore()
+        store.save(DominantTempWatchState(armed = true, baselineStationId = "KNUQ", baselineTempF = 55.4f))
+        assertNull(store.primeBaseline(knuq(60f)))
+        assertEquals(55.4f, store.load().baselineTempF!!, 0.0001f)
+    }
+
+    @Test
+    fun `arm-time prime never re-arms a watch that was cleared meanwhile`() {
+        val (store, _) = tempStore()
+        store.setArmed(true)
+        store.setArmed(false)
+        assertNull(store.primeBaseline(knuq(55.4f)))
+        assertFalse(store.load().armed)
+    }
 }

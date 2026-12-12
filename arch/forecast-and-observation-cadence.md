@@ -135,6 +135,13 @@ source's current-temperature/recent-observation fetches:
 | Battery 66–69% | 45 minutes | None | None |
 | Battery ≤ 65% | None | None | None |
 
+The dominant-station watch (Settings → Notifications, `:shared` `DominantTempWatch`) records its
+baseline **when the switch is turned on**, from the reading on screen
+(`DominantTempWatch.primeBaseline`; Android `DominantTempChangeNotifier.primeBaseline`, desktop UI
+`DominantTempWatchStore.primeBaseline`). Each later observation fetch compares against it and fires
+once. Only when no station was usable at arm time does the first post-fetch check record the
+baseline instead (log `DOMINANT_TEMP_WATCH ... origin=arm` / `arm_no_baseline`).
+
 **Interaction-triggered actuals refresh (`ViewingActualsRefresh`, both platforms; [plan](../plans/261206-unified-battery-viewing-actuals-refresh.md)):**
 When the user actively interacts with the widget or opens Forecast Comparison / Observations (Android widget taps and screen opens; desktop panel clicks, popup/screen opens, and launch/source/location observation catch-ups), the **viewed source alone** refreshes its actuals feed at the current site (`ActualsFeedPolicy.feedFor`) silently without adding any background wakes (`ViewingRefreshPolicy.actualsStaleWhileViewingMs`; log `VIEWING_ACTUALS`):
 

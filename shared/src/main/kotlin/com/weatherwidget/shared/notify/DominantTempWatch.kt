@@ -137,6 +137,24 @@ object DominantTempWatch {
     }
 
     /**
+     * The arm-time baseline: the state to persist right after the user arms the watch, taken from
+     * [dominant] as it is **on screen now**, or null when there is nothing to record (not armed,
+     * already primed, or no usable station).
+     *
+     * Without this the baseline was captured by the first check after the next observation fetch —
+     * so the very reading the user was waiting for became the baseline and the watch never fired
+     * (2026-12-12: armed at KNUQ 55.4°, the next fetch brought 57.2°, and 57.2° was recorded).
+     *
+     * Never fires and never re-arms: it acts only on an armed, unprimed state, so a watch that the
+     * sync path already primed or spent is left alone.
+     */
+    fun primeBaseline(state: DominantTempWatchState, dominant: BlendContribution?): DominantTempWatchState? {
+        if (!state.armed || state.baselineTempF != null) return null
+        // useCelsius only affects the message of a Fire, which an unprimed state cannot reach.
+        return (evaluate(state, dominant, useCelsius = false) as? DominantTempWatchDecision.Capture)?.state
+    }
+
+    /**
      * `KNUQ 69.9°, was 68°`, or `KSJC 72°, was KNUQ 68°` when [previousStationId] is given. Both
      * temperatures come from °F storage values.
      *

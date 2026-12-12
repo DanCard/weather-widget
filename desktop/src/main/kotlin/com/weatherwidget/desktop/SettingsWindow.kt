@@ -108,6 +108,8 @@ internal fun SettingsWindow(
     onDraftChanged: (DesktopConfig) -> Unit = {},
     // The one-shot dominant-station temperature watch, deliberately outside the config draft.
     watchStore: DominantTempWatchStore = DominantTempWatchStore(),
+    // Called right after the watch is armed, to record the on-screen reading as its baseline.
+    onDominantTempWatchArmed: () -> Unit = {},
 ) {
     // NOT keyed on `config`. It used to be — `remember(config) { mutableStateOf(config) }` — which
     // made Compose discard the in-progress draft and re-seed from the baseline every time anything
@@ -359,7 +361,7 @@ internal fun SettingsWindow(
                         // watch config.json for external edits, so a draft-backed toggle would
                         // re-arm the spent watch on the next auto-save. See DominantTempWatchStore.
                         SettingsCard(title = SettingsSection.NOTIFICATIONS.title) {
-                            DominantTempNotifyToggle(watchStore = watchStore)
+                            DominantTempNotifyToggle(watchStore = watchStore, onArmed = onDominantTempWatchArmed)
                         }
 
                         // Cloud cover measurement hour -- matches Android's R.string.cloud_cover_hour_label.
@@ -575,7 +577,7 @@ internal fun settingsLocationLine(label: String, lat: Double, lon: Double, frien
  * Reopening Settings shows the truth.
  */
 @Composable
-private fun DominantTempNotifyToggle(watchStore: DominantTempWatchStore) {
+private fun DominantTempNotifyToggle(watchStore: DominantTempWatchStore, onArmed: () -> Unit) {
     var armed by remember { mutableStateOf(watchStore.isArmed()) }
     Row(
         modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
@@ -603,6 +605,7 @@ private fun DominantTempNotifyToggle(watchStore: DominantTempWatchStore) {
                 armed = it
                 watchStore.setArmed(it)
                 Log.i(TAG, "Dominant-temp change notification ${if (it) "armed" else "cleared"}.")
+                if (it) onArmed()
             },
             modifier = Modifier.testTag("notify_dominant_temp_change_switch"),
         )

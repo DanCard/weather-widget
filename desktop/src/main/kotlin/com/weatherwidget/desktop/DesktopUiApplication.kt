@@ -1577,6 +1577,35 @@ internal fun runDesktopUiApplication() = application {
                     appLogsVisible = true
                     appLogsShowRequestId++
                 },
+                onDominantTempWatchArmed = {
+                    // The baseline is the reading painted right now, not whatever the daemon's next
+                    // fetch brings — that fetch may carry the very change being waited for.
+                    val snapshot = forecast
+                    val repo = repository
+                    uiScope.launch(Dispatchers.IO) {
+                        try {
+                            val dominant = if (snapshot != null && repo != null) {
+                                repo.resolveDominantContribution(snapshot.raw, System.currentTimeMillis())
+                            } else {
+                                null
+                            }
+                            val saved = DominantTempWatchStore().primeBaseline(dominant)
+                            weatherDao.log(
+                                DominantTempWatchStore.LOG_TAG,
+                                if (saved != null) {
+                                    "baseline station=${saved.baselineStationId} tempF=${saved.baselineTempF} origin=arm"
+                                } else {
+                                    "arm_no_baseline snapshot=${snapshot != null} dominant=${dominant?.stationId} origin=arm"
+                                },
+                                "INFO",
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Dominant-temp watch arm-time baseline failed", e)
+                        }
+                    }
+                },
             ) }
         }
 

@@ -163,6 +163,7 @@ internal fun SettingsWindowHost(
     onOpenUsageStats: () -> Unit,
     onRefreshData: () -> Unit,
     onViewAppLogs: () -> Unit,
+    onDominantTempWatchArmed: () -> Unit = {},
 ) {
     val latestConfig = rememberUpdatedState(config)
     var settingsDraft by remember { mutableStateOf<DesktopConfig?>(null) }
@@ -235,6 +236,7 @@ internal fun SettingsWindowHost(
             onViewAppLogs = onViewAppLogs,
             locationResolver = locationResolver,
             onSubmitBugReport = { DesktopBugReport.buildAndOpenDraft(latestConfig.value, weatherDao) },
+            onDominantTempWatchArmed = onDominantTempWatchArmed,
         )
     }
 }

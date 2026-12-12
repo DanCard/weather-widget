@@ -78,6 +78,14 @@ class SettingsActivity : AppCompatActivity() {
     @Inject
     lateinit var eventLogger: com.weatherwidget.widget.WidgetStateEventLogger
 
+    @Inject
+    lateinit var weatherRepository: com.weatherwidget.data.repository.WeatherRepository
+
+    /** Outlives this screen: closing Settings right after arming must not cancel the baseline write. */
+    @Inject
+    @com.weatherwidget.di.ApplicationIoScope
+    lateinit var applicationIoScope: kotlinx.coroutines.CoroutineScope
+
     private lateinit var notifyDominantTempSwitch: androidx.appcompat.widget.SwitchCompat
 
     /**
@@ -100,8 +108,36 @@ class SettingsActivity : AppCompatActivity() {
     private val notifyDominantTempCheckedListener =
         android.widget.CompoundButton.OnCheckedChangeListener { _, isChecked ->
             widgetStateManager.setNotifyOnDominantTempChange(isChecked)
-            if (isChecked) requestNotificationPermissionIfNeeded()
+            if (isChecked) {
+                requestNotificationPermissionIfNeeded()
+                primeDominantTempBaseline()
+            }
         }
+
+    /**
+     * Records the reading on screen now as the watch's baseline. Waiting for the next sync instead
+     * let that sync's fetch become the baseline, swallowing the change it carried.
+     */
+    private fun primeDominantTempBaseline() {
+        val location = ActiveLocationResolver.current(this) ?: return
+        val appContext = applicationContext
+        applicationIoScope.launch {
+            try {
+                com.weatherwidget.notify.DominantTempChangeNotifier.primeBaseline(
+                    context = appContext,
+                    repository = weatherRepository,
+                    stateManager = widgetStateManager,
+                    appLogDao = WeatherDatabase.getDatabase(appContext).appLogDao(),
+                    lat = location.first,
+                    lon = location.second,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("SettingsActivity", "Dominant-temp watch arm-time baseline failed", e)
+            }
+        }
+    }
 
     private val requestNotificationPermission =
         registerForActivityResult(ActivityResultContracts.RequestPermission()) { granted ->

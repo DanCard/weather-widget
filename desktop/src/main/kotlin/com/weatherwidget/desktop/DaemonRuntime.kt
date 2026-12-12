@@ -59,7 +59,7 @@ private const val OBS_LOOP_PLAN_TAG = "OBS_LOOP_PLAN"
 
 /** An observation fetch skipped because the same source's is already in flight (LaunchRefreshJobs.observationKey). */
 private const val OBS_FETCH_COALESCED_TAG = "OBS_FETCH_COALESCED"
-private const val DOMINANT_TEMP_WATCH_TAG = "DOMINANT_TEMP_WATCH"
+private const val DOMINANT_TEMP_WATCH_TAG = DominantTempWatchStore.LOG_TAG
 
 /** How often the daemon sights the charger for the pre-unplug rule; well inside ChargeHistory.MAX_ESTIMATE_GAP_MS. */
 private const val CHARGE_SIGHTING_INTERVAL_MS = 5 * 60_000L
