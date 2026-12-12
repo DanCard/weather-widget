@@ -77,12 +77,13 @@ object SourceStalenessProbe {
         nowMs: Long,
         isHighBattery: Boolean,
         source: WeatherSource,
+        isCharging: Boolean = false,
     ): Boolean {
         if (!state.hasDaily || !state.hasHourly || !state.hasRequiredFutureCoverage) return true
         val fetchedAt =
             listOfNotNull(state.newestFetchedAtMs, state.lastSuccessfulFetchAtMs).maxOrNull()
                 ?: return true
-        return nowMs - fetchedAt >= SourceToggleRefreshPolicy.staleMs(isHighBattery, source)
+        return nowMs - fetchedAt >= SourceToggleRefreshPolicy.staleMs(isHighBattery, source, isCharging = isCharging)
     }
 
     /**

@@ -180,11 +180,12 @@ fun launchForecastStaleAfterMs(
     reason: String,
     source: com.weatherwidget.data.model.WeatherSource,
     isHighBattery: () -> Boolean,
+    isCharging: () -> Boolean = { false },
     cadenceMs: () -> Long?,
 ): Long = when {
     isAutomaticCatchUp(reason) -> minOf(cadenceMs() ?: Long.MAX_VALUE, CATCH_UP_FORECAST_MAX_AGE_MS)
     reason == STARTUP_REASON -> cadenceMs() ?: Long.MAX_VALUE
-    reason == SOURCE_CYCLE_REASON -> com.weatherwidget.shared.util.SourceToggleRefreshPolicy.staleMs(isHighBattery(), source)
+    reason == SOURCE_CYCLE_REASON -> com.weatherwidget.shared.util.SourceToggleRefreshPolicy.staleMs(isHighBattery(), source, isCharging = isCharging())
     reason == LOCATION_CHANGE_REASON -> cadenceMs() ?: Long.MAX_VALUE
     else -> FORECAST_FRESHNESS_THRESHOLD_MS
 }

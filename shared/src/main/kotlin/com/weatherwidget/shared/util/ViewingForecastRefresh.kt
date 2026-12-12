@@ -32,7 +32,10 @@ object ViewingForecastRefresh {
         // Below 70 % and off a charger a look refreshes nothing: the background cadence holds.
         if (!ForecastHorizonCadence.isHighBattery(host.isCharging, host.batteryLevel)) return emptyList()
         val stale = host.viewedSourceIds().filter { id ->
-            val limitMs = ViewingRefreshPolicy.forecastStaleWhileViewingMs(WeatherSource.fromId(id))
+            val limitMs = ViewingRefreshPolicy.forecastStaleWhileViewingMs(
+                WeatherSource.fromId(id),
+                isCharging = host.isCharging,
+            )
             val last = host.lastFetchMs(id)
             val requested = host.lastRequestMs(id)
             (last == null || nowMs - last >= limitMs) &&

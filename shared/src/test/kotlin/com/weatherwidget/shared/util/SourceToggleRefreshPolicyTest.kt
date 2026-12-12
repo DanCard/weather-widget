@@ -22,8 +22,11 @@ class SourceToggleRefreshPolicyTest {
     }
 
     @Test
-    fun `a toggle to Google refreshes past four hours even at high battery, other keyed sources two`() {
+    fun `a toggle to Google refreshes past four hours even at high battery or charging, other sources two off charger and one charging`() {
         assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.GOOGLE_WEATHER))
+        assertEquals(4 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.GOOGLE_WEATHER, isCharging = true))
         assertEquals(2 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.SILURIAN))
+        assertEquals(1 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.SILURIAN, isCharging = true))
+        assertEquals(1 * hour, SourceToggleRefreshPolicy.staleMs(isHighBattery = true, WeatherSource.NWS, isCharging = true))
     }
 }

@@ -50,8 +50,16 @@ class ViewingForecastRefreshTest {
     }
 
     @Test
-    fun `a charger counts as high battery`() {
-        assertEquals(listOf("NWS"), run(FakeHost(isCharging = true, batteryLevel = 30, fetched = mutableMapOf("NWS" to now - 3 * hour))))
+    fun `a charger counts as high battery and uses 1 h for non-metered sources, 4 h for Google`() {
+        val google = com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER.id
+        val host = FakeHost(
+            isCharging = true,
+            batteryLevel = 30,
+            fetched = mutableMapOf("NWS" to now - hour, google to now - 2 * hour),
+        )
+        assertEquals(listOf("NWS"), run(host))
+        // Off-charger at high battery, 1 h is not stale yet (needs 2 h).
+        assertEquals(emptyList<String>(), run(FakeHost(isCharging = false, batteryLevel = 85, fetched = mutableMapOf("NWS" to now - hour))))
     }
 
     @Test

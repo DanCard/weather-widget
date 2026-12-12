@@ -11,8 +11,8 @@ import com.weatherwidget.data.model.WeatherSource
  * - **The forecast** refreshes only once it is due by the normal background cadence — never sooner
  *   because the screen is on: Android cannot tell which widget is on screen. A tap or an opened popup
  *   is the one known look; [ViewingForecastRefresh] holds that source to
- *   [forecastStaleWhileViewingMs] at ≥ 70 % or on a charger (user, 2026-11-01; Google 4 h since
- *   2026-11-28).
+ *   [forecastStaleWhileViewingMs] (1 h on a charger, 2 h at ≥ 70 % off a charger, 4 h for Google;
+ *   user, 2026-11-01, 2026-11-28, 2026-12-11).
  *
  * Until 2026-10-08 the forecast used the 15 minutes too ("cloud-while-viewing"), which fetched the
  * whole forecast — 3 billed Google `forecast/hours` pages — up to four times an hour per client.
@@ -47,7 +47,10 @@ object ViewingRefreshPolicy {
         else -> null
     }
 
-    /** How old a viewed forecast may be at ≥ 70 % or on a charger. */
+    /** How old a viewed non-metered forecast may be while charging (plugged in and interacted with). */
+    const val CHARGING_FORECAST_STALE_WHILE_VIEWING_MS = 60 * 60 * 1000L
+
+    /** How old a viewed forecast may be at ≥ 70 % off a charger. */
     const val FORECAST_STALE_WHILE_VIEWING_MS = 2 * 60 * 60 * 1000L
 
     /**
@@ -58,9 +61,16 @@ object ViewingRefreshPolicy {
      */
     const val TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS = 4 * 60 * 60 * 1000L
 
-    /** [FORECAST_STALE_WHILE_VIEWING_MS], or [TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS] for a tight-quota [source]. */
-    fun forecastStaleWhileViewingMs(source: WeatherSource): Long =
-        if (source.tightSharedQuota) TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS else FORECAST_STALE_WHILE_VIEWING_MS
+    /**
+     * [CHARGING_FORECAST_STALE_WHILE_VIEWING_MS] (1 h) on a charger, [FORECAST_STALE_WHILE_VIEWING_MS]
+     * (2 h) off a charger at ≥ 70 %, or [TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS] (4 h) for a
+     * tight-quota [source] (Google) either way.
+     */
+    fun forecastStaleWhileViewingMs(source: WeatherSource, isCharging: Boolean = false): Long = when {
+        source.tightSharedQuota -> TIGHT_QUOTA_FORECAST_STALE_WHILE_VIEWING_MS
+        isCharging -> CHARGING_FORECAST_STALE_WHILE_VIEWING_MS
+        else -> FORECAST_STALE_WHILE_VIEWING_MS
+    }
 
     /** The wait after a viewing fetch request: a failure records no fetch, so it would otherwise retry on every look. */
     const val FORECAST_RETRY_COOLDOWN_MS = 15 * 60 * 1000L

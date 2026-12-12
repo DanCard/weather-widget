@@ -43,15 +43,18 @@ class ViewingRefreshPolicyTest {
     }
 
     @Test
-    fun `viewing limit is 4 h for Google alone and 2 h for every other source`() {
+    fun `viewing limit is 4 h for Google alone, 1 h while charging and 2 h off a charger for every other source`() {
         val hour = 3_600_000L
         for (source in com.weatherwidget.data.model.WeatherSource.entries) {
-            val expected = if (source == com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER) 4 * hour else 2 * hour
-            println("viewing limit source=${source.id} tightSharedQuota=${source.tightSharedQuota} hours=${ViewingRefreshPolicy.forecastStaleWhileViewingMs(source) / hour}")
-            assertEquals(source.id, expected, ViewingRefreshPolicy.forecastStaleWhileViewingMs(source))
+            val expectedOff = if (source == com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER) 4 * hour else 2 * hour
+            val expectedCharging = if (source == com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER) 4 * hour else 1 * hour
+            println("viewing limit source=${source.id} tightSharedQuota=${source.tightSharedQuota} off=${ViewingRefreshPolicy.forecastStaleWhileViewingMs(source, isCharging = false) / hour}h charging=${ViewingRefreshPolicy.forecastStaleWhileViewingMs(source, isCharging = true) / hour}h")
+            assertEquals(source.id, expectedOff, ViewingRefreshPolicy.forecastStaleWhileViewingMs(source, isCharging = false))
+            assertEquals(source.id, expectedCharging, ViewingRefreshPolicy.forecastStaleWhileViewingMs(source, isCharging = true))
         }
         assertEquals(2 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.NWS))
-        assertEquals(4 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER))
+        assertEquals(1 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.NWS, isCharging = true))
+        assertEquals(4 * hour, ViewingRefreshPolicy.forecastStaleWhileViewingMs(com.weatherwidget.data.model.WeatherSource.GOOGLE_WEATHER, isCharging = true))
     }
 
     @Test
