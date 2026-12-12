@@ -319,6 +319,18 @@ object DaySourceComparison {
             reorderedEnabledIds(enabledIds, sortedRows) !=
             com.weatherwidget.shared.util.WeatherSourceOrdering.sanitizeVisibleIds(enabledIds)
 
+    /**
+     * The source a tap on [row] switches to — the same switch as the screen's source pill, jumping
+     * straight to that row (plans/261212-all-sources-row-tap-switches-source.md). Null when the row
+     * is already the viewed source (a no-op, not a re-switch) or is not among [switchableIds], the
+     * visible sources the pill can reach.
+     */
+    fun rowTapTarget(row: Row, viewedSourceId: String?, switchableIds: List<String>): WeatherSource? {
+        if (row.source.id == viewedSourceId) return null
+        if (row.source.id !in switchableIds) return null
+        return row.source
+    }
+
     private fun rowFor(
         source: WeatherSource,
         date: LocalDate,

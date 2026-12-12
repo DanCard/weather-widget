@@ -2,6 +2,8 @@ package com.weatherwidget.desktop
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
@@ -81,6 +83,8 @@ internal fun DaySourceComparisonTable(
     onSortTap: (DaySourceComparison.SortColumn) -> Unit = {},
     canApplyOrder: Boolean = false,
     onApplyOrder: (List<DaySourceComparison.Row>) -> Unit = {},
+    /** A tapped row: makes that source the current source, as the pill does ([DaySourceComparison.rowTapTarget]). */
+    onRowTap: (DaySourceComparison.Row) -> Unit = {},
     /** The header's lookahead, named in the Now legend line. */
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
     /** Settings → Daily cloud-cover measurement hour, named in the Cloud legend line. */
@@ -149,6 +153,7 @@ internal fun DaySourceComparisonTable(
                         color = Color.White,
                         bold = sorted[i].source == viewedSource,
                         staleAge = c.ageIsStale,
+                        onRowClick = { onRowTap(sorted[i]) },
                     )
                 }
                 Text(
@@ -264,8 +269,18 @@ private fun TableRow(
     bold: Boolean,
     staleAge: Boolean,
     onCellClick: ((Int) -> Unit)? = null,
+    onRowClick: (() -> Unit)? = null,
 ) {
-    Row(Modifier.fillMaxWidth().testTag(tag)) {
+    val rowModifier = Modifier.fillMaxWidth()
+        .then(
+            if (onRowClick != null) {
+                Modifier.pointerHoverIcon(PointerIcon.Hand).clickable(onClick = onRowClick)
+            } else {
+                Modifier
+            },
+        )
+        .testTag(tag)
+    Row(rowModifier) {
         values.forEachIndexed { i, v ->
             val column = layout.columns[i]
             val isAge = column == DaySourceComparison.SortColumn.AGE.ordinal

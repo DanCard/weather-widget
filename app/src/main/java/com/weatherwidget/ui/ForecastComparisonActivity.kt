@@ -609,8 +609,13 @@ class ForecastComparisonActivity : AppCompatActivity() {
             todayCutoffWarningView.visibility = View.GONE
         }
         // Single forecast legend (one color for every API), relabeled to the selected API.
-        findViewById<TextView>(R.id.legend_forecast_text).text =
-            requestedSource?.shortDisplayName ?: getString(R.string.forecast_comparison_api_fallback_label)
+        findViewById<TextView>(R.id.legend_forecast_text).apply {
+            text = requestedSource?.shortDisplayName ?: getString(R.string.forecast_comparison_api_fallback_label)
+            setTextSize(
+                android.util.TypedValue.COMPLEX_UNIT_SP,
+                com.weatherwidget.shared.graph.ForecastEvolutionStyle.SOURCE_LEGEND_TEXT_SIZE_SP,
+            )
+        }
 
         val apiHigh = if (isPastDate) apiActualRow?.apiHighTemp else null
         val apiLow = if (isPastDate) apiActualRow?.apiLowTemp else null
@@ -1297,12 +1302,25 @@ class ForecastComparisonActivity : AppCompatActivity() {
             findViewById<android.widget.FrameLayout>(R.id.source_comparison_rain_group).addView(rainGroupRow(start, width, secondary))
         }
         table.addView(
-            comparisonRow(layout.headers(header), layout, secondary, bold = false, staleAge = false) { column ->
-                onSourceCompareHeaderTap(DaySourceComparison.SortColumn.entries[column])
-            },
+            comparisonRow(
+                layout.headers(header), layout, secondary, bold = false, staleAge = false,
+                onCellClick = { column -> onSourceCompareHeaderTap(DaySourceComparison.SortColumn.entries[column]) },
+            ),
         )
         cells.forEachIndexed { i, c ->
-            table.addView(comparisonRow(layout.values(c), layout, primary, bold = sorted[i].source == cachedRequestedSource, staleAge = c.ageIsStale))
+            val row = sorted[i]
+            table.addView(
+                comparisonRow(
+                    layout.values(c), layout, primary, bold = row.source == cachedRequestedSource, staleAge = c.ageIsStale,
+                    // A tapped row becomes the current source, as the pill does
+                    // (plans/261212-all-sources-row-tap-switches-source.md).
+                    onRowClick = {
+                        DaySourceComparison.rowTapTarget(
+                            row, cachedRequestedSource?.id, effectiveVisibleSources().map { it.id },
+                        )?.let(::switchToSource)
+                    },
+                ).apply { tag = sourceCompareRowTag(row.source) },
+            )
         }
         findViewById<TextView>(R.id.source_comparison_legend).text = sourceComparisonLegend(
             names, layout.showAmount, DaySourceComparison.showStarNote(cells),
@@ -1465,10 +1483,17 @@ class ForecastComparisonActivity : AppCompatActivity() {
         bold: Boolean,
         staleAge: Boolean,
         onCellClick: ((Int) -> Unit)? = null,
+        onRowClick: (() -> Unit)? = null,
     ): View {
         val row = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             setPadding(0, dpToPx(2), 0, dpToPx(2))
+            if (onRowClick != null) {
+                setOnClickListener { onRowClick() }
+                val ripple = TypedValue()
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+                setBackgroundResource(ripple.resourceId)
+            }
         }
         val secondary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
         values.forEachIndexed { i, v ->
@@ -1498,6 +1523,9 @@ class ForecastComparisonActivity : AppCompatActivity() {
         }
         return row
     }
+
+    /** View tag of an "All sources" value row, for tests. */
+    internal fun sourceCompareRowTag(source: WeatherSource): String = "source_compare_row_${source.id}"
 
     /** The Current Observations look, from the palette desktop shares ([DataScreenStyler]). */
     private fun applyDataScreenStyle() {
@@ -1637,7 +1665,11 @@ class ForecastComparisonActivity : AppCompatActivity() {
             } else {
                 visibleSources[(currentIndex + 1) % visibleSources.size]
             }
+        switchToSource(nextSource)
+    }
 
+    /** Makes [nextSource] the current source: the pill's cycle and an "All sources" row tap both land here. */
+    private fun switchToSource(nextSource: WeatherSource) {
         cachedRequestedSource = nextSource
         updateApiSourceButton()
         renderAccuracySummary()

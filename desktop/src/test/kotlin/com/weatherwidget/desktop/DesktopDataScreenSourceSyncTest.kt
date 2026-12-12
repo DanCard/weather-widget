@@ -5,6 +5,11 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.assertTextEquals
 import androidx.compose.ui.test.junit4.createComposeRule
+import androidx.compose.ui.semantics.SemanticsProperties
+import androidx.compose.ui.semantics.getOrNull
+import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.hasAnyAncestor
+import androidx.compose.ui.test.hasText
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
@@ -134,6 +139,34 @@ class DesktopDataScreenSourceSyncTest {
         assertEquals("no switch is counted as the API button", emptyMap<String, Int>(), switchesBy(SourceViewTrigger.TOGGLE))
     }
 
+    /**
+     * plans/261212-all-sources-row-tap-switches-source.md: an "All sources" row tap is the pill's
+     * switch, straight to that row (SILURIAN, not the pill's next OPEN_METEO); the bold row is a no-op.
+     */
+    @Test
+    fun `tapping an All sources row switches the main source to that row, counted as COMPARISON`() {
+        val holder = ConfigHolder(config("NWS"))
+        composeTestRule.setContent {
+            ForecastComparisonContent(
+                weatherDao = dao, config = holder.cfg, initialDate = target, onClose = {},
+                saves = holder.history,
+            )
+        }
+        awaitLoaded()
+        val silur = WeatherSource.SILURIAN.shortDisplayName
+        tableRowCell(silur).performClick()
+        awaitLoaded()
+        assertEquals("the tapped row's source", "SILURIAN", holder.cfg.settings.weatherSource)
+        pill().assertTextEquals(silur)
+        assertEquals(mapOf("SILURIAN" to 1), switchesBy(SourceViewTrigger.COMPARISON))
+
+        // The viewed source's row: nothing to switch to.
+        tableRowCell(silur).performClick()
+        awaitLoaded()
+        assertEquals("SILURIAN", holder.cfg.settings.weatherSource)
+        assertEquals("no second switch", mapOf("SILURIAN" to 1), switchesBy(SourceViewTrigger.COMPARISON))
+    }
+
     @Test
     fun `a main-window switch shows in an open comparison window without a reopen`() {
         var cfg by mutableStateOf(config("NWS"))
@@ -218,6 +251,16 @@ class DesktopDataScreenSourceSyncTest {
     }
 
     /** Loads run on Dispatchers.IO, which waitForIdle does not await. */
+    /** [text] inside an "All sources" value row — the pill and the legend carry the same short name. */
+    private fun tableRowCell(text: String) = composeTestRule.onNode(
+        hasText(text) and hasAnyAncestor(
+            SemanticsMatcher("an All sources value row") {
+                it.config.getOrNull(SemanticsProperties.TestTag)?.startsWith("source_compare_row_") == true
+            },
+        ),
+        useUnmergedTree = true,
+    )
+
     private fun awaitLoaded() {
         composeTestRule.waitForIdle()
         composeTestRule.waitUntil(timeoutMillis = 10_000) {

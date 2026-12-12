@@ -79,7 +79,10 @@ Examples include:
   the runner stitches them (`HourlyForecastStitcher.stitchBySource`), the header's read, so a started
   hour keeps its pre-hour rain forecast in both (`DesktopHeaderRainParityTest`,
   `HeaderRainParityRoboTest`). Hosts: `RoomDaySourceComparisonHost`,
-  `DesktopDaySourceComparisonHost`; `DAY_SOURCE_COMPARE` logs each build.
+  `DesktopDaySourceComparisonHost`; `DAY_SOURCE_COMPARE` logs each build. Tapping a value row
+  makes that source the current source: the pill's switch (counted as `COMPARISON`), straight to
+  the row; the viewed (bold) row and sources outside the visible list do nothing
+  (`DaySourceComparison.rowTapTarget`; plans/261212-all-sources-row-tap-switches-source.md).
   Columns are sized to their widest text (`DaySourceComparison.layout`; each platform only measures
   text), spare width shared as even gaps. Now is offered first, on top of the widest step, and kept
   only with `HEADER_RAIN_MIN_GAP_DP` gaps ("plenty of width"); otherwise it goes before anything else.

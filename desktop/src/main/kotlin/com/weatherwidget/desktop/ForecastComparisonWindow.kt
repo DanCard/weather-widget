@@ -333,6 +333,12 @@ internal fun ForecastComparisonContent(
                             data = d.copy(sourceComparison = reindexed)
                         }
                     },
+                    onRowTap = { row ->
+                        // The pill's switch, straight to the tapped row's source.
+                        DaySourceComparison.rowTapTarget(row, source.id, config.effectiveSources)?.let { target ->
+                            DesktopSourceSwitch.switchTo(config, target.id, SourceViewTrigger.COMPARISON, saves.sourceSwitch)
+                        }
+                    },
                 )
             }
             }
@@ -406,6 +412,7 @@ private fun Content(
     onToggleMode: () -> Unit,
     onSortTap: (DaySourceComparison.SortColumn) -> Unit,
     onApplyOrder: (List<DaySourceComparison.Row>) -> Unit,
+    onRowTap: (DaySourceComparison.Row) -> Unit = {},
 ) {
     val textMeasurer = rememberTextMeasurer()
     val buttonMode = ForecastComparisonViewLogic.graphModeButton(
@@ -431,6 +438,7 @@ private fun Content(
             onSortTap,
             canApplyOrder = DaySourceComparison.canApplyOrder(enabledSourceIds, sortedRows),
             onApplyOrder = onApplyOrder,
+            onRowTap = onRowTap,
             rainLookaheadHours = rainLookaheadHours,
             cloudCoverHour = cloudCoverHour,
         )
@@ -626,7 +634,11 @@ internal fun TodayCutoffWarningBanner(
 private fun Legend(source: WeatherSource, display: ForecastComparisonViewLogic.ActualsDisplay) {
     Row(horizontalArrangement = Arrangement.spacedBy(14.dp)) {
         // One forecast color for every API; the dot is labeled with the selected source.
-        LegendDot(parseHexColor(ForecastEvolutionStyle.FORECAST_COLOR), source.shortDisplayName)
+        LegendDot(
+            parseHexColor(ForecastEvolutionStyle.FORECAST_COLOR),
+            source.shortDisplayName,
+            fontSizeSp = ForecastEvolutionStyle.SOURCE_LEGEND_TEXT_SIZE_SP,
+        )
         if (display.showApiActualLegend) {
             LegendDot(parseHexColor(ForecastEvolutionStyle.API_ACTUAL_COLOR), "API actual")
         }
@@ -637,11 +649,11 @@ private fun Legend(source: WeatherSource, display: ForecastComparisonViewLogic.A
 }
 
 @Composable
-private fun LegendDot(color: Color, label: String) {
+private fun LegendDot(color: Color, label: String, fontSizeSp: Float = 11f) {
     Row(verticalAlignment = Alignment.CenterVertically) {
         Canvas(Modifier.size(10.dp)) { drawCircle(color) }
         Spacer(Modifier.width(4.dp))
-        Text(label, fontSize = 11.sp, color = ObsStyle.textSecondary)
+        Text(label, fontSize = fontSizeSp.sp, color = ObsStyle.textSecondary, modifier = Modifier.testTag("legend_source_$label"))
     }
 }
 

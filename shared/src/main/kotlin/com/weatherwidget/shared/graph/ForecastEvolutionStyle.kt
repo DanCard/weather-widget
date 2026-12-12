@@ -31,6 +31,13 @@ object ForecastEvolutionStyle {
     const val APP_ACTUAL_LABEL_SIZE_DP = 14.5f
     const val ZERO_LABEL_SIZE_DP = 13f
 
+    /**
+     * The selected-source name in the legend above the evolution graphs ("NWS"), in sp. Doubled
+     * from desktop's 11 sp on request (2026-12-12) so the viewed API reads at a glance; Android had
+     * drifted to 14 sp and now shares this value.
+     */
+    const val SOURCE_LEGEND_TEXT_SIZE_SP = 22f
+
     const val PADDING_LEFT_DP = 40f
     const val PADDING_RIGHT_DP = 16f
     const val PADDING_TOP_DP = 24f

@@ -126,6 +126,79 @@ class ForecastComparisonSourceSyncRoboTest {
             (activity.findViewById<View>(R.id.api_source_button) as android.widget.TextView).text.toString())
     }
 
+    /**
+     * plans/261212-all-sources-row-tap-switches-source.md: tapping an "All sources" row makes that
+     * source current, exactly like the pill — but straight to the row, not the next in order.
+     * Integration: real Room → RoomDaySourceComparisonHost → the table → shared rowTapTarget →
+     * DataScreenSourceSwitch / SourceSwitchRunner → widget prefs + source_views.
+     */
+    @Test
+    fun `tapping an All sources row switches the widget to that source`() {
+        val testWidgetId = 102
+        val lat = 37.0
+        val lon = -122.0
+        // OPEN_METEO is the pill's next source; the tap targets SILURIAN to prove it is a jump.
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO, WeatherSource.SILURIAN))
+        stateManager.setCurrentDisplaySource(testWidgetId, WeatherSource.NWS)
+        val db = com.weatherwidget.data.local.WeatherDatabase.getDatabase(context)
+        val tomorrow = java.time.LocalDate.now().plusDays(1)
+        val now = System.currentTimeMillis()
+        runBlocking {
+            db.forecastDao().insertAll(
+                listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO, WeatherSource.SILURIAN).mapIndexed { i, src ->
+                    com.weatherwidget.data.local.ForecastEntity(
+                        targetDate = tomorrow.toEpochDay() * 86_400_000L,
+                        dateOfPrediction = java.time.LocalDate.now().toEpochDay() * 86_400_000L,
+                        locationLat = lat, locationLon = lon, highTemp = 56f + i, lowTemp = 46f, condition = "Clear",
+                        source = src.id, fetchedAt = now - 3_600_000L, lastConfirmedAt = now - 3_600_000L,
+                    )
+                },
+            )
+        }
+        val intent = Intent(context, ForecastComparisonActivity::class.java).apply {
+            putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, testWidgetId)
+            putExtra(ForecastComparisonActivity.EXTRA_TARGET_DATE, tomorrow.toString())
+            putExtra(ForecastComparisonActivity.EXTRA_LAT, lat)
+            putExtra(ForecastComparisonActivity.EXTRA_LON, lon)
+            putExtra(ForecastComparisonActivity.EXTRA_SOURCE, WeatherSource.NWS.displayName)
+        }
+        val controller = Robolectric.buildActivity(ForecastComparisonActivity::class.java, intent)
+        opened += controller
+        controller.setup()
+        val activity = controller.get()
+        val table = activity.findViewById<android.view.ViewGroup>(R.id.source_comparison_table)
+
+        fun idleUntil(timeoutMs: Long = 10_000, done: () -> Boolean) {
+            val end = System.currentTimeMillis() + timeoutMs
+            while (!done() && System.currentTimeMillis() < end) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                Thread.sleep(20)
+            }
+        }
+        fun rowFor(source: WeatherSource): View? = table.findViewWithTag(activity.sourceCompareRowTag(source))
+        idleUntil { rowFor(WeatherSource.SILURIAN) != null }
+        println("rows: ${(0 until table.childCount).map { table.getChildAt(it).tag }}")
+
+        rowFor(WeatherSource.SILURIAN)!!.performClick()
+        fun comparisonRows() = runBlocking { db.sourceViewDao().getSince(0L) }.filter { it.triggerKind == "COMPARISON" }
+        idleUntil { stateManager.getCurrentDisplaySource(testWidgetId) == WeatherSource.SILURIAN && comparisonRows().isNotEmpty() }
+        println("after row tap: source=${stateManager.getCurrentDisplaySource(testWidgetId)} rows=${comparisonRows()}")
+
+        assertEquals("the tapped row's source, not the pill's next", WeatherSource.SILURIAN,
+            stateManager.getCurrentDisplaySource(testWidgetId))
+        assertEquals("counted once as a Forecast Comparison switch", listOf(WeatherSource.SILURIAN.id to 1),
+            comparisonRows().map { it.sourceId to it.switches })
+        assertEquals("the pill shows the tapped source", WeatherSource.SILURIAN.shortDisplayName,
+            (activity.findViewById<View>(R.id.api_source_button) as android.widget.TextView).text.toString())
+
+        // The viewed (bold) row is a no-op: no second switch.
+        idleUntil { rowFor(WeatherSource.SILURIAN) != null }
+        rowFor(WeatherSource.SILURIAN)!!.performClick()
+        idleUntil(timeoutMs = 500) { false }
+        assertEquals(listOf(WeatherSource.SILURIAN.id to 1), comparisonRows().map { it.sourceId to it.switches })
+        assertEquals(WeatherSource.SILURIAN, stateManager.getCurrentDisplaySource(testWidgetId))
+    }
+
     @Test
     fun `activity launched with silurian source keeps silur selected`() {
         val testWidgetId = 202

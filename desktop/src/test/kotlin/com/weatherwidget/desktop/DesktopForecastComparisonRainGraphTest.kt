@@ -5,6 +5,9 @@ import androidx.compose.ui.test.onAllNodesWithTag
 import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
+import androidx.compose.ui.test.onRoot
+import androidx.compose.ui.test.captureToImage
+import androidx.compose.ui.graphics.toAwtImage
 import androidx.compose.ui.test.performClick
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.local.desktop.DesktopWeatherDatabase
@@ -200,5 +203,49 @@ class DesktopForecastComparisonRainGraphTest {
         }
 
         assertEquals(0, composeTestRule.onAllNodesWithTag("rain_evolution_graph").fetchSemanticsNodes().size)
+    }
+
+    /**
+     * The selected-source legend label ("Silurian") above "High forecast evolution" is drawn at the
+     * shared ForecastEvolutionStyle.SOURCE_LEGEND_TEXT_SIZE_SP (22 sp, doubled on request 2026-12-12):
+     * its line box must be clearly taller than the 12 sp card title right below it.
+     */
+    @Test
+    fun `source legend label above the evolution graphs is drawn at double size`() {
+        val today = LocalDate.now()
+        val tomorrow = today.plusDays(1)
+        val now = System.currentTimeMillis()
+        seedForecast(tomorrow, today.minusDays(1), now - 16 * 3_600_000L, dayMax = 45, nightMax = 10)
+        seedForecast(tomorrow, today, now - 2 * 3_600_000L, dayMax = 80, nightMax = 0)
+
+        composeTestRule.setContent {
+            ForecastComparisonContent(
+                weatherDao = DesktopWeatherDao(db),
+                config = config,
+                initialDate = tomorrow,
+                onClose = {},
+                ioDispatcher = ioDispatcher,
+            )
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("High forecast evolution").fetchSemanticsNodes().isNotEmpty()
+        }
+
+        val label = com.weatherwidget.data.model.WeatherSource.SILURIAN.shortDisplayName
+        val legendHeight = composeTestRule.onNodeWithTag("legend_source_$label")
+            .fetchSemanticsNode().size.height
+        val titleHeight = composeTestRule.onAllNodesWithText("High forecast evolution")
+            .fetchSemanticsNodes().first().size.height
+        println("source legend '$label' height=$legendHeight px, card title height=$titleHeight px")
+        assertTrue(
+            "legend $legendHeight px should be ~1.8x the 12 sp title $titleHeight px",
+            legendHeight >= titleHeight * 1.6,
+        )
+
+        // Kept for eyeballing the row's fit next to the Mode button.
+        val out = java.io.File("build/test-screens/forecast-comparison-source-legend.png")
+        out.parentFile.mkdirs()
+        javax.imageio.ImageIO.write(composeTestRule.onRoot().captureToImage().toAwtImage(), "png", out)
+        println("screenshot: ${out.absolutePath}")
     }
 }

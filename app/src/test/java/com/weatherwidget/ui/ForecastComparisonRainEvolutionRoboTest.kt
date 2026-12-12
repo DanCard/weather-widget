@@ -247,4 +247,38 @@ class ForecastComparisonRainEvolutionRoboTest {
         awaitCondition { ySummary.text.isNotEmpty() }
         assertEquals(View.GONE, yesterdayActivity.findViewById<View>(R.id.today_cutoff_warning_text).visibility)
     }
+
+    /** The selected-source legend label above the evolution graphs uses the shared 22 sp (2026-12-12). */
+    @Test
+    fun `source legend label above the evolution graphs uses the shared doubled size`() {
+        val tomorrow = LocalDate.now().plusDays(1)
+        val epoch = tomorrow.toEpochDay() * 86_400_000L
+        val todayEpoch = LocalDate.now().toEpochDay() * 86_400_000L
+        val now = System.currentTimeMillis()
+        runBlocking {
+            db.forecastDao().insertAll(
+                listOf(
+                    ForecastEntity(
+                        targetDate = epoch, dateOfPrediction = todayEpoch,
+                        locationLat = lat, locationLon = lon, highTemp = 56f, lowTemp = 46f, condition = "Rain",
+                        source = WeatherSource.SILURIAN.id, precipProbability = 80,
+                        hourlyDayPrecipMax = 80, hourlyNightPrecipMax = 0,
+                        fetchedAt = now - 2 * 3_600_000L, lastConfirmedAt = now - 3_600_000L,
+                    ),
+                ),
+            )
+        }
+        val activity = launch(tomorrow, WeatherSource.SILURIAN)
+        val legend = activity.findViewById<TextView>(R.id.legend_forecast_text)
+        awaitCondition { legend.text.toString() == WeatherSource.SILURIAN.shortDisplayName }
+
+        val expectedPx = android.util.TypedValue.applyDimension(
+            android.util.TypedValue.COMPLEX_UNIT_SP,
+            com.weatherwidget.shared.graph.ForecastEvolutionStyle.SOURCE_LEGEND_TEXT_SIZE_SP,
+            activity.resources.displayMetrics,
+        )
+        println("legend '${legend.text}' textSize=${legend.textSize}px expected=${expectedPx}px")
+        assertEquals(WeatherSource.SILURIAN.shortDisplayName, legend.text.toString())
+        assertEquals(expectedPx, legend.textSize, 0.5f)
+    }
 }
