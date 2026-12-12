@@ -199,6 +199,75 @@ class HourlyForecastStitcherTest {
         assertEquals("PreHour", stitchAt(at(0, 1, day.plusDays(1)), historicalLeadMs = 0L))
     }
 
+    /**
+     * Today's hourly cheat forecasts stay visible during cheat time and revert to 6h-prior once
+     * each typical extreme time passes: morning (00:00..08:00) at 09:00 and remaining completed
+     * hours (e.g. 15:00 peak) at 17:00 (5 PM), while the current clock hour and today's rain stay
+     * pre-hour. plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md
+     */
+    @Test
+    fun `today reverts morning hours at 9am and afternoon peak at 5pm while keeping current hour and rain pre-hour`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val today = java.time.LocalDate.of(2026, 12, 12)
+        fun at(h: Int, m: Int = 0) = today.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        val hour8am = at(8, 0)
+        val hour9am = at(9, 0)
+        val hour3pm = at(15, 0)
+        val hour5pm = at(17, 0)
+
+        val rows = listOf(
+            // 8 AM morning trough: 00:01 non-cheat (41.45°) vs 07:00 1h-cheat (40.10°), rain 20% -> 60%
+            fc(hour8am, 41.45f, "NonCheat8a", precipProbability = 20, precipAmountMm = 0.2f, fetchedAt = at(0, 1)),
+            fc(hour8am, 40.10f, "Cheat8a", precipProbability = 60, precipAmountMm = 0.8f, fetchedAt = at(7, 0)),
+            // 9 AM hour (current clock hour at 09:15): 00:01 non-cheat vs 07:00 pre-hour
+            fc(hour9am, 47.16f, "NonCheat9a", fetchedAt = at(0, 1)),
+            fc(hour9am, 46.36f, "PreHour9a", fetchedAt = at(7, 0)),
+            // 3 PM afternoon peak: 07:00 non-cheat (56.41°) vs 11:08 4h-cheat (55.51°), rain 10% -> 50%
+            fc(hour3pm, 56.41f, "NonCheat3p", precipProbability = 10, precipAmountMm = 0.1f, fetchedAt = at(7, 0)),
+            fc(hour3pm, 55.51f, "Cheat3p", precipProbability = 50, precipAmountMm = 0.5f, fetchedAt = at(11, 8)),
+            // 5 PM hour (current clock hour at 17:15): 11:00 non-cheat vs 16:00 pre-hour
+            fc(hour5pm, 50.74f, "NonCheat5p", fetchedAt = at(11, 0)),
+            fc(hour5pm, 50.32f, "PreHour5p", fetchedAt = at(16, 0)),
+        )
+
+        fun byHour(nowMs: Long, historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS) =
+            HourlyForecastStitcher.stitch(rows, lat, lon, nowMs, zone, historicalLeadMs).associateBy { it.dateTime }
+
+        // 08:30 (before 9 AM): 8 AM keeps 07:00 cheat (40.10°).
+        val at0830 = byHour(at(8, 30))
+        assertEquals(40.10f, at0830.getValue(hour8am).temperature, 0.001f)
+
+        // 09:15 (after 9 AM, before 5 PM): 8 AM reverts temp to 00:01 non-cheat (41.45°), while
+        // today's rain stays pre-hour (60%) and current hour 9 AM stays pre-hour (46.36°).
+        val at0915 = byHour(at(9, 15))
+        assertEquals(41.45f, at0915.getValue(hour8am).temperature, 0.001f)
+        assertEquals(60, at0915.getValue(hour8am).precipProbability)
+        assertEquals(0.8f, at0915.getValue(hour8am).precipAmountMm!!, 0.001f)
+        assertEquals(46.36f, at0915.getValue(hour9am).temperature, 0.001f)
+
+        // 11:20 (cheat time for high): 3 PM is future so shows live cheat (55.51°); 8 AM stays non-cheat.
+        val at1120 = byHour(at(11, 20))
+        assertEquals(41.45f, at1120.getValue(hour8am).temperature, 0.001f)
+        assertEquals(55.51f, at1120.getValue(hour3pm).temperature, 0.001f)
+
+        // 15:30 (3 PM elapsed, still before 5 PM): 3 PM keeps 11:08 cheat (55.51°).
+        val at1530 = byHour(at(15, 30))
+        assertEquals(55.51f, at1530.getValue(hour3pm).temperature, 0.001f)
+
+        // 17:15 (after 5 PM): 3 PM reverts temp to 07:00 non-cheat (56.41°), while today's rain stays
+        // pre-hour (50%) and current hour 5 PM stays pre-hour (50.32°).
+        val at1715 = byHour(at(17, 15))
+        assertEquals(56.41f, at1715.getValue(hour3pm).temperature, 0.001f)
+        assertEquals(50, at1715.getValue(hour3pm).precipProbability)
+        assertEquals(50.32f, at1715.getValue(hour5pm).temperature, 0.001f)
+
+        // historicalLeadMs = 0L (used by DailyHistoryRun) keeps all today hours pre-hour.
+        val freezeRun = byHour(at(17, 15), historicalLeadMs = 0L)
+        assertEquals(40.10f, freezeRun.getValue(hour8am).temperature, 0.001f)
+        assertEquals(55.51f, freezeRun.getValue(hour3pm).temperature, 0.001f)
+    }
+
     @Test
     fun `same-site fragments collapse to the freshest, off-site marker is dropped`() {
         val future = now + 5_000L

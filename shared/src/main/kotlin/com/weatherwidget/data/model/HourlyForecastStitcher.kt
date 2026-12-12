@@ -2,8 +2,11 @@ package com.weatherwidget.data.model
 
 import com.weatherwidget.data.local.LocationMatch
 import com.weatherwidget.shared.graph.PriorDayCloudForecast
+import com.weatherwidget.shared.util.DailyDayValueResolver
+import com.weatherwidget.shared.util.TodayLowSettle
 import java.time.Instant
 import java.time.ZoneId
+import java.time.temporal.ChronoUnit
 
 /**
  * Reduces every fetch's rows in `hourly_forecasts` to one forecast per hour, shared by Android
@@ -104,21 +107,46 @@ object HourlyForecastStitcher {
         zone: ZoneId = ZoneId.systemDefault(),
         historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS,
     ): List<HourlyForecast> {
-        val todayStartMs = Instant.ofEpochMilli(nowMs)
-            .atZone(zone)
+        val nowZdt = Instant.ofEpochMilli(nowMs).atZone(zone)
+        val todayStartMs = nowZdt
             .toLocalDate()
             .atStartOfDay(zone)
             .toInstant()
             .toEpochMilli()
+        val nowHourStartMs = nowZdt
+            .truncatedTo(ChronoUnit.HOURS)
+            .toInstant()
+            .toEpochMilli()
+        val nowHour = nowZdt.hour
         val byTime = groupSameSite(rows.withoutSyntheticSources(), centerLat, centerLon)
         return byTime.keys.sorted().mapNotNull { time ->
             val hourRows = byTime.getValue(time)
-            val leadMs = if (time < todayStartMs) historicalLeadMs else 0L
-            val backfillPool = SettledForecastPick.backfillOrder(hourRows, hourMs = time, nowMs = nowMs, leadMs = leadMs)
+            // Past days always use the 6h-prior historical lead. On today, future hours and the
+            // current clock hour stay live/pre-hour (keeping cheat forecasts visible during cheat
+            // time and keeping NOW / CurrentTemperatureResolver anchored pre-hour), while completed
+            // earlier hours revert to 6h-prior once their typical extreme time passes: morning
+            // hours (00:00..08:00) at 09:00 and remaining completed hours at 17:00 (5 PM),
+            // mirroring DailyColumnBuilder. plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md
+            val tempLeadMs = when {
+                historicalLeadMs == 0L -> 0L
+                time < todayStartMs -> historicalLeadMs
+                time >= nowHourStartMs -> 0L
+                else -> {
+                    val hourLocal = Instant.ofEpochMilli(time).atZone(zone).hour
+                    val morningSettled = hourLocal < TodayLowSettle.ABSOLUTE_CUTOFF_HOUR &&
+                        nowHour >= TodayLowSettle.ABSOLUTE_CUTOFF_HOUR
+                    val highSettled = DailyDayValueResolver.isHighSettled(nowHour)
+                    if (morningSettled || highSettled) historicalLeadMs else 0L
+                }
+            }
+            // Keep today's rain pre-hour so today's live 8am-8pm rain % and header rain do not
+            // jump mid-day at 09:00 or 17:00; past days still use historicalLeadMs.
+            val rainLeadMs = if (time < todayStartMs) historicalLeadMs else 0L
+            val backfillPool = SettledForecastPick.backfillOrder(hourRows, hourMs = time, nowMs = nowMs, leadMs = tempLeadMs)
             val base = backfillPool.firstOrNull() ?: return@mapNotNull null
             // Rain keeps any pre-cutoff forecast, however old (plans/261113-rain-no-hindcast-any-prior.md).
             val rainPool = SettledForecastPick.backfillOrder(
-                hourRows, time, nowMs, maxPriorAgeMs = RAIN_MAX_PRIOR_AGE_MS, leadMs = leadMs,
+                hourRows, time, nowMs, maxPriorAgeMs = RAIN_MAX_PRIOR_AGE_MS, leadMs = rainLeadMs,
             ) { it.madeAt }
             val rainChanceRow = rainPool.firstOrNull { it.precipProbability != null }
             val rainAmountRow = rainPool.firstOrNull { it.precipAmountMm != null }

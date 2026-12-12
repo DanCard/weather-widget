@@ -131,6 +131,36 @@ abstract class StitchedHourlyReadContract {
         assertEquals(55f to 35, readHour(H0, nowMs = H0 - 30 * MINUTE))
     }
 
+    /**
+     * Today's cheat hours stay visible during cheat time and revert to 6h-prior once each typical
+     * extreme time passes: morning (08:00) at 09:00 and afternoon peak (15:00) at 17:00.
+     * plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md
+     */
+    @Test
+    fun `today reverts morning cheat at 9am and afternoon peak cheat at 5pm`() = runBlocking {
+        val zone = java.time.ZoneId.systemDefault()
+        val today = java.time.LocalDate.of(2026, 12, 12)
+        fun at(h: Int, m: Int = 0) = today.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        val hour8am = at(8, 0)
+        val hour3pm = at(15, 0)
+        // 8 AM: 00:01 non-cheat (41.45°) vs 07:00 1h-cheat (40.10°)
+        history(hour8am, 41.45f, fetchedAt = at(0, 1), cloud = 10)
+        history(hour8am, 40.10f, fetchedAt = at(7, 0), cloud = 20)
+        // 3 PM: 07:00 non-cheat (56.41°) vs 11:08 4h-cheat (55.51°)
+        history(hour3pm, 56.41f, fetchedAt = at(7, 0), cloud = 15)
+        history(hour3pm, 55.51f, fetchedAt = at(11, 8), cloud = 25)
+        seed.hourly(hr(hour3pm, 55.51f, fetchedAt = at(11, 8), cloud = 25))
+
+        // 08:30 (before 9 AM): 8 AM keeps 07:00 cheat (40.10°).
+        assertEquals(40.10f to 20, readHour(hour8am, nowMs = at(8, 30)))
+        // 11:20 (after 9 AM, before 5 PM): 8 AM reverts to 00:01 non-cheat (41.45°), 3 PM keeps live cheat (55.51°).
+        assertEquals(41.45f to 10, readHour(hour8am, nowMs = at(11, 20)))
+        assertEquals(55.51f to 25, readHour(hour3pm, nowMs = at(11, 20)))
+        // 17:05 (after 5 PM): 3 PM reverts to 07:00 non-cheat (56.41°).
+        assertEquals(56.41f to 15, readHour(hour3pm, nowMs = at(17, 5)))
+    }
+
     companion object {
         const val SOURCE = "NWS"
         const val OTHER_SOURCE = "OPEN_METEO"

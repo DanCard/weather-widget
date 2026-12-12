@@ -634,9 +634,18 @@ a substitute for the runtime receiver.
 ## Started hours and stale forecasts
 
 An hour that has not started shows the newest fetch. A started hour (`SettledForecastPick`, `:shared`)
-uses `cutoffMs = hourMs - leadMs` with `leadMs = 0` on today's started hours and `leadMs = 6 h`
-(`SettledForecastPick.HISTORICAL_LEAD_MS`) on historical days (`date < today`, resolved in
-`HourlyForecastStitcher`; `plans/261210-6h-prior-historical-forecasts.md`). It keeps the last
+uses `cutoffMs = hourMs - leadMs` resolved in `HourlyForecastStitcher`:
+- **Historical days (`date < today`):** `leadMs = 6 h` (`SettledForecastPick.HISTORICAL_LEAD_MS`) for
+  temperature, cloud, and rain (`plans/261210-6h-prior-historical-forecasts.md`).
+- **Today (`date == today`):** the current clock hour stays `leadMs = 0` (keeping `NOW` and
+  `CurrentTemperatureResolver` anchored pre-hour), and today's rain stays `leadMs = 0` so daily/header
+  rain % does not jump mid-day; completed earlier hours keep `leadMs = 0` during cheat time and revert
+  to `leadMs = 6 h` once each typical extreme time passes — morning hours (`00:00–08:00`) at **09:00**
+  (`TodayLowSettle.ABSOLUTE_CUTOFF_HOUR`) and remaining completed hours at **17:00**
+  (`DailyDayValueResolver.isHighSettled`), mirroring `DailyColumnBuilder`
+  (`plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md`).
+
+Each pick keeps the last
 forecast made at or before `cutoffMs`, unless that forecast is missing or older than the hourly
 hindcast guard (`HindcastGuard.hourlyMaxPriorAgeMs`, 8 h before `cutoffMs`); then the **earliest**
 fetch after `cutoffMs` stands in, and later fetches do not move it. With only a stale prior and

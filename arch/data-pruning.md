@@ -51,9 +51,10 @@ it. Within the 30-day active window, the union of these rows is kept for each so
 1. The newest snapshot by label and by `fetchedAt`, for the backfills and `HourlyForecastSelector`.
 2. Every row the settled pick (`SettledForecastPick`) can choose, which history stitching and daily
    cloud cover read: the newest snapshot, the newest snapshot made at or before `hour` and earliest
-   made after `hour` (for today's started hours), and the newest snapshot made at or before
-   `hour − 6 h` and earliest made after `hour − 6 h` (for historical days;
-   `plans/261210-6h-prior-historical-forecasts.md`) — where "made" = NWS issuance `issuedAt` when
+   made after `hour` (for today's active/cheat hours), and the newest snapshot made at or before
+   `hour − 6 h` and earliest made after `hour − 6 h` (for historical days and today's completed hours
+   after their typical extreme times; see
+   [Started hours and stale forecasts](forecast-and-observation-cadence.md#started-hours-and-stale-forecasts)) — where "made" = NWS issuance `issuedAt` when
    stored, else `fetchedAt` — plus the same set per coalesced field among rows carrying a value.
 3. The newest sufficiently old snapshot carrying the mid/high-cloud band used by prior-day graphs.
 4. The newest snapshot captured on the previous local day for rain-accuracy comparisons.

@@ -814,4 +814,116 @@ class DaySourceComparisonTest {
         assertEquals(54.9f, owm.high)
         assertEquals(48.0f, owm.low)
     }
+
+    @Test
+    fun `forecast comparison never promotes a post-9am high or post-12am low cheat on today or past days`() {
+        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        fun rowFor(date: LocalDate, source: WeatherSource, high: Float, low: Float, fetchedAt: Long) =
+            stored(source, high, low = low, lastConfirmedAt = fetchedAt, fetchedAt = fetchedAt).let {
+                it.copy(
+                    forecast = it.forecast.copy(date = date.toString()),
+                    snapshot = it.snapshot.copy(date = date.toString()),
+                )
+            }
+
+        // Source A (TODAY): pre-9am fetch is >8h old (23:00 yesterday, 10h before 09:00) plus an 11:08 cheat.
+        // Source B (TODAY): only a post-9am cheat fetch (11:08) exists -> High and Low must stay null ("—").
+        val todayRows = DaySourceComparison.build(
+            date = today,
+            now = today.atTime(11, 20),
+            lat = lat,
+            lon = lon,
+            sources = listOf(WeatherSource.TOMORROW_IO, WeatherSource.OPEN_METEO),
+            stored = listOf(
+                rowFor(today, WeatherSource.TOMORROW_IO, 56.4f, 40.5f, at(today.minusDays(1), 23, 0)),
+                rowFor(today, WeatherSource.TOMORROW_IO, 55.5f, 40.8f, at(today, 11, 8)),
+                rowFor(today, WeatherSource.OPEN_METEO, 58.0f, 39.2f, at(today, 11, 8)),
+            ),
+            history = emptyList(),
+            hourly = emptyList(),
+            use24HourClock = false,
+            zone = zone,
+        )
+        val tmrw = todayRows.first { it.source == WeatherSource.TOMORROW_IO }
+        assertEquals("stale pre-9am prior beats post-9am cheat", 56.4f, tmrw.high)
+        assertEquals("pre-12am prior beats post-12am cheat", 40.5f, tmrw.low)
+        val meteo = todayRows.first { it.source == WeatherSource.OPEN_METEO }
+        assertNull("cheat-only source must not show post-9am high", meteo.high)
+        assertNull("cheat-only source must not show post-12am low", meteo.low)
+
+        // Past day with raw forecasts still stored: stale pre-9am prior (23:00 D-1) + post-9am cheat (11:00 D)
+        // must never leak the cheat even if daily_history settled via 8h fallback.
+        val yesterday = today.minusDays(1)
+        val pastHistory = listOf(
+            DailyHistory(
+                date = yesterday.toEpochDay() * 86_400_000L,
+                source = WeatherSource.TOMORROW_IO.id,
+                locationLat = lat,
+                locationLon = lon,
+                computedHighTemp = 57.0f,
+                computedLowTemp = 41.0f,
+                condition = "Clear",
+                updatedAt = 1L,
+                forecastHighTemp = 55.5f, // hypothetical 8h-fallback settled bar
+                forecastLowTemp = 40.8f,
+                computedHighAt = at(yesterday, 15, 0),
+                computedLowAt = at(yesterday, 6, 30),
+            ),
+        )
+        val pastRows = DaySourceComparison.build(
+            date = yesterday,
+            now = today.atTime(11, 20),
+            lat = lat,
+            lon = lon,
+            sources = listOf(WeatherSource.TOMORROW_IO),
+            stored = listOf(
+                rowFor(yesterday, WeatherSource.TOMORROW_IO, 56.4f, 40.5f, at(yesterday.minusDays(1), 23, 0)),
+                rowFor(yesterday, WeatherSource.TOMORROW_IO, 55.5f, 40.8f, at(yesterday, 11, 0)),
+            ),
+            history = pastHistory,
+            hourly = emptyList(),
+            use24HourClock = false,
+            zone = zone,
+        )
+        assertEquals(56.4f, pastRows.single().high)
+        assertEquals(40.5f, pastRows.single().low)
+    }
+
+    @Test
+    fun `today running computedHighAt before 5pm does not prematurely drop a valid pre-9am forecast`() {
+        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val row0700 = storedToday(WeatherSource.TOMORROW_IO, 56.4f).let {
+            val fa = at(today, 7, 0)
+            it.copy(
+                forecast = it.forecast.copy(lowTemp = 40.8f, fetchedAt = fa, lastConfirmedAt = fa),
+                snapshot = it.snapshot.copy(lowTemp = 40.8f, fetchedAt = fa, lastConfirmedAt = fa),
+            )
+        }
+        // At 08:30 AM, actual.computedHighAt is only the running morning high so far (06:00 AM).
+        val runningActual = DailyHistory(
+            date = today.toEpochDay() * 86_400_000L,
+            source = WeatherSource.TOMORROW_IO.id,
+            locationLat = lat,
+            locationLon = lon,
+            computedHighTemp = 45.0f,
+            computedLowTemp = 38.0f,
+            condition = "Clear",
+            updatedAt = at(today, 8, 25),
+            computedHighAt = at(today, 6, 0),
+            computedLowAt = at(today, 5, 30),
+        )
+        val rows = DaySourceComparison.build(
+            date = today,
+            now = today.atTime(8, 30),
+            lat = lat,
+            lon = lon,
+            sources = listOf(WeatherSource.TOMORROW_IO),
+            stored = listOf(row0700),
+            history = listOf(runningActual),
+            hourly = emptyList(),
+            use24HourClock = false,
+            zone = zone,
+        )
+        assertEquals("07:00 pre-9am high must survive running morning computedHighAt", 56.4f, rows.single().high)
+    }
 }
