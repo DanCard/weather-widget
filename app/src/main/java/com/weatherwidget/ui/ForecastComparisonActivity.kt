@@ -546,9 +546,9 @@ class ForecastComparisonActivity : AppCompatActivity() {
         cachedRequestedSource = requestedSource
         updateApiSourceButton()
 
-        // Hindcasts (fetched after the extreme was reached) are not forecasts: drop them per side.
-        // Today's extreme times are only the running max/min, so today uses the fixed cutoffs alone —
-        // except a settled extreme, whose time is final (ForecastComparisonViewLogic.locationActuals).
+        // Drop temperature points fetched after the solar 5-hour-prior cutoffs (70% daylight − 5 h
+        // high / sunrise − 5 h low) — or after the extreme was reached if earlier (today's high
+        // only trims on highReachedAt once settled at 5pm; ForecastComparisonViewLogic.locationActuals).
         val evolutionPoints = ForecastEvolutionCutoff.points(
             rows = snapshots.map {
                 ForecastEvolutionCutoff.Row(
@@ -570,6 +570,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
             targetDate = date,
             highReachedAt = locationActuals.highReachedAt,
             lowReachedAt = locationActuals.lowReachedAt,
+            lat = targetLat,
+            lon = targetLon,
         )
 
         val snapshotSummaryView = findViewById<TextView>(R.id.snapshot_summary_text)
@@ -597,7 +599,12 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val todayCutoffWarningView = findViewById<TextView>(R.id.today_cutoff_warning_text)
         if (ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(date)) {
             val use24h = android.text.format.DateFormat.is24HourFormat(this)
-            val (highCutoffLabel, lowCutoffLabel) = com.weatherwidget.shared.stats.TemperatureAccuracyTable.cutoffTimeLabels(use24h)
+            val (highCutoffLabel, lowCutoffLabel) = com.weatherwidget.shared.stats.TemperatureAccuracyTable.cutoffTimeLabels(
+                use24HourClock = use24h,
+                date = date,
+                lat = targetLat,
+                lon = targetLon,
+            )
             todayCutoffWarningView.text = getString(
                 R.string.forecast_comparison_today_cutoff_warning,
                 highCutoffLabel,
@@ -1035,6 +1042,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
         findViewById<TextView>(R.id.accuracy_temp_legend).text = temperatureAccuracyLegend(
             useCelsius = useCelsius,
             use24HourClock = android.text.format.DateFormat.is24HourFormat(this),
+            lat = targetLat,
+            lon = targetLon,
         )
     }
 
@@ -1107,9 +1116,25 @@ class ForecastComparisonActivity : AppCompatActivity() {
         return row
     }
 
-    internal fun temperatureAccuracyLegend(useCelsius: Boolean, use24HourClock: Boolean): CharSequence {
-        val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
-        val afterHigh = TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock)
+    internal fun temperatureAccuracyLegend(
+        useCelsius: Boolean,
+        use24HourClock: Boolean,
+        lat: Double? = null,
+        lon: Double? = null,
+        date: LocalDate = LocalDate.now(),
+    ): CharSequence {
+        val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(
+            use24HourClock = use24HourClock,
+            date = date,
+            lat = lat,
+            lon = lon,
+        )
+        val afterHigh = TemperatureAccuracyTable.afterHighCutoffLabel(
+            use24HourClock = use24HourClock,
+            date = date,
+            lat = lat,
+            lon = lon,
+        )
         val withinDeg = TemperatureAccuracyTable.withinLimitDeg(useCelsius)
         val entries = listOf(
             getString(R.string.accuracy_legend_lead_label) to getString(R.string.accuracy_legend_lead_note, highCutoff, lowCutoff, afterHigh),

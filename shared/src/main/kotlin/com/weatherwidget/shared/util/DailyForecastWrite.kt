@@ -12,7 +12,7 @@ import java.time.ZoneId
  * existing rows are only re-stamped with this fetch's `lastConfirmedAt`, and the `SNAPSHOT_*` lines.
  *
  * - Past days, climate normals and an already-ended NWS period are not written.
- * - Today's low after 06:00 and high after 16:00 are settled by [SameDayExtremeCutoff.settle]: a
+ * - Today's low after 07:00 and high after 17:00 are settled by [SameDayExtremeCutoff.settle]: a
  *   fresh pre-cutoff value is kept, a hindcast is accepted only when that prior is missing or stale
  *   (the held sent value goes to `hindcastLowTemp` / `hindcastHighTemp`). A fetch that sends no low
  *   keeps a recent stored one.

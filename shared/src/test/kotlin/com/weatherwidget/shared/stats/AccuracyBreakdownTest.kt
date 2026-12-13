@@ -51,20 +51,22 @@ class AccuracyBreakdownTest {
     )
 
     @Test
-    fun `picks same-day morning high at or before 9am and low at or before 1am independently`() {
+    fun `picks same-day high and low independently using solar 5h-prior cutoffs`() {
         val d = LocalDate.of(2026, 12, 7)
         val dMinus1 = d.minusDays(1)
+        val lowCut = AccuracyBreakdown.lowCutoffMs(d, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(d, zone, lat, lon)
         val rows = listOf(
-            // Yesterday evening: valid for both, superseded for low by 01:00
+            // Yesterday evening: valid for both, superseded for low by exact lowCut
             forecast(d, dMinus1, high = 58f, low = 42f, fetchedAt = ms(dMinus1, 22, 0)),
-            // Same-day 01:00: exact low cutoff (wins low), valid for high
-            forecast(d, d, high = 58.5f, low = 41f, fetchedAt = ms(d, 1, 0)),
-            // Same-day 01:01: after 01:00 (ignored for low), before 09:00 (valid for high)
-            forecast(d, d, high = 59f, low = 39f, fetchedAt = ms(d, 1, 1)),
-            // Same-day 09:00: exact high cutoff (wins high), ignored for low
-            forecast(d, d, high = 60f, low = 38f, fetchedAt = ms(d, 9, 0)),
-            // Same-day 09:01: after 09:00 cutoff (ignored for high and low)
-            forecast(d, d, high = 64f, low = 37f, fetchedAt = ms(d, 9, 1)),
+            // Exact solar low cutoff (sunrise - 5h): wins low, valid for high
+            forecast(d, d, high = 58.5f, low = 41f, fetchedAt = lowCut),
+            // 1 min after low cutoff: ignored for low, valid for high
+            forecast(d, d, high = 59f, low = 39f, fetchedAt = lowCut + 60_000L),
+            // Exact solar high cutoff (70% daylight - 5h): wins high, ignored for low
+            forecast(d, d, high = 60f, low = 38f, fetchedAt = highCut),
+            // 1 min after high cutoff: ignored for high and low
+            forecast(d, d, high = 64f, low = 37f, fetchedAt = highCut + 60_000L),
         )
 
         val result = AccuracyBreakdown.compute(
@@ -87,10 +89,41 @@ class AccuracyBreakdownTest {
     }
 
     @Test
+    fun `solar cutoffs shift with season and fall back to fixed 10-00 and 02-00 when polar or coordinates absent`() {
+        val dec = LocalDate.of(2026, 12, 13)
+        val jun = LocalDate.of(2026, 6, 21)
+
+        val decHigh = AccuracyBreakdown.highCutoffLocalTime(dec, zone, lat, lon)
+        val decLow = AccuracyBreakdown.lowCutoffLocalTime(dec, zone, lat, lon)
+        val junHigh = AccuracyBreakdown.highCutoffLocalTime(jun, zone, lat, lon)
+        val junLow = AccuracyBreakdown.lowCutoffLocalTime(jun, zone, lat, lon)
+        println("Solar 5h cutoffs MV: Dec=($decHigh, $decLow) Jun=($junHigh, $junLow)")
+
+        // Winter (Dec 13): sunrise ~07:16 -> low ~02:16; 70% daylight ~13:58 -> high ~08:58
+        assertEquals(8, decHigh.hour)
+        assertTrue("Dec MV high cutoff should be ~08:55..09:05, got $decHigh", decHigh.minute >= 50)
+        assertEquals(2, decLow.hour)
+        // Summer (Jun 21): sunrise ~05:48 -> low ~00:48; 70% daylight ~16:07 -> high ~11:07
+        assertEquals(11, junHigh.hour)
+        assertEquals(0, junLow.hour)
+        assertTrue("Summer high cutoff is ~2h later than winter", junHigh.toSecondOfDay() - decHigh.toSecondOfDay() > 7_000)
+        assertTrue("Summer low cutoff is ~1.5h earlier than winter", decLow.toSecondOfDay() - junLow.toSecondOfDay() > 5_000)
+
+        // Null coordinates -> fixed fallback 10:00 / 02:00
+        assertEquals(java.time.LocalTime.of(10, 0), AccuracyBreakdown.highCutoffLocalTime(dec, zone, null, null))
+        assertEquals(java.time.LocalTime.of(2, 0), AccuracyBreakdown.lowCutoffLocalTime(dec, zone, null, null))
+
+        // Polar midnight sun (Tromsø 69.6°N in June) -> fixed fallback 10:00 / 02:00
+        val oslo = ZoneId.of("Europe/Oslo")
+        assertEquals(java.time.LocalTime.of(10, 0), AccuracyBreakdown.highCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
+        assertEquals(java.time.LocalTime.of(2, 0), AccuracyBreakdown.lowCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
+    }
+
+    @Test
     fun `skips day when only post-cutoff forecasts exist`() {
         val d = LocalDate.of(2026, 12, 7)
         val rows = listOf(
-            // After 01:00 so low has no pre-cutoff forecast even though high is before 09:00
+            // After solar low cutoff so low has no pre-cutoff forecast even though high is before high cutoff
             forecast(d, d, high = 60f, low = 40f, fetchedAt = ms(d, 8, 30)),
         )
 
@@ -107,7 +140,7 @@ class AccuracyBreakdownTest {
             zone = zone,
         )
 
-        assertTrue("Day without a pre-1am low forecast must be skipped", result.isEmpty())
+        assertTrue("Day without a pre-cutoff low forecast must be skipped", result.isEmpty())
     }
 
     @Test
@@ -116,7 +149,7 @@ class AccuracyBreakdownTest {
         val dMinus1 = d.minusDays(1)
         val dMinus4 = d.minusDays(4)
         val rows = listOf(
-            // Too old (>48h before midnight cutoff) and not re-confirmed
+            // Too old (>48h before low cutoff) and not re-confirmed
             forecast(d, dMinus4, high = 55f, low = 35f, fetchedAt = ms(dMinus4, 12, 0)),
             // Climate normal: ignored
             forecast(d, dMinus1, high = 70f, low = 50f, fetchedAt = ms(dMinus1, 20, 0), isClimateNormal = true),
@@ -174,14 +207,16 @@ class AccuracyBreakdownTest {
     }
 
     @Test
-    fun `DST spring-forward day still anchors cutoffs at local 09-00 and 01-00`() {
+    fun `DST spring-forward day anchors solar 5h-prior cutoffs cleanly`() {
         val springForward = LocalDate.of(2026, 3, 8) // 23-hour local day in America/Los_Angeles
         val prev = springForward.minusDays(1)
+        val lowCut = AccuracyBreakdown.lowCutoffMs(springForward, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(springForward, zone, lat, lon)
         val rows = listOf(
             forecast(springForward, prev, high = 65f, low = 46f, fetchedAt = ms(prev, 23, 30)),
-            forecast(springForward, springForward, high = 65.5f, low = 45f, fetchedAt = ms(springForward, 1, 0)),
-            forecast(springForward, springForward, high = 67f, low = 44f, fetchedAt = ms(springForward, 8, 59)),
-            forecast(springForward, springForward, high = 72f, low = 43f, fetchedAt = ms(springForward, 9, 1)),
+            forecast(springForward, springForward, high = 65.5f, low = 45f, fetchedAt = lowCut),
+            forecast(springForward, springForward, high = 67f, low = 44f, fetchedAt = highCut - 60_000L),
+            forecast(springForward, springForward, high = 72f, low = 43f, fetchedAt = highCut + 60_000L),
         )
 
         val result = AccuracyBreakdown.compute(

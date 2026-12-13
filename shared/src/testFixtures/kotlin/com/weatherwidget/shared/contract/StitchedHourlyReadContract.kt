@@ -62,17 +62,18 @@ abstract class StitchedHourlyReadContract {
         assertEquals(62f to 40, readHour(H0, nowMs = H0 + 30 * MINUTE))
     }
 
-    /** Historical days (date < today) use 6h-prior snapshots instead of late pre-hour updates. */
+    /** Historical days (date < today) use 5h-prior snapshots instead of late pre-hour updates. */
     @Test
-    fun `a past day hour keeps the newest 6h-prior forecast, ignoring late same-day updates`() = runBlocking {
+    fun `a past day hour keeps the newest 5h-prior forecast, ignoring late same-day updates`() = runBlocking {
         history(H0, 58f, fetchedAt = H0 - 6 * DAY, cloud = 10) // long-range
-        history(H0, 59f, fetchedAt = H0 - 7 * HOUR, cloud = 30) // 6h-prior cloud backfill
-        history(H0, 60f, fetchedAt = H0 - 6 * HOUR) // exact 6h-prior temp, missing cloud
+        history(H0, 59f, fetchedAt = H0 - 6 * HOUR, cloud = 30) // 5h-prior cloud backfill
+        history(H0, 60f, fetchedAt = H0 - 5 * HOUR) // exact 5h-prior temp, missing cloud
+        history(H0, 61f, fetchedAt = H0 - 4 * HOUR, cloud = 45) // 4h-prior: inside 5h cheat window, ignored
         history(H0, 62f, fetchedAt = H0 - 20 * MINUTE, cloud = 50) // late cheating update
         history(H0, 70f, fetchedAt = H0 + 27 * MINUTE, cloud = 94) // hindcast
         seed.hourly(hr(H0, 70f, fetchedAt = H0 + 27 * MINUTE, cloud = 94))
 
-        // Two days later: historical day uses 6h-prior (60f, cloud backfilled to 30 from H0 - 7h).
+        // Two days later: historical day uses 5h-prior (60f, cloud backfilled to 30 from H0 - 6h).
         assertEquals(60f to 30, readHour(H0, nowMs = H0 + 2 * DAY))
     }
 
@@ -113,10 +114,10 @@ abstract class StitchedHourlyReadContract {
         assertEquals(43.11f to 10, picked)
     }
 
-    /** Older than 8 h before the 6 h historical cutoff (> 14 h before the hour): counts as stale, earliest after cutoff stands in. */
+    /** Older than 8 h before the 5 h historical cutoff (> 13 h before the hour): counts as stale, earliest after cutoff stands in. */
     @Test
-    fun `a past day hour whose only 6h-prior is stale takes the earliest fetch after the 6h cutoff`() = runBlocking {
-        history(H0, 71.7f, fetchedAt = H0 - 15 * HOUR, cloud = 20)
+    fun `a past day hour whose only 5h-prior is stale takes the earliest fetch after the 5h cutoff`() = runBlocking {
+        history(H0, 71.7f, fetchedAt = H0 - 14 * HOUR, cloud = 20)
         history(H0, 70.1f, fetchedAt = H0 - 2 * HOUR, cloud = 45)
         seed.hourly(hr(H0, 69.5f, fetchedAt = H0 + 20 * HOUR, cloud = 60))
 
@@ -132,7 +133,7 @@ abstract class StitchedHourlyReadContract {
     }
 
     /**
-     * Today's cheat hours stay visible during cheat time and revert to 6h-prior once each typical
+     * Today's cheat hours stay visible during cheat time and revert to 5h-prior once each typical
      * extreme time passes: morning (08:00) at 09:00 and afternoon peak (15:00) at 17:00.
      * plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md
      */
@@ -144,20 +145,20 @@ abstract class StitchedHourlyReadContract {
 
         val hour8am = at(8, 0)
         val hour3pm = at(15, 0)
-        // 8 AM: 00:01 non-cheat (41.45°) vs 07:00 1h-cheat (40.10°)
-        history(hour8am, 41.45f, fetchedAt = at(0, 1), cloud = 10)
+        // 8 AM: 03:00 exact 5h-prior non-cheat (41.45°) vs 07:00 1h-cheat (40.10°)
+        history(hour8am, 41.45f, fetchedAt = at(3, 0), cloud = 10)
         history(hour8am, 40.10f, fetchedAt = at(7, 0), cloud = 20)
-        // 3 PM: 07:00 non-cheat (56.41°) vs 11:08 4h-cheat (55.51°)
-        history(hour3pm, 56.41f, fetchedAt = at(7, 0), cloud = 15)
+        // 3 PM: 10:00 exact 5h-prior non-cheat (56.41°) vs 11:08 4h-cheat (55.51°)
+        history(hour3pm, 56.41f, fetchedAt = at(10, 0), cloud = 15)
         history(hour3pm, 55.51f, fetchedAt = at(11, 8), cloud = 25)
         seed.hourly(hr(hour3pm, 55.51f, fetchedAt = at(11, 8), cloud = 25))
 
         // 08:30 (before 9 AM): 8 AM keeps 07:00 cheat (40.10°).
         assertEquals(40.10f to 20, readHour(hour8am, nowMs = at(8, 30)))
-        // 11:20 (after 9 AM, before 5 PM): 8 AM reverts to 00:01 non-cheat (41.45°), 3 PM keeps live cheat (55.51°).
+        // 11:20 (after 9 AM, before 5 PM): 8 AM reverts to 03:00 5h-prior (41.45°), 3 PM keeps live cheat (55.51°).
         assertEquals(41.45f to 10, readHour(hour8am, nowMs = at(11, 20)))
         assertEquals(55.51f to 25, readHour(hour3pm, nowMs = at(11, 20)))
-        // 17:05 (after 5 PM): 3 PM reverts to 07:00 non-cheat (56.41°).
+        // 17:05 (after 5 PM): 3 PM reverts to 10:00 5h-prior (56.41°).
         assertEquals(56.41f to 15, readHour(hour3pm, nowMs = at(17, 5)))
     }
 

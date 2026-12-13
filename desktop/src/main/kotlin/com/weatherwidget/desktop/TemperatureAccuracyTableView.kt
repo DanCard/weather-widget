@@ -31,6 +31,7 @@ import androidx.compose.ui.unit.sp
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.stats.TemperatureAccuracyTable
 import com.weatherwidget.shared.util.DailyRainLabels
+import java.time.LocalDate
 
 /**
  * Desktop table for Forecast Comparison's "Temperature" accuracy section, backed by the shared
@@ -42,6 +43,9 @@ internal fun TemperatureAccuracyTableView(
     viewedSource: WeatherSource,
     useCelsius: Boolean,
     use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
+    lat: Double? = null,
+    lon: Double? = null,
+    date: LocalDate = LocalDate.now(),
 ) {
     if (!TemperatureAccuracyTable.hasAnyData(rows)) {
         Text(
@@ -92,7 +96,7 @@ internal fun TemperatureAccuracyTableView(
                     )
                 }
                 Text(
-                    temperatureAccuracyLegendText(useCelsius, use24HourClock),
+                    temperatureAccuracyLegendText(useCelsius, use24HourClock, lat = lat, lon = lon, date = date),
                     modifier = Modifier.padding(top = 6.dp).testTag("temp_accuracy_legend"),
                     color = ObsStyle.textSecondary,
                     fontSize = TemperatureAccuracyTable.LEGEND_FONT_SP.sp,
@@ -153,12 +157,25 @@ private fun TemperatureAccuracyRow(
 internal fun temperatureAccuracyLegendText(
     useCelsius: Boolean,
     use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
+    lat: Double? = null,
+    lon: Double? = null,
+    date: LocalDate = LocalDate.now(),
 ): AnnotatedString = buildAnnotatedString {
-    val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
-    val afterHigh = TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock)
+    val (highCutoff, lowCutoff) = TemperatureAccuracyTable.cutoffTimeLabels(
+        use24HourClock = use24HourClock,
+        date = date,
+        lat = lat,
+        lon = lon,
+    )
+    val afterHigh = TemperatureAccuracyTable.afterHighCutoffLabel(
+        use24HourClock = use24HourClock,
+        date = date,
+        lat = lat,
+        lon = lon,
+    )
     val withinDeg = TemperatureAccuracyTable.withinLimitDeg(useCelsius)
     val entries = listOf(
-        "Cutoff" to "forecasts are cut off 6 h before typical extremes ($highCutoff for high, $lowCutoff for low), so a $afterHigh change to today's high is ignored",
+        "Cutoff" to "forecasts are cut off 5 h before typical extremes ($highCutoff for high, $lowCutoff for low), so a $afterHigh change to today's high is ignored",
         "±Err" to "average absolute error, last 30 days",
         "Bias" to "average forecast minus actual (+ = ran warm, − = ran cool)",
         TemperatureAccuracyTable.withinLimitHeader(useCelsius) to "% of days with both high and low within ±$withinDeg",

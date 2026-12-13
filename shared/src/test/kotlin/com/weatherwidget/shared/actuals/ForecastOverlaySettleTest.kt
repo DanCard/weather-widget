@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.actuals
 
 import com.weatherwidget.data.model.DailyHistory
+import com.weatherwidget.shared.stats.AccuracyBreakdown
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -10,10 +11,10 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * A past day's forecast overlay (the right/yellow bar) settles to the 6-hour-prior forecast
- * (high <= 09:00 local, low <= 01:00 local), unless the newest pre-cutoff fetch is stale (> 8 h
- * before the cutoff), in which case the earliest pre-extreme post-cutoff fetch stands in.
- * See plans/261210-6h-prior-historical-forecasts.md.
+ * A past day's forecast overlay (the right/yellow bar) settles to the solar 5-hour-prior forecast
+ * (high <= 70% daylight − 5 h, low <= sunrise − 5 h), unless the newest pre-cutoff fetch is stale
+ * (> 8 h before the cutoff), in which case the earliest pre-extreme post-cutoff fetch stands in.
+ * See plans/261213-solar-5h-prior-cutoffs-and-audit.md.
  */
 @Category(ShortDuration::class)
 class ForecastOverlaySettleTest {
@@ -69,22 +70,24 @@ class ForecastOverlaySettleTest {
     )
 
     @Test
-    fun `oct 3 settles to the 6h-prior fetch (09_00 high, 01_00 low), ignoring later cheating updates`() {
+    fun `oct 3 settles to the solar 5h-prior fetch, ignoring later cheating updates`() {
         val settled = ForecastOverlaySettle.settle(history(), oct3, todayMs, zone)!!
-        assertEquals(90.3f, settled.row.forecastHighTemp) // 06:21, newest <= 09:00
-        assertEquals(59.5f, settled.row.forecastLowTemp) // D-1 20:30, newest <= 01:00
+        assertEquals(90.3f, settled.row.forecastHighTemp) // 06:21, newest <= Oct 3 solar high cutoff (~10:21)
+        assertEquals(59.5f, settled.row.forecastLowTemp) // D-1 20:30, newest <= Oct 3 solar low cutoff (~02:06)
         assertEquals(at(6, 21), settled.highFetchedAt)
         assertEquals(at(20, 30, plusDays = -1), settled.lowFetchedAt)
     }
 
     @Test
-    fun `a fetch at the exact 09_00 high and 01_00 low cutoff still counts`() {
+    fun `a fetch at the exact solar 5h-prior high and low cutoff still counts`() {
+        val lowCut = AccuracyBreakdown.lowCutoffMs(day, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(day, zone, lat, lon)
         val rows = listOf(
-            fc(at(0, 0), 88.0f, 57.0f),
-            fc(at(1, 0), 88.5f, 57.5f),
-            fc(at(1, 1), 89.0f, 58.0f),
-            fc(at(9, 0), 90.1f, 58.5f),
-            fc(at(9, 1), 91.9f, 59.9f),
+            fc(lowCut - 3_600_000L, 88.0f, 57.0f),
+            fc(lowCut, 88.5f, 57.5f),
+            fc(lowCut + 60_000L, 89.0f, 58.0f),
+            fc(highCut, 90.1f, 58.5f),
+            fc(highCut + 60_000L, 91.9f, 59.9f),
         )
         val settled = ForecastOverlaySettle.settle(history(), rows, todayMs, zone)!!
         assertEquals(90.1f, settled.row.forecastHighTemp)
@@ -93,22 +96,22 @@ class ForecastOverlaySettleTest {
 
     @Test
     fun `stale pre-cutoff prior (over 8 h old) falls back to earliest post-cutoff pre-extreme fetch`() {
+        val lowCut = AccuracyBreakdown.lowCutoffMs(day, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(day, zone, lat, lon)
         // Pre-cutoff fetches are > 8 h before their cutoffs:
-        // - Low cutoff 01:00: D-1 14:00 is 11 h old (> 8 h) -> earliest after 01:00 before 05:15 is 02:30 (58.2)
-        // - High cutoff 09:00: D-1 23:00 is 10 h old (> 8 h) -> earliest after 09:00 before 16:15 is 10:15 (87.4)
         val rows = listOf(
-            fc(at(14, 0, plusDays = -1), 85f, 61f),
-            fc(at(23, 0, plusDays = -1), 86f, null),
-            fc(at(2, 30), null, 58.2f),
-            fc(at(4, 30), null, 57.9f), // later pre-low fetch, must lose to earliest 02:30
-            fc(at(10, 15), 87.4f, null),
-            fc(at(14, 0), 89.9f, null), // later pre-high fetch, must lose to earliest 10:15
+            fc(lowCut - 11 * 3_600_000L, 85f, 61f),
+            fc(highCut - 10 * 3_600_000L, 86f, null),
+            fc(lowCut + 30 * 60_000L, null, 58.2f),
+            fc(lowCut + 2 * 3_600_000L, null, 57.9f), // later pre-low fetch, must lose to earliest
+            fc(highCut + 30 * 60_000L, 87.4f, null),
+            fc(highCut + 3 * 3_600_000L, 89.9f, null), // later pre-high fetch, must lose to earliest
         )
         val settled = ForecastOverlaySettle.settle(history(), rows, todayMs, zone)!!
         assertEquals(87.4f, settled.row.forecastHighTemp)
         assertEquals(58.2f, settled.row.forecastLowTemp)
-        assertEquals(at(10, 15), settled.highFetchedAt)
-        assertEquals(at(2, 30), settled.lowFetchedAt)
+        assertEquals(highCut + 30 * 60_000L, settled.highFetchedAt)
+        assertEquals(lowCut + 30 * 60_000L, settled.lowFetchedAt)
     }
 
     @Test
@@ -184,7 +187,7 @@ class ForecastOverlaySettleTest {
     }
 
     @Test
-    fun `forecast-only past rows settle to 6h-prior while today is left alone`() {
+    fun `forecast-only past rows settle to 5h-prior while today is left alone`() {
         val forecastOnly = history(highAt = null, lowAt = null)
         val settled = ForecastOverlaySettle.settle(forecastOnly, oct3, todayMs, zone)!!
         assertEquals(90.3f, settled.row.forecastHighTemp)
@@ -220,7 +223,7 @@ class ForecastOverlaySettleTest {
     }
 
     @Test
-    fun `settle copies nativeDailyHighTemp from the exact same 6h-prior highRow`() {
+    fun `settle copies nativeDailyHighTemp from the exact same 5h-prior highRow`() {
         val nws = listOf(
             fc(at(22, 0, plusDays = -1), 59.5f, 40f, source = "NWS").copy(nativeDailyHighTemp = 61f),
             fc(at(8, 30), 61f, null, source = "NWS").copy(nativeDailyHighTemp = 63f), // picked for <= 09:00 high

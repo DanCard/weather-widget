@@ -150,12 +150,14 @@ abstract class DailyHistoryHostContract {
     }
 
     @Test
-    fun `afterFetch settles yesterday's forecast overlay to 6h-prior immediately`() = runBlocking {
-        val zone = ZoneOffset.UTC
+    fun `afterFetch settles yesterday's forecast overlay to solar 5h-prior immediately`() = runBlocking {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
         val yesterdayDate = LocalDate.of(2030, 1, 10)
         val todayDate = yesterdayDate.plusDays(1)
         val yMs = yesterdayDate.toEpochDay() * DAY
         fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val lowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(yesterdayDate, zone, LAT, LON)
+        val highCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(yesterdayDate, zone, LAT, LON)
 
         // Forecast-only row (null computedHighAt/LowAt) starting with evening cheating values.
         host.insertDailyHistory(
@@ -167,10 +169,10 @@ abstract class DailyHistoryHostContract {
                 ),
             ),
         )
-        // Prior evening low (<= 00:00), morning high (<= 09:00), and post-cutoff cheating update (12:00).
-        seed.forecast(fc(yMs, high = 71f, fetchedAt = at(yesterdayDate.minusDays(1), 22, 0)).copy(lowTemp = 51f), dateOfPrediction = yMs - DAY)
-        seed.forecast(fc(yMs, high = 73f, fetchedAt = at(yesterdayDate, 8, 30)).copy(lowTemp = 53f), dateOfPrediction = yMs)
-        seed.forecast(fc(yMs, high = 77f, fetchedAt = at(yesterdayDate, 12, 0)).copy(lowTemp = 57f), dateOfPrediction = yMs)
+        // Pre-cutoff low (<= sunrise - 5h), pre-cutoff high (<= 70% daylight - 5h), and post-cutoff cheating update.
+        seed.forecast(fc(yMs, high = 71f, fetchedAt = lowCut - 2 * 3_600_000L).copy(lowTemp = 51f), dateOfPrediction = yMs - DAY)
+        seed.forecast(fc(yMs, high = 73f, fetchedAt = highCut - 30 * 60_000L).copy(lowTemp = 53f), dateOfPrediction = yMs)
+        seed.forecast(fc(yMs, high = 77f, fetchedAt = highCut + 2 * 3_600_000L).copy(lowTemp = 57f), dateOfPrediction = yMs)
 
         DailyHistoryRun(host) { zone }.afterFetch(LAT, LON, nowMs = at(todayDate, 1, 0))
 
@@ -183,10 +185,10 @@ abstract class DailyHistoryHostContract {
      * Regression (2026-12-11, Fold-4 NWS 7%->15% & desktop Google 20%->25%):
      * After midnight while yesterday's 8pm-8am night window is still open, freezing yesterday's
      * night rain chance must stay pre-hour (`historicalLeadMs = 0L`) across the entire night
-     * rather than jumping 20:00-23:00 back 6 hours to an older forecast.
+     * rather than jumping 20:00-23:00 back 5 hours to an older forecast.
      */
     @Test
-    fun `snapshotDisplayedRainChance does not revert yesterday night rain to 6h-prior after midnight`() = runBlocking {
+    fun `snapshotDisplayedRainChance does not revert yesterday night rain to 5h-prior after midnight`() = runBlocking {
         val zone = ZoneOffset.UTC
         val yesterdayDate = LocalDate.of(2030, 1, 10)
         val todayDate = yesterdayDate.plusDays(1)

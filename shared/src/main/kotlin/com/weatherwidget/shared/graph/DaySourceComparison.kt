@@ -381,9 +381,11 @@ object DaySourceComparison {
         )
         val isFuture = date.isAfter(today)
         // The forecast, never the observed line: future days keep the live forecast, while today
-        // and past days strictly exclude post-cutoff cheat updates (<= 09:00 high / <= 01:00 low)
-        // with no post-cutoff fallback, matching ForecastEvolutionCutoff and AccuracyBreakdown on
-        // the same screen (plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md).
+        // and past days strictly exclude post-cutoff cheat updates (solar 5h-prior cutoffs:
+        // 70% daylight − 5 h for high, sunrise − 5 h for low; fallback 10:00 / 02:00) with no
+        // post-cutoff fallback, matching ForecastEvolutionCutoff and AccuracyBreakdown on the same
+        // screen (plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md,
+        // plans/261213-solar-5h-prior-cutoffs-and-audit.md).
         // Past days older than forecasts-table retention (no raw `sited` rows left) fall back to
         // `daily_history` via `column.forecastHigh/Low`.
         val high: Float?
@@ -396,7 +398,7 @@ object DaySourceComparison {
                 val f = it.forecast
                 !(f.highTemp != null && f.lowTemp != null && f.highTemp == f.lowTemp)
             }
-            val baseHighCutoff = AccuracyBreakdown.highCutoffMs(date, zone)
+            val baseHighCutoff = AccuracyBreakdown.highCutoffMs(date, zone, lat, lon)
             // On today, `actual.computedHighAt` is only the running high so far until 5 PM
             // (`isHighSettled`), matching ForecastComparisonViewLogic.locationActuals.
             val capHighAtActual = isPast || DailyDayValueResolver.isHighSettled(now.hour)
@@ -405,7 +407,7 @@ object DaySourceComparison {
             } else {
                 baseHighCutoff
             }
-            val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone)
+            val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone, lat, lon)
             high = pickStrictPreCutoff(usableSited, highCutoff) { it.forecast.highTemp }
             low = pickStrictPreCutoff(usableSited, lowCutoff) { it.forecast.lowTemp }
         } else {

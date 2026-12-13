@@ -38,7 +38,7 @@ object PastDayForecastOverlay {
     /**
      * The right bar of a past day's triple bar. First match wins:
      * 1. [frozenHigh]/[frozenLow] (`daily_history.forecast*`, the settled rule), both present;
-     * 2. when [highCutoffMs]/[lowCutoffMs] are supplied (6-hour-prior cutoffs), per-side selection
+     * 2. when [highCutoffMs]/[lowCutoffMs] are supplied (solar 5-hour-prior cutoffs), per-side selection
      *    through [ForecastOverlaySettle.pickSide] (newest ≤ cutoff within [maxPriorAgeMs], else
      *    earliest pre-extreme after cutoff, else stale prior);
      * 3. otherwise [pick] over [candidates] — the newest row with a pair;

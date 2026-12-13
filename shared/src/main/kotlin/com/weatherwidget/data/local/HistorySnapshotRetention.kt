@@ -149,9 +149,9 @@ object HistorySnapshotRetention {
 
     /**
      * Newest, newest made at-or-before [hour], earliest made after it, and the same pair at
-     * `hour - 6h` ([SettledForecastPick.HISTORICAL_LEAD_MS]): every head [SettledForecastPick] can
-     * choose on today (`leadMs = 0`) and on historical days (`leadMs = 6h`). "Made" = [Row.madeAt]
-     * (issuance when known), as the pick compares.
+     * `hour - 5h` ([SettledForecastPick.HISTORICAL_LEAD_MS]): every head [SettledForecastPick] can
+     * choose on today (`leadMs = 0`) and on historical/settled-today hours (`leadMs = 5h`).
+     * "Made" = [Row.madeAt] (issuance when known), as the pick compares.
      */
     private fun keepSettledCandidates(rows: List<Row>, hour: Long, into: MutableSet<Key>) {
         keepMax(rows, into) { it.madeAt }

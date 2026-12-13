@@ -365,8 +365,8 @@ def print_prior_bars(
             frozen_hi, frozen_lo = (site_dh[0][0], site_dh[0][1]) if site_dh else (None, None)
 
             prev_day = d - datetime.timedelta(days=1)
-            lo_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 6, 0, tzinfo=tz).timestamp() * 1000)
-            hi_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 16, 0, tzinfo=tz).timestamp() * 1000)
+            lo_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 7, 0, tzinfo=tz).timestamp() * 1000)
+            hi_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 17, 0, tzinfo=tz).timestamp() * 1000)
 
             hi_val, hi_fb = (frozen_hi, False) if frozen_hi is not None else (None, False)
             lo_val, lo_fb = (frozen_lo, False) if frozen_lo is not None else (None, False)
@@ -405,8 +405,8 @@ def print_prior_bars(
 
         elif offset == 0:
             prev_day = d - datetime.timedelta(days=1)
-            lo_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 6, 0, tzinfo=tz).timestamp() * 1000)
-            hi_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 16, 0, tzinfo=tz).timestamp() * 1000)
+            lo_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 7, 0, tzinfo=tz).timestamp() * 1000)
+            hi_cut = int(datetime.datetime(prev_day.year, prev_day.month, prev_day.day, 17, 0, tzinfo=tz).timestamp() * 1000)
             hr, hm = pick_side(usable, hi_cut, 0, fallback_to_earliest=True)
             lr, lm = pick_side(usable, lo_cut, 1, fallback_to_earliest=True)
             if hr is not None and lr is not None:

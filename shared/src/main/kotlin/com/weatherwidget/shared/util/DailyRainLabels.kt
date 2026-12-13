@@ -844,12 +844,22 @@ object DailyRainLabels {
 
     /** "1pm" on a 12-hour clock (as the hourly view's labels); the locale's short time ("13:00") on 24. */
     fun formatPeakHour(hour: Int, use24HourClock: Boolean, locale: Locale = Locale.getDefault()): String =
+        formatClockTime(java.time.LocalTime.of(hour, 0), use24HourClock, locale)
+
+    /**
+     * Compact clock time: on a 12-hour clock omits `:00` ("10am", "9:02am"); on a 24-hour clock
+     * uses the locale's short time ("10:00", "09:02").
+     */
+    fun formatClockTime(time: java.time.LocalTime, use24HourClock: Boolean, locale: Locale = Locale.getDefault()): String =
         if (use24HourClock) {
             java.time.format.DateTimeFormatter.ofLocalizedTime(java.time.format.FormatStyle.SHORT)
                 .withLocale(locale)
-                .format(java.time.LocalTime.of(hour, 0))
+                .format(time)
+        } else if (time.minute == 0) {
+            HourLabelFormatter.hourLabel(time.hour) + "m"
         } else {
-            HourLabelFormatter.hourLabel(hour) + "m"
+            val (h, meridiem) = HourLabelFormatter.hourLabelParts(time.hour)
+            "$h:${"%02d".format(Locale.US, time.minute)}${meridiem}m"
         }
 
     /** True when [locale]'s short time pattern is a 24-hour clock (no `h`/`K` hour field). */

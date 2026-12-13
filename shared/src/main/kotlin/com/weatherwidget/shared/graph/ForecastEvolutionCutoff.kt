@@ -10,10 +10,10 @@ import java.time.temporal.ChronoUnit
 
 /**
  * The "Forecast Comparison" graphs show honest forecasts only: temperature points fetched after
- * the 6-hour-prior cutoffs ([AccuracyBreakdown.HIGH_CUTOFF] = 09:00 local,
- * [AccuracyBreakdown.LOW_CUTOFF] = 01:00 local) — or after the extreme was reached if earlier —
- * are dropped per side on **both past days and today** (user, 2026-12-10;
- * plans/261210-6h-prior-historical-forecasts.md).
+ * the solar 5-hour-prior cutoffs ([AccuracyBreakdown.highCutoffMs] = 70% daylight − 5 h,
+ * [AccuracyBreakdown.lowCutoffMs] = sunrise − 5 h; fallback 10:00 / 02:00 local) — or after the
+ * extreme was reached if earlier — are dropped per side on **both past days and today** (user,
+ * 2026-12-10 & 2026-12-13; plans/261213-solar-5h-prior-cutoffs-and-audit.md).
  *
  * Day/night rain-chance points keep their existing [DailyHistoryFreeze] windows.
  */
@@ -47,6 +47,8 @@ object ForecastEvolutionCutoff {
         highReachedAt: Long?,
         lowReachedAt: Long?,
         zone: ZoneId = ZoneId.systemDefault(),
+        lat: Double? = null,
+        lon: Double? = null,
     ): List<EvolutionPoint> = apply(
         points = rows.flatMap { row ->
             val forecastDate = LocalDate.ofEpochDay(row.dateOfPredictionMs / MS_PER_DAY)
@@ -93,14 +95,16 @@ object ForecastEvolutionCutoff {
         highReachedAt = highReachedAt,
         lowReachedAt = lowReachedAt,
         zone = zone,
+        lat = lat,
+        lon = lon,
     )
 
     private const val MS_PER_DAY = 24L * 60L * 60L * 1000L
 
     /**
-     * [points] with each side nulled when fetched after its 6-hour-prior cutoff (09:00 high /
-     * 01:00 low) or after [highReachedAt]/[lowReachedAt] if earlier; points left with neither
-     * temperature nor rain side are dropped.
+     * [points] with each side nulled when fetched after its solar 5-hour-prior cutoff (or fallback
+     * 10:00 high / 02:00 low) or after [highReachedAt]/[lowReachedAt] if earlier; points left with
+     * neither temperature nor rain side are dropped.
      */
     fun apply(
         points: List<EvolutionPoint>,
@@ -108,9 +112,11 @@ object ForecastEvolutionCutoff {
         highReachedAt: Long?,
         lowReachedAt: Long?,
         zone: ZoneId = ZoneId.systemDefault(),
+        lat: Double? = null,
+        lon: Double? = null,
     ): List<EvolutionPoint> {
-        val fixedHigh = AccuracyBreakdown.highCutoffMs(targetDate, zone)
-        val fixedLow = AccuracyBreakdown.lowCutoffMs(targetDate, zone)
+        val fixedHigh = AccuracyBreakdown.highCutoffMs(targetDate, zone, lat, lon)
+        val fixedLow = AccuracyBreakdown.lowCutoffMs(targetDate, zone, lat, lon)
 
         fun isForecast(fetchedAt: Long, fixedMs: Long, reachedAt: Long?) =
             fetchedAt <= fixedMs && (reachedAt == null || fetchedAt <= reachedAt)

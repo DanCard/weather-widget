@@ -530,7 +530,7 @@
     <string name="accuracy_table_col_err">±误差</string>
     <string name="accuracy_table_col_days">天数</string>
     <string name="accuracy_legend_lead_label">截止时间</string>
-    <string name="accuracy_legend_lead_note">预报在常规极值前6小时截止（最高%1$s、最低%2$s），因此%3$s对当日最高温的修改会被忽略</string>
+    <string name="accuracy_legend_lead_note">预报在常规极值前5小时截止（最高%1$s、最低%2$s），因此%3$s对当日最高温的修改会被忽略</string>
     <string name="accuracy_legend_err_note">过去30天平均绝对误差</string>
     <string name="accuracy_legend_bias_note">平均预报减实测（+ = 偏高，− = 偏低）</string>
     <string name="accuracy_legend_within_note">最高和最低均在±%1$s以内的天数%%</string>

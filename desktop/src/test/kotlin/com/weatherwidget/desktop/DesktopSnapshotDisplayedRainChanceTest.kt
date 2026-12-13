@@ -147,7 +147,7 @@ class DesktopSnapshotDisplayedRainChanceTest {
 
     @Test
     fun `snapshot freezes forecast overlay and noon cloud for today`() {
-        // Morning wall clock: after 16:00 the same-day cutoffs store no temps for today, which
+        // Morning wall clock: after 07:00/17:00 the same-day cutoffs hold prior temps for today, which
         // failed this test every evening (plans/261005-desktop-forecast-today-is-utc-date-after-5pm.md).
         val morningMs = today.atTime(5, 0).atZone(zone).toInstant().toEpochMilli()
         dao.upsertForecasts(

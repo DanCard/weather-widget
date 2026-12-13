@@ -19,8 +19,8 @@ object DailyHistoryFreeze {
     /**
      * Forecast-overlay freeze window (forecastHighTemp/LowTemp/PrecipAmountMm): open until local
      * midnight at the end of [date], keeping the live day's overlay current. Once the day is over,
-     * `ForecastOverlaySettle` replaces the high (low) with the last forecast fetched before that
-     * extreme was reached — fetches after it are hindcasts.
+     * `ForecastOverlaySettle` replaces the high (low) with the solar 5-hour-prior forecast (with
+     * 8 h staleness fallback) matching `AccuracyBreakdown`.
      */
     fun overlayWindowOpen(nowMs: Long, date: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
         nowMs < date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()

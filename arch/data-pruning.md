@@ -52,7 +52,7 @@ it. Within the 30-day active window, the union of these rows is kept for each so
 2. Every row the settled pick (`SettledForecastPick`) can choose, which history stitching and daily
    cloud cover read: the newest snapshot, the newest snapshot made at or before `hour` and earliest
    made after `hour` (for today's active/cheat hours), and the newest snapshot made at or before
-   `hour − 6 h` and earliest made after `hour − 6 h` (for historical days and today's completed hours
+   `hour − 5 h` and earliest made after `hour − 5 h` (for historical days and today's completed hours
    after their typical extreme times; see
    [Started hours and stale forecasts](forecast-and-observation-cadence.md#started-hours-and-stale-forecasts)) — where "made" = NWS issuance `issuedAt` when
    stored, else `fetchedAt` — plus the same set per coalesced field among rows carrying a value.

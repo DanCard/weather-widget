@@ -180,27 +180,28 @@ class HourlyForecastStitcherTest {
         assertEquals(60, row.cloudCover)
     }
 
-    /** Today's 23:00 uses 0 h lead before midnight, and switches to 6 h prior once the day becomes historical. */
+    /** Today's 23:00 uses 0 h lead before midnight, and switches to 5 h prior once the day becomes historical. */
     @Test
-    fun `yesterday's hour keeps pre-hour on today and switches to 6h-prior across midnight`() {
+    fun `yesterday's hour keeps pre-hour on today and switches to 5h-prior across midnight`() {
         val zone = java.time.ZoneId.of("America/Los_Angeles")
         val day = java.time.LocalDate.of(2026, 10, 26)
         fun at(h: Int, m: Int, d: java.time.LocalDate = day) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
         val hour = at(23, 0)
         val history = listOf(
-            fc(hour, 62f, "SixHourPrior", fetchedAt = at(16, 45)),
+            fc(hour, 62f, "FiveHourPrior", fetchedAt = at(18, 0)),
+            fc(hour, 61f, "FourHourCheat", fetchedAt = at(19, 0)),
             fc(hour, 60f, "PreHour", fetchedAt = at(22, 40)),
             fc(hour, 55f, "Hindcast", fetchedAt = at(23, 30)),
         )
         fun stitchAt(nowMs: Long, historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS) =
             HourlyForecastStitcher.stitch(history, lat, lon, nowMs, zone, historicalLeadMs).single().condition
         assertEquals("PreHour", stitchAt(at(23, 59)))
-        assertEquals("SixHourPrior", stitchAt(at(0, 1, day.plusDays(1))))
+        assertEquals("FiveHourPrior", stitchAt(at(0, 1, day.plusDays(1))))
         assertEquals("PreHour", stitchAt(at(0, 1, day.plusDays(1)), historicalLeadMs = 0L))
     }
 
     /**
-     * Today's hourly cheat forecasts stay visible during cheat time and revert to 6h-prior once
+     * Today's hourly cheat forecasts stay visible during cheat time and revert to 5h-prior once
      * each typical extreme time passes: morning (00:00..08:00) at 09:00 and remaining completed
      * hours (e.g. 15:00 peak) at 17:00 (5 PM), while the current clock hour and today's rain stay
      * pre-hour. plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md

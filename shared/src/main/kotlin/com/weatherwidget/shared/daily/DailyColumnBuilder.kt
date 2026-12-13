@@ -326,13 +326,13 @@ object DailyColumnBuilder {
                     Instant.ofEpochMilli(it.dateTime).atZone(zone).toLocalDate() == date &&
                         (it.source == null || it.source == pastSourceId)
                 }
-                val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone)
+                val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone, centerLat, centerLon)
                 val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
                 val highExtremeLimit = actual?.computedHighAt
                     ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
                         date, com.weatherwidget.shared.util.SameDayExtremeCutoff.HIGH_CUTOFF, zone,
                     )
-                val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone)
+                val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone, centerLat, centerLon)
                 val lowExtremeLimit = actual?.computedLowAt
                     ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
                         date, com.weatherwidget.shared.util.SameDayExtremeCutoff.LOW_CUTOFF, zone,
@@ -412,7 +412,7 @@ object DailyColumnBuilder {
                     temperature = { it.temperature },
                 )
                 // Once an extreme is settled, revert that side of today's yellow (forecast) bar from the
-                // live up-to-the-minute forecast back to the non-cheating 6h-prior forecast (same
+                // live up-to-the-minute forecast back to the non-cheating solar 5h-prior forecast (same
                 // ForecastOverlaySettle.pickSide rule with 8 h staleness fallback).
                 // plans/261210-today-column-revert-to-non-cheat-after-extremes.md
                 val lowRevertsToNonCheat = lowSettled ||
@@ -428,7 +428,7 @@ object DailyColumnBuilder {
                     emptyList()
                 }
                 val todayForecastHigh = if (highRevertsToNonCheat) {
-                    val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone)
+                    val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone, centerLat, centerLon)
                     val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
                     val highExtremeLimit = actual?.computedHighAt
                         ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
@@ -445,7 +445,7 @@ object DailyColumnBuilder {
                     liveForecastHigh
                 }
                 val todayForecastLow = if (lowRevertsToNonCheat) {
-                    val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone)
+                    val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone, centerLat, centerLon)
                     val lowExtremeLimit = actual?.computedLowAt
                         ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
                             date, com.weatherwidget.shared.util.SameDayExtremeCutoff.LOW_CUTOFF, zone,

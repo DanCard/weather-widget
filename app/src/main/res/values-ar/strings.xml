@@ -530,7 +530,7 @@
     <string name="accuracy_table_col_err">±خطأ</string>
     <string name="accuracy_table_col_days">أيام</string>
     <string name="accuracy_legend_lead_label">الحد الزمني</string>
-    <string name="accuracy_legend_lead_note">تُقطع التوقعات قبل 6 ساعات من الذروة المعتادة (%1$s للعظمى، %2$s للصغرى)، لذا يُتجاهل أي تغيير في الساعة %3$s للعظمى اليوم</string>
+    <string name="accuracy_legend_lead_note">تُقطع التوقعات قبل 5 ساعات من الذروة المعتادة (%1$s للعظمى، %2$s للصغرى)، لذا يُتجاهل أي تغيير في الساعة %3$s للعظمى اليوم</string>
     <string name="accuracy_legend_err_note">متوسط الخطأ المطلق، آخر 30 يومًا</string>
     <string name="accuracy_legend_bias_note">متوسط التوقع ناقص الفعلي (+ = أعلى، − = أقل)</string>
     <string name="accuracy_legend_within_note">%% من الأيام التي كانت فيها العظمى والصغرى ضمن ±%1$s</string>

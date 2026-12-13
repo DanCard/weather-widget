@@ -85,7 +85,7 @@ class ForecastRepository
         private var lastCompletedFetch: ForcedRefreshSatisfaction.CompletedFetch? = null
         /**
          * Wall clock for forecast snapshot writes. Tests pin it, because the same-day cutoffs
-         * store nothing for today after 16:00 and a real clock fails them every evening.
+         * hold today's prior values after 07:00 / 17:00 and a real clock fails them every evening.
          */
         @VisibleForTesting
         internal var clock: () -> Long = System::currentTimeMillis

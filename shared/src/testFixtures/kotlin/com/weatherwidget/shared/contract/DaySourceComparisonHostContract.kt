@@ -195,60 +195,64 @@ abstract class DaySourceComparisonHostContract {
     }
 
     /**
-     * Forecast Comparison's "All sources" table uses the 6h-prior non-cheating cutoffs on today
-     * too (<= 09:00 high / <= 00:00 low, with 8h staleness fallback) at every hour of the day,
+     * Forecast Comparison's "All sources" table uses the solar 5h-prior non-cheating cutoffs on
+     * today too (<= 70% daylight − 5 h high / <= sunrise − 5 h low) at every hour of the day,
      * matching ForecastEvolutionCutoff's temperature evolution graphs on the same screen.
      */
     @Test
-    fun `today uses 6h-prior non-cheat cutoffs immediately to match evolution graphs`() = runBlocking {
-        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(ZONE).toInstant().toEpochMilli()
+    fun `today uses solar 5h-prior non-cheat cutoffs immediately to match evolution graphs`() = runBlocking {
         val todayEpoch = TODAY.toEpochDay() * DAY_MS
         val priorEpoch = TODAY.minusDays(1).toEpochDay() * DAY_MS
-        // Non-cheat low (D-1 22:00 <= 00:00), cheating early-morning low (04:30),
-        // non-cheat high (08:30 <= 09:00), and cheating midday high (12:30).
-        seed.forecast(ForecastSeed("OPEN_METEO", 55.0f, 40.4f, fetchedAt = at(TODAY.minusDays(1), 22, 0)), todayEpoch, priorEpoch)
-        seed.forecast(ForecastSeed("OPEN_METEO", 55.5f, 39.9f, fetchedAt = at(TODAY, 4, 30)), todayEpoch, todayEpoch)
-        seed.forecast(ForecastSeed("OPEN_METEO", 56.0f, 39.9f, fetchedAt = at(TODAY, 8, 30)), todayEpoch, todayEpoch)
-        seed.forecast(ForecastSeed("OPEN_METEO", 58.2f, 39.9f, fetchedAt = at(TODAY, 12, 30)), todayEpoch, todayEpoch)
+        val lowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(TODAY, ZONE, LAT, LON)
+        val highCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(TODAY, ZONE, LAT, LON)
+        // Non-cheat low (at solar low cutoff), cheating low (+1 min), non-cheat high (at solar high cutoff), cheating high (+1 min).
+        seed.forecast(ForecastSeed("OPEN_METEO", 55.0f, 40.4f, fetchedAt = lowCut), todayEpoch, priorEpoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 55.5f, 39.9f, fetchedAt = lowCut + MINUTE), todayEpoch, todayEpoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 56.0f, 39.8f, fetchedAt = highCut), todayEpoch, todayEpoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 58.2f, 39.7f, fetchedAt = highCut + MINUTE), todayEpoch, todayEpoch)
 
         val tz = java.util.TimeZone.getDefault()
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ZONE))
         try {
             val midday = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(15, 4), ZONE, use24HourClock = false)
                 .first { it.source.id == "OPEN_METEO" }
-            assertEquals("high uses <= 09:00 6h-prior before 5pm", 56.0f, midday.high)
-            assertEquals("low uses <= 00:00 6h-prior", 40.4f, midday.low)
+            assertEquals("high uses <= solar 5h-prior before 5pm", 56.0f, midday.high)
+            assertEquals("low uses <= solar 5h-prior", 40.4f, midday.low)
 
             val evening = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(17, 0), ZONE, use24HourClock = false)
                 .first { it.source.id == "OPEN_METEO" }
-            assertEquals("high stays on <= 09:00 6h-prior at 5pm", 56.0f, evening.high)
-            assertEquals("low stays on <= 00:00 6h-prior", 40.4f, evening.low)
+            assertEquals("high stays on <= solar 5h-prior at 5pm", 56.0f, evening.high)
+            assertEquals("low stays on <= solar 5h-prior", 40.4f, evening.low)
         } finally {
             java.util.TimeZone.setDefault(tz)
         }
     }
 
     /**
-     * Forecast Comparison's "All sources" table strictly excludes post-09:00 high / post-00:00 low
-     * cheat updates — even when the pre-cutoff fetch is > 8 h old or missing — on both today and
-     * past days (plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md).
+     * Forecast Comparison's "All sources" table strictly excludes post-cutoff high/low cheat
+     * updates — even when the pre-cutoff fetch is > 8 h old or missing — on both today and past
+     * days (plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md,
+     * plans/261213-solar-5h-prior-cutoffs-and-audit.md).
      */
     @Test
-    fun `today and past days never surface post-9am cheat high even when pre-cutoff is stale or missing`() = runBlocking {
-        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(ZONE).toInstant().toEpochMilli()
+    fun `today and past days never surface post-cutoff cheat high even when pre-cutoff is stale or missing`() = runBlocking {
         val todayEpoch = TODAY.toEpochDay() * DAY_MS
         val prevEpoch = TODAY.minusDays(1).toEpochDay() * DAY_MS
         val twoDaysBackEpoch = TODAY.minusDays(2).toEpochDay() * DAY_MS
+        val todayHighCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(TODAY, ZONE, LAT, LON)
+        val todayLowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(TODAY, ZONE, LAT, LON)
+        val prevHighCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(TODAY.minusDays(1), ZONE, LAT, LON)
+        val prevLowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(TODAY.minusDays(1), ZONE, LAT, LON)
 
-        // TODAY: OPEN_METEO has a stale pre-9am prior (23:00 D-1, 10h before 09:00) + 11:08 cheat;
-        // NWS has ONLY an 11:08 cheat.
-        seed.forecast(ForecastSeed("OPEN_METEO", 56.4f, 40.5f, fetchedAt = at(TODAY.minusDays(1), 23, 0)), todayEpoch, prevEpoch)
-        seed.forecast(ForecastSeed("OPEN_METEO", 55.5f, 40.8f, fetchedAt = at(TODAY, 11, 8)), todayEpoch, todayEpoch)
-        seed.forecast(ForecastSeed("NWS", 58.0f, 39.0f, fetchedAt = at(TODAY, 11, 8)), todayEpoch, todayEpoch)
+        // TODAY: OPEN_METEO has a stale pre-cutoff prior (> 8 h before highCut) + post-cutoff cheat;
+        // NWS has ONLY a post-cutoff cheat.
+        seed.forecast(ForecastSeed("OPEN_METEO", 56.4f, 40.5f, fetchedAt = minOf(todayLowCut - HOUR, todayHighCut - 10 * HOUR)), todayEpoch, prevEpoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 55.5f, 40.8f, fetchedAt = todayHighCut + HOUR), todayEpoch, todayEpoch)
+        seed.forecast(ForecastSeed("NWS", 58.0f, 39.0f, fetchedAt = todayHighCut + HOUR), todayEpoch, todayEpoch)
 
-        // YESTERDAY (past day): OPEN_METEO has stale pre-9am prior (23:00 D-2) + 11:00 D-1 cheat.
-        seed.forecast(ForecastSeed("OPEN_METEO", 61.2f, 44.0f, fetchedAt = at(TODAY.minusDays(2), 23, 0)), prevEpoch, twoDaysBackEpoch)
-        seed.forecast(ForecastSeed("OPEN_METEO", 59.0f, 43.0f, fetchedAt = at(TODAY.minusDays(1), 11, 0)), prevEpoch, prevEpoch)
+        // YESTERDAY (past day): OPEN_METEO has stale pre-cutoff prior + post-cutoff cheat.
+        seed.forecast(ForecastSeed("OPEN_METEO", 61.2f, 44.0f, fetchedAt = minOf(prevLowCut - HOUR, prevHighCut - 10 * HOUR)), prevEpoch, twoDaysBackEpoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 59.0f, 43.0f, fetchedAt = prevHighCut + HOUR), prevEpoch, prevEpoch)
 
         val tz = java.util.TimeZone.getDefault()
         java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ZONE))
@@ -256,15 +260,15 @@ abstract class DaySourceComparisonHostContract {
             val todayRows = DaySourceComparison.load(host, TODAY, LAT, LON, TODAY.atTime(11, 20), ZONE, use24HourClock = false)
             val todayMeteo = todayRows.first { it.source.id == "OPEN_METEO" }
             val todayNws = todayRows.first { it.source.id == "NWS" }
-            assertEquals("today stale pre-9am prior beats post-9am cheat", 56.4f, todayMeteo.high)
-            assertEquals("today pre-12am prior beats post-12am cheat", 40.5f, todayMeteo.low)
+            assertEquals("today stale pre-cutoff prior beats post-cutoff cheat", 56.4f, todayMeteo.high)
+            assertEquals("today pre-cutoff low prior beats post-cutoff cheat", 40.5f, todayMeteo.low)
             assertEquals("today cheat-only source must have null high", null, todayNws.high)
             assertEquals("today cheat-only source must have null low", null, todayNws.low)
 
             val pastRows = DaySourceComparison.load(host, TODAY.minusDays(1), LAT, LON, TODAY.atTime(11, 20), ZONE, use24HourClock = false)
             val pastMeteo = pastRows.first { it.source.id == "OPEN_METEO" }
-            assertEquals("past day stale pre-9am prior beats post-9am cheat", 61.2f, pastMeteo.high)
-            assertEquals("past day pre-12am prior beats post-12am cheat", 44.0f, pastMeteo.low)
+            assertEquals("past day stale pre-cutoff prior beats post-cutoff cheat", 61.2f, pastMeteo.high)
+            assertEquals("past day pre-cutoff low prior beats post-cutoff cheat", 44.0f, pastMeteo.low)
         } finally {
             java.util.TimeZone.setDefault(tz)
         }

@@ -183,6 +183,20 @@ object SunPositionUtils {
     }
 
     /**
+     * The moment of true **sunset** (zenith [SUNRISE_ZENITH]) on [date] at ([lat], [lon]), or null
+     * when the sun neither rises nor sets that day (polar day/night).
+     *
+     * Mirror of [sunriseInstant]. At high latitudes near summer solstice where solar sunset wraps
+     * past solar midnight, advances by 24 h so the returned instant always follows [sunriseInstant].
+     */
+    fun sunsetInstant(date: LocalDate, lat: Double, lon: Double): Instant? {
+        val utcHours = sunEventUtcHours(date.dayOfYear, lat, lon, SUNRISE_ZENITH, isSunrise = false) ?: return null
+        val instant = date.atStartOfDay(ZoneOffset.UTC).toInstant().plusMillis((utcHours * 3_600_000).roundToLong())
+        val sunrise = sunriseInstant(date, lat, lon) ?: return instant
+        return if (!instant.isAfter(sunrise)) instant.plusSeconds(86_400L) else instant
+    }
+
+    /**
      * Simple approximation of the sunrise/sunset hour using civil twilight zenith (96°).
      *
      * @return the hour of the day (0.0 to 24.0). Returns 0.0 if the sun never rises

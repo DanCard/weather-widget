@@ -4,6 +4,8 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.DaySourceComparison
 import com.weatherwidget.shared.util.DailyRainLabels
 import com.weatherwidget.shared.util.TempUtils
+import java.time.LocalDate
+import java.time.ZoneId
 import java.util.Locale
 
 /**
@@ -71,20 +73,35 @@ object TemperatureAccuracyTable {
     /** Compact column header for the within-limit column ("≤3°" in °F, "≤1.7°" in °C). */
     fun withinLimitHeader(useCelsius: Boolean): String = "≤${withinLimitDeg(useCelsius)}"
 
-    /** Localized (highCutoff, lowCutoff) clock strings for the legend ("9am", "1am" or locale's 24h short time). */
+    /**
+     * Localized (highCutoff, lowCutoff) clock strings for the legend and Today warning banner
+     * (e.g. "9:02am", "2:19am" or fallback "10am", "2am", or the locale's 24h short time).
+     */
     fun cutoffTimeLabels(
         use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
         locale: Locale = Locale.getDefault(),
+        date: LocalDate = LocalDate.now(),
+        lat: Double? = null,
+        lon: Double? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): Pair<String, String> =
-        DailyRainLabels.formatPeakHour(AccuracyBreakdown.HIGH_CUTOFF.hour, use24HourClock, locale) to
-            DailyRainLabels.formatPeakHour(AccuracyBreakdown.LOW_CUTOFF.hour, use24HourClock, locale)
+        DailyRainLabels.formatClockTime(AccuracyBreakdown.highCutoffLocalTime(date, zone, lat, lon), use24HourClock, locale) to
+            DailyRainLabels.formatClockTime(AccuracyBreakdown.lowCutoffLocalTime(date, zone, lat, lon), use24HourClock, locale)
 
-    /** One hour after [AccuracyBreakdown.HIGH_CUTOFF] for the legend example ("10am" / "10:00"). */
+    /** One hour after [AccuracyBreakdown.highCutoffLocalTime] for the legend example (e.g. "10:02am" / "11am"). */
     fun afterHighCutoffLabel(
         use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
         locale: Locale = Locale.getDefault(),
+        date: LocalDate = LocalDate.now(),
+        lat: Double? = null,
+        lon: Double? = null,
+        zone: ZoneId = ZoneId.systemDefault(),
     ): String =
-        DailyRainLabels.formatPeakHour(AccuracyBreakdown.HIGH_CUTOFF.hour + 1, use24HourClock, locale)
+        DailyRainLabels.formatClockTime(
+            AccuracyBreakdown.highCutoffLocalTime(date, zone, lat, lon).plusHours(1),
+            use24HourClock,
+            locale,
+        )
 
     /** Formats one [Row] into display [Cells]. */
     fun cells(row: Row, useCelsius: Boolean): Cells {

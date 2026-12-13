@@ -22,7 +22,7 @@ class DesktopTemperatureAccuracyTableTest {
     val rule = createComposeRule()
 
     @Test
-    fun `renders temperature accuracy table with High and Low groups and 6h-prior legend`() {
+    fun `renders temperature accuracy table with High and Low groups and 5h-prior legend`() {
         val rows = listOf(
             TemperatureAccuracyTable.Row(
                 WeatherSource.NWS,
@@ -68,8 +68,44 @@ class DesktopTemperatureAccuracyTableTest {
         rule.onNodeWithTag("temp_accuracy_legend")
             .assertIsDisplayed()
             .assertTextContains("Cutoff", substring = true)
-            .assertTextContains("9am for high, 1am for low", substring = true)
-            .assertTextContains("10am change to today's high is ignored", substring = true)
+            .assertTextContains("5 h before typical extremes", substring = true)
+            .assertTextContains("10am for high, 2am for low", substring = true)
+            .assertTextContains("11am change to today's high is ignored", substring = true)
+    }
+
+    @Test
+    fun `renders solar cutoff labels in legend when location coordinates are provided`() {
+        val rows = listOf(
+            TemperatureAccuracyTable.Row(
+                WeatherSource.NWS,
+                AccuracyPure.AccuracyStatistics(
+                    source = WeatherSource.NWS.displayName,
+                    avgHighError = 1.8, avgLowError = 1.7, highBias = -0.4, lowBias = 0.3,
+                    avgError = 1.75, maxError = 3.0, percentWithin3Degrees = 75.0,
+                    accuracyScore = 4.6, totalForecasts = 28, periodDays = 30,
+                ),
+            ),
+        )
+        val dec = java.time.LocalDate.of(2026, 12, 13)
+        val (expHigh, expLow) = TemperatureAccuracyTable.cutoffTimeLabels(
+            use24HourClock = false, date = dec, lat = 37.417, lon = -122.089,
+        )
+        rule.setContent {
+            MaterialTheme(colorScheme = WeatherDarkColorScheme, typography = WeatherTypography) {
+                TemperatureAccuracyTableView(
+                    rows = rows,
+                    viewedSource = WeatherSource.NWS,
+                    useCelsius = false,
+                    use24HourClock = false,
+                    lat = 37.417,
+                    lon = -122.089,
+                    date = dec,
+                )
+            }
+        }
+        rule.onNodeWithTag("temp_accuracy_legend")
+            .assertIsDisplayed()
+            .assertTextContains("5 h before typical extremes ($expHigh for high, $expLow for low)", substring = true)
     }
 
     @Test
@@ -100,7 +136,7 @@ class DesktopTemperatureAccuracyTableTest {
         rule.onNodeWithTag("today_cutoff_warning")
             .assertIsDisplayed()
             .assertTextContains("Today bar", substring = true)
-            .assertTextContains("9am high / 1am low", substring = true)
+            .assertTextContains("10am high / 2am low", substring = true)
     }
 
     @Test

@@ -530,7 +530,7 @@
     <string name="accuracy_table_col_err">±Błąd</string>
     <string name="accuracy_table_col_days">Dni</string>
     <string name="accuracy_legend_lead_label">Granica</string>
-    <string name="accuracy_legend_lead_note">prognozy są odcinane 6 godz. przed typowymi ekstremami (%1$s dla maks., %2$s dla min.), więc zmiana dzisiejszego maksimum o %3$s jest pomijana</string>
+    <string name="accuracy_legend_lead_note">prognozy są odcinane 5 godz. przed typowymi ekstremami (%1$s dla maks., %2$s dla min.), więc zmiana dzisiejszego maksimum o %3$s jest pomijana</string>
     <string name="accuracy_legend_err_note">średni błąd bezwzględny, ostatnie 30 dni</string>
     <string name="accuracy_legend_bias_note">średnia prognoza minus pomiar (+ = cieplej, − = chłodniej)</string>
     <string name="accuracy_legend_within_note">%% dni z maks. i min. w granicach ±%1$s</string>

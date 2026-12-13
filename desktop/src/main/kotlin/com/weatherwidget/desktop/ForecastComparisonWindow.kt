@@ -312,6 +312,8 @@ internal fun ForecastComparisonContent(
                 d == null -> Text("No data.", color = ObsStyle.textSecondary)
                 else -> Content(
                     d, graphMode, source, config.settings.useCelsius, config.settings.headerRainLookaheadHours, config.settings.cloudCoverHour, targetDate, sourceCompareSort,
+                    lat = config.lat,
+                    lon = config.lon,
                     enabledSourceIds = config.settings.visibleSources,
                     onToggleMode = {
                         graphMode = if (graphMode == GraphMode.EVOLUTION) GraphMode.ERROR else GraphMode.EVOLUTION
@@ -408,6 +410,8 @@ private fun Content(
     cloudCoverHour: Int,
     targetDate: LocalDate,
     sourceCompareSort: DaySourceComparison.Sort,
+    lat: Double? = null,
+    lon: Double? = null,
     enabledSourceIds: List<String>,
     onToggleMode: () -> Unit,
     onSortTap: (DaySourceComparison.SortColumn) -> Unit,
@@ -445,7 +449,7 @@ private fun Content(
         Spacer(Modifier.height(12.dp))
     }
 
-    TodayCutoffWarningBanner(targetDate = targetDate)
+    TodayCutoffWarningBanner(targetDate = targetDate, lat = lat, lon = lon)
 
     // Legend + past-day Evolution/Error toggle right above the graphs they control (mirrors Android's summary_card).
     Row(
@@ -531,6 +535,8 @@ private fun Content(
         rows = d.temperatureAccuracyRows,
         viewedSource = source,
         useCelsius = useCelsius,
+        lat = lat,
+        lon = lon,
     )
     d.rainReport?.let { rain ->
         Spacer(Modifier.height(10.dp))
@@ -616,9 +622,16 @@ internal fun TodayCutoffWarningBanner(
     targetDate: LocalDate,
     today: LocalDate = LocalDate.now(),
     use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+    lat: Double? = null,
+    lon: Double? = null,
 ) {
     if (!ForecastComparisonViewLogic.shouldShowTodayCutoffWarning(targetDate, today)) return
-    val (highCutoffLabel, lowCutoffLabel) = com.weatherwidget.shared.stats.TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock)
+    val (highCutoffLabel, lowCutoffLabel) = com.weatherwidget.shared.stats.TemperatureAccuracyTable.cutoffTimeLabels(
+        use24HourClock = use24HourClock,
+        date = targetDate,
+        lat = lat,
+        lon = lon,
+    )
     DataCard(Modifier.fillMaxWidth()) {
         Text(
             "Forecast temperatures may not match the Today bar because updates near the typical extreme hours (after $highCutoffLabel high / $lowCutoffLabel low) are ignored.",
@@ -961,9 +974,9 @@ private suspend fun loadComparison(
         epochMs = { it.dateTime },
         temperature = { it.temperature },
     )
-    // Hindcasts (fetched after the extreme was reached) are not forecasts: dropped per side.
-    // Today's extreme times are only the running max/min, so today uses the fixed cutoffs — except
-    // a settled extreme, whose time is final.
+    // Drop temperature points fetched after the solar 5-hour-prior cutoffs (70% daylight − 5 h
+    // high / sunrise − 5 h low) — or after the extreme was reached if earlier (today's high only
+    // trims on highReachedAt once settled at 5pm; ForecastComparisonViewLogic.locationActuals).
     val points = ForecastEvolutionCutoff.points(
         rows = rows.map {
             ForecastEvolutionCutoff.Row(
@@ -985,6 +998,8 @@ private suspend fun loadComparison(
         targetDate = targetDate,
         highReachedAt = locationActuals.highReachedAt,
         lowReachedAt = locationActuals.lowReachedAt,
+        lat = lat,
+        lon = lon,
     )
     // `points` is already filtered to the single selected source (line above) and drawn as one
     // forecast series in one color.

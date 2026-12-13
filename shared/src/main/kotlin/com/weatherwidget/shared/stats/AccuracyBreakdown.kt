@@ -4,9 +4,12 @@ import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.util.PriorDayForecast
 import com.weatherwidget.shared.util.TempUtils
+import com.weatherwidget.util.SunPositionUtils
+import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
+import kotlin.math.roundToLong
 
 /**
  * Shared per-day forecast-accuracy breakdown loop.
@@ -18,11 +21,15 @@ import java.time.ZoneId
  * existing shared primitives ([ActualsBaselineResolver], [resolveBaselineTemps], [AccuracyPure]).
  *
  * Each day's forecast high and low are picked independently from snapshots captured at least
- * [LEAD_TIME_HOURS] (6 h) before the typical extreme times on the target day:
- * - **high:** newest valid forecast fetched at or before [HIGH_CUTOFF] (09:00 local, 6 h before 15:00).
- * - **low:** newest valid forecast fetched at or before [LOW_CUTOFF] (01:00 local, 6 h before 07:00).
+ * [LEAD_TIME_HOURS] (5 h) before the solar typical extreme times on the target day:
+ * - **high:** newest valid forecast fetched at or before 5 h before the solar afternoon peak
+ *   (`sunrise + 0.70 × (sunset − sunrise)`, [HIGH_DAYLIGHT_FRACTION]; fallback [HIGH_CUTOFF] = 10:00
+ *   local when coordinates are absent or polar).
+ * - **low:** newest valid forecast fetched at or before 5 h before local `sunrise` (fallback
+ *   [LOW_CUTOFF] = 02:00 local when coordinates are absent or polar).
  *
- * See `plans/261208-temperature-accuracy-table-and-6h-prior.md`.
+ * See `plans/261208-temperature-accuracy-table-and-6h-prior.md` and
+ * `plans/261213-solar-5h-prior-cutoffs-and-audit.md`.
  */
 object AccuracyBreakdown {
 
@@ -30,20 +37,23 @@ object AccuracyBreakdown {
     private const val MS_IN_AN_HOUR = 3_600_000L
 
     /** Minimum lead time before the typical extreme times. */
-    const val LEAD_TIME_HOURS = 6L
+    const val LEAD_TIME_HOURS = 5L
 
-    /** Typical local time of the daily high (3:00 PM) and its 6-hour-prior cutoff (9:00 AM). */
+    /** Fraction of daylight (`sunrise` → `sunset`) used as the typical afternoon high time. */
+    const val HIGH_DAYLIGHT_FRACTION = 0.70
+
+    /** Fallback typical local time of the daily high (3:00 PM) and its 5-hour-prior cutoff (10:00 AM). */
     val TYPICAL_HIGH_TIME: LocalTime = LocalTime.of(15, 0)
     val HIGH_CUTOFF: LocalTime = TYPICAL_HIGH_TIME.minusHours(LEAD_TIME_HOURS)
 
-    /** Typical local time of the daily low (7:00 AM) and its 6-hour-prior cutoff (1:00 AM). */
+    /** Fallback typical local time of the daily low (7:00 AM) and its 5-hour-prior cutoff (2:00 AM). */
     val TYPICAL_LOW_TIME: LocalTime = LocalTime.of(7, 0)
     val LOW_CUTOFF: LocalTime = TYPICAL_LOW_TIME.minusHours(LEAD_TIME_HOURS)
 
     /**
      * Maximum age before the cutoff (by `lastConfirmedAt`, clamped at the cutoff) for a forecast to
      * qualify. Matches [PriorDayForecast.MAX_PICK_AGE_HOURS] so a multi-day offline gap does not
-     * score a week-old forecast as a 6-hour-prior prediction.
+     * score a week-old forecast as a 5-hour-prior prediction.
      */
     const val MAX_PICK_AGE_HOURS = PriorDayForecast.MAX_PICK_AGE_HOURS
 
@@ -58,11 +68,72 @@ object AccuracyBreakdown {
         val isClimateNormal: Boolean = false,
     )
 
-    fun highCutoffMs(targetDate: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long =
-        targetDate.atTime(HIGH_CUTOFF).atZone(zone).toInstant().toEpochMilli()
+    private fun hasValidCoords(lat: Double?, lon: Double?): Boolean =
+        lat != null && lon != null &&
+            lat.isFinite() && lon.isFinite() &&
+            lat in -90.0..90.0 && lon in -180.0..180.0
 
-    fun lowCutoffMs(targetDate: LocalDate, zone: ZoneId = ZoneId.systemDefault()): Long =
-        targetDate.atTime(LOW_CUTOFF).atZone(zone).toInstant().toEpochMilli()
+    /** Solar typical daily low instant (`sunrise`) for [targetDate] at ([lat], [lon]); null if unavailable/polar. */
+    fun typicalLowInstant(targetDate: LocalDate, lat: Double?, lon: Double?): Instant? {
+        if (!hasValidCoords(lat, lon)) return null
+        return SunPositionUtils.sunriseInstant(targetDate, lat!!, lon!!)
+    }
+
+    /**
+     * Solar typical daily high instant (`sunrise + 0.70 × daylight`) for [targetDate] at ([lat], [lon]);
+     * null if coordinates are unavailable or polar day/night prevents sunrise/sunset.
+     */
+    fun typicalHighInstant(targetDate: LocalDate, lat: Double?, lon: Double?): Instant? {
+        if (!hasValidCoords(lat, lon)) return null
+        val sunrise = SunPositionUtils.sunriseInstant(targetDate, lat!!, lon!!) ?: return null
+        val sunset = SunPositionUtils.sunsetInstant(targetDate, lat, lon) ?: return null
+        val daylightMs = sunset.toEpochMilli() - sunrise.toEpochMilli()
+        if (daylightMs <= 0L || daylightMs >= MS_IN_A_DAY) return null
+        return sunrise.plusMillis((daylightMs * HIGH_DAYLIGHT_FRACTION).roundToLong())
+    }
+
+    fun highCutoffMs(
+        targetDate: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        lat: Double? = null,
+        lon: Double? = null,
+    ): Long {
+        val typical = typicalHighInstant(targetDate, lat, lon)
+        return typical?.minusSeconds(LEAD_TIME_HOURS * 3_600L)?.toEpochMilli()
+            ?: targetDate.atTime(HIGH_CUTOFF).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    fun lowCutoffMs(
+        targetDate: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        lat: Double? = null,
+        lon: Double? = null,
+    ): Long {
+        val typical = typicalLowInstant(targetDate, lat, lon)
+        return typical?.minusSeconds(LEAD_TIME_HOURS * 3_600L)?.toEpochMilli()
+            ?: targetDate.atTime(LOW_CUTOFF).atZone(zone).toInstant().toEpochMilli()
+    }
+
+    /** Local clock time of [highCutoffMs] for [targetDate] at ([lat], [lon]), rounded to whole minutes. */
+    fun highCutoffLocalTime(
+        targetDate: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        lat: Double? = null,
+        lon: Double? = null,
+    ): LocalTime = roundedLocalTime(highCutoffMs(targetDate, zone, lat, lon), zone)
+
+    /** Local clock time of [lowCutoffMs] for [targetDate] at ([lat], [lon]), rounded to whole minutes. */
+    fun lowCutoffLocalTime(
+        targetDate: LocalDate,
+        zone: ZoneId = ZoneId.systemDefault(),
+        lat: Double? = null,
+        lon: Double? = null,
+    ): LocalTime = roundedLocalTime(lowCutoffMs(targetDate, zone, lat, lon), zone)
+
+    private fun roundedLocalTime(epochMs: Long, zone: ZoneId): LocalTime {
+        val roundedMs = ((epochMs + 30_000L) / 60_000L) * 60_000L
+        return Instant.ofEpochMilli(roundedMs).atZone(zone).toLocalTime()
+    }
 
     /**
      * One day's scored result, including which row supplied the "actual" (baseline provenance).
@@ -128,9 +199,9 @@ object AccuracyBreakdown {
                     !it.isClimateNormal &&
                     !(it.highTemp != null && it.lowTemp != null && it.highTemp == it.lowTemp)
             }
-            val forecastHigh = pickBeforeCutoff(dayForecasts, highCutoffMs(targetDate, zone)) { it.highTemp }
+            val forecastHigh = pickBeforeCutoff(dayForecasts, highCutoffMs(targetDate, zone, lat, lon)) { it.highTemp }
                 ?: continue
-            val forecastLow = pickBeforeCutoff(dayForecasts, lowCutoffMs(targetDate, zone)) { it.lowTemp }
+            val forecastLow = pickBeforeCutoff(dayForecasts, lowCutoffMs(targetDate, zone, lat, lon)) { it.lowTemp }
                 ?: continue
 
             val rowsForDate = allExtremes.filter { it.date == targetEpoch }

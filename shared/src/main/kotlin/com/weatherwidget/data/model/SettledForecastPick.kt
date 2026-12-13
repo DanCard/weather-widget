@@ -12,10 +12,13 @@ package com.weatherwidget.data.model
  *      closest thing to a prediction, and it stays put as later fetches arrive;
  *   3. otherwise (only a stale prior) that prior.
  *
- * Today's started hours use `leadMs = 0` (up-to-the-minute until the hour starts), while historical
- * days (`date < today`) use `leadMs = [HISTORICAL_LEAD_MS]` (6 h prior) in [HourlyForecastStitcher]
- * so past hourly graphs do not show late same-day updates (user, 2026-12-10;
- * plans/261210-6h-prior-historical-forecasts.md).
+ * Historical days (`date < today`) and today's completed hours past their typical extreme settle
+ * times (`09:00` for `00:00–08:00`, `17:00` for remaining completed hours) use
+ * `leadMs = [HISTORICAL_LEAD_MS]` (5 h prior) in [HourlyForecastStitcher] so past/settled hourly
+ * graphs do not show late same-day updates; today's active/cheat hours and current clock hour stay
+ * at `leadMs = 0` (`plans/261210-6h-prior-historical-forecasts.md`,
+ * `plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md`,
+ * `plans/261213-solar-5h-prior-cutoffs-and-audit.md`).
  *
  * "Made at" is the provider's issuance time when known (NWS `updateTime`), else the fetch time
  * (plans/261114-nws-issuance-time-prior.md): a 03:10 fetch of a 02:30 issuance is a prior for 3 am.
@@ -26,8 +29,8 @@ package com.weatherwidget.data.model
  */
 object SettledForecastPick {
 
-    /** Lead time required for historical-day hourly forecasts (6 h before each hour). */
-    const val HISTORICAL_LEAD_HOURS = 6L
+    /** Lead time required for historical-day and settled-today hourly forecasts (5 h before each hour). */
+    const val HISTORICAL_LEAD_HOURS = 5L
     const val HISTORICAL_LEAD_MS = HISTORICAL_LEAD_HOURS * 3_600_000L
 
     fun <T> pick(

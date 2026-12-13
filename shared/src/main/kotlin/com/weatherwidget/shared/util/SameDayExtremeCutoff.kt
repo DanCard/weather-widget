@@ -20,7 +20,8 @@ import com.weatherwidget.data.model.HindcastGuard
  *
  * The age limit is what the earlier freezes lacked: the 06:00 low freeze (removed 2026-11-06) held a
  * 53 h-old 57° low against a fresh 46.6° hourly.
- * [LOW_CUTOFF] is also the D−1 anchor for [PriorDayForecast] and the Forecast Comparison trim.
+ * [LOW_CUTOFF] and [HIGH_CUTOFF] are also the D−1 anchors for [PriorDayForecast] (Forecast
+ * Comparison uses the solar 5-hour-prior cutoffs in `AccuracyBreakdown`).
  * See plans/261113-no-hindcasts-unless-prior-missing.md.
  *
  * Wired from the shared daily writer ([DailyForecastWrite]) used by both platforms. Display reads

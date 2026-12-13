@@ -12,7 +12,7 @@ import java.time.ZoneId
 
 /**
  * [DailyHistoryMaintenance.planPriorForecasts] freezes each day's "yesterday's forecast" — low from
- * the newest fetch before 06:00 the previous day, high from the newest before 16:00.
+ * the newest fetch before 07:00 the previous day, high from the newest before 17:00.
  */
 @Category(ShortDuration::class)
 class PriorForecastFreezeTest {

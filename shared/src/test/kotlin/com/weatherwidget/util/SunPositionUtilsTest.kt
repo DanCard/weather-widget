@@ -235,4 +235,46 @@ class SunPositionUtilsTest {
             assertTrue("Hour containing sunset should be a boundary", sunsetInfo.isSunBoundary)
         }
     }
+
+    @Test
+    fun testSunriseAndSunsetInstant_seasonalAndMultiTimezone() {
+        val la = java.time.ZoneId.of("America/Los_Angeles")
+        val mvLat = 37.417
+        val mvLon = -122.089
+
+        val dec = java.time.LocalDate.of(2026, 12, 13)
+        val decSr = SunPositionUtils.sunriseInstant(dec, mvLat, mvLon)!!
+        val decSs = SunPositionUtils.sunsetInstant(dec, mvLat, mvLon)!!
+        assertTrue("Dec sunset after sunrise", decSs.isAfter(decSr))
+        assertEquals(7, decSr.atZone(la).hour)
+        assertEquals(16, decSs.atZone(la).hour)
+
+        val jun = java.time.LocalDate.of(2026, 6, 21)
+        val junSr = SunPositionUtils.sunriseInstant(jun, mvLat, mvLon)!!
+        val junSs = SunPositionUtils.sunsetInstant(jun, mvLat, mvLon)!!
+        assertTrue("Jun sunset after sunrise", junSs.isAfter(junSr))
+        assertEquals(5, junSr.atZone(la).hour)
+        assertEquals(20, junSs.atZone(la).hour)
+
+        // Eastern hemisphere (Tokyo, JST = UTC+9)
+        val tokyo = java.time.ZoneId.of("Asia/Tokyo")
+        val tySr = SunPositionUtils.sunriseInstant(dec, 35.6762, 139.6503)!!
+        val tySs = SunPositionUtils.sunsetInstant(dec, 35.6762, 139.6503)!!
+        assertTrue("Tokyo sunset after sunrise", tySs.isAfter(tySr))
+        assertEquals(6, tySr.atZone(tokyo).hour)
+        assertEquals(16, tySs.atZone(tokyo).hour)
+
+        // Polar day / polar night (Tromsø 69.6°N) return null
+        assertEquals(null, SunPositionUtils.sunriseInstant(jun, 69.6492, 18.9553))
+        assertEquals(null, SunPositionUtils.sunsetInstant(jun, 69.6492, 18.9553))
+        assertEquals(null, SunPositionUtils.sunriseInstant(dec, 69.6492, 18.9553))
+        assertEquals(null, SunPositionUtils.sunsetInstant(dec, 69.6492, 18.9553))
+
+        // High-latitude summer midnight wraparound (Reykjavik 64.15°N, -21.95°W on June 21):
+        // sunset occurs just after midnight UTC — must still be strictly after sunrise (< 24h daylight).
+        val rkSr = SunPositionUtils.sunriseInstant(jun, 64.1466, -21.9426)!!
+        val rkSs = SunPositionUtils.sunsetInstant(jun, 64.1466, -21.9426)!!
+        val daylightHours = (rkSs.toEpochMilli() - rkSr.toEpochMilli()) / 3_600_000.0
+        assertTrue("Reykjavik summer daylight should be ~21h, got $daylightHours", daylightHours in 19.0..23.5)
+    }
 }

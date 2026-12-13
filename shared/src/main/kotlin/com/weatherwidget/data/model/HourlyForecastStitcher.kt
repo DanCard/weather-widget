@@ -12,10 +12,14 @@ import java.time.temporal.ChronoUnit
  * Reduces every fetch's rows in `hourly_forecasts` to one forecast per hour, shared by Android
  * (`GraphDataLoader`) and desktop (`DesktopWeatherDao.getHourlyWithHistory`).
  *
- * Rule across all metrics (temperature, cloud cover, and precipitation probability/amount), every
- * day alike: [SettledForecastPick] — an hour keeps updating until it starts ([nowMs]); then it keeps
- * the last forecast made before it unless that is missing or older than [HindcastGuard], when the
- * first fetch after the start stands in. Rows compete on `fetchedAt` alone, and a null field borrows
+ * Rule across all metrics (temperature, cloud cover, and precipitation probability/amount):
+ * [SettledForecastPick] — an hour keeps updating until it starts ([nowMs]); then it keeps the last
+ * forecast made at or before `hour - leadMs` unless that is missing or older than [HindcastGuard],
+ * when the earliest fetch after the cutoff stands in. Historical days (`date < today`) and today's
+ * completed hours past their typical extreme settle times (`09:00` for `00:00–08:00`, `17:00` for
+ * remaining completed hours) use `leadMs = 5 h` ([SettledForecastPick.HISTORICAL_LEAD_MS]); today's
+ * active/cheat hours, current clock hour, and today's rain stay at `leadMs = 0`. Rows compete on
+ * `fetchedAt` alone, and a null field borrows
  * from the same window, nearest first. Rain chance and amount keep any pre-hour forecast, however
  * old (a hindcast only when none exists), and record their fetch in `precipFetchedAt`.
  * `HistorySnapshotRetention` keeps every row this can read.
@@ -121,10 +125,10 @@ object HourlyForecastStitcher {
         val byTime = groupSameSite(rows.withoutSyntheticSources(), centerLat, centerLon)
         return byTime.keys.sorted().mapNotNull { time ->
             val hourRows = byTime.getValue(time)
-            // Past days always use the 6h-prior historical lead. On today, future hours and the
+            // Past days always use the 5h-prior historical lead. On today, future hours and the
             // current clock hour stay live/pre-hour (keeping cheat forecasts visible during cheat
             // time and keeping NOW / CurrentTemperatureResolver anchored pre-hour), while completed
-            // earlier hours revert to 6h-prior once their typical extreme time passes: morning
+            // earlier hours revert to 5h-prior once their typical extreme time passes: morning
             // hours (00:00..08:00) at 09:00 and remaining completed hours at 17:00 (5 PM),
             // mirroring DailyColumnBuilder. plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md
             val tempLeadMs = when {

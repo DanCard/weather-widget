@@ -121,14 +121,14 @@ class PastDayForecastOverlayTest {
     }
 
     @Test
-    fun `resolve with 6h-prior cutoffs ignores late updates and falls back when stale over 8h`() {
+    fun `resolve with 5h-prior cutoffs ignores late updates and falls back when stale over 8h`() {
         val hour = 3_600_000L
-        val lowCutoff = 24 * hour // 00:00
-        val highCutoff = 33 * hour // 09:00
+        val lowCutoff = 26 * hour // 02:00
+        val highCutoff = 34 * hour // 10:00
         val rows = listOf(
-            HRow(71f, 51f, lowCutoff - 2 * hour), // fresh pre-midnight low
-            HRow(73f, 52f, highCutoff - hour), // fresh pre-09:00 high
-            HRow(78f, 55f, highCutoff + 3 * hour), // late 12:00 cheating update
+            HRow(71f, 51f, lowCutoff - 2 * hour), // fresh pre-low-cutoff
+            HRow(73f, 52f, highCutoff - hour), // fresh pre-high-cutoff
+            HRow(78f, 55f, highCutoff + 3 * hour), // late 13:00 cheating update
         )
         val res = PastDayForecastOverlay.resolve(
             frozenHigh = null,
@@ -140,15 +140,15 @@ class PastDayForecastOverlayTest {
             highCutoffMs = highCutoff,
             lowCutoffMs = lowCutoff,
             highExtremeLimitMs = highCutoff + 7 * hour,
-            lowExtremeLimitMs = lowCutoff + 6 * hour,
+            lowExtremeLimitMs = lowCutoff + 5 * hour,
         )
         assertEquals(real(73f, 51f), res)
 
         // When pre-cutoff prior is > 8 h old, falls back to earliest post-cutoff pre-extreme.
         val staleRows = listOf(
             HRow(69f, 49f, lowCutoff - 10 * hour), // > 8 h stale before both cutoffs
-            HRow(74f, 53f, lowCutoff + 2 * hour), // earliest post-00:00 pre-06:00 low; also <= 09:00 high!
-            HRow(76f, 54f, highCutoff + 2 * hour), // after 09:00
+            HRow(74f, 53f, lowCutoff + 2 * hour), // earliest post-02:00 pre-07:00 low; also <= 10:00 high!
+            HRow(76f, 54f, highCutoff + 2 * hour), // after 10:00
         )
         val staleRes = PastDayForecastOverlay.resolve(
             frozenHigh = null,
@@ -160,7 +160,7 @@ class PastDayForecastOverlayTest {
             highCutoffMs = highCutoff,
             lowCutoffMs = lowCutoff,
             highExtremeLimitMs = highCutoff + 7 * hour,
-            lowExtremeLimitMs = lowCutoff + 6 * hour,
+            lowExtremeLimitMs = lowCutoff + 5 * hour,
         )
         assertEquals(real(74f, 53f), staleRes)
     }

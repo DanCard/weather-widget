@@ -530,7 +530,7 @@
     <string name="accuracy_table_col_err">±誤差</string>
     <string name="accuracy_table_col_days">日数</string>
     <string name="accuracy_legend_lead_label">締切</string>
-    <string name="accuracy_legend_lead_note">通常の極値の6時間前で予報を締め切ります（最高は%1$s、最低は%2$s）。そのため%3$sの当日最高気温の変更は無視されます</string>
+    <string name="accuracy_legend_lead_note">通常の極値の5時間前で予報を締め切ります（最高は%1$s、最低は%2$s）。そのため%3$sの当日最高気温の変更は無視されます</string>
     <string name="accuracy_legend_err_note">平均絶対誤差（過去30日間）</string>
     <string name="accuracy_legend_bias_note">予報と実測の平均差（+ = 高め、− = 低め）</string>
     <string name="accuracy_legend_within_note">最高・最低ともに±%1$s以内の日数の%%</string>

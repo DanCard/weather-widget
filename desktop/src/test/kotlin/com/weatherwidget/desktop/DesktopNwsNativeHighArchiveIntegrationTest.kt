@@ -120,7 +120,7 @@ class DesktopNwsNativeHighArchiveIntegrationTest {
             )
         }
 
-        // 1. Yesterday (Dec 9 at 14:00, before 16:00 prior-day cutoff): NWS predicts Dec 10 MaxT=63, hourly max=61.
+        // 1. Yesterday (Dec 9 at 14:00, before 17:00 prior-day cutoff): NWS predicts Dec 10 MaxT=63, hourly max=61.
         val priorFetchMs = epochMs(dec9, 14, 0)
         ForecastPersistRun(persistHost).persist(
             ForecastPersistRun.Fetch(

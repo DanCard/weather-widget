@@ -101,7 +101,7 @@ object PriorDayForecast {
      * confirmed. A device that fetched nothing for days (emulator 2026-11-27 16:02 → 11-30 07:51) shows
      * its last older forecast, dashed by [isFuturePickStale], rather than nothing (user, 2026-11-30;
      * plans/261130-future-prior-bar-no-max-age.md). [MAX_PICK_AGE_HOURS] guards what is frozen into
-     * history, and this bar is drawn live, never frozen. Today's fixed anchors (06:00 / 16:00 on D−1) are still ahead
+     * history, and this bar is drawn live, never frozen. Today's fixed anchors (07:00 / 17:00 on D−1) are still ahead
      * for days after tomorrow, so the anchor slides with now; at midnight tomorrow becomes today and
      * switches to [select]'s anchors.
      *

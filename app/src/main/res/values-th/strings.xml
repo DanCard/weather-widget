@@ -530,7 +530,7 @@
     <string name="accuracy_table_col_err">±คลาด</string>
     <string name="accuracy_table_col_days">วัน</string>
     <string name="accuracy_legend_lead_label">เวลาตัดรอบ</string>
-    <string name="accuracy_legend_lead_note">ตัดรอบพยากรณ์ล่วงหน้า 6 ชม. ก่อนช่วงสูงสุด/ต่ำสุดปกติ (%1$s สำหรับสูงสุด, %2$s สำหรับต่ำสุด) ดังนั้นการเปลี่ยนอุณหภูมิสูงสุดของวันตอน %3$s จะไม่ถูกนำมาคิด</string>
+    <string name="accuracy_legend_lead_note">ตัดรอบพยากรณ์ล่วงหน้า 5 ชม. ก่อนช่วงสูงสุด/ต่ำสุดปกติ (%1$s สำหรับสูงสุด, %2$s สำหรับต่ำสุด) ดังนั้นการเปลี่ยนอุณหภูมิสูงสุดของวันตอน %3$s จะไม่ถูกนำมาคิด</string>
     <string name="accuracy_legend_err_note">ค่าคลาดเคลื่อนสัมบูรณ์เฉลี่ย 30 วันล่าสุด</string>
     <string name="accuracy_legend_bias_note">ค่าพยากรณ์เฉลี่ยลบค่าจริง (+ = อุ่นกว่า, − = เย็นกว่า)</string>
     <string name="accuracy_legend_within_note">%% ของวันที่ทั้งสูงสุดและต่ำสุดคลาดไม่เกิน ±%1$s</string>

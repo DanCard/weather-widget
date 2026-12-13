@@ -87,7 +87,7 @@ class AccuracyCalculatorIntegrationTest {
     /**
      * Inserts a forecast snapshot. [targetDate] is the day being predicted, [forecastDate] is the
      * day the snapshot was captured. Defaults [fetchedAt] to 18:00 local on [forecastDate] so
-     * D−1 snapshots sit before both the 01:00 low and 09:00 high cutoffs on [targetDate].
+     * D−1 snapshots sit before both the solar 5h-prior low and high cutoffs on [targetDate].
      */
     private suspend fun insertForecastSnapshot(
         targetDate: String,
@@ -220,32 +220,38 @@ class AccuracyCalculatorIntegrationTest {
     }
 
     @Test
-    fun `getDailyAccuracyBreakdown uses 6h-prior cutoffs independently for high and low via Room`() = runTest {
+    fun `getDailyAccuracyBreakdown uses solar 5h-prior cutoffs independently for high and low via Room`() = runTest {
         val target = dateStr(1)
         val prevDay = dateStr(2)
         val zone = java.time.ZoneId.systemDefault()
         val targetLocal = LocalDate.parse(target)
-        val prevLocal = LocalDate.parse(prevDay)
+        val lowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(targetLocal, zone, lat, lon)
+        val highCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(targetLocal, zone, lat, lon)
 
-        // D-1 22:00: valid pre-cutoff low, superseded by D 00:45
+        // Prior evening: valid pre-cutoff low, superseded by exact lowCut
         insertForecastSnapshot(
             target, prevDay, WeatherSource.NWS, highTemp = 63f, lowTemp = 49f,
-            fetchedAt = prevLocal.atTime(22, 0).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = lowCut - 3 * 3_600_000L,
         )
-        // D 00:45: wins low (<= 01:00 on target)
+        // Exact solar low cutoff (sunrise - 5h): wins low
         insertForecastSnapshot(
             target, target, WeatherSource.NWS, highTemp = 64f, lowTemp = 46f,
-            fetchedAt = targetLocal.atTime(0, 45).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = lowCut,
         )
-        // D 08:30: wins high (<= 09:00 on target), ignored for low (> 01:00)
+        // 1 min after low cutoff: ignored for low, valid for high
+        insertForecastSnapshot(
+            target, target, WeatherSource.NWS, highTemp = 66f, lowTemp = 44f,
+            fetchedAt = lowCut + 60_000L,
+        )
+        // Exact solar high cutoff (70% daylight - 5h): wins high, ignored for low
         insertForecastSnapshot(
             target, target, WeatherSource.NWS, highTemp = 68f, lowTemp = 43f,
-            fetchedAt = targetLocal.atTime(8, 30).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = highCut,
         )
-        // D 11:00: hindcast after 09:00 cutoff, ignored for both
+        // 1 min after solar high cutoff: ignored for both
         insertForecastSnapshot(
             target, target, WeatherSource.NWS, highTemp = 75f, lowTemp = 42f,
-            fetchedAt = targetLocal.atTime(11, 0).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = highCut + 60_000L,
         )
         insertExtreme(target, WeatherSource.NWS, computedHighTemp = 70f, computedLowTemp = 48f)
 

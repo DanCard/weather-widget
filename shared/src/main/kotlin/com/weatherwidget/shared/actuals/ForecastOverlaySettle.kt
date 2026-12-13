@@ -11,10 +11,11 @@ import java.time.ZoneId
 
 /**
  * A past day's forecast overlay (the right/yellow bar of the triple bar) is the last forecast
- * fetched at least 6 hours before the typical extreme — matching [AccuracyBreakdown]:
- * - **high:** newest valid forecast fetched at or before **09:00** local (6 h before 15:00), capped
- *   at `computedHighAt` if an early-morning high happened before 09:00;
- * - **low:** newest valid forecast fetched at or before **01:00** local (6 h before 07:00).
+ * fetched at least 5 hours before the solar typical extreme — matching [AccuracyBreakdown]:
+ * - **high:** newest valid forecast fetched at or before 5 h before the solar afternoon peak
+ *   (`sunrise + 0.70 × daylight`; fallback 10:00 local), capped at `computedHighAt` if an
+ *   early-morning high happened earlier;
+ * - **low:** newest valid forecast fetched at or before 5 h before local `sunrise` (fallback 02:00 local).
  *
  * If the newest pre-cutoff forecast is missing or stale (last confirmed more than [MAX_PRIOR_AGE_MS]
  * = 8 h before the cutoff), the **earliest** valid pre-extreme forecast after the cutoff stands in
@@ -23,7 +24,7 @@ import java.time.ZoneId
  * The two values may come from different fetches; that is the rule, not a mixing defect. Today is
  * not settled (today's bar stays up-to-the-minute via [SameDayExtremeCutoff]); the live freeze in
  * [DailyHistoryMaintenance.planSnapshotDisplayedRainChance] keeps it current until midnight.
- * See plans/261210-6h-prior-historical-forecasts.md.
+ * See plans/261210-6h-prior-historical-forecasts.md and plans/261213-solar-5h-prior-cutoffs-and-audit.md.
  */
 object ForecastOverlaySettle {
     /**
@@ -34,7 +35,7 @@ object ForecastOverlaySettle {
     const val EXTREME_REACHED_TOLERANCE_F = 0.5f
 
     /**
-     * Maximum age before the 6 h cutoff (by `lastConfirmedAt`, clamped at the cutoff) before a
+     * Maximum age before the 5 h cutoff (by `lastConfirmedAt`, clamped at the cutoff) before a
      * pre-cutoff forecast is considered stale and yields to the earliest post-cutoff pre-extreme
      * forecast. Matches [HindcastGuard.hourlyMaxPriorAgeMs] (8 h).
      */
@@ -119,12 +120,12 @@ object ForecastOverlaySettle {
         if (candidates.isEmpty()) return null
 
         val date = LocalDate.ofEpochDay(history.date / AccuracyBreakdown.MS_IN_A_DAY)
-        val baseHighCutoff = AccuracyBreakdown.highCutoffMs(date, zone)
+        val baseHighCutoff = AccuracyBreakdown.highCutoffMs(date, zone, history.locationLat, history.locationLon)
         val highCutoff = history.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
         val highExtremeLimit = history.computedHighAt
             ?: SameDayExtremeCutoff.cutoffMs(date, SameDayExtremeCutoff.HIGH_CUTOFF, zone)
 
-        val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone)
+        val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone, history.locationLat, history.locationLon)
         val lowExtremeLimit = history.computedLowAt
             ?: SameDayExtremeCutoff.cutoffMs(date, SameDayExtremeCutoff.LOW_CUTOFF, zone)
 

@@ -641,12 +641,13 @@ a substitute for the runtime receiver.
 
 An hour that has not started shows the newest fetch. A started hour (`SettledForecastPick`, `:shared`)
 uses `cutoffMs = hourMs - leadMs` resolved in `HourlyForecastStitcher`:
-- **Historical days (`date < today`):** `leadMs = 6 h` (`SettledForecastPick.HISTORICAL_LEAD_MS`) for
-  temperature, cloud, and rain (`plans/261210-6h-prior-historical-forecasts.md`).
+- **Historical days (`date < today`):** `leadMs = 5 h` (`SettledForecastPick.HISTORICAL_LEAD_MS`) for
+  temperature, cloud, and rain (`plans/261210-6h-prior-historical-forecasts.md`,
+  `plans/261213-solar-5h-prior-cutoffs-and-audit.md`).
 - **Today (`date == today`):** the current clock hour stays `leadMs = 0` (keeping `NOW` and
   `CurrentTemperatureResolver` anchored pre-hour), and today's rain stays `leadMs = 0` so daily/header
   rain % does not jump mid-day; completed earlier hours keep `leadMs = 0` during cheat time and revert
-  to `leadMs = 6 h` once each typical extreme time passes — morning hours (`00:00–08:00`) at **09:00**
+  to `leadMs = 5 h` once each typical extreme time passes — morning hours (`00:00–08:00`) at **09:00**
   (`TodayLowSettle.ABSOLUTE_CUTOFF_HOUR`) and remaining completed hours at **17:00**
   (`DailyDayValueResolver.isHighSettled`), mirroring `DailyColumnBuilder`
   (`plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md`).

@@ -3,6 +3,7 @@ package com.weatherwidget.data.local.desktop
 import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.shared.actuals.ActualsAggregator
+import com.weatherwidget.shared.stats.AccuracyBreakdown
 import com.weatherwidget.stats.desktop.DesktopAccuracyCalculator
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.After
@@ -127,16 +128,17 @@ class DesktopAccuracyTest {
     }
 
     @Test
-    fun `accuracy ignores days whose only forecasts were fetched after the 6h-prior cutoffs`() {
+    fun `accuracy ignores days whose only forecasts were fetched after the solar 5h-prior cutoffs`() {
         val target = LocalDate.now().minusDays(2)
         val zone = ZoneId.systemDefault()
+        val highCut = AccuracyBreakdown.highCutoffMs(target, zone, lat, lon)
         insertExtreme(target, 75f, 55f)
         insertForecast(
             target = target,
             forecastMade = target,
             high = 70f,
             low = 50f,
-            fetchedAt = target.atTime(10, 0).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = highCut + 60_000L,
         )
 
         val calc = DesktopAccuracyCalculator(dao)
@@ -145,34 +147,36 @@ class DesktopAccuracyTest {
     }
 
     @Test
-    fun `accuracy uses 6h-prior cutoffs independently for high and low via desktop SQLite`() {
+    fun `accuracy uses solar 5h-prior cutoffs independently for high and low via desktop SQLite`() {
         val target = LocalDate.now().minusDays(2)
         val prev = target.minusDays(1)
         val zone = ZoneId.systemDefault()
+        val lowCut = AccuracyBreakdown.lowCutoffMs(target, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(target, zone, lat, lon)
         insertExtreme(target, high = 70f, low = 48f)
-        // D-1 22:00 wins low (<= 00:00)
+        // Before solar low cutoff: wins low
         insertForecast(
             target = target,
             forecastMade = prev,
             high = 64f,
             low = 46f,
-            fetchedAt = prev.atTime(22, 0).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = lowCut - 60_000L,
         )
-        // D 08:30 wins high (<= 09:00), ignored for low (> 00:00)
+        // After solar low cutoff, at solar high cutoff: wins high, ignored for low
         insertForecast(
             target = target,
             forecastMade = target,
             high = 68f,
             low = 43f,
-            fetchedAt = target.atTime(8, 30).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = highCut,
         )
-        // D 11:00 hindcast ignored for both
+        // After solar high cutoff: hindcast ignored for both
         insertForecast(
             target = target,
             forecastMade = target,
             high = 75f,
             low = 42f,
-            fetchedAt = target.atTime(11, 0).atZone(zone).toInstant().toEpochMilli(),
+            fetchedAt = highCut + 60_000L,
         )
 
         val calc = DesktopAccuracyCalculator(dao)

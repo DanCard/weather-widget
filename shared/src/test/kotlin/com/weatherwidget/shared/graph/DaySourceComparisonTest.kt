@@ -774,7 +774,7 @@ class DaySourceComparisonTest {
     }
 
     @Test
-    fun `today uses 6h-prior cutoffs for high and low immediately to match evolution graphs`() {
+    fun `today uses solar 5h-prior cutoffs for high and low immediately to match evolution graphs`() {
         fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
         val row0750 = storedToday(WeatherSource.OPEN_WEATHER_MAP, 54.9f).let {
             val fa = at(today, 7, 50)
@@ -826,8 +826,8 @@ class DaySourceComparisonTest {
                 )
             }
 
-        // Source A (TODAY): pre-9am fetch is >8h old (23:00 yesterday, 10h before 09:00) plus an 11:08 cheat.
-        // Source B (TODAY): only a post-9am cheat fetch (11:08) exists -> High and Low must stay null ("—").
+        // Source A (TODAY): pre-cutoff fetch is >8h old (23:00 yesterday) plus an 11:08 cheat.
+        // Source B (TODAY): only a post-cutoff cheat fetch (11:08) exists -> High and Low must stay null ("—").
         val todayRows = DaySourceComparison.build(
             date = today,
             now = today.atTime(11, 20),

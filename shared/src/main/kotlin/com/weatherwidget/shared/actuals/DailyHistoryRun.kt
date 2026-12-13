@@ -66,9 +66,9 @@ class DailyHistoryRun(
 
     /**
      * After every fetch: the rain-chance freeze ([snapshotDisplayedRainChance]), the forecast-only
-     * row it needs for yesterday, and settling yesterday's forecast overlay to the 6h-prior cutoff
-     * so yesterday flips off today's live forecast right after midnight without waiting for charging
-     * upkeep. Two days, so cheap and idempotent.
+     * row it needs for yesterday, and settling yesterday's forecast overlay to the solar 5h-prior
+     * cutoff so yesterday flips off today's live forecast right after midnight without waiting for
+     * charging upkeep. Two days, so cheap and idempotent.
      */
     suspend fun afterFetch(latitude: Double, longitude: Double, nowMs: Long) {
         ensureForecastOnlyHistoryRows(latitude, longitude, nowMs, lookbackDays = 1)
@@ -137,8 +137,8 @@ class DailyHistoryRun(
         val hourlyEndMs = today.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
         // Pre-hour stitched hourly (historicalLeadMs = 0L): the freeze stays open until 8am the next
         // morning to record the live displayed night rain chance (8pm-8am) and noon cloud, matching
-        // ForecastEvolutionCutoff's rain windows. Applying the past-day 6h-prior hourly-graph lead
-        // after midnight splits one night in half (20:00-23:00 jump back 6h while 00:00-07:00 stay
+        // ForecastEvolutionCutoff's rain windows. Applying the past-day 5h-prior hourly-graph lead
+        // after midnight splits one night in half (20:00-23:00 jump back 5h while 00:00-07:00 stay
         // pre-hour) and reverts frozen chances (Fold-4 NWS 7%->15%, desktop Google 20%->25%, 2026-12-11).
         val history = dailyRows.map { it.source }.distinct().flatMap { source ->
             host.hourlyHistory(hourlyStartMs, hourlyEndMs, latitude, longitude, source)
@@ -167,8 +167,8 @@ class DailyHistoryRun(
     }
 
     /**
-     * Settles each past day's forecast overlay to the 6-hour-prior forecast (with 8 h staleness
-     * fallback, [ForecastOverlaySettle]), and freezes each day's "yesterday's forecast" —
+     * Settles each past day's forecast overlay to the solar 5-hour-prior forecast (with 8 h
+     * staleness fallback, [ForecastOverlaySettle]), and freezes each day's "yesterday's forecast" —
      * field-limited writes, so a concurrent blend write is never clobbered.
      */
     suspend fun settlePastForecastOverlays(

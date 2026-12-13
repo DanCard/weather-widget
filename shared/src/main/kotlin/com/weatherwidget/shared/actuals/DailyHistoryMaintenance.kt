@@ -284,9 +284,9 @@ object DailyHistoryMaintenance {
     data class SettlePlan(val rows: List<DailyHistory>, val logs: List<String>)
 
     /**
-     * Settles every past row's forecast overlay to the 6-hour-prior forecast (with 8 h staleness
-     * fallback, [ForecastOverlaySettle]). Idempotent; runs for yesterday in `afterFetch` and across
-     * the 31-day window during charging upkeep.
+     * Settles every past row's forecast overlay to the solar 5-hour-prior forecast (with 8 h
+     * staleness fallback, [ForecastOverlaySettle]). Idempotent; runs for yesterday in `afterFetch`
+     * and across the 31-day window during charging upkeep.
      */
     fun planSettledForecastOverlays(
         forecastRows: List<ForecastHistoryRow>,

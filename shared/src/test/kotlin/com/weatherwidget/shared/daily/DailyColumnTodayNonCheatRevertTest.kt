@@ -14,10 +14,11 @@ import java.time.ZoneId
 
 /**
  * Today's forecast (right/yellow) bar keeps live up-to-the-minute values while each extreme is
- * ahead, then reverts per side to the non-cheating 6h-prior forecast (with 8 h staleness fallback)
- * once today's low settles (`TodayLowSettle` / 09:00) and once today's high settles at 17:00
- * (`DailyDayValueResolver.isHighSettled`).
- * See plans/261210-today-column-revert-to-non-cheat-after-extremes.md.
+ * ahead, then reverts per side to the non-cheating solar 5h-prior forecast (with 8 h staleness
+ * fallback) once today's low settles (`TodayLowSettle` / 09:00) and once today's high settles at
+ * 17:00 (`DailyDayValueResolver.isHighSettled`).
+ * See plans/261210-today-column-revert-to-non-cheat-after-extremes.md and
+ * plans/261213-solar-5h-prior-cutoffs-and-audit.md.
  */
 @Category(ShortDuration::class)
 class DailyColumnTodayNonCheatRevertTest {
@@ -71,11 +72,11 @@ class DailyColumnTodayNonCheatRevertTest {
     )
 
     private val typicalSnapshots = listOf(
-        // Fresh 6h-prior low (D-1 22:00, 2 h before 00:00 cutoff)
+        // Fresh 5h-prior low (D-1 22:00, well before Dec solar low cutoff ~02:18)
         snap(at(today.minusDays(1), 22, 0), high = 55.0f, low = 40.4f),
         // Early-morning cheating low update (04:30)
         snap(at(today, 4, 30), high = 55.5f, low = 39.9f),
-        // Fresh 6h-prior high (08:30, 30 min before 09:00 cutoff)
+        // Fresh 5h-prior high (08:30, before Dec solar high cutoff ~09:02)
         snap(at(today, 8, 30), high = 56.0f, low = 39.9f),
         // Midday cheating high update (12:30)
         snap(at(today, 12, 30), high = 58.2f, low = 39.9f),
@@ -113,29 +114,29 @@ class DailyColumnTodayNonCheatRevertTest {
     }
 
     @Test
-    fun `after low settles and before 5pm today reverts low to 6h-prior while keeping live high`() {
+    fun `after low settles and before 5pm today reverts low to 5h-prior while keeping live high`() {
         val col = buildAt(now = today.atTime(12, 45))
         assertEquals(true, col.lowSettled)
         assertEquals("live high before 5pm", 58.2f, col.forecastHigh)
-        assertEquals("non-cheat 6h-prior low after low settles", 40.4f, col.forecastLow)
+        assertEquals("non-cheat 5h-prior low after low settles", 40.4f, col.forecastLow)
     }
 
     @Test
-    fun `at and after 5pm today reverts both high and low to 6h-prior non-cheat`() {
+    fun `at and after 5pm today reverts both high and low to 5h-prior non-cheat`() {
         val col = buildAt(now = today.atTime(17, 0))
-        assertEquals("non-cheat 6h-prior high at 5pm", 56.0f, col.forecastHigh)
-        assertEquals("non-cheat 6h-prior low at 5pm", 40.4f, col.forecastLow)
+        assertEquals("non-cheat 5h-prior high at 5pm", 56.0f, col.forecastHigh)
+        assertEquals("non-cheat 5h-prior low at 5pm", 40.4f, col.forecastLow)
     }
 
     @Test
     fun `stale pre-cutoff prior over 8h old falls back to earliest pre-extreme post-cutoff fetch`() {
         val staleSnapshots = listOf(
-            // 10 h before 00:00 low cutoff and 19 h before 09:00 high cutoff -> stale (> 8 h)
+            // > 8 h before both solar 5h-prior cutoffs -> stale
             snap(at(today.minusDays(1), 14, 0), high = 54.0f, low = 42.0f),
-            // Earliest post-00:00 pre-06:00 low (02:30)
+            // Earliest post-low-cutoff pre-07:00 low (02:30)
             snap(at(today, 2, 30), high = null, low = 40.8f),
             snap(at(today, 4, 45), high = null, low = 39.5f),
-            // Earliest post-09:00 pre-16:00 high (10:15)
+            // Earliest post-high-cutoff pre-17:00 high (10:15)
             snap(at(today, 10, 15), high = 56.8f, low = null),
             snap(at(today, 13, 30), high = 59.0f, low = null),
         )

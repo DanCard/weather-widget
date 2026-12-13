@@ -116,25 +116,25 @@ class HistorySnapshotRetentionTest {
         println("T=${hours}h: 300 seeds identical after prune")
     }
 
-    /** Desktop DB, NWS 2026-10-25 12:00: last pre-noon fetch 11:44, newest 12:01, plus 6h-prior (06:00) and intermediate. */
+    /** Desktop DB, NWS 2026-10-25 12:00: last pre-noon fetch 11:44, newest 12:01, plus 5h-prior (07:00) and intermediate. */
     @Test
-    fun `the newest pre-hour and 6h-prior snapshots survive behind a post-hour hindcast while intermediate drops`() {
+    fun `the newest pre-hour and 5h-prior snapshots survive behind a post-hour hindcast while intermediate drops`() {
         val noon = t0 + 4 * hourMs
         val minute = 60_000L
-        val sixHourPrior = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon - 6 * hourMs, noon - 6 * hourMs)
-        val firstAfterSix = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon - 4 * hourMs, noon - 4 * hourMs)
+        val fiveHourPrior = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon - 5 * hourMs, noon - 5 * hourMs)
+        val firstAfterFive = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon - 4 * hourMs, noon - 4 * hourMs)
         val middle = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon - 2 * hourMs, noon - 2 * hourMs)
         val preNoon = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon - 16 * minute, noon - 16 * minute)
         val hindcast = HistorySnapshotRetention.Row("NWS", noon, 52.2334, 20.9703, noon + minute, noon + minute)
 
         val keep = HistorySnapshotRetention.keptKeys(
-            listOf(sixHourPrior, firstAfterSix, middle, preNoon, hindcast),
+            listOf(fiveHourPrior, firstAfterFive, middle, preNoon, hindcast),
             zone,
             nowMs = noon + hourMs,
         )
 
-        assertTrue(sixHourPrior.key in keep)
-        assertTrue(firstAfterSix.key in keep)
+        assertTrue(fiveHourPrior.key in keep)
+        assertTrue(firstAfterFive.key in keep)
         assertTrue(preNoon.key in keep)
         assertTrue(middle.key !in keep)
     }
