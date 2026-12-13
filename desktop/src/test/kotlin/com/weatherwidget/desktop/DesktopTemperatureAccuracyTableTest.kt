@@ -68,7 +68,7 @@ class DesktopTemperatureAccuracyTableTest {
         rule.onNodeWithTag("temp_accuracy_legend")
             .assertIsDisplayed()
             .assertTextContains("Cutoff", substring = true)
-            .assertTextContains("9am for high, 12am for low", substring = true)
+            .assertTextContains("9am for high, 1am for low", substring = true)
             .assertTextContains("10am change to today's high is ignored", substring = true)
     }
 
@@ -100,7 +100,7 @@ class DesktopTemperatureAccuracyTableTest {
         rule.onNodeWithTag("today_cutoff_warning")
             .assertIsDisplayed()
             .assertTextContains("Today bar", substring = true)
-            .assertTextContains("9am high / 12am low", substring = true)
+            .assertTextContains("9am high / 1am low", substring = true)
     }
 
     @Test

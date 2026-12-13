@@ -310,7 +310,7 @@ object DailyHistoryMaintenance {
 
     /**
      * Freezes each row's "yesterday's forecast" ([PriorDayForecast]: the low from the newest fetch
-     * before 06:00 the previous day, the high from the newest before 16:00) into
+     * before 07:00 the previous day, the high from the newest before 17:00) into
      * `priorForecastHighTemp/LowTemp` — the left bar of a past day's triple bar. Both anchors are
      * already past for any day up to and including today, so today's row is frozen too.
      *

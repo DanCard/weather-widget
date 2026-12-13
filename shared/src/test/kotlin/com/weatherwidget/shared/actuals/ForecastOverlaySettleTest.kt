@@ -11,7 +11,7 @@ import java.time.ZoneId
 
 /**
  * A past day's forecast overlay (the right/yellow bar) settles to the 6-hour-prior forecast
- * (high <= 09:00 local, low <= 00:00 local), unless the newest pre-cutoff fetch is stale (> 8 h
+ * (high <= 09:00 local, low <= 01:00 local), unless the newest pre-cutoff fetch is stale (> 8 h
  * before the cutoff), in which case the earliest pre-extreme post-cutoff fetch stands in.
  * See plans/261210-6h-prior-historical-forecasts.md.
  */
@@ -69,18 +69,20 @@ class ForecastOverlaySettleTest {
     )
 
     @Test
-    fun `oct 3 settles to the 6h-prior fetch (09_00 high, 00_00 low), ignoring later cheating updates`() {
+    fun `oct 3 settles to the 6h-prior fetch (09_00 high, 01_00 low), ignoring later cheating updates`() {
         val settled = ForecastOverlaySettle.settle(history(), oct3, todayMs, zone)!!
         assertEquals(90.3f, settled.row.forecastHighTemp) // 06:21, newest <= 09:00
-        assertEquals(59.5f, settled.row.forecastLowTemp) // D-1 20:30, newest <= 00:00
+        assertEquals(59.5f, settled.row.forecastLowTemp) // D-1 20:30, newest <= 01:00
         assertEquals(at(6, 21), settled.highFetchedAt)
         assertEquals(at(20, 30, plusDays = -1), settled.lowFetchedAt)
     }
 
     @Test
-    fun `a fetch at the exact 09_00 high and 00_00 low cutoff still counts`() {
+    fun `a fetch at the exact 09_00 high and 01_00 low cutoff still counts`() {
         val rows = listOf(
-            fc(at(0, 0), 88.5f, 57.5f),
+            fc(at(0, 0), 88.0f, 57.0f),
+            fc(at(1, 0), 88.5f, 57.5f),
+            fc(at(1, 1), 89.0f, 58.0f),
             fc(at(9, 0), 90.1f, 58.5f),
             fc(at(9, 1), 91.9f, 59.9f),
         )
@@ -92,7 +94,7 @@ class ForecastOverlaySettleTest {
     @Test
     fun `stale pre-cutoff prior (over 8 h old) falls back to earliest post-cutoff pre-extreme fetch`() {
         // Pre-cutoff fetches are > 8 h before their cutoffs:
-        // - Low cutoff 00:00: D-1 14:00 is 10 h old (> 8 h) -> earliest after 00:00 before 05:15 is 02:30 (58.2)
+        // - Low cutoff 01:00: D-1 14:00 is 11 h old (> 8 h) -> earliest after 01:00 before 05:15 is 02:30 (58.2)
         // - High cutoff 09:00: D-1 23:00 is 10 h old (> 8 h) -> earliest after 09:00 before 16:15 is 10:15 (87.4)
         val rows = listOf(
             fc(at(14, 0, plusDays = -1), 85f, 61f),

@@ -17,8 +17,8 @@ package com.weatherwidget.data.remote
  * all three 3-hour UTC alignments a zone can have:
  * - tail-cut future days (`minHour` = 0/1/2) cover the morning low once `maxHour >= 5` (`05/06/07`);
  * - head-cut today covers the morning low only while `minHour <= 6` (`00/03/06`, `01/04`, `02/05`),
- *   aligning with `SameDayExtremeCutoff.LOW_CUTOFF` (06:00) so no post-06:00 fetch in any timezone
- *   (including PST/EST `06:00–06:59`, whose first slot is `07:00`) can pass as `FULL`;
+ *   so no post-06:00 fetch in any timezone (including PST/EST `06:00–06:59`, whose first slot is
+ *   `07:00`) can pass as `FULL`;
  * - the afternoon high falls in the `15/16/17` slot (`minHour <= 17 && maxHour >= 15`).
  * See `plans/261124-partial-high-days-shared-row-choice-claude.md` and
  * `plans/261207-owm-today-partial-coverage.md`.
@@ -43,9 +43,9 @@ object OwmDailyCoverage {
 
     /**
      * Last local `minHour` that still covers the morning low (04/05/06 across the three 3 h
-     * alignments, matching `SameDayExtremeCutoff.LOW_CUTOFF` = 06:00). In `01/04/07` zones
-     * (PST/EST), a `04:01–06:59` fetch has already lost `04:00` and starts at `07:00`, so it is
-     * `HIGH_ONLY` rather than overwriting the overnight low with a single post-06:00 slot.
+     * alignments). In `01/04/07` zones (PST/EST), a `04:01–06:59` fetch has already lost `04:00`
+     * and starts at `07:00`, so it is `HIGH_ONLY` rather than overwriting the overnight low with a
+     * single post-06:00 slot.
      */
     const val LOW_COVERED_UNTIL_HOUR = 6
 

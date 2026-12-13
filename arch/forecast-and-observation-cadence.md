@@ -455,10 +455,9 @@ One shared rule per step, both platforms (`plans/261124-partial-high-days-shared
   `temp_min` (when `temp_kf > 0`); `OpenWeatherMapApi` strips positive `temp_kf` inflation by using
   `minOf(temp, temp_min)` whenever `temp_kf > 0`, preventing +2–9°F spikes on near-term cooling and
   overnight slots. Every date (including today) is classified by its local slot hour span
-  `[minHour..maxHour]` against the morning low (`minHour <= 6 && maxHour >= 5`, matching
-  `SameDayExtremeCutoff.LOW_CUTOFF` = `06:00` so no post-`06:00` fetch—including `06:00–06:59` in
-  `01/04/07` PST/EST zones—can pass as `FULL`) and afternoon high (`15/16/17`,
-  `minHour <= 17 && maxHour >= 15`) windows:
+  `[minHour..maxHour]` against the morning low (`minHour <= 6 && maxHour >= 5`, so no post-`06:00`
+  fetch—including `06:00–06:59` in `01/04/07` PST/EST zones—can pass as `FULL`) and afternoon high
+  (`15/16/17`, `minHour <= 17 && maxHour >= 15`) windows:
   - neither covered → `OMIT` (no row stored: the climate normal fills a cut-off last day; an
     earlier stored row stands for today on evening fetches);
   - morning low only (`maxHour` 05–14 on the cut-off last day) → `LOW_ONLY` (`highTemp` NULL,
@@ -667,7 +666,7 @@ keeps its old rain prior, so devices can disagree there.
 `updateTime`, stored as `hourly_forecasts.issuedAt`; `HourlyForecast.madeAt`), else the fetch time.
 A 03:10 fetch of a 02:30 NWS issuance is a prior for 3 am, so devices holding the same NWS issuance
 agree. No other source sends an issuance time ([plan](../plans/261114-nws-issuance-time-prior.md)).
-Dimming measures age from the same made-at time. Today's daily low after 06:00 and high after 16:00 follow the same rule
+Dimming measures age from the same made-at time. Today's daily low after 07:00 and high after 17:00 follow the same rule
 (`SameDayExtremeCutoff.settle`); a held sent value goes to `hindcastLowTemp` / `hindcastHighTemp`, and
 the writer logs `SNAPSHOT_SKIP_HINDCAST` (held) or `SNAPSHOT_HINDCAST_ACCEPTED` (prior missing).
 Those daily priors are this source's rows on the same site (`LocationMatch.sameSite`, the GPS-jitter

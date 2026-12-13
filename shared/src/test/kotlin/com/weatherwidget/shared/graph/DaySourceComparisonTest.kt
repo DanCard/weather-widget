@@ -816,7 +816,7 @@ class DaySourceComparisonTest {
     }
 
     @Test
-    fun `forecast comparison never promotes a post-9am high or post-12am low cheat on today or past days`() {
+    fun `forecast comparison never promotes a post-9am high or post-1am low cheat on today or past days`() {
         fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
         fun rowFor(date: LocalDate, source: WeatherSource, high: Float, low: Float, fetchedAt: Long) =
             stored(source, high, low = low, lastConfirmedAt = fetchedAt, fetchedAt = fetchedAt).let {
@@ -846,10 +846,10 @@ class DaySourceComparisonTest {
         )
         val tmrw = todayRows.first { it.source == WeatherSource.TOMORROW_IO }
         assertEquals("stale pre-9am prior beats post-9am cheat", 56.4f, tmrw.high)
-        assertEquals("pre-12am prior beats post-12am cheat", 40.5f, tmrw.low)
+        assertEquals("pre-1am prior beats post-1am cheat", 40.5f, tmrw.low)
         val meteo = todayRows.first { it.source == WeatherSource.OPEN_METEO }
         assertNull("cheat-only source must not show post-9am high", meteo.high)
-        assertNull("cheat-only source must not show post-12am low", meteo.low)
+        assertNull("cheat-only source must not show post-1am low", meteo.low)
 
         // Past day with raw forecasts still stored: stale pre-9am prior (23:00 D-1) + post-9am cheat (11:00 D)
         // must never leak the cheat even if daily_history settled via 8h fallback.

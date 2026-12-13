@@ -11,7 +11,7 @@ import java.time.temporal.ChronoUnit
 /**
  * The "Forecast Comparison" graphs show honest forecasts only: temperature points fetched after
  * the 6-hour-prior cutoffs ([AccuracyBreakdown.HIGH_CUTOFF] = 09:00 local,
- * [AccuracyBreakdown.LOW_CUTOFF] = 00:00 local) — or after the extreme was reached if earlier —
+ * [AccuracyBreakdown.LOW_CUTOFF] = 01:00 local) — or after the extreme was reached if earlier —
  * are dropped per side on **both past days and today** (user, 2026-12-10;
  * plans/261210-6h-prior-historical-forecasts.md).
  *
@@ -99,7 +99,7 @@ object ForecastEvolutionCutoff {
 
     /**
      * [points] with each side nulled when fetched after its 6-hour-prior cutoff (09:00 high /
-     * 00:00 low) or after [highReachedAt]/[lowReachedAt] if earlier; points left with neither
+     * 01:00 low) or after [highReachedAt]/[lowReachedAt] if earlier; points left with neither
      * temperature nor rain side are dropped.
      */
     fun apply(

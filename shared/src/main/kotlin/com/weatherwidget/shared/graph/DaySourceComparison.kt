@@ -381,7 +381,7 @@ object DaySourceComparison {
         )
         val isFuture = date.isAfter(today)
         // The forecast, never the observed line: future days keep the live forecast, while today
-        // and past days strictly exclude post-cutoff cheat updates (<= 09:00 high / <= 00:00 low)
+        // and past days strictly exclude post-cutoff cheat updates (<= 09:00 high / <= 01:00 low)
         // with no post-cutoff fallback, matching ForecastEvolutionCutoff and AccuracyBreakdown on
         // the same screen (plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md).
         // Past days older than forecasts-table retention (no raw `sited` rows left) fall back to

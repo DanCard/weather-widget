@@ -9,11 +9,11 @@ import java.time.ZoneId
  * `daily_history` freeze ([com.weatherwidget.shared.actuals.DailyHistoryMaintenance.planPriorForecasts]).
  *
  * For target date D (user's rule, 2026-10-05), each value is taken from a different anchor:
- * - **low**: the newest forecast fetched before 06:00 on D−1 — 24h before [SameDayExtremeCutoff.LOW_CUTOFF];
- * - **high**: the newest forecast fetched before 16:00 on D−1 — 24h before [SameDayExtremeCutoff.HIGH_CUTOFF].
+ * - **low**: the newest forecast fetched before 07:00 on D−1 — 24h before [SameDayExtremeCutoff.LOW_CUTOFF];
+ * - **high**: the newest forecast fetched before 17:00 on D−1 — 24h before [SameDayExtremeCutoff.HIGH_CUTOFF].
  *
  * The two may come from different fetches; that is the rule (as in `ForecastOverlaySettle`). The
- * anchors are local wall-clock times, so a DST day still anchors at 06:00/16:00 rather than drifting
+ * anchors are local wall-clock times, so a DST day still anchors at 07:00/17:00 rather than drifting
  * an hour. Unlike the old "24h before now" rule, the pick does not slide while the day goes on.
  *
  * See plans/261005-past-days-triple-bar-prior-forecast-at-cutoffs.md.

@@ -71,7 +71,7 @@ object TemperatureAccuracyTable {
     /** Compact column header for the within-limit column ("≤3°" in °F, "≤1.7°" in °C). */
     fun withinLimitHeader(useCelsius: Boolean): String = "≤${withinLimitDeg(useCelsius)}"
 
-    /** Localized (highCutoff, lowCutoff) clock strings for the legend ("9am", "12am" or locale's 24h short time). */
+    /** Localized (highCutoff, lowCutoff) clock strings for the legend ("9am", "1am" or locale's 24h short time). */
     fun cutoffTimeLabels(
         use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
         locale: Locale = Locale.getDefault(),

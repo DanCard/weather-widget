@@ -321,7 +321,7 @@ class DesktopWeatherDaoTest {
         assertEquals(81.9f, snapshot.hindcastHighTemp!!, 0.01f)
     }
 
-    /** Before the 16:00 high cutoff (SameDayExtremeCutoff), so both values are stored. */
+    /** Before the 17:00 high cutoff (SameDayExtremeCutoff), so both values are stored. */
     private fun earlyMorningMs(): Long =
         LocalDate.now().atTime(5, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 

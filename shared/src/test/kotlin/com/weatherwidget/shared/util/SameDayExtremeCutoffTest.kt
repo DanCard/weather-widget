@@ -33,22 +33,22 @@ class SameDayExtremeCutoffTest {
 
     @Test
     fun `before the cutoff every fetch writes`() {
-        val s = settle(listOf(prior(55f, at(5, 0))), 52f, lowCutoff, at(5, 59))
+        val s = settle(listOf(prior(55f, at(6, 0))), 52f, lowCutoff, at(6, 59))
         assertEquals(52f, s.value)
         assertFalse(s.held)
     }
 
     @Test
     fun `a fresh pre-cutoff low is held against a later hindcast`() {
-        val s = settle(listOf(prior(55f, at(5, 30))), 49f, lowCutoff, at(9, 0))
+        val s = settle(listOf(prior(55f, at(6, 30))), 49f, lowCutoff, at(9, 0))
         assertEquals(55f, s.value)
         assertTrue(s.held)
         assertEquals(SameDayExtremeCutoff.Reason.FRESH_PRIOR, s.reason)
     }
 
     @Test
-    fun `the high is held after 4 pm the same way`() {
-        val s = settle(listOf(prior(80f, at(15, 0))), 84f, highCutoff, at(16, 30))
+    fun `the high is held after 5 pm the same way`() {
+        val s = settle(listOf(prior(80f, at(16, 0))), 84f, highCutoff, at(17, 30))
         assertEquals(80f, s.value)
         assertTrue(s.held)
     }
@@ -97,10 +97,11 @@ class SameDayExtremeCutoffTest {
 
     @Test
     fun `cutoffs use the local wall clock in the given zone`() {
-        // 23:30 UTC is 16:30 PDT the same calendar day -> past the high cutoff.
-        val nowMs = java.time.Instant.parse("2026-10-04T23:30:00Z").toEpochMilli()
-        assertTrue(settle(listOf(prior(80f, at(15, 0))), 84f, highCutoff, nowMs).held)
-        assertEquals(at(16, 0), highCutoff)
+        // 00:30 UTC on Oct 5 is 17:30 PDT on Oct 4 -> past the 17:00 high cutoff.
+        val nowMs = java.time.Instant.parse("2026-10-05T00:30:00Z").toEpochMilli()
+        assertTrue(settle(listOf(prior(80f, at(16, 0))), 84f, highCutoff, nowMs).held)
+        assertEquals(at(17, 0), highCutoff)
+        assertEquals(at(7, 0), lowCutoff)
     }
 
     // ---- today's low when a fetch sends none (plans/261010-google-daily-low-filed-under-the-morning-it-ends.md) ----

@@ -61,9 +61,9 @@ class TemperatureAccuracyTableTest {
     fun `withinLimitHeader and cutoffTimeLabels reflect units and clock format`() {
         assertEquals("≤3°", TemperatureAccuracyTable.withinLimitHeader(useCelsius = false))
         assertEquals("≤1.7°", TemperatureAccuracyTable.withinLimitHeader(useCelsius = true))
-        assertEquals("9am" to "12am", TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock = false))
+        assertEquals("9am" to "1am", TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock = false))
         assertEquals(
-            "09:00" to "00:00",
+            "09:00" to "01:00",
             TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock = true, locale = java.util.Locale.UK),
         )
     }

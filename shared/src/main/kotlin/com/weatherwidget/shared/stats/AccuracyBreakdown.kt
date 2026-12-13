@@ -3,7 +3,6 @@ package com.weatherwidget.shared.stats
 import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.util.PriorDayForecast
-import com.weatherwidget.shared.util.SameDayExtremeCutoff
 import com.weatherwidget.shared.util.TempUtils
 import java.time.LocalDate
 import java.time.LocalTime
@@ -21,7 +20,7 @@ import java.time.ZoneId
  * Each day's forecast high and low are picked independently from snapshots captured at least
  * [LEAD_TIME_HOURS] (6 h) before the typical extreme times on the target day:
  * - **high:** newest valid forecast fetched at or before [HIGH_CUTOFF] (09:00 local, 6 h before 15:00).
- * - **low:** newest valid forecast fetched at or before [LOW_CUTOFF] (00:00 local, 6 h before 06:00).
+ * - **low:** newest valid forecast fetched at or before [LOW_CUTOFF] (01:00 local, 6 h before 07:00).
  *
  * See `plans/261208-temperature-accuracy-table-and-6h-prior.md`.
  */
@@ -37,8 +36,8 @@ object AccuracyBreakdown {
     val TYPICAL_HIGH_TIME: LocalTime = LocalTime.of(15, 0)
     val HIGH_CUTOFF: LocalTime = TYPICAL_HIGH_TIME.minusHours(LEAD_TIME_HOURS)
 
-    /** Typical local time of the daily low (6:00 AM) and its 6-hour-prior cutoff (12:00 AM / midnight). */
-    val TYPICAL_LOW_TIME: LocalTime = SameDayExtremeCutoff.LOW_CUTOFF
+    /** Typical local time of the daily low (7:00 AM) and its 6-hour-prior cutoff (1:00 AM). */
+    val TYPICAL_LOW_TIME: LocalTime = LocalTime.of(7, 0)
     val LOW_CUTOFF: LocalTime = TYPICAL_LOW_TIME.minusHours(LEAD_TIME_HOURS)
 
     /**

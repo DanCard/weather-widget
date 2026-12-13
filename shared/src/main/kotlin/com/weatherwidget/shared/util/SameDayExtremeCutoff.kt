@@ -8,7 +8,7 @@ import com.weatherwidget.data.model.HindcastGuard
 
 /**
  * Today's forecast low and high are predictions only until a fixed local cutoff — the low until
- * [LOW_CUTOFF] (06:00), the high until [HIGH_CUTOFF] (16:00). After it, a fetch's value is a
+ * [LOW_CUTOFF] (07:00), the high until [HIGH_CUTOFF] (17:00). After it, a fetch's value is a
  * hindcast, and it may replace the stored one only when the prior forecast is missing (user,
  * 2026-11-13: "don't allow hindcasts unless prior data is missing"):
  *
@@ -27,8 +27,8 @@ import com.weatherwidget.data.model.HindcastGuard
  * whatever the DB holds; settling writes is enough.
  */
 object SameDayExtremeCutoff {
-    val LOW_CUTOFF: LocalTime = LocalTime.of(6, 0)
-    val HIGH_CUTOFF: LocalTime = LocalTime.of(16, 0)
+    val LOW_CUTOFF: LocalTime = LocalTime.of(7, 0)
+    val HIGH_CUTOFF: LocalTime = LocalTime.of(17, 0)
 
     /** One stored row's value for the extreme being settled, with its fetch stamps. */
     data class Prior(val value: Float?, val fetchedAt: Long, val lastConfirmedAt: Long)

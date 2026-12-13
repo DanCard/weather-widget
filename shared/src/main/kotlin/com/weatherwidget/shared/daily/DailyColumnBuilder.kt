@@ -229,8 +229,8 @@ object DailyColumnBuilder {
                 .filter { it.highTemp != null || it.lowTemp != null }
                 .maxByOrNull { it.fetchedAt }
 
-        // Today's left bar: "yesterday's forecast" — low from the newest fetch before 06:00 yesterday,
-        // high from the newest before 16:00 yesterday (PriorDayForecast, shared with Android and the
+        // Today's left bar: "yesterday's forecast" — low from the newest fetch before 07:00 yesterday,
+        // high from the newest before 17:00 yesterday (PriorDayForecast, shared with Android and the
         // history freeze). Its condition follows the high's row.
         val zone = ZoneId.systemDefault()
         // The shown row is a candidate too when it was first seen before yesterday's cutoffs: an

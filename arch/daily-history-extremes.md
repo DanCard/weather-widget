@@ -150,7 +150,7 @@ are frozen. A display-only hindcast or hourly-range fallback is not rewritten in
 it had been captured before the day occurred. For past days (`date < today`), `ForecastOverlaySettle`
 (and the live unfrozen fallback in `PastDayForecastOverlay`) settles the right (yellow) bar to the
 same 6-hour-prior cutoffs as `AccuracyBreakdown` (**09:00** local for high, capped at
-`computedHighAt` on rare early-morning highs; **00:00** local for low): it keeps the newest usable
+`computedHighAt` on rare early-morning highs; **01:00** local for low): it keeps the newest usable
 pre-cutoff fetch when confirmed within **8 h** of the cutoff (`ForecastOverlaySettle.MAX_PRIOR_AGE_MS`,
 matching `HindcastGuard.hourlyMaxPriorAgeMs`), otherwise falls back to the earliest pre-extreme fetch
 after the cutoff (or the stale pre-cutoff fetch rather than a post-extreme hindcast). On today's
@@ -161,11 +161,11 @@ non-cheating pick (`ForecastOverlaySettle.pickSide`) once today's low settles (`
 `plans/261210-6h-prior-historical-forecasts.md`,
 `plans/261210-today-column-revert-to-non-cheat-after-extremes.md`).
 
-`ForecastEvolutionCutoff` applies the same **09:00** (high) and **00:00** (low) cutoffs to the
+`ForecastEvolutionCutoff` applies the same **09:00** (high) and **01:00** (low) cutoffs to the
 Forecast Comparison temperature evolution graphs on **both past days and today** (rain chance curves
 keep their `DailyHistoryFreeze` windows), and `DaySourceComparison` ("All sources" table) strictly
 picks the newest usable forecast fetched at or before **09:00** (high, capped at `computedHighAt` on
-past days and on today only once `isHighSettled` at 17:00) and **00:00** (low) on both today and past
+past days and on today only once `isHighSettled` at 17:00) and **01:00** (low) on both today and past
 days with stored `forecasts` rows — with no post-cutoff cheat fallback (falling back to `daily_history`
 only on older past days whose raw `forecasts` rows have aged out;
 `plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md`), so the table, evolution graphs,
@@ -188,8 +188,8 @@ extreme times in the local time zone (`plans/261208-temperature-accuracy-table-a
 
 - **High:** newest valid forecast fetched at or before **09:00** local on the target day (6 h before
   the typical 15:00 peak).
-- **Low:** newest valid forecast fetched at or before **00:00** local at the start of the target day
-  (6 h before the typical 06:00 low).
+- **Low:** newest valid forecast fetched at or before **01:00** local on the target day (6 h before
+  the typical 07:00 low).
 - Climate normals, degenerate `high == low` rows, and rows whose `lastConfirmedAt` is more than 48 h
   before the cutoff (`AccuracyBreakdown.MAX_PICK_AGE_HOURS`) are excluded.
 

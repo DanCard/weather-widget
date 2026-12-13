@@ -311,7 +311,7 @@ interface ForecastDao {
 
     /**
      * Rows that can be a past day's "yesterday's forecast" (PriorDayForecast): fetched in the window
-     * around that day's anchors (06:00 / 16:00 local the day before). The render's past-day snapshots
+     * around that day's anchors (07:00 / 17:00 local the day before). The render's past-day snapshots
      * hold only each day's NEWEST row, which is always after the anchors, so a day whose frozen
      * `daily_history.priorForecast*` columns are not filled yet needs these to draw its left bar.
      * targetDate is UTC midnight: [−72h, +5h] covers the anchors in every zone from UTC+14 to UTC−12.

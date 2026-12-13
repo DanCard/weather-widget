@@ -158,7 +158,7 @@ object DailyForecastWrite {
                 SameDayExtremeCutoff.keptTodayLow(isToday, it?.values?.lowTemp, it?.fetchedAt, nowMs)
             }
             val nativeHigh = day.nativeDailyHighTemp?.takeIf { it.isFinite() }
-            // Keep nativeDailyHighTemp paired with highTemp across today's 16:00 cutoff: when
+            // Keep nativeDailyHighTemp paired with highTemp across today's 17:00 cutoff: when
             // highTemp holds a pre-cutoff value, hold the pre-cutoff nativeDailyHighTemp too rather
             // than mixing it with a post-cutoff fetch.
             val nativeHighToStore = if (highSettled.held) {

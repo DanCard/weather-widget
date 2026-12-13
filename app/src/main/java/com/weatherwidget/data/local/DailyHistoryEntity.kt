@@ -62,7 +62,7 @@ data class DailyHistoryEntity(
     val computedHighAt: Long? = null,
     val computedLowAt: Long? = null,
     // Frozen "yesterday's forecast" (left bar of a past day's triple bar): low from the newest fetch
-    // before 06:00 the previous day, high from the newest before 16:00 — see PriorDayForecast.
+    // before 07:00 the previous day, high from the newest before 17:00 — see PriorDayForecast.
     // Null when no fetch preceded the cutoff, and for rows written before v73.
     val priorForecastHighTemp: Float? = null,
     val priorForecastLowTemp: Float? = null,

@@ -14,7 +14,7 @@ import java.time.ZoneId
  * fetched at least 6 hours before the typical extreme — matching [AccuracyBreakdown]:
  * - **high:** newest valid forecast fetched at or before **09:00** local (6 h before 15:00), capped
  *   at `computedHighAt` if an early-morning high happened before 09:00;
- * - **low:** newest valid forecast fetched at or before **00:00** local (6 h before 06:00).
+ * - **low:** newest valid forecast fetched at or before **01:00** local (6 h before 07:00).
  *
  * If the newest pre-cutoff forecast is missing or stale (last confirmed more than [MAX_PRIOR_AGE_MS]
  * = 8 h before the cutoff), the **earliest** valid pre-extreme forecast after the cutoff stands in

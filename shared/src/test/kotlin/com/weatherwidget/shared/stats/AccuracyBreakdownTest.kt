@@ -51,14 +51,16 @@ class AccuracyBreakdownTest {
     )
 
     @Test
-    fun `picks same-day morning high at or before 9am and pre-midnight low independently`() {
+    fun `picks same-day morning high at or before 9am and low at or before 1am independently`() {
         val d = LocalDate.of(2026, 12, 7)
         val dMinus1 = d.minusDays(1)
         val rows = listOf(
-            // Yesterday evening: valid for both, newest before 00:00 (wins low)
-            forecast(d, dMinus1, high = 58f, low = 41f, fetchedAt = ms(dMinus1, 22, 0)),
-            // Same-day 01:30: after 00:00 (ignored for low), before 09:00 (valid for high)
-            forecast(d, d, high = 59f, low = 39f, fetchedAt = ms(d, 1, 30)),
+            // Yesterday evening: valid for both, superseded for low by 01:00
+            forecast(d, dMinus1, high = 58f, low = 42f, fetchedAt = ms(dMinus1, 22, 0)),
+            // Same-day 01:00: exact low cutoff (wins low), valid for high
+            forecast(d, d, high = 58.5f, low = 41f, fetchedAt = ms(d, 1, 0)),
+            // Same-day 01:01: after 01:00 (ignored for low), before 09:00 (valid for high)
+            forecast(d, d, high = 59f, low = 39f, fetchedAt = ms(d, 1, 1)),
             // Same-day 09:00: exact high cutoff (wins high), ignored for low
             forecast(d, d, high = 60f, low = 38f, fetchedAt = ms(d, 9, 0)),
             // Same-day 09:01: after 09:00 cutoff (ignored for high and low)
@@ -88,7 +90,7 @@ class AccuracyBreakdownTest {
     fun `skips day when only post-cutoff forecasts exist`() {
         val d = LocalDate.of(2026, 12, 7)
         val rows = listOf(
-            // After 00:00 so low has no pre-cutoff forecast even though high is before 09:00
+            // After 01:00 so low has no pre-cutoff forecast even though high is before 09:00
             forecast(d, d, high = 60f, low = 40f, fetchedAt = ms(d, 8, 30)),
         )
 
@@ -105,7 +107,7 @@ class AccuracyBreakdownTest {
             zone = zone,
         )
 
-        assertTrue("Day without a pre-midnight low forecast must be skipped", result.isEmpty())
+        assertTrue("Day without a pre-1am low forecast must be skipped", result.isEmpty())
     }
 
     @Test
@@ -172,11 +174,12 @@ class AccuracyBreakdownTest {
     }
 
     @Test
-    fun `DST spring-forward day still anchors cutoffs at local 09-00 and 00-00`() {
+    fun `DST spring-forward day still anchors cutoffs at local 09-00 and 01-00`() {
         val springForward = LocalDate.of(2026, 3, 8) // 23-hour local day in America/Los_Angeles
         val prev = springForward.minusDays(1)
         val rows = listOf(
-            forecast(springForward, prev, high = 65f, low = 45f, fetchedAt = ms(prev, 23, 30)),
+            forecast(springForward, prev, high = 65f, low = 46f, fetchedAt = ms(prev, 23, 30)),
+            forecast(springForward, springForward, high = 65.5f, low = 45f, fetchedAt = ms(springForward, 1, 0)),
             forecast(springForward, springForward, high = 67f, low = 44f, fetchedAt = ms(springForward, 8, 59)),
             forecast(springForward, springForward, high = 72f, low = 43f, fetchedAt = ms(springForward, 9, 1)),
         )

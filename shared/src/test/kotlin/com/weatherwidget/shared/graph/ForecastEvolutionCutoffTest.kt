@@ -34,9 +34,9 @@ class ForecastEvolutionCutoffTest {
     private fun apply(points: List<EvolutionPoint>, highAt: Long?, lowAt: Long?) =
         ForecastEvolutionCutoff.apply(points, oct8, highAt, lowAt, zone)
 
-    /** Fold 4, Oct 8, Open-Meteo: high cut off at 09:00, low cut off at 00:00. */
+    /** Fold 4, Oct 8, Open-Meteo: high cut off at 09:00, low cut off at 01:00. */
     @Test
-    fun `fold oct 8 keeps only pre-6h-cutoff fetches (00_00 low, 09_00 high)`() {
+    fun `fold oct 8 keeps only pre-6h-cutoff fetches (01_00 low, 09_00 high)`() {
         val prior = point(at(oct8.minusDays(1), 17, 5), 77f, 58f)
         val early = point(at(oct8, 2, 29), 79.5f, 57.2f)
         val lateMorning = point(at(oct8, 10, 0), 81.5f, 57.5f)
@@ -47,14 +47,14 @@ class ForecastEvolutionCutoffTest {
         assertEquals(
             listOf(
                 prior,
-                early.copy(lowTemp = null), // 02:29 is after 00:00 low cutoff, before 09:00 high cutoff
+                early.copy(lowTemp = null), // 02:29 is after 01:00 low cutoff, before 09:00 high cutoff
             ),
             result,
         )
     }
 
     @Test
-    fun `sides are cut independently at 00_00 low and 09_00 high`() {
+    fun `sides are cut independently at 01_00 low and 09_00 high`() {
         val betweenCutoffs = point(at(oct8, 7), 81f, 57f)
 
         val result = apply(listOf(betweenCutoffs), at(oct8, 14, 15), at(oct8, 6, 55))
@@ -71,17 +71,19 @@ class ForecastEvolutionCutoffTest {
 
     @Test
     fun `today cuts off cheating hours even when extreme times are null`() {
-        val beforeMidnight = point(at(oct8.minusDays(1), 23, 59), 80f, 56f)
-        val atMidnight = point(at(oct8, 0, 0), 80.5f, 56.5f)
+        val beforeOneAm = point(at(oct8, 0, 59), 80f, 56f)
+        val atOneAm = point(at(oct8, 1, 0), 80.5f, 56.5f)
+        val afterOneAm = point(at(oct8, 1, 1), 80.7f, 56.7f)
         val morning = point(at(oct8, 9, 0), 81f, 57f)
         val afterNine = point(at(oct8, 9, 1), 82f, 58f)
 
-        val result = apply(listOf(beforeMidnight, atMidnight, morning, afterNine), null, null)
+        val result = apply(listOf(beforeOneAm, atOneAm, afterOneAm, morning, afterNine), null, null)
 
         assertEquals(
             listOf(
-                beforeMidnight,
-                atMidnight,
+                beforeOneAm,
+                atOneAm,
+                afterOneAm.copy(lowTemp = null),
                 morning.copy(lowTemp = null),
             ),
             result,
@@ -207,7 +209,7 @@ class ForecastEvolutionCutoffTest {
         )
 
         assertEquals(3, result.size)
-        // 08:00: high + dayRain + nightRain survive; low cut off at 00:00.
+        // 08:00: high + dayRain + nightRain survive; low cut off at 01:00.
         assertEquals(72f, result[0].highTemp)
         assertEquals(null, result[0].lowTemp)
         assertEquals(65, result[0].dayRainChance)

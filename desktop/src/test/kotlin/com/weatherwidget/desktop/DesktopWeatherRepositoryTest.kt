@@ -426,8 +426,9 @@ class DesktopWeatherRepositoryTest {
 
     @Test
     fun `loadCached fills missing cloud cover from hourly history`() = runTest {
-        val baseTime = System.currentTimeMillis()
-        val now = (baseTime / 3600_000L) * 3600_000L
+        // Pin `now` to 14:00 today so `now - 1h` (13:00) is an unsettled same-day hour (`leadMs = 0`)
+        // regardless of wall-clock time (at 00:xx, 09:xx, or >=17:00, `now - 1h` uses 6h-prior lead).
+        val now = LocalDate.now().atTime(14, 0).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
 
         val liveRows = listOf(
             HourlyForecast(
@@ -461,7 +462,7 @@ class DesktopWeatherRepositoryTest {
         dao.upsertHourlyForecasts(37.4220, -122.0841, "NWS", liveRows)
         dao.upsertHourlyForecastHistory(37.4220, -122.0841, "NWS", now - 4 * 3600_000L, historyRows)
 
-        val result = repository.loadCached()
+        val result = repository.loadCached(now)
         assertNotNull(result)
 
         val merged = result!!.raw.hourly.associateBy { it.dateTime }

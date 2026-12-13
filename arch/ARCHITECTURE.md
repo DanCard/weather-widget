@@ -108,7 +108,7 @@ Examples include:
 - **Forecast Comparison evolution graphs** (`ForecastEvolutionGeometry`, `ForecastEvolutionCutoff`,
   `ForecastEvolutionStyle`, `ForecastComparisonViewLogic`): Android (`ForecastComparisonActivity` /
   `ForecastEvolutionRenderer`) and desktop (`ForecastComparisonWindow`) share bucketing (4 h),
-  temperature 6-hour-prior cutoffs (`09:00` high / `00:00` low on both past days and today, with a
+  temperature 6-hour-prior cutoffs (`09:00` high / `01:00` low on both past days and today, with a
   today-only warning banner via `shouldShowTodayCutoffWarning`), and rain evolution curves per
   cutoffs, colors, and axes to plot **High**, **Low**, and **Rain chance evolution** for the viewed
   `(targetDate, source)`. Rain chance evolution plots **Day** (8am–8pm, solid blue) and **Night**
@@ -195,7 +195,7 @@ them is in [climate normals in columns](forecast-and-observation-cadence.md#clim
 
 A daily column's left slot is the forecast from a day earlier (`:shared` `PriorDayForecast`,
 `PriorBarSlot`). Today and past columns always draw it in their triple bar. The left bar's anchors:
-- today: the newest fetch before 06:00 (low) and 16:00 (high) on D−1;
+- today: the newest fetch before 07:00 (low) and 17:00 (high) on D−1;
 - past days: the values frozen into `daily_history`;
 - future columns: only with Settings → "Show forecast from 24 h ago on future days" (default off,
   both platforms). They use the newest row first seen before now − 24 h, judged per side, however old

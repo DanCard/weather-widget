@@ -24,7 +24,7 @@ import java.time.ZoneId
 import java.time.format.DateTimeFormatter
 
 /**
- * Same-day low (06:00) and high (16:00) cutoffs on the Android writer: a fresh pre-cutoff forecast
+ * Same-day low (07:00) and high (17:00) cutoffs on the Android writer: a fresh pre-cutoff forecast
  * is held; a hindcast stands in only when that prior is missing or stale (default guard age 6 h).
  * Desktop twin: DesktopWeatherDaoHindcastCutoffTest. plans/261113-no-hindcasts-unless-prior-missing.md
  */
@@ -90,11 +90,11 @@ class ForecastSnapshotHindcastCutoffTest {
     private suspend fun latest() = db.forecastDao().getLatestForecastBySource("NWS", LAT, LON)!!
 
     @Test
-    fun `before 6 am both low and high are stored`() = runTest {
+    fun `before 7 am both low and high are stored`() = runTest {
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 80f, lowTemp = 55f)),
             LAT, LON, "NWS",
-            nowMs = at(5, 30),
+            nowMs = at(6, 30),
         )
         val row = latest()
         assertEquals(80f, row.highTemp)
@@ -102,51 +102,51 @@ class ForecastSnapshotHindcastCutoffTest {
     }
 
     @Test
-    fun `after 6 am a fresh pre-6 am low is held while the high still updates`() = runTest {
+    fun `after 7 am a fresh pre-7 am low is held while the high still updates`() = runTest {
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 80f, lowTemp = 55f)),
             LAT, LON, "NWS",
-            nowMs = at(5, 30),
+            nowMs = at(6, 30),
         )
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 82f, lowTemp = 50f)),
             LAT, LON, "NWS",
-            nowMs = at(7, 0),
+            nowMs = at(7, 30),
         )
         val row = latest()
         assertEquals(82f, row.highTemp)
-        assertEquals("low keeps the 05:30 prediction, not the 07:00 hindcast", 55f, row.lowTemp)
+        assertEquals("low keeps the 06:30 prediction, not the 07:30 hindcast", 55f, row.lowTemp)
         assertEquals(50f, row.hindcastLowTemp)
     }
 
     @Test
-    fun `after 4 pm the high is frozen to the prior forecast`() = runTest {
+    fun `after 5 pm the high is frozen to the prior forecast`() = runTest {
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 80f, lowTemp = 55f)),
             LAT, LON, "NWS",
-            nowMs = at(5, 30),
+            nowMs = at(6, 30),
         )
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 82f, lowTemp = 50f)),
             LAT, LON, "NWS",
-            nowMs = at(15, 0),
+            nowMs = at(16, 0),
         )
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 90f, lowTemp = 52f)),
             LAT, LON, "NWS",
-            nowMs = at(16, 30),
+            nowMs = at(17, 30),
         )
         val row = latest()
-        assertEquals("high stays the pre-4 pm prediction", 82f, row.highTemp)
-        assertEquals("low stays the pre-6 am prediction", 55f, row.lowTemp)
+        assertEquals("high stays the pre-5 pm prediction", 82f, row.highTemp)
+        assertEquals("low stays the pre-7 am prediction", 55f, row.lowTemp)
     }
 
     @Test
-    fun `first write after 4 pm with no prior forecast stores both`() = runTest {
+    fun `first write after 5 pm with no prior forecast stores both`() = runTest {
         repository.saveForecastSnapshot(
             listOf(TestData.forecast(targetDate = todayStr, highTemp = 90f, lowTemp = 52f)),
             LAT, LON, "NWS",
-            nowMs = at(17, 0),
+            nowMs = at(17, 30),
         )
         val row = latest()
         assertEquals("no prior: the first fetch after the cutoff stands in", 90f, row.highTemp)

@@ -11,8 +11,8 @@ import java.time.LocalDate
 import java.time.ZoneId
 
 /**
- * "Yesterday's forecast" for day D: low from the newest fetch before 06:00 on D−1, high from the
- * newest before 16:00 on D−1. See plans/261005-past-days-triple-bar-prior-forecast-at-cutoffs.md.
+ * "Yesterday's forecast" for day D: low from the newest fetch before 07:00 on D−1, high from the
+ * newest before 17:00 on D−1. See plans/261005-past-days-triple-bar-prior-forecast-at-cutoffs.md.
  */
 @Category(ShortDuration::class)
 class PriorDayForecastTest {
@@ -33,10 +33,10 @@ class PriorDayForecastTest {
     fun `low and high come from different anchors`() {
         val rows = listOf(
             Row(prev(2), 80f, 55f),
-            Row(prev(5, 59), 81f, 56f), // newest before 06:00 → low
-            Row(prev(6, 0), 82f, 57f), // AT the low cutoff: not before it
-            Row(prev(15, 59), 83f, 58f), // newest before 16:00 → high
-            Row(prev(16, 0), 84f, 59f),
+            Row(prev(6, 59), 81f, 56f), // newest before 07:00 → low
+            Row(prev(7, 0), 82f, 57f), // AT the low cutoff: not before it
+            Row(prev(16, 59), 83f, 58f), // newest before 17:00 → high
+            Row(prev(17, 0), 84f, 59f),
             Row(prev(22), 85f, 60f),
         )
         val pick = select(rows)
@@ -147,16 +147,16 @@ class PriorDayForecastTest {
 
     @Test
     fun `cutoffs are local wall-clock times across DST`() {
-        // 2026-11-01 is the fall-back day in Los Angeles: a 25h day. Anchors are still 06:00/16:00.
+        // 2026-11-01 is the fall-back day in Los Angeles: a 25h day. Anchors are still 07:00/17:00.
         val dstNext = LocalDate.of(2026, 11, 2)
         val low = PriorDayForecast.lowCutoffMs(dstNext, zone)
         val high = PriorDayForecast.highCutoffMs(dstNext, zone)
-        assertEquals(LocalDate.of(2026, 11, 1).atTime(6, 0).atZone(zone).toInstant().toEpochMilli(), low)
+        assertEquals(LocalDate.of(2026, 11, 1).atTime(7, 0).atZone(zone).toInstant().toEpochMilli(), low)
         assertEquals(10 * hour, high - low)
-        // Spring-forward (2026-03-08): still 06:00 local.
+        // Spring-forward (2026-03-08): still 07:00 local.
         val springNext = LocalDate.of(2026, 3, 9)
         assertEquals(
-            LocalDate.of(2026, 3, 8).atTime(6, 0).atZone(zone).toInstant().toEpochMilli(),
+            LocalDate.of(2026, 3, 8).atTime(7, 0).atZone(zone).toInstant().toEpochMilli(),
             PriorDayForecast.lowCutoffMs(springNext, zone),
         )
     }

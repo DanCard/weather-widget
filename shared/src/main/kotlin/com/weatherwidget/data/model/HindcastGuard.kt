@@ -10,10 +10,10 @@ package com.weatherwidget.data.model
  * below hard-coded. See plans/261113-no-hindcasts-unless-prior-missing.md.
  *
  * - Daily low/high ([com.weatherwidget.shared.util.SameDayExtremeCutoff]): [maxPriorAgeMs] (6 h)
- *   before the fixed 06:00 / 16:00 cutoff.
+ *   before the fixed 07:00 / 17:00 cutoff.
  * - Started hours ([SettledForecastPick]): [hourlyMaxPriorAgeMs] (8 h) before the hour. The extra
  *   [HOURLY_EXTRA_PRIOR_AGE_HOURS] covers a 07:00–08:00 winter low: any fetch the daily low keeps
- *   (made by 00:00 for the 06:00 cutoff) is also kept for those hours, so the hourly graph and the
+ *   (made by 01:00 for the 07:00 cutoff) is also kept for those hours, so the hourly graph and the
  *   daily low do not split (user, 2026-12-10).
  */
 object HindcastGuard {

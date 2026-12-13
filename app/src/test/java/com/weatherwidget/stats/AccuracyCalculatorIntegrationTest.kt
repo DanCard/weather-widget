@@ -87,7 +87,7 @@ class AccuracyCalculatorIntegrationTest {
     /**
      * Inserts a forecast snapshot. [targetDate] is the day being predicted, [forecastDate] is the
      * day the snapshot was captured. Defaults [fetchedAt] to 18:00 local on [forecastDate] so
-     * D−1 snapshots sit before both the 00:00 low and 09:00 high cutoffs on [targetDate].
+     * D−1 snapshots sit before both the 01:00 low and 09:00 high cutoffs on [targetDate].
      */
     private suspend fun insertForecastSnapshot(
         targetDate: String,
@@ -227,12 +227,17 @@ class AccuracyCalculatorIntegrationTest {
         val targetLocal = LocalDate.parse(target)
         val prevLocal = LocalDate.parse(prevDay)
 
-        // D-1 22:00: wins low (<= 00:00 on target)
+        // D-1 22:00: valid pre-cutoff low, superseded by D 00:45
         insertForecastSnapshot(
-            target, prevDay, WeatherSource.NWS, highTemp = 64f, lowTemp = 46f,
+            target, prevDay, WeatherSource.NWS, highTemp = 63f, lowTemp = 49f,
             fetchedAt = prevLocal.atTime(22, 0).atZone(zone).toInstant().toEpochMilli(),
         )
-        // D 08:30: wins high (<= 09:00 on target), ignored for low (> 00:00)
+        // D 00:45: wins low (<= 01:00 on target)
+        insertForecastSnapshot(
+            target, target, WeatherSource.NWS, highTemp = 64f, lowTemp = 46f,
+            fetchedAt = targetLocal.atTime(0, 45).atZone(zone).toInstant().toEpochMilli(),
+        )
+        // D 08:30: wins high (<= 09:00 on target), ignored for low (> 01:00)
         insertForecastSnapshot(
             target, target, WeatherSource.NWS, highTemp = 68f, lowTemp = 43f,
             fetchedAt = targetLocal.atTime(8, 30).atZone(zone).toInstant().toEpochMilli(),
