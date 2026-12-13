@@ -27,22 +27,21 @@ limits a task to one platform.
    After approval, continue through verification without unnecessary check-ins.
 3. **Verify runtime changes on a device/emulator or in the desktop app.** A successful build alone
    does not prove rendering, scheduling, persistence, or interaction behavior.
-4. **Do not commit unless explicitly requested.** Never make mid-task commits.
-5. **Preserve user state.** Never uninstall the app or clear app data (`adb uninstall`,
+4. **Preserve user state.** Never uninstall the app or clear app data (`adb uninstall`,
    `pm uninstall`, `pm clear`) without explicit user instruction. This destroys widget bindings and
    customized placements.
-6. **Do not cancel a running `WeatherWidgetWorker`.** Immediate unique work uses `KEEP` or
+5. **Do not cancel a running `WeatherWidgetWorker`.** Immediate unique work uses `KEEP` or
    `APPEND_OR_REPLACE`, never `REPLACE`; delayed work may use `REPLACE`, and periodic work uses
    `UPDATE`. Cancellation can cause a native ART crash that bypasses the JVM crash logger. See
    [operations](arch/operations.md) for diagnosis and safe recovery.
-7. **Leave `leaveApksInstalledAfterRun` enabled.** Removing it can uninstall test APKs and remove
+6. **Leave `leaveApksInstalledAfterRun` enabled.** Removing it can uninstall test APKs and remove
    home-screen widgets.
-8. **Never run `./gradlew connectedDebugAndroidTest`.** It targets every connected device, including
+7. **Never run `./gradlew connectedDebugAndroidTest`.** It targets every connected device, including
    physical phones, and can remove their widgets. Use `./scripts/emulator-tests.sh` instead.
-9. **Keep living documentation current.** Whenever behavior, cadences, timeouts, retries, schemas,
+8. **Keep living documentation current.** Whenever behavior, cadences, timeouts, retries, schemas,
    or workflows change, check `arch/` (including `arch/ARCHITECTURE.md` and the relevant topic doc)
    and update it in the same change.
-10. **Always fix test flakes.** Never dismiss or simply re-run past a flaky test failure, even if
+9. **Always fix test flakes.** Never dismiss or simply re-run past a flaky test failure, even if
     it looks unrelated to the current change. Investigate its root cause from logs/code and fix it.
 
 ### Definition of Done (before reporting completion)
@@ -147,7 +146,6 @@ When changing documented behavior, update the relevant living document in the sa
 - Plans and session logs include the user's prompts verbatim in a `## User Prompts` section near the
   top (a numbered list, one entry per prompt), updated as later prompts in the session refine the plan.
   Prefer numbered lists for long sequences.
-- Commit messages use an imperative summary under 72 characters followed by a concise bulleted body
-  that **leads with high-level, user-visible improvements and outcomes** (what got better and why)
+- Commit messages that **leads with high-level, user-visible improvements and outcomes** (what got better and why)
   rather than exhaustive mechanical file/class listings. Keep implementation details brief, reference
-  associated plan paths, and include a short Verification summary when tests/runtime checks were run.
+  associated plan paths.
