@@ -149,7 +149,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "weather-widget-desktop"
-            packageVersion = "26121001"
+            packageVersion = "26121201"
             description = "Weather Widget — tray temperature + forecast accuracy"
             vendor = "weather-widget"
 
