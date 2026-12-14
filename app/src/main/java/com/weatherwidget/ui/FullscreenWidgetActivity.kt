@@ -93,6 +93,7 @@ import com.weatherwidget.shared.util.PreferredSourceHome
 import com.weatherwidget.shared.util.StoredDataSeen
 import com.weatherwidget.shared.util.WeatherTimeUtils
 import com.weatherwidget.util.NavigationUtils
+import com.weatherwidget.util.StationHistoryUrl
 import com.weatherwidget.util.WeatherIconMapper
 import com.weatherwidget.widget.ActiveLocationResolver
 import com.weatherwidget.widget.AndroidFetchScheduleReader
@@ -100,6 +101,7 @@ import com.weatherwidget.widget.AndroidRainNow
 import com.weatherwidget.widget.CloudCoverGraphRenderer
 import com.weatherwidget.widget.CurrentTempRun
 import com.weatherwidget.widget.DailyForecastGraphRenderer
+import com.weatherwidget.widget.DominantStationDebug
 import com.weatherwidget.widget.FetchDotDebug
 import com.weatherwidget.widget.ForecastDeltaDebug
 import com.weatherwidget.widget.GpsResampler
@@ -284,6 +286,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private var nowDotTarget: TemperatureOverlayLogic.DotGeometry? = null
     private var fetchDotAgeTarget: TemperatureOverlayLogic.AgeLabelGeometry? = null
     private var forecastDeltaTarget: TemperatureOverlayLogic.DeltaLabelGeometry? = null
+    private var dominantStationTarget: TemperatureOverlayLogic.DominantStationLabelGeometry? = null
     private var forecastDeltaColorArgb: Int? = null
     private var tempCurrent: CurrentTempRun.Result? = null
     private var tempBreakdowns: List<BlendBreakdown> = emptyList()
@@ -1350,6 +1353,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             val bitmap: Bitmap,
             val fetchDot: FetchDotDebug?,
             val forecastDelta: ForecastDeltaDebug?,
+            val dominantStation: DominantStationDebug?,
             val breakdowns: List<BlendBreakdown>,
             val dominant: DominantBlend?,
         )
@@ -1377,6 +1381,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             }
             var dotDebug: FetchDotDebug? = null
             var deltaDebug: ForecastDeltaDebug? = null
+            var domDebug: DominantStationDebug? = null
             val bmp = TemperatureGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
                 hours = built.hours,
@@ -1389,6 +1394,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 lastObservedTemp = current.observedTemp ?: current.displayTemp,
                 numColumns = dailyColumnsCount(),
                 onFetchDotResolved = { dotDebug = it },
+                onDominantStationPlaced = { domDebug = it },
                 onForecastDeltaPlaced = { deltaDebug = it },
                 showErrorWatermark = watermark != null,
                 errorSourceLabel = watermark?.sourceLabel,
@@ -1401,7 +1407,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 headerBandBottomPx = 0f,
                 hasHeaderOverlay = false,
             )
-            TempRenderOut(bmp, dotDebug, deltaDebug, built.breakdowns, built.dominantStation)
+            TempRenderOut(bmp, dotDebug, deltaDebug, domDebug, built.breakdowns, built.dominantStation)
         }
         if (state != s) return
         tempCurrent = current
@@ -1427,6 +1433,17 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             val r = deltaDbg.box
             TemperatureOverlayLogic.DeltaLabelGeometry(
                 bounds = GraphRect(r.left, r.top, r.right, r.bottom),
+            )
+        } else {
+            null
+        }
+        val domDbg = out.dominantStation
+        val domHistoryUrl = StationHistoryUrl.forContribution(out.dominant?.contribution)
+        dominantStationTarget = if (domDbg != null && domDbg.reason == "drawn" && domDbg.box != null && domHistoryUrl != null) {
+            val r = domDbg.box
+            TemperatureOverlayLogic.DominantStationLabelGeometry(
+                bounds = GraphRect(r.left, r.top, r.right, r.bottom),
+                historyUrl = domHistoryUrl,
             )
         } else {
             null
@@ -1801,6 +1818,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 preferNearestOnOverlap = true,
                 delta = forecastDeltaTarget,
                 deltaSlopPx = TemperatureOverlayLogic.TOUCH_DELTA_SLOP_DP * density,
+                dominantStation = dominantStationTarget,
+                dominantStationSlopPx = TemperatureOverlayLogic.TOUCH_DOMINANT_STATION_SLOP_DP * density,
             )
             when (hit) {
                 TemperatureOverlayLogic.Target.NOW_DOT -> {
@@ -1816,6 +1835,12 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 TemperatureOverlayLogic.Target.FORECAST_DELTA -> {
                     val next = if (activeOverlay == ActiveOverlay.FORECAST_DELTA) ActiveOverlay.NONE else ActiveOverlay.FORECAST_DELTA
                     setActiveOverlay(next)
+                    return
+                }
+                TemperatureOverlayLogic.Target.DOMINANT_STATION -> {
+                    val url = dominantStationTarget?.historyUrl
+                    dismissOverlay()
+                    if (url != null) openStationHistory(url)
                     return
                 }
                 TemperatureOverlayLogic.Target.NONE -> {
@@ -2085,6 +2110,19 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
     @androidx.annotation.VisibleForTesting
     internal fun forecastDeltaBounds(): GraphRect? = forecastDeltaTarget?.bounds
+
+    @androidx.annotation.VisibleForTesting
+    internal fun dominantStationTarget(): TemperatureOverlayLogic.DominantStationLabelGeometry? =
+        dominantStationTarget
+
+    private fun openStationHistory(url: String) {
+        Log.d(TAG, "Opening dominant station history: $url")
+        try {
+            startActivity(Intent(Intent.ACTION_VIEW, android.net.Uri.parse(url)))
+        } catch (e: android.content.ActivityNotFoundException) {
+            Log.w(TAG, "No browser to open $url", e)
+        }
+    }
 
     @androidx.annotation.VisibleForTesting
     internal fun currentZoomFactor(): Float = state.zoomFactor

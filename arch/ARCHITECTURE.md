@@ -281,7 +281,12 @@ source/actuals providers, and any newer-run anchor note; all three share one mut
 target (`TemperatureGraphHover` / `TemperatureOverlayLogic`) and `NowDotPopupPositioner`, and
 Android's `FullscreenWidgetActivity` mirrors all three targets on tap via `FullscreenOverlayCardBuilder`
 (`plans/261206-desktop-fetch-dot-age-hover-tooltip.md`,
-`plans/261209-forecast-delta-bug-and-hover-explanation.md`).
+`plans/261209-forecast-delta-bug-and-hover-explanation.md`). Whenever NWS is the source of actuals
+(`StationHistoryUrl.forContribution`), the fourth mutually exclusive `TemperatureOverlayLogic` target
+(`DOMINANT_STATION`) makes the placed dominant-station label (`knuq 71.6° @ 2:35 pm`, at any span
+where it is shown, wide or zoomed-in) open that station's NWS time-series web page on tap/click
+without cycling hourly zoom — showing a hand pointer cursor on desktop hover and launching
+`ACTION_VIEW` on Android fullscreen (`plans/261214-dominant-station-tap-opens-nws-page.md`).
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
 no placer carries its own exception. Value and ghost labels do not check for collision with the header
@@ -571,10 +576,11 @@ modules:
   `plans/261210-sync-fullscreen-display-mode-to-widget.md`).
 - `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, and `RadarStripHitTest`: shared
   hit-testing, station selection, scrub-readout clamping, and floating overlay placement (Now-dot nearest
-  official station card, live 1-second `20m` observation age card, live 1-second header source schedule
-  card backed on Android by `AndroidFetchScheduleReader` → `FetchScheduleSnapshot` with live 1-second
-  `refreshLight` pref re-reads and `StoredDataSeen` live reloads while open, Cloud Cover scrub pill,
-  and Precipitation inline radar-strip shower detail pill).
+  official station card, live 1-second `20m` observation age card, forecast-delta explanation card,
+  clickable NWS dominant-station link via `StationHistoryUrl.forContribution`, live 1-second header
+  source schedule card backed on Android by `AndroidFetchScheduleReader` → `FetchScheduleSnapshot` with
+  live 1-second `refreshLight` pref re-reads and `StoredDataSeen` live reloads while open, Cloud Cover
+  scrub pill, and Precipitation inline radar-strip shower detail pill).
 - `FullscreenHeaderSpacing` (built on `HeaderButtonZone`): width-responsive right-side header button zones
   and symmetric source-pill margins (`52 dp × 44 dp` touch targets with `10 dp` pill margins on wide screens
   such as Fold inner displays, clamping smoothly toward `26 dp` / `2 dp` on narrow cover screens;

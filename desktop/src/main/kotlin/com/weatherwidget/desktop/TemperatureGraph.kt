@@ -45,6 +45,7 @@ import com.weatherwidget.shared.graph.TemperatureLabelColors
 import com.weatherwidget.shared.graph.*
 import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.util.Log
+import com.weatherwidget.util.StationHistoryUrl
 import java.time.Instant
 import java.time.LocalDateTime
 import java.time.ZoneId
@@ -184,6 +185,8 @@ fun TemperatureGraph(
     nowMs: Long? = null,
     onForecastDeltaPlaced: ((ForecastDeltaLabel.Outcome) -> Unit)? = null,
     onFetchDotAgePlaced: ((ageBounds: Rect?, dotCenter: Offset?) -> Unit)? = null,
+    onDominantStationPlaced: ((box: GraphRect?, historyUrl: String?) -> Unit)? = null,
+    onOpenStationUrl: (String) -> Unit = ::openInBrowser,
     fetchSchedule: com.weatherwidget.shared.util.FetchScheduleSnapshot? = null,
     liveHoverClock: Boolean = nowMs == null,
 ) {
@@ -233,6 +236,7 @@ fun TemperatureGraph(
     val nowDotTarget = remember { NowDotTarget() }
     val fetchDotAgeTarget = remember { FetchDotAgeTarget() }
     val forecastDeltaTarget = remember { ForecastDeltaTarget() }
+    val dominantStationTarget = remember { DominantStationTarget() }
     val hoverTarget = remember { mutableStateOf(TemperatureGraphHover.NONE) }
     // Remembered per-minute and on data/window inputs so unrelated recompositions (hover, header
     // updates, redundant reloads) do not re-run the blend on the Compose UI thread.
@@ -284,9 +288,16 @@ fun TemperatureGraph(
 
     val dominantStationId = actualSeries.latestDominantContribution?.contribution?.stationId
     Box(modifier.semantics { set(HourlyDominantStationId, dominantStationId) }) {
+    DominantStationCursorBox(hovered = hoverTarget, modifier = Modifier.fillMaxSize()) {
     Canvas(
         modifier = Modifier.fillMaxSize()
-            .temperatureGraphHoverInput(nowDotTarget, fetchDotAgeTarget, hoverTarget, forecastDeltaTarget)
+            .temperatureGraphHoverInput(
+                nowDotTarget,
+                fetchDotAgeTarget,
+                hoverTarget,
+                forecastDeltaTarget,
+                dominantStationTarget,
+            )
             .hourlyGraphTapInput(
             start = start,
             cutoff = cutoff,
@@ -300,6 +311,23 @@ fun TemperatureGraph(
             onToggleZoom = onToggleZoom,
             onZoomScroll = onZoomScroll,
             onPan = onPan,
+            onTapIntercept = { offset ->
+                val hit = resolveTemperatureGraphHover(
+                    dotTarget = nowDotTarget,
+                    ageTarget = fetchDotAgeTarget,
+                    pointer = offset,
+                    deltaTarget = forecastDeltaTarget,
+                    dominantStationTarget = dominantStationTarget,
+                )
+                val url = dominantStationTarget.historyUrl
+                if (hit == TemperatureGraphHover.DOMINANT_STATION && url != null) {
+                    Log.d("TemperatureGraph", "Opening dominant station history: $url")
+                    onOpenStationUrl(url)
+                    true
+                } else {
+                    false
+                }
+            },
         )
     ) {
         val windowStart = start
@@ -1086,6 +1114,25 @@ fun TemperatureGraph(
                 dominantReason = "no_empty_band"
             }
         }
+        val dominantHistoryUrl = if (dominantPlacedBox != null) {
+            StationHistoryUrl.forContribution(dominantContribution)
+        } else {
+            null
+        }
+        if (dominantPlacedBox != null && dominantHistoryUrl != null) {
+            dominantStationTarget.set(
+                Rect(
+                    dominantPlacedBox.left,
+                    dominantPlacedBox.top,
+                    dominantPlacedBox.right,
+                    dominantPlacedBox.bottom,
+                ),
+                dominantHistoryUrl,
+            )
+        } else {
+            dominantStationTarget.clear()
+        }
+        onDominantStationPlaced?.invoke(dominantPlacedBox, dominantHistoryUrl)
 
         // TEMP DIAGNOSTIC: why is the dominant-station label absent? Mirrors the GapLabelDiag/
         // GhostLabelDiag pattern — fires once per change so it doesn't spam the console/autostart log
@@ -1327,6 +1374,7 @@ fun TemperatureGraph(
         if (now in windowStart..windowEnd) {
             drawNowLabel(markerX, top, graphHeight, scale, textMeasurer, drawnLabels)
         }
+    }
     }
 
     // Siblings of the Canvas, never inside it: the popups read the hover state, the Canvas must not.

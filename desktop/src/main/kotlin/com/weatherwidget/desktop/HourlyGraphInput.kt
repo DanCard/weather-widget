@@ -10,6 +10,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberUpdatedState
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.input.pointer.PointerEventType
 import androidx.compose.ui.input.pointer.onPointerEvent
@@ -93,7 +94,9 @@ fun Modifier.hourlyGraphTapInput(
     onToggleZoom: (clickedOffset: Int) -> Unit,
     onZoomScroll: (deltaZoom: Float, centerOffset: Int) -> Unit,
     onPan: (deltaHours: Int) -> Unit,
+    onTapIntercept: ((Offset) -> Boolean)? = null,
 ): Modifier {
+    val currentOnTapIntercept by rememberUpdatedState(onTapIntercept)
     // All three hourly graphs stretch points.first()..points.last() across 0..width (xAtTime),
     // not start..cutoff. Delegate to :shared DrawnTimeAxis so desktop and Android resolve the
     // drawn axis identically (including the < 2 distinct-points fallback and drag-pan span).
@@ -107,6 +110,7 @@ fun Modifier.hourlyGraphTapInput(
         .hourlyPanZoomInput(axis.startMs, axis.endMs, nowMs, axis.panSpanHours, dragHours, onZoomScroll, onPan)
         .pointerInput(points, zoomFactor, scale, axis.startMs, axis.endMs) {
             detectTapGestures { offset ->
+                if (currentOnTapIntercept?.invoke(offset) == true) return@detectTapGestures
                 if (offset.y >= size.height - 44.dp.toPx() * scale) {
                     // Bottom strip: switch the view to the tapped hour's condition home view.
                     val stepWidth = size.width / (points.size - 1).coerceAtLeast(1)

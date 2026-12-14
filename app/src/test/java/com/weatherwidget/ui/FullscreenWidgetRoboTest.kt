@@ -35,6 +35,7 @@ import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotEquals
 import org.junit.Assert.assertNotNull
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
 import org.junit.Test
@@ -668,6 +669,231 @@ class FullscreenWidgetRoboTest {
         shadowOf(android.os.Looper.getMainLooper()).idle()
         assertEquals(View.GONE, card.visibility)
         assertEquals(initialZoom, activity.currentZoomFactor(), 0.0001f)
+    }
+
+    @Test
+    fun `tapping dominant station label in Fullscreen opens NWS station page in wide and narrow views without zooming`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val nowMs = System.currentTimeMillis()
+        val obsTs = nowMs - 10 * 60_000L
+        val baseHourMs = (nowMs / 3_600_000L) * 3_600_000L
+
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.NWS)
+
+        val hourlyRows = (-12..24).map { offset ->
+            val hourMs = baseHourMs + offset * 3_600_000L
+            com.weatherwidget.data.local.HourlyForecastEntity(
+                dateTime = hourMs,
+                locationLat = lat,
+                locationLon = lon,
+                temperature = 58.0f + (offset % 4) * 0.5f,
+                condition = "Clear",
+                source = WeatherSource.NWS.id,
+                timestampToGroupPredictions = 1L,
+                fetchedAt = hourMs - 13 * 3_600_000L,
+            )
+        }
+        db.hourlyForecastDao().insertAll(hourlyRows)
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 42.8f,
+                    timestamp = obsTs,
+                    fetchedAt = nowMs - 2 * 60_000L,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.NWS.id,
+                    condition = "Clear",
+                ),
+            ),
+        )
+
+        for (stage in listOf(ZoomStage.WIDE, ZoomStage.NARROW)) {
+            val controller = buildFullscreenActivity(
+                FullscreenWidgetActivity.intent(
+                    app,
+                    appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                    viewMode = ViewMode.TEMPERATURE,
+                    source = WeatherSource.NWS,
+                    zoomStage = stage,
+                ),
+            )
+            val activity = controller.get()
+            activity.appLogDao = db.appLogDao()
+            controller.create().start().resume().visible()
+
+            val root = activity.findViewById<View>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1400)
+
+            awaitCondition(timeoutMs = 5_000L) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                activity.dominantStationTarget() != null
+            }
+
+            val target = requireNotNull(activity.dominantStationTarget()) { "Expected dominant station target in $stage" }
+            assertEquals("https://www.weather.gov/wrh/timeseries?site=KNUQ", target.historyUrl)
+            val initialZoom = activity.currentZoomFactor()
+
+            activity.onTap(
+                (target.bounds.left + target.bounds.right) / 2f,
+                (target.bounds.top + target.bounds.bottom) / 2f,
+            )
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+
+            assertEquals("Tapping dominant station label in $stage must not cycle zoom", initialZoom, activity.currentZoomFactor(), 0.0001f)
+            val started = shadowOf(activity).nextStartedActivity
+            assertNotNull("Expected browser intent in $stage", started)
+            assertEquals(Intent.ACTION_VIEW, started.action)
+            assertEquals("https://www.weather.gov/wrh/timeseries?site=KNUQ", started.dataString)
+        }
+    }
+
+    @Test
+    fun `tapping dominant station label in Fullscreen opens NWS page when borrowed and falls through when actuals are non-NWS`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val nowMs = System.currentTimeMillis()
+        val obsTs = nowMs - 10 * 60_000L
+        val baseHourMs = (nowMs / 3_600_000L) * 3_600_000L
+
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.TOMORROW_IO))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.TOMORROW_IO)
+
+        val hourlyRows = (-12..24).map { offset ->
+            val hourMs = baseHourMs + offset * 3_600_000L
+            com.weatherwidget.data.local.HourlyForecastEntity(
+                dateTime = hourMs,
+                locationLat = lat,
+                locationLon = lon,
+                temperature = 58.0f + (offset % 4) * 0.5f,
+                condition = "Clear",
+                source = WeatherSource.TOMORROW_IO.id,
+                timestampToGroupPredictions = 1L,
+                fetchedAt = hourMs - 13 * 3_600_000L,
+            )
+        }
+        db.hourlyForecastDao().insertAll(hourlyRows)
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 42.8f,
+                    timestamp = obsTs,
+                    fetchedAt = nowMs - 2 * 60_000L,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.NWS.id,
+                    condition = "Clear",
+                ),
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    temperature = 42.8f,
+                    timestamp = obsTs,
+                    fetchedAt = nowMs - 2 * 60_000L,
+                    distanceKm = 3.5f,
+                    locationLat = lat,
+                    locationLon = lon,
+                    stationType = StationType.OFFICIAL,
+                    api = WeatherSource.METAR.id,
+                    condition = "Clear",
+                ),
+            ),
+        )
+
+        val prevPref = com.weatherwidget.shared.observations.ActualsProviderResolver.preferenceSource()
+        try {
+            // 1. Tomorrow.io forecast with NWS actuals -> tapping dominant station opens NWS page.
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource { src ->
+                if (src == WeatherSource.TOMORROW_IO) WeatherSource.NWS else null
+            }
+            val borrowedController = buildFullscreenActivity(
+                FullscreenWidgetActivity.intent(
+                    app,
+                    appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                    viewMode = ViewMode.TEMPERATURE,
+                    source = WeatherSource.TOMORROW_IO,
+                    zoomStage = ZoomStage.WIDE,
+                ),
+            )
+            val borrowedActivity = borrowedController.get()
+            borrowedActivity.appLogDao = db.appLogDao()
+            borrowedController.create().start().resume().visible()
+            val borrowedRoot = borrowedActivity.findViewById<View>(android.R.id.content)
+            borrowedRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+            )
+            borrowedRoot.layout(0, 0, 1080, 1400)
+            awaitCondition(timeoutMs = 5_000L) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                borrowedActivity.dominantStationTarget() != null
+            }
+            val borrowedTarget = requireNotNull(borrowedActivity.dominantStationTarget())
+            borrowedActivity.onTap(
+                (borrowedTarget.bounds.left + borrowedTarget.bounds.right) / 2f,
+                (borrowedTarget.bounds.top + borrowedTarget.bounds.bottom) / 2f,
+            )
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            val borrowedIntent = shadowOf(borrowedActivity).nextStartedActivity
+            assertNotNull("Expected browser intent when NWS supplies borrowed actuals", borrowedIntent)
+            assertEquals("https://www.weather.gov/wrh/timeseries?site=KNUQ", borrowedIntent.dataString)
+
+            // 2. Tomorrow.io forecast with METAR actuals -> no clickable NWS link; tap cycles zoom instead.
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource { src ->
+                if (src == WeatherSource.TOMORROW_IO) WeatherSource.METAR else null
+            }
+            val metarController = buildFullscreenActivity(
+                FullscreenWidgetActivity.intent(
+                    app,
+                    appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                    viewMode = ViewMode.TEMPERATURE,
+                    source = WeatherSource.TOMORROW_IO,
+                    zoomStage = ZoomStage.WIDE,
+                ),
+            )
+            val metarActivity = metarController.get()
+            metarActivity.appLogDao = db.appLogDao()
+            metarController.create().start().resume().visible()
+            val metarRoot = metarActivity.findViewById<View>(android.R.id.content)
+            metarRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+            )
+            metarRoot.layout(0, 0, 1080, 1400)
+            awaitCondition(timeoutMs = 5_000L) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                metarActivity.loadedNewestObservationMs() != null && metarActivity.forecastDeltaBounds() != null
+            }
+            assertNull("METAR actuals must not register a clickable NWS station target", metarActivity.dominantStationTarget())
+            val metarInitialZoom = metarActivity.currentZoomFactor()
+            metarActivity.onTap(
+                (borrowedTarget.bounds.left + borrowedTarget.bounds.right) / 2f,
+                (borrowedTarget.bounds.top + borrowedTarget.bounds.bottom) / 2f,
+            )
+            shadowOf(android.os.Looper.getMainLooper()).idle()
+            assertNull("METAR actuals must not launch browser", shadowOf(metarActivity).nextStartedActivity)
+            assertTrue("Expected tap to fall through to zoom toggle", metarActivity.currentZoomFactor() != metarInitialZoom)
+        } finally {
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource(prevPref)
+        }
     }
 
     @Test

@@ -96,6 +96,58 @@ class InteractiveOverlayLogicTest {
     }
 
     @Test
+    fun `TemperatureOverlayLogic arbitrates four-way with clickable NWS dominant station label`() {
+        val dot = TemperatureOverlayLogic.DotGeometry(centerX = 100f, centerY = 100f, radius = 6f)
+        val age = TemperatureOverlayLogic.AgeLabelGeometry(
+            bounds = GraphRect(88f, 76f, 112f, 92f),
+            observedAtMs = 1_700_000_000_000L,
+        )
+        val delta = TemperatureOverlayLogic.DeltaLabelGeometry(
+            bounds = GraphRect(220f, 30f, 340f, 48f),
+        )
+        val dominant = TemperatureOverlayLogic.DominantStationLabelGeometry(
+            bounds = GraphRect(10f, 120f, 160f, 140f),
+            historyUrl = "https://www.weather.gov/wrh/timeseries?site=KNUQ",
+        )
+
+        // Exact hit inside dominant station box wins
+        assertEquals(
+            TemperatureOverlayLogic.Target.DOMINANT_STATION,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 85f, 130f, delta = delta, dominantStation = dominant),
+        )
+        // Mouse slop hit just below dominant station box wins
+        assertEquals(
+            TemperatureOverlayLogic.Target.DOMINANT_STATION,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 85f, 143f, delta = delta, dominantStation = dominant),
+        )
+        // Outside mouse slop misses
+        assertEquals(
+            TemperatureOverlayLogic.Target.NONE,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 85f, 148f, delta = delta, dominantStation = dominant),
+        )
+        // Null dominant station (non-NWS actuals) falls through to NONE
+        assertEquals(
+            TemperatureOverlayLogic.Target.NONE,
+            TemperatureOverlayLogic.resolveTarget(dot, age, 85f, 130f, delta = delta, dominantStation = null),
+        )
+        // Touch overlap near the left edge of a wide dominant label picks DOMINANT_STATION over a nearby dot
+        val closeDot = TemperatureOverlayLogic.DotGeometry(centerX = 20f, centerY = 160f, radius = 6f)
+        assertEquals(
+            TemperatureOverlayLogic.Target.DOMINANT_STATION,
+            TemperatureOverlayLogic.resolveTarget(
+                dot = closeDot,
+                age = null,
+                x = 18f,
+                y = 146f,
+                dotSlopPx = 24f,
+                preferNearestOnOverlap = true,
+                dominantStation = dominant,
+                dominantStationSlopPx = 16f,
+            ),
+        )
+    }
+
+    @Test
     fun `TemperatureOverlayLogic selects official stations first and falls back to personal when none exist`() {
         val nowMs = 1_700_000_000_000L
         val contrib = BlendContribution(

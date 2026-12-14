@@ -447,6 +447,39 @@ class NowDotStationsPopupTest {
     }
 
     @Test
+    fun `dominantStationHitTest and resolveTemperatureGraphHover support four-way arbitration`() {
+        val dot = target(100f, 50f, r = 4.5f)
+        val age = ageTarget(Rect(left = 84f, top = 26f, right = 116f, bottom = 41.5f))
+        val delta = deltaTarget(Rect(left = 220f, top = 20f, right = 350f, bottom = 38f))
+        val dom = DominantStationTarget().apply {
+            set(Rect(left = 10f, top = 80f, right = 150f, bottom = 98f), "https://www.weather.gov/wrh/timeseries?site=KNUQ")
+        }
+
+        assertTrue("inside dominant bounds", dominantStationHitTest(dom, Offset(80f, 89f)))
+        assertTrue("within slop below", dominantStationHitTest(dom, Offset(80f, 98f + DOMINANT_STATION_HOVER_SLOP_PX - 0.5f)))
+        assertFalse("outside slop", dominantStationHitTest(dom, Offset(80f, 98f + DOMINANT_STATION_HOVER_SLOP_PX + 1f)))
+        assertEquals(
+            TemperatureGraphHover.DOMINANT_STATION,
+            resolveTemperatureGraphHover(dot, age, Offset(80f, 89f), delta, dom),
+        )
+        assertEquals(
+            TemperatureGraphHover.FORECAST_DELTA,
+            resolveTemperatureGraphHover(dot, age, Offset(285f, 29f), delta, dom),
+        )
+        assertEquals(
+            TemperatureGraphHover.NOW_DOT,
+            resolveTemperatureGraphHover(dot, age, Offset(100f, 50f), delta, dom),
+        )
+
+        dom.clear()
+        assertFalse("cleared target never hits", dominantStationHitTest(dom, Offset(80f, 89f)))
+        assertEquals(
+            TemperatureGraphHover.NONE,
+            resolveTemperatureGraphHover(dot, age, Offset(80f, 89f), delta, dom),
+        )
+    }
+
+    @Test
     fun `formatForecastDeltaExplanation formats cross-provider, same-provider, and newest-run anchor note`() {
         val cross = formatForecastDeltaExplanation(
             com.weatherwidget.shared.graph.ForecastDeltaLabel.DeltaDetails(

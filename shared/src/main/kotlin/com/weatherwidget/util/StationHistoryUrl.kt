@@ -1,13 +1,14 @@
 package com.weatherwidget.util
 
+import com.weatherwidget.shared.actuals.BlendContribution
 import com.weatherwidget.shared.observations.NwsBlend
 import com.weatherwidget.data.local.desktop.DesktopObservationEntity
 import com.weatherwidget.data.model.WeatherSource
 
 /**
- * Maps an observation-screen station to its public web history page, or null when no such page is
- * known. Shared by the Android ([CurrentObservationsActivity]) and desktop ([CurrentObservationsWindow])
- * observation screens so both link identically.
+ * Maps an observation-screen or graph dominant station to its public web history page, or null when
+ * no such page is known. Shared by Android (`CurrentObservationsActivity`, `FullscreenWidgetActivity`)
+ * and desktop (`CurrentObservationsWindow`, `TemperatureGraph`) so all surfaces link identically.
  *
  * Only NWS stations have a public per-station page: the NWS Western Region "time series" tool, which
  * accepts both OFFICIAL METAR codes (e.g. KSFO) and PERSONAL/PWS codes (e.g. AW020) as its `site`
@@ -25,5 +26,14 @@ object StationHistoryUrl {
             return null
         }
         return "https://www.weather.gov/wrh/timeseries?site=$stationId"
+    }
+
+    /**
+     * Resolves the public history page for a blend [contribution] (e.g. the hourly temperature
+     * graph's dominant station label), returning null for synthetic backfill rows or non-NWS actuals.
+     */
+    fun forContribution(contribution: BlendContribution?): String? {
+        if (contribution == null || contribution.isSynthetic) return null
+        return forStation(contribution.api, contribution.stationId)
     }
 }

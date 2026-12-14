@@ -2,6 +2,7 @@ package com.weatherwidget.desktop
 
 import com.weatherwidget.data.model.StationType
 import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.Spacer
@@ -14,6 +15,7 @@ import androidx.compose.material.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.MutableState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -25,7 +27,9 @@ import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.input.pointer.PointerEventType
+import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.onPointerEvent
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.layout.Layout
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
@@ -104,6 +108,9 @@ const val FETCH_DOT_AGE_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_AGE
 /** Extra slop around the painted forecast-delta label (`+1.2 from forecast`). */
 const val FORECAST_DELTA_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_DELTA_SLOP_PX
 
+/** Extra slop around the painted dominant-station label (`knuq 42.8° @ 7:55 am`). */
+const val DOMINANT_STATION_HOVER_SLOP_PX: Float = TemperatureOverlayLogic.MOUSE_DOMINANT_STATION_SLOP_PX
+
 /** Test tags for the hourly temperature graph hover overlays. */
 const val NOW_DOT_POPUP_TAG: String = "now_dot_stations_popup"
 const val FETCH_DOT_AGE_POPUP_TAG: String = "fetch_dot_age_popup"
@@ -173,12 +180,35 @@ class ForecastDeltaTarget {
     }
 }
 
-/** Which hover overlay is currently active on [TemperatureGraph]; mutually exclusive by design. */
+/**
+ * Where the clickable NWS dominant-station label (`knuq 42.8° @ 7:55 am`) was last painted, in
+ * Canvas-local pixels, along with its resolved NWS station history URL. Cleared whenever the label
+ * is hidden or actuals do not come from NWS.
+ *
+ * Deliberately **not** Compose state — same non-recomposition discipline as [NowDotTarget].
+ */
+class DominantStationTarget {
+    var bounds: Rect? = null
+    var historyUrl: String? = null
+
+    fun clear() {
+        bounds = null
+        historyUrl = null
+    }
+
+    fun set(rect: Rect, url: String) {
+        bounds = rect
+        historyUrl = url
+    }
+}
+
+/** Which hover target is currently active on [TemperatureGraph]; mutually exclusive by design. */
 enum class TemperatureGraphHover {
     NONE,
     NOW_DOT,
     FETCH_DOT_AGE,
     FORECAST_DELTA,
+    DOMINANT_STATION,
 }
 
 private fun NowDotTarget.toShared(): TemperatureOverlayLogic.DotGeometry? {
@@ -202,6 +232,15 @@ private fun ForecastDeltaTarget.toShared(): TemperatureOverlayLogic.DeltaLabelGe
     )
 }
 
+private fun DominantStationTarget.toShared(): TemperatureOverlayLogic.DominantStationLabelGeometry? {
+    val rect = bounds ?: return null
+    val url = historyUrl ?: return null
+    return TemperatureOverlayLogic.DominantStationLabelGeometry(
+        bounds = GraphRect(rect.left, rect.top, rect.right, rect.bottom),
+        historyUrl = url,
+    )
+}
+
 /** True when [pointer] is within the dot's painted radius plus [NOW_DOT_HOVER_SLOP_PX]. */
 fun nowDotHitTest(target: NowDotTarget, pointer: Offset): Boolean =
     TemperatureOverlayLogic.hitNowDot(target.toShared(), pointer.x, pointer.y, NOW_DOT_HOVER_SLOP_PX)
@@ -220,12 +259,20 @@ fun forecastDeltaHitTest(
     slopPx: Float = FORECAST_DELTA_HOVER_SLOP_PX,
 ): Boolean = TemperatureOverlayLogic.hitDeltaLabel(target.toShared(), pointer.x, pointer.y, slopPx)
 
-/** Arbitrates hover between the now dot, staleness age label (`20m`), and forecast-delta label via `:shared` [TemperatureOverlayLogic]. */
+/** True when [pointer] is inside the clickable NWS dominant-station label's bounds inflated by [slopPx]. */
+fun dominantStationHitTest(
+    target: DominantStationTarget,
+    pointer: Offset,
+    slopPx: Float = DOMINANT_STATION_HOVER_SLOP_PX,
+): Boolean = TemperatureOverlayLogic.hitDominantStationLabel(target.toShared(), pointer.x, pointer.y, slopPx)
+
+/** Arbitrates hover/hit between the now dot, staleness age label (`20m`), forecast-delta label, and clickable NWS dominant-station label via `:shared` [TemperatureOverlayLogic]. */
 fun resolveTemperatureGraphHover(
     dotTarget: NowDotTarget,
     ageTarget: FetchDotAgeTarget,
     pointer: Offset,
     deltaTarget: ForecastDeltaTarget? = null,
+    dominantStationTarget: DominantStationTarget? = null,
 ): TemperatureGraphHover = when (
     TemperatureOverlayLogic.resolveTarget(
         dot = dotTarget.toShared(),
@@ -236,21 +283,24 @@ fun resolveTemperatureGraphHover(
         ageSlopPx = FETCH_DOT_AGE_HOVER_SLOP_PX,
         delta = deltaTarget?.toShared(),
         deltaSlopPx = FORECAST_DELTA_HOVER_SLOP_PX,
+        dominantStation = dominantStationTarget?.toShared(),
+        dominantStationSlopPx = DOMINANT_STATION_HOVER_SLOP_PX,
     )
 ) {
     TemperatureOverlayLogic.Target.NOW_DOT -> TemperatureGraphHover.NOW_DOT
     TemperatureOverlayLogic.Target.FETCH_DOT_AGE -> TemperatureGraphHover.FETCH_DOT_AGE
     TemperatureOverlayLogic.Target.FORECAST_DELTA -> TemperatureGraphHover.FORECAST_DELTA
+    TemperatureOverlayLogic.Target.DOMINANT_STATION -> TemperatureGraphHover.DOMINANT_STATION
     TemperatureOverlayLogic.Target.NONE -> TemperatureGraphHover.NONE
 }
 
 /**
- * Tracks whether the pointer is over the now dot, its staleness age label (`20m`), or the
- * forecast-delta label (`+1.2 from forecast`).
+ * Tracks whether the pointer is over the now dot, its staleness age label (`20m`), the
+ * forecast-delta label (`+1.2 from forecast`), or the clickable NWS dominant-station label.
  *
  * [hovered] is passed as the `MutableState` itself rather than its value: only the sibling popups
- * read `.value`, which confines recomposition to the popups. If the graph's own body read it,
- * every mouse move would invalidate the graph and re-run the blend it performs while composing.
+ * and cursor wrapper read `.value`, which confines recomposition to them. If the graph's own body
+ * read it, every mouse move would invalidate the graph and re-run the blend it performs while composing.
  */
 @OptIn(ExperimentalComposeUiApi::class)
 fun Modifier.temperatureGraphHoverInput(
@@ -258,20 +308,43 @@ fun Modifier.temperatureGraphHoverInput(
     ageTarget: FetchDotAgeTarget,
     hovered: MutableState<TemperatureGraphHover>,
     deltaTarget: ForecastDeltaTarget? = null,
+    dominantStationTarget: DominantStationTarget? = null,
 ): Modifier = this
     .onPointerEvent(PointerEventType.Enter) { event ->
         val position = event.changes.lastOrNull()?.position ?: return@onPointerEvent
-        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position, deltaTarget)
+        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position, deltaTarget, dominantStationTarget)
         if (hovered.value != next) hovered.value = next
     }
     .onPointerEvent(PointerEventType.Move) { event ->
         val position = event.changes.lastOrNull()?.position ?: return@onPointerEvent
-        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position, deltaTarget)
+        val next = resolveTemperatureGraphHover(dotTarget, ageTarget, position, deltaTarget, dominantStationTarget)
         if (hovered.value != next) hovered.value = next
     }
     .onPointerEvent(PointerEventType.Exit) {
         if (hovered.value != TemperatureGraphHover.NONE) hovered.value = TemperatureGraphHover.NONE
     }
+
+/**
+ * Applies a hand pointer cursor while hovering the clickable NWS dominant-station link.
+ * Reads [hovered] inside its own composition scope so cursor flips never recompose [TemperatureGraph].
+ */
+@Composable
+fun DominantStationCursorBox(
+    hovered: MutableState<TemperatureGraphHover>,
+    modifier: Modifier = Modifier,
+    content: @Composable () -> Unit,
+) {
+    val isLinkHovered by remember(hovered) {
+        derivedStateOf { hovered.value == TemperatureGraphHover.DOMINANT_STATION }
+    }
+    Box(
+        modifier = modifier.pointerHoverIcon(
+            if (isLinkHovered) PointerIcon.Hand else PointerIcon.Default,
+        ),
+    ) {
+        content()
+    }
+}
 
 /** Real (non-synthetic, non-QC-failed) station IDs whose latest reading matches [observedAtMs]. */
 fun newestStationsAt(

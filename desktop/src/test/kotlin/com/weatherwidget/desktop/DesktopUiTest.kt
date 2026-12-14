@@ -10,6 +10,7 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.test.SemanticsMatcher
+import androidx.compose.ui.test.click
 import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.performClick
@@ -33,6 +34,7 @@ import com.weatherwidget.shared.util.WeatherConditionResolver
 import com.weatherwidget.shared.util.WeatherTimeUtils
 import com.weatherwidget.test.category.LongDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Rule
 import org.junit.Test
@@ -1867,5 +1869,118 @@ currentCondition = "Sunny"),
         composeTestRule.onNodeWithTag("header_source_schedule_popup").assertDoesNotExist()
         composeTestRule.onNodeWithText("Next: 10:46:15 am", substring = true).assertDoesNotExist()
         composeTestRule.onNodeWithText("Click to switch source", substring = true).assertDoesNotExist()
+    }
+
+    @Test
+    fun testClickingDominantStationOpensNwsPageInWideAndZoomedViewsAndIgnoresNonNwsActuals() {
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.of(2026, 12, 14, 8, 10).atZone(zone).toInstant().toEpochMilli()
+        val obsAt = java.time.LocalDateTime.of(2026, 12, 14, 7, 55).atZone(zone).toInstant().toEpochMilli()
+        val hourly = (-6..18).map { offset ->
+            val t = java.time.LocalDateTime.of(2026, 12, 14, 8, 0).plusHours(offset.toLong())
+                .atZone(zone).toInstant().toEpochMilli()
+            HourlyForecast(
+                dateTime = t,
+                temperature = 45.0f + (offset % 4) * 1.5f,
+                condition = "Clear",
+                source = WeatherSource.TOMORROW_IO.id,
+                fetchedAt = t - 2 * 3_600_000L,
+            )
+        }
+        val nwsObservations = listOf(
+            ObservationReading(
+                stationId = "KNUQ",
+                stationName = "Moffett Field",
+                timestamp = obsAt,
+                temperature = 42.8f,
+                condition = "Clear",
+                locationLat = 37.4166,
+                locationLon = -122.0889,
+                distanceKm = 3.8f,
+                api = WeatherSource.NWS.id,
+                fetchedAt = now - 2 * 60_000L,
+            ),
+        )
+        val metarObservations = listOf(
+            nwsObservations.first().copy(api = WeatherSource.METAR.id),
+        )
+
+        val prevPref = com.weatherwidget.shared.observations.ActualsProviderResolver.preferenceSource()
+        try {
+            // 1. Wide (default) view with Tomorrow.io forecast borrowing NWS actuals -> clicking label opens NWS page.
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource { src ->
+                if (src == WeatherSource.TOMORROW_IO) WeatherSource.NWS else null
+            }
+            val openedUrls = mutableListOf<String>()
+            var zoomToggleCount = 0
+            var placedBox: com.weatherwidget.shared.graph.GraphRect? = null
+            var placedUrl: String? = null
+            val activeZoom = androidx.compose.runtime.mutableStateOf(DesktopGraphUtils.DEFAULT_ZOOM_FACTOR)
+            val activeObs = androidx.compose.runtime.mutableStateOf(nwsObservations)
+
+            composeTestRule.setContent {
+                TemperatureGraph(
+                    hourly = hourly,
+                    currentTemp = 42.8f,
+                    currentObservedAt = obsAt,
+                    appliedDelta = -2.2f,
+                    observations = activeObs.value,
+                    displaySourceId = WeatherSource.TOMORROW_IO.id,
+                    latitude = 37.4166,
+                    longitude = -122.0889,
+                    zoomFactor = activeZoom.value,
+                    modifier = Modifier.size(720.dp, 420.dp).testTag("temp_graph_dominant_link_host"),
+                    useCelsius = false,
+                    nowMs = now,
+                    onToggleZoom = { zoomToggleCount++ },
+                    onDominantStationPlaced = { box, url ->
+                        placedBox = box
+                        placedUrl = url
+                    },
+                    onOpenStationUrl = { openedUrls += it },
+                )
+            }
+
+            composeTestRule.waitForIdle()
+            val wideBox = requireNotNull(placedBox) { "Expected dominant station label box in wide view" }
+            assertEquals("https://www.weather.gov/wrh/timeseries?site=KNUQ", placedUrl)
+
+            composeTestRule.onNodeWithTag("temp_graph_dominant_link_host").performMouseInput {
+                click(androidx.compose.ui.geometry.Offset((wideBox.left + wideBox.right) / 2f, (wideBox.top + wideBox.bottom) / 2f))
+            }
+            composeTestRule.waitForIdle()
+            assertEquals(listOf("https://www.weather.gov/wrh/timeseries?site=KNUQ"), openedUrls)
+            assertEquals("Clicking dominant station label must not toggle zoom", 0, zoomToggleCount)
+
+            // 2. Zoomed-in view with NWS actuals -> clicking label also opens NWS page without toggling zoom.
+            activeZoom.value = 0.25f
+            composeTestRule.waitForIdle()
+            val zoomedBox = requireNotNull(placedBox) { "Expected dominant station label box in zoomed-in view" }
+            assertEquals("https://www.weather.gov/wrh/timeseries?site=KNUQ", placedUrl)
+            composeTestRule.onNodeWithTag("temp_graph_dominant_link_host").performMouseInput {
+                click(androidx.compose.ui.geometry.Offset((zoomedBox.left + zoomedBox.right) / 2f, (zoomedBox.top + zoomedBox.bottom) / 2f))
+            }
+            composeTestRule.waitForIdle()
+            assertEquals(2, openedUrls.size)
+            assertEquals("https://www.weather.gov/wrh/timeseries?site=KNUQ", openedUrls.last())
+            assertEquals(0, zoomToggleCount)
+
+            // 3. Non-NWS actuals (METAR) -> label is drawn, historyUrl is null, clicking falls through to zoom.
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource { src ->
+                if (src == WeatherSource.TOMORROW_IO) WeatherSource.METAR else null
+            }
+            activeObs.value = metarObservations
+            composeTestRule.waitForIdle()
+            val metarBox = requireNotNull(placedBox) { "Expected dominant station label box under METAR actuals" }
+            assertNull("Non-NWS actuals must not produce a station URL", placedUrl)
+            composeTestRule.onNodeWithTag("temp_graph_dominant_link_host").performMouseInput {
+                click(androidx.compose.ui.geometry.Offset((metarBox.left + metarBox.right) / 2f, (metarBox.top + metarBox.bottom) / 2f))
+            }
+            composeTestRule.waitForIdle()
+            assertEquals("METAR click must not open a URL", 2, openedUrls.size)
+            assertEquals("METAR click must fall through to onToggleZoom", 1, zoomToggleCount)
+        } finally {
+            com.weatherwidget.shared.observations.ActualsProviderResolver.installPreferenceSource(prevPref)
+        }
     }
 }
