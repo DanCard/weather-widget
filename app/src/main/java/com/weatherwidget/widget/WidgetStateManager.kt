@@ -328,6 +328,17 @@ class WidgetStateManager internal constructor(
 
     fun getTransientMessageOwner(widgetId: Int): String? = presentationStore.transientMessageOwner(widgetId)
 
+    fun isTransientMessageKey(key: String?, widgetId: Int): Boolean =
+        presentationStore.isTransientMessageKey(key, widgetId)
+
+    fun getTransientMessageRemainingMs(
+        widgetId: Int,
+        nowMs: Long = System.currentTimeMillis(),
+    ): Long? {
+        val expiresAt = presentationStore.transientMessageExpiresAtMs(widgetId)
+        return if (expiresAt > nowMs) expiresAt - nowMs else null
+    }
+
     /**
      * The message to draw: the live one unless it speaks for a source other than the displayed one
      * (a switch hides the old source's banner; [SourceBanner]). Held, not cleared: switching back
@@ -336,12 +347,21 @@ class WidgetStateManager internal constructor(
     fun getShownTransientMessage(
         widgetId: Int,
         nowMs: Long = System.currentTimeMillis(),
+    ): String? = getShownTransientMessage(widgetId, getCurrentDisplaySource(widgetId).id, nowMs)
+
+    /**
+     * Overload for screens (e.g. [com.weatherwidget.ui.FullscreenWidgetActivity]) that already track
+     * their active [displayedSourceId] before background source-switch persistence finishes.
+     */
+    fun getShownTransientMessage(
+        widgetId: Int,
+        displayedSourceId: String,
+        nowMs: Long = System.currentTimeMillis(),
     ): String? {
         val message = getActiveTransientMessage(widgetId, nowMs) ?: return null
         val owner = getTransientMessageOwner(widgetId)
-        val displayed = getCurrentDisplaySource(widgetId).id
-        if (SourceBanner.showsUnder(owner, displayed)) return message
-        Log.v(TAG, "${SourceBanner.HIDDEN_TAG} widget=$widgetId ${SourceBanner.hiddenLine(owner!!, displayed, message)}")
+        if (SourceBanner.showsUnder(owner, displayedSourceId)) return message
+        Log.v(TAG, "${SourceBanner.HIDDEN_TAG} widget=$widgetId ${SourceBanner.hiddenLine(owner!!, displayedSourceId, message)}")
         return null
     }
 

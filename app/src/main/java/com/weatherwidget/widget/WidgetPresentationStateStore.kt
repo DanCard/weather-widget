@@ -244,6 +244,13 @@ internal class WidgetPresentationStateStore(
 
     fun transientMessageOwner(widgetId: Int): String? = prefs.getString(transientOwnerKey(widgetId), null)
 
+    fun transientMessageExpiresAtMs(widgetId: Int): Long = prefs.getLong(transientExpiresKey(widgetId), 0L)
+
+    fun isTransientMessageKey(key: String?, widgetId: Int): Boolean =
+        key == transientMessageKey(widgetId) ||
+            key == transientExpiresKey(widgetId) ||
+            key == transientOwnerKey(widgetId)
+
     fun activeTransientMessage(widgetId: Int, nowMs: Long = clock.millis()): String? {
         val expiresAt = prefs.getLong(transientExpiresKey(widgetId), 0L)
         if (expiresAt <= 0L || nowMs >= expiresAt) {

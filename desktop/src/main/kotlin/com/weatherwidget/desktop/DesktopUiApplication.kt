@@ -1657,9 +1657,7 @@ internal fun runDesktopUiApplication() = application {
                     weatherDao.log(DayTap.TAG, message, "DEBUG")
                 },
                 onHourlyAudit = { tag, message -> weatherDao.log(tag, message, "INFO") },
-                transientMessage = locationBanner?.text
-                    ?: refreshNotice.textFor(RefreshNoticeSurface.POPUP, config?.displaySource?.let { WeatherSource.fromDisplaySource(it).id })
-                    ?: historyFetchToast,
+                transientMessage = locationBanner?.text ?: historyFetchToast,
                 currentTempFetchError = currentTempFetchError,
                 currentTempFetchPill = currentTempFetchPill,
                 currentTempFetchIsWarmup = currentTempFetchIsWarmup,

@@ -1101,6 +1101,57 @@ class FullscreenWidgetRoboTest {
         assertEquals(ZoomStage.TWO_DAY, stateManager.getZoomStage(widgetId))
     }
 
+    @Test
+    fun `FullscreenWidgetActivity displays widget refresh notice pill on daily and hourly views and follows displayed source`() {
+        val widgetId = 517
+        val stateManager = WidgetStateManager(app)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO))
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.NWS)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = widgetId,
+                viewMode = ViewMode.DAILY,
+                source = WeatherSource.NWS,
+            ),
+        )
+        val activity = controller.get()
+        controller.create().start().resume().visible()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        val banner = activity.findViewById<TextView>(R.id.fullscreen_banner)
+        assertEquals(View.GONE, banner.visibility)
+
+        // Post a widget refresh notice for NWS — fullscreen picks it up via widget_state_prefs listener.
+        stateManager.setTransientMessage(
+            widgetId,
+            "NWS · Forecast refresh queued",
+            System.currentTimeMillis() + 3_000L,
+            ownerSourceId = WeatherSource.NWS.id,
+        )
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        assertEquals(View.VISIBLE, banner.visibility)
+        assertEquals("NWS · Forecast refresh queued", banner.text.toString())
+
+        // Switching to Open-Meteo hides NWS's source-scoped notice (SourceBanner).
+        stateManager.setCurrentDisplaySource(widgetId, WeatherSource.OPEN_METEO)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(View.GONE, banner.visibility)
+
+        // A source-neutral notice (e.g. location change) shows under any displayed source.
+        stateManager.setTransientMessage(
+            widgetId,
+            "Getting weather for Scottsdale…",
+            System.currentTimeMillis() + 3_000L,
+            ownerSourceId = null,
+        )
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertEquals(View.VISIBLE, banner.visibility)
+        assertEquals("Getting weather for Scottsdale…", banner.text.toString())
+    }
+
     private fun awaitCondition(timeoutMs: Long, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {

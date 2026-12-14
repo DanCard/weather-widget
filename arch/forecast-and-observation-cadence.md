@@ -525,9 +525,10 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
 - **Throttled (< 10 minutes since the source's last user refresh or fetch)**:
   - Forecast network syncs and gap fills for that source are suppressed (the free 2-minute-throttled
     `UserRadarRefresh` still runs asynchronously).
-  - A user-visible notice is shown (Android home widget message banner, in-app `Toast.LENGTH_SHORT`
-    on Settings/History/Observations, or Compose `RefreshNoticePill` on Desktop; a notice naming a
-    source shows only under it, see [source banners](#source-banners)):
+  - A user-visible notice is shown (Android home widget / Fullscreen bottom-center pill, in-app
+    `Toast.LENGTH_SHORT` on Settings/History/Observations, or Compose `NoticePill` / `RefreshNoticePill`
+    on Desktop — all styled from `:shared` `NoticePillStyle` and resolved in one slot via
+    `PopupNoticeSlot`; a notice naming a source shows only under it, see [source banners](#source-banners)):
     `"Not doing because last refresh was X minute(s) ago, and wait another Y minute(s) before asking for a refresh"`.
   - Logged with `USER_REFRESH_THROTTLED source=… elapsedMin=… waitMin=…` and `REFRESH_TOAST … none=RATE_LIMITED source=…`.
 - **Settings → Refresh data applies the rule per source** (`SettingsRefreshAllSources.partition`): at the

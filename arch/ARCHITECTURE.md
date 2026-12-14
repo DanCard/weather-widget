@@ -588,6 +588,12 @@ modules:
   and symmetric source-pill margins (`52 dp × 44 dp` touch targets with `10 dp` pill margins on wide screens
   such as Fold inner displays, clamping smoothly toward `26 dp` / `2 dp` on narrow cover screens;
   `plans/261207-fullscreen-header-button-spacing.md`).
+- `NoticePillStyle` & `PopupNoticeSlot`: shared visual tokens (compact bottom-center dark rounded pill,
+  fixed `14 sp`) and single-slot notice precedence (`noHourly > location/history > refresh`) used across
+  desktop (`NoticePill` / `RefreshNoticePill` in `DesktopWidgetPopup` and data windows) and Android
+  (`widget_message_banner` in `widget_weather.xml`, `fullscreen_banner` in `FullscreenWidgetActivity`,
+  pinned to `NoticePillStyle` by `NoticePillTokenParityTest`;
+  `plans/261214-unified-notice-pill-cross-platform.md`).
 
 ## Desktop process model
 

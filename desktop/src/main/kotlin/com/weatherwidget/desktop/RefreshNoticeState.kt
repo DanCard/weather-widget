@@ -14,8 +14,11 @@ import androidx.compose.runtime.staticCompositionLocalOf
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import com.weatherwidget.shared.ui.NoticePillStyle
 import com.weatherwidget.shared.util.RefreshNotice
 import com.weatherwidget.shared.util.RefreshOutcome
 import com.weatherwidget.shared.util.SourceBanner
@@ -121,17 +124,48 @@ fun RefreshNoticeExpiry(state: RefreshNoticeState) {
     LaunchedEffect(shown?.serial) { shown?.let { state.expire(it) } }
 }
 
+/**
+ * Compact bottom-center pill styled from `:shared` [NoticePillStyle], shared by every desktop
+ * window's refresh toast and by the popup's transient / no-hourly notices so hourly and daily
+ * views match Android's widget and full-screen notice pills.
+ */
+@Composable
+fun NoticePill(text: String, modifier: Modifier = Modifier, testTag: String? = null) {
+    Box(
+        modifier
+            .padding(
+                start = NoticePillStyle.MARGIN_HORIZONTAL_DP.dp,
+                end = NoticePillStyle.MARGIN_HORIZONTAL_DP.dp,
+                bottom = NoticePillStyle.MARGIN_BOTTOM_DP.dp,
+            )
+            .background(
+                Color(NoticePillStyle.BACKGROUND_ARGB),
+                RoundedCornerShape(NoticePillStyle.CORNER_RADIUS_DP.dp),
+            )
+            .padding(
+                horizontal = NoticePillStyle.PADDING_HORIZONTAL_DP.dp,
+                vertical = NoticePillStyle.PADDING_VERTICAL_DP.dp,
+            )
+            .then(if (testTag != null) Modifier.testTag(testTag) else Modifier),
+    ) {
+        Text(
+            text = text,
+            color = Color(NoticePillStyle.TEXT_ARGB),
+            fontSize = NoticePillStyle.TEXT_SIZE_SP.sp,
+            textAlign = TextAlign.Center,
+            maxLines = NoticePillStyle.MAX_LINES,
+            overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
 /** The pill a window shows over its content (align it bottom-centre in the window's root Box). */
 @Composable
 fun RefreshNoticePill(surface: RefreshNoticeSurface, modifier: Modifier = Modifier, displayedSourceId: String? = null) {
     val text = LocalRefreshNotice.current?.textFor(surface, displayedSourceId) ?: return
-    Box(
-        modifier
-            .padding(16.dp)
-            .background(Color(0xE6202124), RoundedCornerShape(20.dp))
-            .padding(horizontal = 16.dp, vertical = 8.dp)
-            .testTag("refresh_notice_${surface.name.lowercase()}"),
-    ) {
-        Text(text, color = Color.White, fontSize = 14.sp)
-    }
+    NoticePill(
+        text = text,
+        modifier = modifier,
+        testTag = "refresh_notice_${surface.name.lowercase()}",
+    )
 }

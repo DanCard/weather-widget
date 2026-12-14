@@ -370,9 +370,6 @@ internal fun PopupWindowHost(
                 currentTempFetchIsWarmup = currentTempFetchIsWarmup,
                 currentTempFetchDetails = currentTempFetchDetails,
             )
-            // The popup's source is switchable: another source's notice is held back (SourceBanner).
-            val displayedSourceId = com.weatherwidget.data.model.WeatherSource.fromDisplaySource(config.displaySource).id
-            RefreshNoticePill(RefreshNoticeSurface.POPUP, Modifier.align(Alignment.BottomCenter), displayedSourceId = displayedSourceId)
         }
     }
 }

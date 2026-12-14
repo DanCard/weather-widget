@@ -5,6 +5,7 @@ import com.weatherwidget.shared.months.MonthsZoomAction
 import com.weatherwidget.shared.months.MonthsZoomController
 import com.weatherwidget.shared.ui.InteractiveWeatherController
 import com.weatherwidget.shared.ui.InteractiveWeatherState
+import com.weatherwidget.shared.ui.PopupNoticeSlot
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -114,6 +115,19 @@ internal fun WidgetPopup(
       // Density-independent (maxHeight and 320.dp both carry density). ~2x at a typical window.
       val uiScale = (maxHeight / 320.dp).coerceIn(1f, 3f)
       var headerHeightPx by remember { mutableStateOf(0f) }
+      // Banner for a day-tap or hourly pan whose hourly data is missing: "Fetching…" while its
+      // on-demand fetch runs (held until it completes), then the result if the data is still
+      // missing (auto-dismissed). Hoisted above both views so hourly and daily share the single
+      // bottom-center notice pill slot (PopupNoticeSlot). Keyed on the displayed source so a
+      // switch drops the previous source's banner immediately (SourceBanner).
+      var noHourlyMessage by remember(config.displaySource) { mutableStateOf<String?>(null) }
+      var noHourlyFetching by remember(config.displaySource) { mutableStateOf(false) }
+      LaunchedEffect(noHourlyMessage, noHourlyFetching) {
+          if (noHourlyMessage != null && !noHourlyFetching) {
+              kotlinx.coroutines.delay(NoHourlyChecker.MESSAGE_DURATION_MS)
+              noHourlyMessage = null
+          }
+      }
       Surface(modifier = Modifier.fillMaxSize()) {
         when (dataStatus) {
             is DataStatus.Error -> CenteredMessage(dataStatus.message)
@@ -204,22 +218,6 @@ internal fun WidgetPopup(
 
                     Spacer(Modifier.height(HEADER_GRAPH_SPACER_DP.dp))
 
-                    // Banner for a day-tap whose hourly data is missing: "Fetching…" over the day's
-                    // empty hourly graph while its on-demand fetch runs (held until it completes),
-                    // then the result if the data is still missing (auto-dismissed). Declared above
-                    // both branches: the tap starts in the daily view and lands in the hourly one.
-                    // Keyed on the displayed source: the banner speaks for one source, so a switch
-                    // drops it, and an old source's pending fetch completes into the discarded state
-                    // rather than over the new source's graph (2026-11-28: WeatherAPI's "No hourly
-                    // forecast for Tue" stayed up over NWS). The new source's pan check raises its own.
-                    var noHourlyMessage by remember(config.displaySource) { mutableStateOf<String?>(null) }
-                    var noHourlyFetching by remember(config.displaySource) { mutableStateOf(false) }
-                    LaunchedEffect(noHourlyMessage, noHourlyFetching) {
-                        if (noHourlyMessage != null && !noHourlyFetching) {
-                            kotlinx.coroutines.delay(NoHourlyChecker.MESSAGE_DURATION_MS)
-                            noHourlyMessage = null
-                        }
-                    }
                     val hourlySourceIds = config.effectiveSources.toSet()
                     // The hours the hourly graph shows now (temperatureGraphHourWindow's framing):
                     // coverage is judged on these, not the whole day (NoHourlyChecker.hasHourlyForDay).
@@ -487,28 +485,6 @@ internal fun WidgetPopup(
                                 Log.d(TAG, "HourlyNav: right jump=+${jump}h zoom=${config.zoomFactor} offset ${config.hourlyOffset}->$newOffset")
                                 onUpdateConfig(config.copy(hourlyOffset = newOffset))
                             }
-                            // Transient banner: a location-picker save's first fetch ("Getting weather
-                            // for {place}…") or an on-demand deep-history pull, in flight or briefly on
-                            // failure. Drawn last so it floats over the graph + arrows.
-                            (noHourlyMessage ?: transientMessage)?.let { msg ->
-                                Surface(
-                                    modifier = Modifier
-                                        .align(Alignment.TopCenter)
-                                        .fillMaxWidth(0.94f)
-                                        .padding(top = 6.dp),
-                                    shape = RoundedCornerShape(12.dp),
-                                    color = Color.Black.copy(alpha = 0.72f),
-                                ) {
-                                    Text(
-                                        text = msg,
-                                        modifier = Modifier
-                                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                                            .then(if (msg == noHourlyMessage) Modifier.testTag("no_hourly_message") else Modifier),
-                                        color = Color.White,
-                                        fontSize = (12f * uiScale).sp,
-                                    )
-                                }
-                            }
 
                             currentTempFetchError?.let { FetchFailureBanner(it, currentTempFetchPill, currentTempFetchDetails, currentTempFetchIsWarmup, uiScale, onOpenSettings) }
                         }
@@ -771,22 +747,6 @@ internal fun WidgetPopup(
                                 }
                             }
 
-                            noHourlyMessage?.let { msg ->
-                                Box(
-                                    modifier = Modifier.fillMaxSize().padding(horizontal = 24.dp),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    Text(
-                                        text = msg,
-                                        textAlign = TextAlign.Center,
-                                        color = Color.White.copy(alpha = 0.88f),
-                                        fontSize = (13f * uiScale).sp,
-                                        fontWeight = FontWeight.Medium,
-                                        modifier = Modifier.testTag("no_hourly_message"),
-                                    )
-                                }
-                            }
-
                             // Source-wide failures, product quotas, and per-minute rate limits
                             // banner on both daily and hourly views (DesktopStatusBannerController).
                             currentTempFetchError?.let { FetchFailureBanner(it, currentTempFetchPill, currentTempFetchDetails, currentTempFetchIsWarmup, uiScale, onOpenSettings) }
@@ -795,6 +755,30 @@ internal fun WidgetPopup(
                 }
             }
         }
+      }
+      // One shared bottom-center notice pill across hourly and daily views (PopupNoticeSlot +
+      // NoticePillStyle), matching Android's widget and full-screen notice pills.
+      val displayedSourceId = WeatherSource.fromDisplaySource(config.displaySource).id
+      val refreshNoticeText = LocalRefreshNotice.current?.textFor(RefreshNoticeSurface.POPUP, displayedSourceId)
+      PopupNoticeSlot.resolve(
+          noHourlyMessage = noHourlyMessage,
+          transientMessage = transientMessage,
+          refreshNoticeText = refreshNoticeText,
+      )?.let { resolved ->
+          when (resolved.source) {
+              PopupNoticeSlot.Source.REFRESH ->
+                  RefreshNoticePill(RefreshNoticeSurface.POPUP, Modifier.align(Alignment.BottomCenter), displayedSourceId = displayedSourceId)
+              PopupNoticeSlot.Source.NO_HOURLY -> NoticePill(
+                  text = resolved.text,
+                  modifier = Modifier.align(Alignment.BottomCenter),
+                  testTag = "no_hourly_message",
+              )
+              PopupNoticeSlot.Source.LOCATION_OR_HISTORY -> NoticePill(
+                  text = resolved.text,
+                  modifier = Modifier.align(Alignment.BottomCenter),
+                  testTag = "popup_transient_notice",
+              )
+          }
       }
     }
 }

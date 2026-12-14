@@ -81,6 +81,7 @@ import com.weatherwidget.shared.radar.RadarFrameRow
 import com.weatherwidget.shared.radar.RadarRain
 import com.weatherwidget.shared.ui.InteractiveWeatherController
 import com.weatherwidget.shared.ui.InteractiveWeatherState
+import com.weatherwidget.shared.ui.PopupNoticeSlot
 import com.weatherwidget.shared.util.DayClickResolver
 import com.weatherwidget.shared.util.DayTap
 import com.weatherwidget.shared.util.FetchScheduleSnapshot
@@ -215,8 +216,11 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
     private val sourcePrefListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (widgetStateManager.isDisplaySourceKey(key, appWidgetId)) {
-                runOnUiThread { syncDisplaySourceFromPrefs(reloadIfChanged = true) }
+            when {
+                widgetStateManager.isDisplaySourceKey(key, appWidgetId) ->
+                    runOnUiThread { syncDisplaySourceFromPrefs(reloadIfChanged = true) }
+                widgetStateManager.isTransientMessageKey(key, appWidgetId) ->
+                    runOnUiThread { refreshBanner() }
             }
         }
 
@@ -269,6 +273,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private var secondTickJob: Job? = null
     private var panSettleJob: Job? = null
     private var bannerDismissJob: Job? = null
+    private var widgetNoticeExpiryJob: Job? = null
+    private var localBannerMessage: String? = null
 
     // Geometry captured from the most recent graph render for exact hit-testing
     private var dailyColumns: List<DailyForecastGraphRenderer.DailyColumnHitBox> = emptyList()
@@ -329,6 +335,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         super.onResume()
         widgetStateManager.registerSourceChangeListener(sourcePrefListener)
         val sourceChanged = syncDisplaySourceFromPrefs(reloadIfChanged = false)
+        refreshBanner()
         maybeFollowDeviceLocation()
         startMinuteTicker()
         if (activeOverlay == ActiveOverlay.FETCH_DOT_AGE || activeOverlay == ActiveOverlay.HEADER_SOURCE_SCHEDULE) {
@@ -374,6 +381,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         widgetStateManager.unregisterSourceChangeListener(sourcePrefListener)
         minuteTickJob?.cancel()
         secondTickJob?.cancel()
+        widgetNoticeExpiryJob?.cancel()
         if (!isChangingConfigurations) {
             syncPresentationToWidget(repaint = true)
         }
@@ -392,6 +400,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         if (activeOverlay == ActiveOverlay.HEADER_SOURCE_SCHEDULE) {
             dismissOverlay()
         }
+        hideBanner()
         if (reloadIfChanged && graphView.width > 0) {
             loadData()
         }
@@ -687,6 +696,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         if (target == displaySource) return
         displaySource = target
         dismissOverlay()
+        hideBanner()
         syncPresentationToWidget(repaint = false)
         DataScreenSourceSwitch.launch(
             appContext = applicationContext,
@@ -1620,7 +1630,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 getString(R.string.widget_no_hourly_data, NoHourlyChecker.formatDayLabel(emptyDay))
             }
             showBanner(msg, autoDismiss = false)
-        } else if (bannerView.visibility == View.VISIBLE && bannerDismissJob == null) {
+        } else if (localBannerMessage != null && bannerDismissJob == null) {
             hideBanner()
         }
     }
@@ -2336,8 +2346,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private fun showBanner(message: String, autoDismiss: Boolean) {
         bannerDismissJob?.cancel()
         bannerDismissJob = null
-        bannerView.text = message
-        bannerView.visibility = View.VISIBLE
+        localBannerMessage = message
+        refreshBanner()
         if (autoDismiss) {
             bannerDismissJob = lifecycleScope.launch {
                 delay(NoHourlyChecker.MESSAGE_DURATION_MS)
@@ -2349,7 +2359,44 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private fun hideBanner() {
         bannerDismissJob?.cancel()
         bannerDismissJob = null
-        bannerView.visibility = View.GONE
+        localBannerMessage = null
+        refreshBanner()
+    }
+
+    /**
+     * Resolves the single bottom-center notice pill from local no-hourly notices and live widget
+     * refresh/location notices via `:shared` [PopupNoticeSlot], matching desktop's popup slot.
+     */
+    internal fun refreshBanner() {
+        widgetNoticeExpiryJob?.cancel()
+        widgetNoticeExpiryJob = null
+        val widgetTransient = if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+            widgetStateManager.getShownTransientMessage(appWidgetId, displaySource.id)
+        } else {
+            null
+        }
+        val resolved = PopupNoticeSlot.resolve(
+            noHourlyMessage = localBannerMessage,
+            transientMessage = null,
+            refreshNoticeText = widgetTransient,
+        )
+        if (resolved == null) {
+            bannerView.visibility = View.GONE
+            return
+        }
+        bannerView.text = resolved.text
+        bannerView.visibility = View.VISIBLE
+        if (resolved.source == PopupNoticeSlot.Source.REFRESH &&
+            appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID
+        ) {
+            val remainingMs = widgetStateManager.getTransientMessageRemainingMs(appWidgetId)
+            if (remainingMs != null && remainingMs > 0L) {
+                widgetNoticeExpiryJob = lifecycleScope.launch {
+                    delay(remainingMs)
+                    refreshBanner()
+                }
+            }
+        }
     }
 
     private fun showUnconfigured() {

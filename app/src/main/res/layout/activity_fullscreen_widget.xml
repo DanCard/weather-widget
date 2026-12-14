@@ -256,20 +256,22 @@
             android:scaleType="centerInside"
             android:src="@drawable/ic_chevron_right_edge" />
 
-        <!-- Transient / on-demand hourly fetch banner -->
+        <!-- Transient / refresh notice pill (pinned to :shared NoticePillStyle by NoticePillTokenParityTest) -->
         <TextView
             android:id="@+id/fullscreen_banner"
             android:layout_width="wrap_content"
             android:layout_height="wrap_content"
-            android:layout_gravity="top|center_horizontal"
+            android:layout_gravity="bottom|center_horizontal"
             android:layout_marginHorizontal="16dp"
-            android:layout_marginTop="8dp"
-            android:background="@drawable/bg_floating_card"
+            android:layout_marginBottom="16dp"
+            android:background="@drawable/widget_message_bg"
             android:gravity="center"
-            android:paddingHorizontal="14dp"
-            android:paddingVertical="6dp"
+            android:paddingHorizontal="16dp"
+            android:paddingVertical="8dp"
             android:textColor="#FFFFFFFF"
-            android:textSize="13sp"
+            android:textSize="14sp"
+            android:maxLines="3"
+            android:ellipsize="end"
             android:visibility="gone" />
 
         <!-- Empty / unconfigured state -->
