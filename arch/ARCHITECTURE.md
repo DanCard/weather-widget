@@ -571,9 +571,12 @@ modules:
 - `InteractiveWeatherState` & `InteractiveWeatherController`: pan, continuous zoom, body-tap `ZoomStage`
   cycling, history-biased daily zoom-out with seamless `DAILY ↔ MONTHS` transitions (`MonthsZoomController`),
   header tap routing, Home, and Back rules (on Android Fullscreen, Back steps `MONTHS → DAILY` or closes
-  directly from Hourly/Daily; leaving Fullscreen or switching source syncs changed `viewMode`, offsets,
-  and nearest `ZoomStage` back to the owning home-screen widget and repaints it;
-  `plans/261210-sync-fullscreen-display-mode-to-widget.md`).
+  directly from Hourly/Daily; Home stays visible in Daily view on the primary API too — stepping back
+  from Hourly/Months/non-primary/panned-away Daily as usual, and exiting Fullscreen via `finish()` once
+  in Daily view on the primary API with today in view; leaving Fullscreen or switching source syncs
+  changed `viewMode`, offsets, and nearest `ZoomStage` back to the owning home-screen widget and repaints
+  it; `plans/261210-sync-fullscreen-display-mode-to-widget.md`,
+  `plans/261214-fullscreen-daily-primary-home-exits.md`).
 - `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, and `RadarStripHitTest`: shared
   hit-testing, station selection, scrub-readout clamping, and floating overlay placement (Now-dot nearest
   official station card, live 1-second `20m` observation age card, forecast-delta explanation card,

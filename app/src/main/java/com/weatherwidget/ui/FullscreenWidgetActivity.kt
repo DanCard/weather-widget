@@ -553,6 +553,10 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 preferredSourceAction = prefAction,
                 preferredSourceId = PreferredSourceHome.preferredSourceId(visibleIds),
             )
+            if (outcome.exitFullscreen) {
+                finish()
+                return@setOnClickListener
+            }
             outcome.switchToSourceId?.let { switchSource(WeatherSource.fromId(it)) }
             applyState(outcome.state)
         }
@@ -1034,10 +1038,9 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             else -> content.dateText
         }
 
-        val visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id }
-        val showHome = s.isHourly || s.isMonths ||
-            PreferredSourceHome.homeAction(data.source.id, visibleIds, dailyTodayInView) != null
-        btnHome.visibility = if (showHome) View.VISIBLE else View.GONE
+        // Always show Home in Android Fullscreen: steps back to Daily/primary/today, and when
+        // already in Daily on the primary API with today in view, exits full-screen mode.
+        btnHome.visibility = View.VISIBLE
 
         val showObs = if (s.isHourly) {
             val z = HourlyZoomCurve.windowFor(s.zoomFactor)

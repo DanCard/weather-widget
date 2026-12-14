@@ -986,9 +986,94 @@ class FullscreenWidgetRoboTest {
         // Tap header Home button to return to Daily inside Fullscreen.
         activity.findViewById<View>(R.id.fullscreen_btn_home).performClick()
         assertEquals(ViewMode.DAILY, activity.state.viewMode)
+        assertEquals(false, activity.isFinishing)
 
         controller.pause()
         assertEquals(ViewMode.DAILY, stateManager.getViewMode(widgetId))
+    }
+
+    @Test
+    fun `Home button is visible in Daily view on primary API and exits Fullscreen on tap`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val today = java.time.LocalDate.now()
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.NWS)
+
+        val todayEpoch = today.atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli()
+        db.forecastDao().insertAll(
+            (-1..5).map { offset ->
+                com.weatherwidget.data.local.ForecastEntity(
+                    targetDate = today.plusDays(offset.toLong()).atStartOfDay(java.time.ZoneOffset.UTC).toInstant().toEpochMilli(),
+                    dateOfPrediction = todayEpoch,
+                    locationLat = lat,
+                    locationLon = lon,
+                    highTemp = 65f,
+                    lowTemp = 45f,
+                    condition = "Clear",
+                    source = WeatherSource.NWS.id,
+                    fetchedAt = System.currentTimeMillis(),
+                )
+            },
+        )
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                viewMode = ViewMode.DAILY,
+                source = WeatherSource.NWS,
+            ),
+        )
+        val activity = controller.get()
+        activity.appLogDao = db.appLogDao()
+        controller.create().start().resume().visible()
+
+        val root = activity.findViewById<View>(android.R.id.content)
+        root.measure(
+            View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+            View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 1080, 1400)
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+
+        val btnHome = activity.findViewById<View>(R.id.fullscreen_btn_home)
+        assertEquals("Home button must be visible in Daily view on primary API", View.VISIBLE, btnHome.visibility)
+        assertEquals(false, activity.isFinishing)
+
+        btnHome.performClick()
+        shadowOf(android.os.Looper.getMainLooper()).idle()
+        assertTrue("Tapping Home in Daily view on primary API must exit Fullscreen", activity.isFinishing)
+    }
+
+    @Test
+    fun `Home button in Daily view resets non-primary API first then exits Fullscreen on second tap`() {
+        val stateManager = WidgetStateManager(app)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO))
+        stateManager.setCurrentDisplaySource(AppWidgetManager.INVALID_APPWIDGET_ID, WeatherSource.OPEN_METEO)
+
+        val controller = buildFullscreenActivity(
+            FullscreenWidgetActivity.intent(
+                context = app,
+                appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                viewMode = ViewMode.DAILY,
+                source = WeatherSource.OPEN_METEO,
+            ),
+        )
+        controller.create().start().resume()
+        val activity = controller.get()
+        val btnHome = activity.findViewById<View>(R.id.fullscreen_btn_home)
+
+        // First tap on non-primary API switches back to primary API without exiting.
+        btnHome.performClick()
+        assertEquals(WeatherSource.NWS, activity.displaySource)
+        assertEquals(false, activity.isFinishing)
+
+        // Second tap (now on primary API in Daily view with today in view) exits Fullscreen.
+        btnHome.performClick()
+        assertTrue("Second Home tap on primary API Daily view must exit Fullscreen", activity.isFinishing)
     }
 
     @Test

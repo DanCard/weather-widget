@@ -233,11 +233,14 @@ object InteractiveWeatherController {
      * Header Home button action:
      * - From any hourly view: returns to Daily (exiting Months if somehow set).
      * - From Months view: returns to today's Daily view (`dateOffset = 0`, `dailyExtraHistory = 0`).
-     * - From Daily view: applies [PreferredSourceHome.Action] (recenter to [homeDateOffset] and/or switch source).
+     * - From Daily view: applies [PreferredSourceHome.HomeAction] (recenter to [homeDateOffset] or
+     *   switch to the primary source), or signals [HomeOutcome.exitFullscreen] when already at
+     *   today's Daily view on the primary source.
      */
     data class HomeOutcome(
         val state: InteractiveWeatherState,
         val switchToSourceId: String? = null,
+        val exitFullscreen: Boolean = false,
     )
 
     fun homeAction(
@@ -255,7 +258,7 @@ object InteractiveWeatherController {
             )
         }
         return when (preferredSourceAction) {
-            null -> HomeOutcome(state)
+            null -> HomeOutcome(state = state, exitFullscreen = true)
             PreferredSourceHome.HomeAction.RECENTER_TODAY -> HomeOutcome(state.copy(dateOffset = homeDateOffset))
             PreferredSourceHome.HomeAction.RESET_SOURCE -> HomeOutcome(
                 state = state,

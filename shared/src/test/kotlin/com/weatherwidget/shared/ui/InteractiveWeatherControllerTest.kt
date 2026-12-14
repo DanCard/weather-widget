@@ -119,7 +119,7 @@ class InteractiveWeatherControllerTest {
         assertFalse(InteractiveWeatherController.backAction(months)!!.monthsView)
         assertNull(InteractiveWeatherController.backAction(daily))
 
-        // Home on daily with RESET_SOURCE returns preferred source id
+        // Home on daily with RESET_SOURCE returns preferred source id without exiting
         val reset = InteractiveWeatherController.homeAction(
             state = daily,
             homeDateOffset = 0,
@@ -127,5 +127,45 @@ class InteractiveWeatherControllerTest {
             preferredSourceId = "NWS",
         )
         assertEquals("NWS", reset.switchToSourceId)
+        assertFalse(reset.exitFullscreen)
+
+        // Home on daily with RECENTER_TODAY recenters without exiting
+        val recenter = InteractiveWeatherController.homeAction(
+            state = daily.copy(dateOffset = 4),
+            homeDateOffset = 0,
+            preferredSourceAction = PreferredSourceHome.HomeAction.RECENTER_TODAY,
+            preferredSourceId = "NWS",
+        )
+        assertEquals(0, recenter.state.dateOffset)
+        assertFalse(recenter.exitFullscreen)
+
+        // Home from hourly or months returns to daily without exiting
+        val fromHourly = InteractiveWeatherController.homeAction(
+            state = toTemp,
+            homeDateOffset = 0,
+            preferredSourceAction = null,
+            preferredSourceId = "NWS",
+        )
+        assertEquals(ViewMode.DAILY, fromHourly.state.viewMode)
+        assertFalse(fromHourly.exitFullscreen)
+
+        val fromMonths = InteractiveWeatherController.homeAction(
+            state = months,
+            homeDateOffset = 0,
+            preferredSourceAction = null,
+            preferredSourceId = "NWS",
+        )
+        assertFalse(fromMonths.state.monthsView)
+        assertFalse(fromMonths.exitFullscreen)
+
+        // Home on daily when already on primary API with today in view signals exitFullscreen
+        val exit = InteractiveWeatherController.homeAction(
+            state = daily,
+            homeDateOffset = 0,
+            preferredSourceAction = null,
+            preferredSourceId = "NWS",
+        )
+        assertTrue(exit.exitFullscreen)
+        assertNull(exit.switchToSourceId)
     }
 }
