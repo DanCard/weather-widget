@@ -102,3 +102,8 @@ window_dump.xml
 
 *.db
 
+# Video production generated media (scripts remain tracked in video/scripts/)
+video/clips/
+video/audio/
+video/out/
+
