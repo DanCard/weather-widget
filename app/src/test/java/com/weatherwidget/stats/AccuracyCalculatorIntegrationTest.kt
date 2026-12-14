@@ -243,7 +243,7 @@ class AccuracyCalculatorIntegrationTest {
             target, target, WeatherSource.NWS, highTemp = 66f, lowTemp = 44f,
             fetchedAt = lowCut + 60_000L,
         )
-        // Exact solar high cutoff (70% daylight - 5h): wins high, ignored for low
+        // Exact solar high cutoff (sunset - 2h - 5h): wins high, ignored for low
         insertForecastSnapshot(
             target, target, WeatherSource.NWS, highTemp = 68f, lowTemp = 43f,
             fetchedAt = highCut,

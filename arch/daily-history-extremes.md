@@ -149,8 +149,8 @@ METAR is an actuals feed, not a user-selectable forecast provider.
 are frozen. A display-only hindcast or hourly-range fallback is not rewritten into history as though
 it had been captured before the day occurred. For past days (`date < today`), `ForecastOverlaySettle`
 (and the live unfrozen fallback in `PastDayForecastOverlay`) settles the right (yellow) bar to the
-same solar 5-hour-prior cutoffs as `AccuracyBreakdown` (**70% of daylight − 5 h** for high, capped at
-`computedHighAt` on rare early-morning highs; **sunrise − 5 h** for low; fallback **10:00 / 02:00**
+same solar 5-hour-prior cutoffs as `AccuracyBreakdown` (**`sunset − 2 h − 5 h`** = `sunset − 7 h` for high, capped at
+`computedHighAt` on rare early-morning highs; **`sunrise − 5 h`** for low; fallback **10:00 / 02:00**
 local when coordinates are absent or polar): it keeps the newest usable
 pre-cutoff fetch when confirmed within **8 h** of the cutoff (`ForecastOverlaySettle.MAX_PRIOR_AGE_MS`,
 matching `HindcastGuard.hourlyMaxPriorAgeMs`), otherwise falls back to the earliest pre-extreme fetch
@@ -162,7 +162,8 @@ settles (`TodayLowSettle`: `sunrise + 30 min` if rising 3 h, else `09:00`) and o
 settles at **17:00** (`DailyDayValueResolver.isHighSettled`;
 `plans/261210-6h-prior-historical-forecasts.md`,
 `plans/261210-today-column-revert-to-non-cheat-after-extremes.md`,
-`plans/261213-solar-5h-prior-cutoffs-and-audit.md`).
+`plans/261213-solar-5h-prior-cutoffs-and-audit.md`,
+`plans/261214-sunset-based-high-cutoff.md`).
 
 `ForecastEvolutionCutoff` applies the same solar 5-hour-prior cutoffs to the
 Forecast Comparison temperature evolution graphs on **both past days and today** (rain chance curves
@@ -189,10 +190,11 @@ completed days for both Android (`AccuracyCalculator`) and desktop (`DesktopAccu
 High and low are picked independently from forecasts captured at least **5 hours** (`LEAD_TIME_HOURS`)
 before the location's solar typical extreme times on the target day
 (`plans/261208-temperature-accuracy-table-and-6h-prior.md`,
-`plans/261213-solar-5h-prior-cutoffs-and-audit.md`):
+`plans/261213-solar-5h-prior-cutoffs-and-audit.md`,
+`plans/261214-sunset-based-high-cutoff.md`):
 
-- **High:** newest valid forecast fetched at or before **5 h before 70% of daylight**
-  (`sunrise + 0.70 × (sunset − sunrise) − 5 h`; fallback **10:00** local when coordinates are absent
+- **High:** newest valid forecast fetched at or before **5 h before `sunset − 2 h`**
+  (`sunset − 7 h`, `HIGH_BEFORE_SUNSET_HOURS = 2`; fallback **10:00** local when coordinates are absent
   or polar).
 - **Low:** newest valid forecast fetched at or before **5 h before sunrise** (`sunrise − 5 h`;
   fallback **02:00** local when coordinates are absent or polar).

@@ -10,10 +10,10 @@ import java.time.temporal.ChronoUnit
 
 /**
  * The "Forecast Comparison" graphs show honest forecasts only: temperature points fetched after
- * the solar 5-hour-prior cutoffs ([AccuracyBreakdown.highCutoffMs] = 70% daylight − 5 h,
+ * the solar 5-hour-prior cutoffs ([AccuracyBreakdown.highCutoffMs] = sunset − 2 h − 5 h,
  * [AccuracyBreakdown.lowCutoffMs] = sunrise − 5 h; fallback 10:00 / 02:00 local) — or after the
  * extreme was reached if earlier — are dropped per side on **both past days and today** (user,
- * 2026-12-10 & 2026-12-13; plans/261213-solar-5h-prior-cutoffs-and-audit.md).
+ * 2026-12-10, 2026-12-13 & 2026-12-14; plans/261214-sunset-based-high-cutoff.md).
  *
  * Day/night rain-chance points keep their existing [DailyHistoryFreeze] windows.
  */

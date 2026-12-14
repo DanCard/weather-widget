@@ -974,7 +974,7 @@ private suspend fun loadComparison(
         epochMs = { it.dateTime },
         temperature = { it.temperature },
     )
-    // Drop temperature points fetched after the solar 5-hour-prior cutoffs (70% daylight − 5 h
+    // Drop temperature points fetched after the solar 5-hour-prior cutoffs (sunset − 2 h − 5 h
     // high / sunrise − 5 h low) — or after the extreme was reached if earlier (today's high only
     // trims on highReachedAt once settled at 5pm; ForecastComparisonViewLogic.locationActuals).
     val points = ForecastEvolutionCutoff.points(

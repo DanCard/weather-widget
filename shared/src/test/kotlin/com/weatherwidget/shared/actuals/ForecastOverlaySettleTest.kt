@@ -12,9 +12,9 @@ import java.time.ZoneId
 
 /**
  * A past day's forecast overlay (the right/yellow bar) settles to the solar 5-hour-prior forecast
- * (high <= 70% daylight − 5 h, low <= sunrise − 5 h), unless the newest pre-cutoff fetch is stale
+ * (high <= sunset − 2 h − 5 h, low <= sunrise − 5 h), unless the newest pre-cutoff fetch is stale
  * (> 8 h before the cutoff), in which case the earliest pre-extreme post-cutoff fetch stands in.
- * See plans/261213-solar-5h-prior-cutoffs-and-audit.md.
+ * See plans/261213-solar-5h-prior-cutoffs-and-audit.md and plans/261214-sunset-based-high-cutoff.md.
  */
 @Category(ShortDuration::class)
 class ForecastOverlaySettleTest {
@@ -72,9 +72,9 @@ class ForecastOverlaySettleTest {
     @Test
     fun `oct 3 settles to the solar 5h-prior fetch, ignoring later cheating updates`() {
         val settled = ForecastOverlaySettle.settle(history(), oct3, todayMs, zone)!!
-        assertEquals(90.3f, settled.row.forecastHighTemp) // 06:21, newest <= Oct 3 solar high cutoff (~10:21)
-        assertEquals(59.5f, settled.row.forecastLowTemp) // D-1 20:30, newest <= Oct 3 solar low cutoff (~02:06)
-        assertEquals(at(6, 21), settled.highFetchedAt)
+        assertEquals(91.3f, settled.row.forecastHighTemp) // 10:35, newest <= Oct 3 solar high cutoff (sunset − 7 h ≈ 11:48)
+        assertEquals(59.5f, settled.row.forecastLowTemp) // D-1 20:30, newest <= Oct 3 solar low cutoff (sunrise − 5 h ≈ 02:06)
+        assertEquals(at(10, 35), settled.highFetchedAt)
         assertEquals(at(20, 30, plusDays = -1), settled.lowFetchedAt)
     }
 
@@ -117,9 +117,9 @@ class ForecastOverlaySettleTest {
     @Test
     fun `pre-cutoff row first fetched over 8 h early still wins when re-confirmed within 8 h of cutoff`() {
         val rows = listOf(
-            // First fetched D-1 10:00, re-confirmed D-1 21:00 (3 h before 00:00 low cutoff) and D 05:00 (4 h before 09:00 high cutoff)
+            // First fetched D-1 10:00, re-confirmed D 05:00 (within 8 h of Oct 3 low ~02:06 & high ~11:48 cutoffs)
             fc(at(10, 0, plusDays = -1), 86.5f, 56.5f, lastConfirmedAt = at(5, 0)),
-            fc(at(11, 0), 91.0f, 58.0f),
+            fc(at(13, 0), 91.0f, 58.0f), // post-cutoff cheating fetch
         )
         val settled = ForecastOverlaySettle.settle(history(), rows, todayMs, zone)!!
         assertEquals(86.5f, settled.row.forecastHighTemp)
@@ -190,7 +190,7 @@ class ForecastOverlaySettleTest {
     fun `forecast-only past rows settle to 5h-prior while today is left alone`() {
         val forecastOnly = history(highAt = null, lowAt = null)
         val settled = ForecastOverlaySettle.settle(forecastOnly, oct3, todayMs, zone)!!
-        assertEquals(90.3f, settled.row.forecastHighTemp)
+        assertEquals(91.3f, settled.row.forecastHighTemp)
         assertEquals(59.5f, settled.row.forecastLowTemp)
 
         val todayRow = history(date = todayMs)
@@ -219,15 +219,15 @@ class ForecastOverlaySettleTest {
         val plan = DailyHistoryMaintenance.planSettledForecastOverlays(oct3, listOf(history()), todayMs, zone)
         assertEquals(1, plan.rows.size)
         assertEquals(1, plan.logs.size)
-        assert(plan.logs.single().contains("high=89.0->90.3")) { plan.logs.single() }
+        assert(plan.logs.single().contains("high=89.0->91.3")) { plan.logs.single() }
     }
 
     @Test
     fun `settle copies nativeDailyHighTemp from the exact same 5h-prior highRow`() {
         val nws = listOf(
             fc(at(22, 0, plusDays = -1), 59.5f, 40f, source = "NWS").copy(nativeDailyHighTemp = 61f),
-            fc(at(8, 30), 61f, null, source = "NWS").copy(nativeDailyHighTemp = 63f), // picked for <= 09:00 high
-            fc(at(12, 0), 60f, null, source = "NWS").copy(nativeDailyHighTemp = 62f), // after 09:00, ignored
+            fc(at(8, 30), 61f, null, source = "NWS").copy(nativeDailyHighTemp = 63f), // picked for <= solar high cutoff
+            fc(at(12, 0), 60f, null, source = "NWS").copy(nativeDailyHighTemp = 62f), // after Oct 3 solar high cutoff (~11:48), ignored
             fc(at(17, 0), 59f, null, source = "NWS").copy(nativeDailyHighTemp = 64f), // after peak, ignored
         )
         val initial = history(source = "NWS", frozenHigh = 59f, frozenLow = 40f).copy(nativeDailyHighTemp = 64f)

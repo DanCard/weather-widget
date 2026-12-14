@@ -196,7 +196,7 @@ abstract class DaySourceComparisonHostContract {
 
     /**
      * Forecast Comparison's "All sources" table uses the solar 5h-prior non-cheating cutoffs on
-     * today too (<= 70% daylight − 5 h high / <= sunrise − 5 h low) at every hour of the day,
+     * today too (<= sunset − 2 h − 5 h high / <= sunrise − 5 h low) at every hour of the day,
      * matching ForecastEvolutionCutoff's temperature evolution graphs on the same screen.
      */
     @Test
@@ -269,6 +269,35 @@ abstract class DaySourceComparisonHostContract {
             val pastMeteo = pastRows.first { it.source.id == "OPEN_METEO" }
             assertEquals("past day stale pre-cutoff prior beats post-cutoff cheat", 61.2f, pastMeteo.high)
             assertEquals("past day pre-cutoff low prior beats post-cutoff cheat", 44.0f, pastMeteo.low)
+        } finally {
+            java.util.TimeZone.setDefault(tz)
+        }
+    }
+
+    /**
+     * Live desktop 2026-12-14 Mountain View regression (plans/261214-sunset-based-high-cutoff.md):
+     * Sunset is ~16:51 so sunset − 7 h is ~09:51. An 09:23 fetch (61.7°F) must supersede the 08:11
+     * fetch (62.6°F), while a post-cutoff 10:15 update (64.0°F) is ignored.
+     */
+    @Test
+    fun `dec 14 mountain view accepts 09-23 fetch before sunset-7h cutoff and ignores 10-15`() = runBlocking {
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val dec14Epoch = dec14.toEpochDay() * DAY_MS
+        val prevEpoch = dec14.minusDays(1).toEpochDay() * DAY_MS
+        fun ms(d: LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(ZONE).toInstant().toEpochMilli()
+
+        seed.forecast(ForecastSeed("OPEN_METEO", 63.4f, 39.1f, fetchedAt = ms(dec14.minusDays(1), 23, 21)), dec14Epoch, prevEpoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 62.6f, 39.1f, fetchedAt = ms(dec14, 8, 11)), dec14Epoch, dec14Epoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 61.7f, 39.1f, fetchedAt = ms(dec14, 9, 23)), dec14Epoch, dec14Epoch)
+        seed.forecast(ForecastSeed("OPEN_METEO", 64.0f, 39.1f, fetchedAt = ms(dec14, 10, 15)), dec14Epoch, dec14Epoch)
+
+        val tz = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ZONE))
+        try {
+            val row = DaySourceComparison.load(host, dec14, LAT, LON, dec14.atTime(9, 25), ZONE, use24HourClock = false)
+                .first { it.source.id == "OPEN_METEO" }
+            assertEquals("09:23 fetch is before ~09:51 sunset-7h cutoff, 10:15 is rejected", 61.7f, row.high)
+            assertEquals("low comes from pre-02:15 fetch", 39.1f, row.low)
         } finally {
             java.util.TimeZone.setDefault(tz)
         }

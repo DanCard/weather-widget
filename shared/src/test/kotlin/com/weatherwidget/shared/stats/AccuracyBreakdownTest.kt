@@ -63,7 +63,7 @@ class AccuracyBreakdownTest {
             forecast(d, d, high = 58.5f, low = 41f, fetchedAt = lowCut),
             // 1 min after low cutoff: ignored for low, valid for high
             forecast(d, d, high = 59f, low = 39f, fetchedAt = lowCut + 60_000L),
-            // Exact solar high cutoff (70% daylight - 5h): wins high, ignored for low
+            // Exact solar high cutoff (sunset - 2h - 5h): wins high, ignored for low
             forecast(d, d, high = 60f, low = 38f, fetchedAt = highCut),
             // 1 min after high cutoff: ignored for high and low
             forecast(d, d, high = 64f, low = 37f, fetchedAt = highCut + 60_000L),
@@ -99,14 +99,15 @@ class AccuracyBreakdownTest {
         val junLow = AccuracyBreakdown.lowCutoffLocalTime(jun, zone, lat, lon)
         println("Solar 5h cutoffs MV: Dec=($decHigh, $decLow) Jun=($junHigh, $junLow)")
 
-        // Winter (Dec 13): sunrise ~07:16 -> low ~02:16; 70% daylight ~13:58 -> high ~08:58
-        assertEquals(8, decHigh.hour)
-        assertTrue("Dec MV high cutoff should be ~08:55..09:05, got $decHigh", decHigh.minute >= 50)
+        // Winter (Dec 13): sunrise ~07:14 -> low ~02:14; sunset ~16:51 -> typical ~14:51 -> high ~09:51
+        assertEquals(9, decHigh.hour)
+        assertTrue("Dec MV high cutoff should be ~09:48..09:55, got $decHigh", decHigh.minute in 48..55)
         assertEquals(2, decLow.hour)
-        // Summer (Jun 21): sunrise ~05:48 -> low ~00:48; 70% daylight ~16:07 -> high ~11:07
-        assertEquals(11, junHigh.hour)
+        // Summer (Jun 21): sunrise ~05:48 -> low ~00:48; sunset ~20:32 -> typical ~18:32 -> high ~13:32
+        assertEquals(13, junHigh.hour)
+        assertTrue("Jun MV high cutoff should be ~13:28..13:36, got $junHigh", junHigh.minute in 28..36)
         assertEquals(0, junLow.hour)
-        assertTrue("Summer high cutoff is ~2h later than winter", junHigh.toSecondOfDay() - decHigh.toSecondOfDay() > 7_000)
+        assertTrue("Summer high cutoff is ~3.5h later than winter", junHigh.toSecondOfDay() - decHigh.toSecondOfDay() > 12_000)
         assertTrue("Summer low cutoff is ~1.5h earlier than winter", decLow.toSecondOfDay() - junLow.toSecondOfDay() > 5_000)
 
         // Null coordinates -> fixed fallback 10:00 / 02:00
@@ -117,6 +118,31 @@ class AccuracyBreakdownTest {
         val oslo = ZoneId.of("Europe/Oslo")
         assertEquals(java.time.LocalTime.of(10, 0), AccuracyBreakdown.highCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
         assertEquals(java.time.LocalTime.of(2, 0), AccuracyBreakdown.lowCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
+    }
+
+    @Test
+    fun `typicalHighInstant is sunset minus 2h uncapped and highCutoffMs is sunset minus 7h`() {
+        val cases = listOf(
+            Triple(LocalDate.of(2026, 12, 14), 37.4166, -122.0889), // Mountain View winter
+            Triple(LocalDate.of(2026, 10, 15), 37.4166, -122.0889), // Mountain View fall
+            Triple(LocalDate.of(2026, 6, 21), 37.4166, -122.0889),  // Mountain View summer
+            Triple(LocalDate.of(2026, 6, 21), 33.6452, -111.9113),  // Scottsdale summer
+            Triple(LocalDate.of(2026, 12, 14), 47.6062, -122.3321), // Seattle winter
+            Triple(LocalDate.of(2026, 6, 21), 47.6062, -122.3321),  // Seattle summer
+        )
+        for ((date, cLat, cLon) in cases) {
+            val sunset = com.weatherwidget.util.SunPositionUtils.sunsetInstant(date, cLat, cLon)!!
+            val typical = AccuracyBreakdown.typicalHighInstant(date, cLat, cLon)!!
+            val cutoffMs = AccuracyBreakdown.highCutoffMs(date, zone, cLat, cLon)
+            assertEquals("typicalHighInstant = sunset - 2h for $date @ $cLat,$cLon", sunset.minusSeconds(2 * 3_600L), typical)
+            assertEquals("highCutoffMs = sunset - 7h for $date @ $cLat,$cLon", sunset.minusSeconds(7 * 3_600L).toEpochMilli(), cutoffMs)
+        }
+
+        // Live 2026-12-14 Mountain View regression: 09:23 fetch is before 09:51 cutoff; 10:00 is after.
+        val dec14 = LocalDate.of(2026, 12, 14)
+        val dec14Cut = AccuracyBreakdown.highCutoffMs(dec14, zone, 37.4166014, -122.0888722)
+        assertTrue("09:23:38 must be before Dec 14 MV sunset-7h cutoff", ms(dec14, 9, 23) <= dec14Cut)
+        assertTrue("10:00:00 must be after Dec 14 MV sunset-7h cutoff", ms(dec14, 10, 0) > dec14Cut)
     }
 
     @Test

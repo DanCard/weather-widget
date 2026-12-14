@@ -9,7 +9,6 @@ import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalTime
 import java.time.ZoneId
-import kotlin.math.roundToLong
 
 /**
  * Shared per-day forecast-accuracy breakdown loop.
@@ -23,13 +22,14 @@ import kotlin.math.roundToLong
  * Each day's forecast high and low are picked independently from snapshots captured at least
  * [LEAD_TIME_HOURS] (5 h) before the solar typical extreme times on the target day:
  * - **high:** newest valid forecast fetched at or before 5 h before the solar afternoon peak
- *   (`sunrise + 0.70 × (sunset − sunrise)`, [HIGH_DAYLIGHT_FRACTION]; fallback [HIGH_CUTOFF] = 10:00
+ *   (`sunset − 2 h`, [HIGH_BEFORE_SUNSET_HOURS], i.e. `sunset − 7 h`; fallback [HIGH_CUTOFF] = 10:00
  *   local when coordinates are absent or polar).
  * - **low:** newest valid forecast fetched at or before 5 h before local `sunrise` (fallback
  *   [LOW_CUTOFF] = 02:00 local when coordinates are absent or polar).
  *
- * See `plans/261208-temperature-accuracy-table-and-6h-prior.md` and
- * `plans/261213-solar-5h-prior-cutoffs-and-audit.md`.
+ * See `plans/261208-temperature-accuracy-table-and-6h-prior.md`,
+ * `plans/261213-solar-5h-prior-cutoffs-and-audit.md`, and
+ * `plans/261214-sunset-based-high-cutoff.md`.
  */
 object AccuracyBreakdown {
 
@@ -39,8 +39,8 @@ object AccuracyBreakdown {
     /** Minimum lead time before the typical extreme times. */
     const val LEAD_TIME_HOURS = 5L
 
-    /** Fraction of daylight (`sunrise` → `sunset`) used as the typical afternoon high time. */
-    const val HIGH_DAYLIGHT_FRACTION = 0.70
+    /** Hours before local sunset used as the typical afternoon high time (`sunset − 2 h`). */
+    const val HIGH_BEFORE_SUNSET_HOURS = 2L
 
     /** Fallback typical local time of the daily high (3:00 PM) and its 5-hour-prior cutoff (10:00 AM). */
     val TYPICAL_HIGH_TIME: LocalTime = LocalTime.of(15, 0)
@@ -80,16 +80,13 @@ object AccuracyBreakdown {
     }
 
     /**
-     * Solar typical daily high instant (`sunrise + 0.70 × daylight`) for [targetDate] at ([lat], [lon]);
-     * null if coordinates are unavailable or polar day/night prevents sunrise/sunset.
+     * Solar typical daily high instant (`sunset − 2 h`) for [targetDate] at ([lat], [lon]);
+     * null if coordinates are unavailable or polar day/night prevents sunset.
      */
     fun typicalHighInstant(targetDate: LocalDate, lat: Double?, lon: Double?): Instant? {
         if (!hasValidCoords(lat, lon)) return null
-        val sunrise = SunPositionUtils.sunriseInstant(targetDate, lat!!, lon!!) ?: return null
-        val sunset = SunPositionUtils.sunsetInstant(targetDate, lat, lon) ?: return null
-        val daylightMs = sunset.toEpochMilli() - sunrise.toEpochMilli()
-        if (daylightMs <= 0L || daylightMs >= MS_IN_A_DAY) return null
-        return sunrise.plusMillis((daylightMs * HIGH_DAYLIGHT_FRACTION).roundToLong())
+        val sunset = SunPositionUtils.sunsetInstant(targetDate, lat!!, lon!!) ?: return null
+        return sunset.minusSeconds(HIGH_BEFORE_SUNSET_HOURS * 3_600L)
     }
 
     fun highCutoffMs(

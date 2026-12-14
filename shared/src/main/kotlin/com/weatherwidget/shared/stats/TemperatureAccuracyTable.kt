@@ -75,7 +75,7 @@ object TemperatureAccuracyTable {
 
     /**
      * Localized (highCutoff, lowCutoff) clock strings for the legend and Today warning banner
-     * (e.g. "9:02am", "2:19am" or fallback "10am", "2am", or the locale's 24h short time).
+     * (e.g. "9:51am", "2:15am" or fallback "10am", "2am", or the locale's 24h short time).
      */
     fun cutoffTimeLabels(
         use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
@@ -88,7 +88,7 @@ object TemperatureAccuracyTable {
         DailyRainLabels.formatClockTime(AccuracyBreakdown.highCutoffLocalTime(date, zone, lat, lon), use24HourClock, locale) to
             DailyRainLabels.formatClockTime(AccuracyBreakdown.lowCutoffLocalTime(date, zone, lat, lon), use24HourClock, locale)
 
-    /** One hour after [AccuracyBreakdown.highCutoffLocalTime] for the legend example (e.g. "10:02am" / "11am"). */
+    /** One hour after [AccuracyBreakdown.highCutoffLocalTime] for the legend example (e.g. "10:51am" / "11am"). */
     fun afterHighCutoffLabel(
         use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
         locale: Locale = Locale.getDefault(),

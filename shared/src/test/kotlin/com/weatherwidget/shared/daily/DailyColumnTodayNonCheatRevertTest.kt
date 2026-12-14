@@ -76,7 +76,7 @@ class DailyColumnTodayNonCheatRevertTest {
         snap(at(today.minusDays(1), 22, 0), high = 55.0f, low = 40.4f),
         // Early-morning cheating low update (04:30)
         snap(at(today, 4, 30), high = 55.5f, low = 39.9f),
-        // Fresh 5h-prior high (08:30, before Dec solar high cutoff ~09:02)
+        // Fresh 5h-prior high (08:30, before Dec solar high cutoff ~09:51)
         snap(at(today, 8, 30), high = 56.0f, low = 39.9f),
         // Midday cheating high update (12:30)
         snap(at(today, 12, 30), high = 58.2f, low = 39.9f),
