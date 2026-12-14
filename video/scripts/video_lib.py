@@ -12,8 +12,10 @@ Provides:
 from __future__ import annotations
 
 from datetime import datetime
+import json
 import math
 from pathlib import Path
+import re
 import shutil
 import subprocess
 from typing import Iterable
@@ -454,6 +456,151 @@ def draw_callout_card_and_arrow(
     for sl in s_lines:
         d.text((text_x, ty_cur), sl, font=f_sub, fill=(198, 212, 230, int(240 * a)))
         ty_cur += sub_size + 5
+
+    return Image.alpha_composite(canvas, overlay)
+
+
+def load_word_timings() -> dict[str, dict]:
+    p = AUDIO_DIR / "word_timings.json"
+    if not p.exists():
+        return {}
+    return json.loads(p.read_text(encoding="utf-8"))
+
+
+def find_phrase_time(
+    timings: dict[str, dict],
+    vo_name: str,
+    phrase: str,
+    vo_delay: float = 0.35,
+    fallback: float = 1.0,
+    occurrence: int = 1,
+) -> float:
+    """Return exact video timestamp (including vo_delay) when `phrase` starts in `vo_name`."""
+    entry = timings.get(vo_name)
+    if not entry or not entry.get("words"):
+        return fallback
+    norm = lambda s: re.sub(r"[^a-z0-9]+", "", s.lower())
+    target = [norm(tok) for tok in phrase.split() if norm(tok)]
+    if not target:
+        return fallback
+    words = entry["words"]
+    norm_words = [norm(w["w"]) for w in words]
+    found = 0
+    for i in range(len(norm_words) - len(target) + 1):
+        if norm_words[i : i + len(target)] == target:
+            found += 1
+            if found == occurrence:
+                return round(vo_delay + float(words[i]["t"]), 3)
+    # Fallback: match first target word
+    for i, nw in enumerate(norm_words):
+        if nw == target[0]:
+            return round(vo_delay + float(words[i]["t"]), 3)
+    return fallback
+
+
+def draw_tap_animation(
+    canvas: Image.Image,
+    xy: tuple[float, float],
+    t_rel: float,
+    accent: tuple[int, int, int] = ACCENT_CYAN,
+    label: str = "",
+) -> Image.Image:
+    """Render an unmistakable animated touch press + expanding double ripple at `xy`.
+
+    t_rel is seconds relative to tap impact:
+      -0.32 ..  0.00 : glowing fingertip indicator glides/fades onto target
+       0.00 .. +0.16 : tactile press compression + bright white contact flash
+      +0.04 .. +0.74 : expanding concentric accent & white ripples
+    """
+    if t_rel < -0.34 or t_rel > 0.76:
+        return canvas
+
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+    x, y = xy
+
+    # 1. Target fingertip press disc (-0.32 .. +0.28)
+    if -0.32 <= t_rel <= 0.30:
+        if t_rel < 0.0:
+            p = ease_out_cubic((t_rel + 0.32) / 0.32)
+            a_disc = p
+            r_disc = 42.0 - 10.0 * p  # settles to 32px
+            y_off = (1.0 - p) * 28.0   # subtle upward glide onto target
+            flash = 0.0
+        elif t_rel <= 0.14:
+            p = t_rel / 0.14
+            a_disc = 1.0
+            r_disc = 32.0 - 11.0 * math.sin(p * math.pi)  # tactile squish down to 21px!
+            y_off = 0.0
+            flash = math.sin(p * math.pi)
+        else:
+            p = (t_rel - 0.14) / 0.16
+            a_disc = max(0.0, 1.0 - p)
+            r_disc = 30.0 + 6.0 * p
+            y_off = 0.0
+            flash = 0.0
+
+        cy = y + y_off
+        # Dark outer contrast halo so tap stands out on BOTH dark and light UI
+        d.ellipse(
+            [x - r_disc - 8, cy - r_disc - 8, x + r_disc + 8, cy + r_disc + 8],
+            fill=(0, 0, 0, int(115 * a_disc)),
+        )
+        # Translucent accent fingertip circle
+        d.ellipse(
+            [x - r_disc, cy - r_disc, x + r_disc, cy + r_disc],
+            fill=(*accent, int((135 + 100 * flash) * a_disc)),
+            outline=(255, 255, 255, int(245 * a_disc)),
+            width=5,
+        )
+        # Bright inner core dot
+        r_core = 10.0 + 7.0 * flash
+        d.ellipse(
+            [x - r_core, cy - r_core, x + r_core, cy + r_core],
+            fill=(255, 255, 255, int(240 * a_disc)),
+        )
+
+    # 2. Expanding double ripples (+0.02 .. +0.74)
+    if 0.02 <= t_rel <= 0.74:
+        p1 = (t_rel - 0.02) / 0.72
+        e1 = ease_out_cubic(p1)
+        a1 = max(0.0, 1.0 - p1)
+        r1 = 24.0 + 92.0 * e1
+        w1 = max(2, int(round(7 * (1.0 - 0.6 * p1))))
+        d.ellipse([x - r1 - 2, y - r1 - 2, x + r1 + 2, y + r1 + 2], outline=(0, 0, 0, int(140 * a1)), width=w1 + 4)
+        d.ellipse([x - r1, y - r1, x + r1, y + r1], outline=(*accent, int(250 * a1)), width=w1)
+
+        if t_rel >= 0.12:
+            p2 = (t_rel - 0.12) / 0.62
+            e2 = ease_out_cubic(p2)
+            a2 = max(0.0, 1.0 - p2)
+            r2 = 20.0 + 68.0 * e2
+            d.ellipse([x - r2, y - r2, x + r2, y + r2], outline=(255, 255, 255, int(220 * a2)), width=max(2, int(round(5 * a2))))
+
+    # 3. Optional crisp floating micro-pill ("Tap Today", "Tap NWS", etc.) that stays clear of edges
+    if label and -0.28 <= t_rel <= 0.65:
+        if t_rel < -0.10:
+            a_lbl = (t_rel + 0.28) / 0.18
+        elif t_rel > 0.45:
+            a_lbl = (0.65 - t_rel) / 0.20
+        else:
+            a_lbl = 1.0
+        a_lbl = max(0.0, min(1.0, a_lbl))
+        f_lbl = load_font(34, "Bold")
+        bb = d.textbbox((0, 0), label, font=f_lbl)
+        tw, th = bb[2] - bb[0], bb[3] - bb[1]
+        pw, ph = tw + 36, th + 22
+        # Place pill cleanly below the tap (or above if near bottom of screen)
+        px = max(28, min(canvas.width - pw - 28, int(round(x - pw / 2))))
+        py = int(round(y + 68)) if y < canvas.height - 220 else int(round(y - ph - 68))
+        d.rounded_rectangle(
+            [px, py, px + pw, py + ph],
+            radius=ph // 2,
+            fill=(14, 20, 32, int(235 * a_lbl)),
+            outline=(*accent, int(235 * a_lbl)),
+            width=3,
+        )
+        d.text((px + 18, py + 8), label, font=f_lbl, fill=(250, 252, 255, int(255 * a_lbl)))
 
     return Image.alpha_composite(canvas, overlay)
 

@@ -41,9 +41,9 @@ TAP_SETTINGS = (971, 121)        # Gear icon
 TAP_HOURLY_HOME = (388, 126)     # Home icon in hourly view
 TAP_HOURLY_GRAPH = (556, 126)    # Graph selector in hourly view
 TAP_PRECIP_RADAR = (915, 442)    # Radar pill on precipitation graph
-TAP_FS_TODAY = (435, 1000)       # Today (Sun 13) highlighted column in Fullscreen Daily
-TAP_FS_NOW_DOT = (612, 922)      # Live NOW fetch dot in Fullscreen Hourly
-TAP_FS_DELTA = (540, 1938)       # Forecast delta label in Fullscreen Hourly
+TAP_FS_TODAY = (435, 1000)       # Today highlighted column in Fullscreen Daily
+TAP_FS_NOW_DOT = (612, 1675)     # Live NOW fetch dot in Fullscreen Hourly
+TAP_FS_DELTA = (540, 505)        # Forecast delta label in Fullscreen Hourly
 
 
 def adb(serial: str, *args: str, check: bool = True) -> subprocess.CompletedProcess[str]:

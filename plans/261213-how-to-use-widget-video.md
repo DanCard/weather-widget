@@ -10,6 +10,7 @@
    - **Capture source:** Pixel-sized emulator (`Medium_Phone_API_36`, `1080×2400` @ 420 dpi) that already has the widget placed on the home screen.
 3. `proceed, should we create a separate directory for this sub project?`
 4. `Remove the music or lower substantially music volume.`
+5. `Sometimes what the narration is talking about, isn't what is shown on the screen.  Can we get those in sync?  Especially when they say "tap" <something>. would be nice to show some kind of tapping animation and screen change.`
 
 ---
 

@@ -15,6 +15,7 @@ from __future__ import annotations
 
 import argparse
 import asyncio
+import json
 import math
 from pathlib import Path
 import wave
@@ -43,7 +44,7 @@ LINES: list[tuple[str, str, str]] = [
         "vo_01b_zoomout.mp3",
         "EMMA",
         "Today's highlighted column tracks real readings against the forecast in real time. "
-        "Color-coded bars show sun, clouds, and rain across the week — with night rain chances tucked cleanly underneath — "
+        "Color-coded bars show sun, clouds, and rain across the week — with daily highs, lows, and icons tucked cleanly underneath — "
         "and every icon along the top unlocks a deeper view in one tap.",
     ),
     (
@@ -51,41 +52,40 @@ LINES: list[tuple[str, str, str]] = [
         "ANDREW",
         "Tap the upper half of any day for an hourly temperature curve — tracking actual observations against the forecast, "
         "plus a dotted ghost line projected forward from today's trend. "
-        "Tap the lower half or the graph button to switch to hourly precipitation and cloud cover.",
+        "Tap the graph button to switch to hourly cloud cover, and tap again for precipitation.",
     ),
     (
         "vo_03_history_sources.mp3",
         "AVA",
-        "Use the side arrows to browse up to thirty days of past weather, or tap Home to jump right back to today. "
+        "Tap the side arrows to browse up to thirty days of past weather, then tap Home to jump right back to today. "
         "Need a second opinion? Tap the source name in the top corner to switch between the National Weather Service, "
-        "Open-Meteo, and other providers right on your widget.",
+        "Open-Meteo, and Silurian right on your widget.",
     ),
     (
         "vo_04_fullscreen.mp3",
         "EMMA",
-        "Tap the fullscreen icon to explore smoothly with pinch, zoom, and pan. "
-        "Tap the live temperature dot, its age badge, or the forecast delta "
+        "Tap the fullscreen icon for an edge-to-edge view, then tap Today to explore hourly curves with smooth panning. "
+        "Tap the live temperature dot or the forecast delta label "
         "to inspect the exact nearby weather stations and math behind every number.",
     ),
     (
         "vo_05_stations_radar.mp3",
         "ANDREW",
         "Tap the thermometer icon to check live readings from surrounding weather stations. "
-        "And from the precipitation graph, open the built-in animated Radar or Rain Loop "
-        "to watch storms moving toward your area.",
+        "And from the precipitation graph, tap Radar to watch the built-in animated map for approaching storms.",
     ),
     (
         "vo_06_accuracy.mp3",
         "AVA",
         "Wondering which weather source is actually most accurate where you live? "
-        "Tap the chart icon for Forecast Comparison — compare every source side by side, tap any row to switch, "
-        "and review real thirty-day temperature and rain accuracy against station actuals.",
+        "Tap the chart icon for Forecast Comparison — see every source side by side, "
+        "then scroll down to inspect forecast evolution and real thirty-day temperature and rain accuracy.",
     ),
     (
         "vo_07_settings.mp3",
         "EMMA",
         "The National Weather Service and Open-Meteo work out of the box with no API keys, no accounts, and no ads. "
-        "In Settings, drag to reorder sources, add optional provider keys, switch units, or pin any location.",
+        "Tap the gear icon for Settings — drag to reorder sources, enable notifications, switch units, or pin any location.",
     ),
     (
         "vo_08_outro.mp3",
@@ -95,13 +95,29 @@ LINES: list[tuple[str, str, str]] = [
 ]
 
 
-async def synth_segment(text: str, speaker: str, out_path: Path) -> None:
+async def synth_segment(text: str, speaker: str, out_path: Path) -> list[dict]:
+    """Synthesize MP3 via edge-tts and return millisecond-accurate WordBoundary list."""
     voice, rate, pitch = VOICES[speaker]
     last_err: Exception | None = None
+    words: list[dict] = []
     for attempt in range(1, 5):
         try:
-            comm = edge_tts.Communicate(text=text, voice=voice, rate=rate, pitch=pitch)
-            await comm.save(str(out_path))
+            words = []
+            comm = edge_tts.Communicate(
+                text=text, voice=voice, rate=rate, pitch=pitch, boundary="WordBoundary"
+            )
+            audio_chunks: list[bytes] = []
+            async for chunk in comm.stream():
+                ctype = chunk["type"]
+                if ctype == "audio":
+                    audio_chunks.append(chunk["data"])
+                elif ctype == "WordBoundary":
+                    words.append({
+                        "t": round(chunk["offset"] / 1e7, 3),
+                        "d": round(chunk["duration"] / 1e7, 3),
+                        "w": chunk["text"],
+                    })
+            out_path.write_bytes(b"".join(audio_chunks))
             last_err = None
             break
         except Exception as exc:
@@ -110,20 +126,33 @@ async def synth_segment(text: str, speaker: str, out_path: Path) -> None:
             await asyncio.sleep(1.5 * attempt)
     if last_err is not None:
         raise last_err
+    return words
 
 
 async def synth_all(only: set[str] | None = None) -> None:
     AUDIO_DIR.mkdir(parents=True, exist_ok=True)
+    timings_path = AUDIO_DIR / "word_timings.json"
+    timings: dict[str, dict] = {}
+    if timings_path.exists():
+        try:
+            timings = json.loads(timings_path.read_text(encoding="utf-8"))
+        except json.JSONDecodeError:
+            timings = {}
+
     total = 0.0
     for filename, speaker, text in LINES:
         if only and filename not in only:
             continue
         out_path = AUDIO_DIR / filename
-        await synth_segment(text, speaker, out_path)
+        words = await synth_segment(text, speaker, out_path)
         dur = probe_duration(out_path) or 0.0
         total += dur
-        print(f"  {filename:26s} | {speaker:6s} | {dur:5.2f}s | {text[:68]}...")
+        timings[filename] = {"speaker": speaker, "duration": round(dur, 3), "text": text, "words": words}
+        print(f"  {filename:26s} | {speaker:6s} | {dur:5.2f}s | {len(words):2d} words | {text[:58]}...")
         await asyncio.sleep(0.25)
+
+    timings_path.write_text(json.dumps(timings, indent=2), encoding="utf-8")
+    print(f"  Saved word timings -> {timings_path}")
     if not only:
         print(f"  Total narration audio: {total:.2f}s across {len(LINES)} cues")
 
@@ -191,13 +220,15 @@ def generate_ambient_score(out_wav: Path, duration_s: float = 165.0, sr: int = 4
 def main() -> int:
     parser = argparse.ArgumentParser(description="Generate Weather Analyzer Widget narration & ambient bed.")
     parser.add_argument("--only", nargs="*", help="Only regenerate specific VO filenames (skip score bed).")
+    parser.add_argument("--regen-score", action="store_true", help="Force regenerate ambient score_bed.wav")
     args = parser.parse_args()
 
     only = set(args.only) if args.only else None
-    print("Synthesizing Weather Analyzer Widget multi-voice narration...")
+    print("Synthesizing Weather Analyzer Widget multi-voice narration (with WordBoundary timings)...")
     asyncio.run(synth_all(only=only))
-    if not only:
-        generate_ambient_score(AUDIO_DIR / "score_bed.wav")
+    score_wav = AUDIO_DIR / "score_bed.wav"
+    if not only and (args.regen_score or not score_wav.exists()):
+        generate_ambient_score(score_wav)
     return 0
 
 
