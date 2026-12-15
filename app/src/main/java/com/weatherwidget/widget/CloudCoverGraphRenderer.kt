@@ -185,6 +185,7 @@ object CloudCoverGraphRenderer {
         onDominantStationPlaced = request.onDominantStationPlaced,
         onLayerGlyphsPlaced = request.onLayerGlyphsPlaced,
         onScrubGeometryResolved = request.onScrubGeometryResolved,
+        fogSpans = request.fogSpans,
     )
 
     fun renderGraph(
@@ -217,6 +218,7 @@ object CloudCoverGraphRenderer {
         onDominantStationPlaced: ((DominantStationLabel.Placement?) -> Unit)? = null,
         onLayerGlyphsPlaced: ((List<GraphRect>) -> Unit)? = null,
         onScrubGeometryResolved: ((CloudScrubGeometry) -> Unit)? = null,
+        fogSpans: List<com.weatherwidget.shared.fog.HourlyFogBand.Span> = emptyList(),
     ): Bitmap {
         job?.ensureActive()
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -378,6 +380,18 @@ object CloudCoverGraphRenderer {
         )
 
         canvas.drawPath(fillPath, paints.gradientPaint)
+
+        HourlyFogBandRenderer.draw(
+            canvas = canvas,
+            spans = fogSpans,
+            minTimeEpochUtcSec = hours.first().dateTime.toEpochSecond(java.time.ZoneOffset.UTC),
+            hourWidthPx = hourWidth,
+            widthPx = widthPx.toFloat(),
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            graphHeight = graphHeight,
+            zone = zoneId,
+        )
 
         // --- Vertical-layer glyph curves ---
         // Each layer is a curve whose line is made of repeated tiny letters. Drawn under the low

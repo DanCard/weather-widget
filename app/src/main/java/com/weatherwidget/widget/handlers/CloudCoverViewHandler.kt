@@ -14,7 +14,6 @@ import com.weatherwidget.data.local.HourlyForecastEntity
 import com.weatherwidget.data.local.toHourlyForecast
 import com.weatherwidget.shared.util.HeaderButtons
 import com.weatherwidget.shared.util.HeaderContent
-import com.weatherwidget.data.local.toHourlyForecast
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.util.HourLabelFormatter
 import com.weatherwidget.util.WeatherIconMapper
@@ -352,6 +351,11 @@ object CloudCoverViewHandler {
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             // From now, not the panned hour: the daily view's value (HeaderContent.nowRowsWindowMs).
             precipHourly = currentTempHourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
+            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
+                context, lat, lon, effectiveDisplaySource,
+                hourly = hourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
+            ),
+            fogWord = context.getString(R.string.header_fog_word),
         )
         // Same line as the daily header and desktop's, so every view's header is checkable from logcat.
         Log.d(HeaderContent.LOG_TAG, "widget=$appWidgetId " + HeaderContent.logLine(effectiveDisplaySource.id, HeaderContent.View.CLOUD_COVER, content))
@@ -397,6 +401,7 @@ object CloudCoverViewHandler {
                 HeaderContent.sourceLabel(it.id)
             },
             dateText = content.dateText,
+            fogLiftText = content.fogLiftText,
         )
         val headerScale = headerResult.headerScale
         val fit = headerResult.fit
@@ -569,43 +574,16 @@ object CloudCoverViewHandler {
             siteLon = siteLon,
         )
 
-        // Repair probe for the actual cloud series. The coverage decision lives in the
-        // temperature/daily views, but a widget parked in CLOUD view never renders those —
-        // and the missing curve above is THIS view's data, so it must be able to heal itself.
-        // NWS-only like the other probes; the shared decision/cooldown prevents
-        // double-fetching across views. The cooldown is checked BEFORE the 72h observation
-        // read: while it is active the evaluation could only log a cooldown SKIP, so this
-        // render skips the expensive read too instead of paying it every paint.
-        if (effectiveDisplaySource == WeatherSource.NWS && repository != null && siteLat != null && siteLon != null &&
-            !hourlyBackfillCoolingDown(stateManager, appWidgetId, effectiveDisplaySource, siteLat, siteLon)
-        ) {
-            val backfillStart = now.minusHours(
-                com.weatherwidget.widget.WeatherWidgetWorker.DEFAULT_OBSERVATION_BACKFILL_HOURS,
-            )
-            val observations = repository.getObservationsInRange(
-                backfillStart.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
-                siteLat,
-                siteLon,
-                // Same consumer as the daily probe: evaluateHourlyBackfillNeed filters this
-                // list through matchesObservationSource, so every other api was read to be
-                // dropped one call later.
-                ActualsReadScope.apisFor(effectiveDisplaySource),
-            )
-            maybeEnqueueHourlyObservationBackfill(
-                context = context,
-                database = WeatherDatabase.getDatabase(context),
-                stateManager = stateManager,
-                appWidgetId = appWidgetId,
-                displaySource = effectiveDisplaySource,
-                graphStart = backfillStart,
-                graphEnd = now,
-                observations = observations,
-                repositoryPresent = true,
-                observationsLat = siteLat,
-                observationsLon = siteLon,
-            )
-        }
+        maybeProbeCloudObservationBackfill(
+            context = context,
+            stateManager = stateManager,
+            appWidgetId = appWidgetId,
+            effectiveDisplaySource = effectiveDisplaySource,
+            repository = repository,
+            siteLat = siteLat,
+            siteLon = siteLon,
+            now = now,
+        )
 
         val hours = buildCloudHourDataList(
             hourlyForecasts, centerTime, numColumns, effectiveDisplaySource, zoom,
@@ -675,40 +653,26 @@ object CloudCoverViewHandler {
             now, siteLat ?: lat, siteLon ?: lon,
         )
 
-        val hourLabelSpacingDp = if (zoom.stage == com.weatherwidget.widget.ZoomStage.NARROW) 18f else 28f
-        val renderStartMs = SystemClock.elapsedRealtime()
-        val bitmap = CloudCoverGraphRenderer.renderGraph(
-            com.weatherwidget.widget.CloudRenderRequest(
-                context = context,
-                hours = hours,
-                widthPx = bitmapDims.widthPx,
-                heightPx = bitmapDims.heightPx,
-                currentTime = now,
-                bitmapScale = bitmapDims.bitmapScale,
-                smoothIterations = zoom.smoothIterations,
-                actualSeries = actualSeries,
-                hourLabelSpacingDp = hourLabelSpacingDp,
-                missingHours = if (emptyNotice != null) 0 else missingHours,
-                totalHours = if (emptyNotice != null) 0 else totalWindowHours,
-                numColumns = numColumns,
-                missingDescription = missingDescription,
-                missingReason = missingReason,
-                job = coroutineContext[Job],
-                showErrorWatermark = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).show,
-                errorSourceLabel = effectiveDisplaySource.displayName,
-                errorCode = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).errorCode,
-                errorFailureTimeMs = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).failureTimeMs,
-                errorRetryAtMs = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).retryAtMs,
-                errorBannerSinceMs = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).bannerSinceMs,
-                dominantStationLabel = dominantStationLabel,
-            ),
+        val (bitmap, renderMs) = renderCloudGraphBitmap(
+            context = context,
+            stateManager = stateManager,
+            hours = hours,
+            hourlyForecasts = hourlyForecasts,
+            effectiveDisplaySource = effectiveDisplaySource,
+            siteLat = siteLat ?: lat,
+            siteLon = siteLon ?: lon,
+            now = now,
+            zoom = zoom,
+            bitmapDims = bitmapDims,
+            actualSeries = actualSeries,
+            missingHours = missingHours,
+            totalWindowHours = totalWindowHours,
+            numColumns = numColumns,
+            missingDescription = missingDescription,
+            missingReason = missingReason,
+            dominantStationLabel = dominantStationLabel,
+            emptyNotice = emptyNotice,
         )
-        emptyNotice?.let {
-            com.weatherwidget.widget.HourlyEmptyNoticeRenderer.draw(
-                bitmap, it, context.resources.displayMetrics.density * bitmapDims.bitmapScale,
-            )
-        }
-        val renderMs = SystemClock.elapsedRealtime() - renderStartMs
 
         views.setImageViewBitmap(R.id.graph_view, bitmap)
         views.setViewVisibility(R.id.sim_loop_touch_zone, View.GONE)
@@ -736,17 +700,134 @@ object CloudCoverViewHandler {
             drawnAxis = drawnAxis,
             nowMs = tapNowMs,
         )
+        val watermark = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY)
         ErrorPillTouchTargetHelper.setupErrorPillTouchTarget(
             context = context,
             views = views,
             appWidgetId = appWidgetId,
-            showErrorWatermark = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).show,
-            errorCode = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).errorCode,
-            bannerSinceMs = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY).bannerSinceMs,
+            showErrorWatermark = watermark.show,
+            errorCode = watermark.errorCode,
+            bannerSinceMs = watermark.bannerSinceMs,
             sourceId = effectiveDisplaySource.id,
             product = ForecastProduct.HOURLY,
         )
         return CloudGraphTimings(buildHoursMs, renderMs)
+    }
+
+    /** Repair probe for the actual cloud series, split from [bindCloudGraph] to stay within the dex budget. */
+    private suspend fun maybeProbeCloudObservationBackfill(
+        context: Context,
+        stateManager: WidgetStateManager,
+        appWidgetId: Int,
+        effectiveDisplaySource: WeatherSource,
+        repository: com.weatherwidget.data.repository.WeatherRepository?,
+        siteLat: Double?,
+        siteLon: Double?,
+        now: LocalDateTime,
+    ) {
+        if (effectiveDisplaySource != WeatherSource.NWS || repository == null || siteLat == null || siteLon == null ||
+            hourlyBackfillCoolingDown(stateManager, appWidgetId, effectiveDisplaySource, siteLat, siteLon)
+        ) {
+            return
+        }
+        val backfillStart = now.minusHours(
+            com.weatherwidget.widget.WeatherWidgetWorker.DEFAULT_OBSERVATION_BACKFILL_HOURS,
+        )
+        val observations = repository.getObservationsInRange(
+            backfillStart.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
+            siteLat,
+            siteLon,
+            ActualsReadScope.apisFor(effectiveDisplaySource),
+        )
+        maybeEnqueueHourlyObservationBackfill(
+            context = context,
+            database = WeatherDatabase.getDatabase(context),
+            stateManager = stateManager,
+            appWidgetId = appWidgetId,
+            displaySource = effectiveDisplaySource,
+            graphStart = backfillStart,
+            graphEnd = now,
+            observations = observations,
+            repositoryPresent = true,
+            observationsLat = siteLat,
+            observationsLon = siteLon,
+        )
+    }
+
+    /** Loads dense-fog spans and renders the cloud graph bitmap (split from [bindCloudGraph] for dex budget). */
+    private suspend fun renderCloudGraphBitmap(
+        context: Context,
+        stateManager: WidgetStateManager,
+        hours: List<CloudCoverGraphRenderer.CloudHourData>,
+        hourlyForecasts: List<HourlyForecastEntity>,
+        effectiveDisplaySource: WeatherSource,
+        siteLat: Double,
+        siteLon: Double,
+        now: LocalDateTime,
+        zoom: com.weatherwidget.widget.ZoomWindow,
+        bitmapDims: WidgetSizeCalculator.BitmapDimensions,
+        actualSeries: List<com.weatherwidget.shared.graph.TimedCloudCover>,
+        missingHours: Int,
+        totalWindowHours: Int,
+        numColumns: Int,
+        missingDescription: String?,
+        missingReason: String?,
+        dominantStationLabel: DominantStationLabel.LabelText?,
+        emptyNotice: String?,
+    ): Pair<android.graphics.Bitmap, Long> {
+        val hourLabelSpacingDp = if (zoom.stage == com.weatherwidget.widget.ZoomStage.NARROW) 18f else 28f
+        val fogZone = ZoneId.systemDefault()
+        val fogSpans = if (hours.size >= 2) {
+            com.weatherwidget.widget.HourlyFogBandRenderer.loadSpans(
+                context = context,
+                lat = siteLat,
+                lon = siteLon,
+                displaySource = effectiveDisplaySource,
+                hourly = hourlyForecasts.map { it.toHourlyForecast() },
+                windowStartMs = hours.first().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
+                windowEndMs = hours.last().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
+                nowMs = now.atZone(fogZone).toInstant().toEpochMilli(),
+                zone = fogZone,
+            )
+        } else {
+            emptyList()
+        }
+        val watermark = stateManager.viewWatermark(effectiveDisplaySource, ForecastProduct.HOURLY)
+        val renderStartMs = SystemClock.elapsedRealtime()
+        val bitmap = CloudCoverGraphRenderer.renderGraph(
+            com.weatherwidget.widget.CloudRenderRequest(
+                context = context,
+                hours = hours,
+                widthPx = bitmapDims.widthPx,
+                heightPx = bitmapDims.heightPx,
+                currentTime = now,
+                bitmapScale = bitmapDims.bitmapScale,
+                smoothIterations = zoom.smoothIterations,
+                actualSeries = actualSeries,
+                hourLabelSpacingDp = hourLabelSpacingDp,
+                missingHours = if (emptyNotice != null) 0 else missingHours,
+                totalHours = if (emptyNotice != null) 0 else totalWindowHours,
+                numColumns = numColumns,
+                missingDescription = missingDescription,
+                missingReason = missingReason,
+                job = coroutineContext[Job],
+                showErrorWatermark = watermark.show,
+                errorSourceLabel = effectiveDisplaySource.displayName,
+                errorCode = watermark.errorCode,
+                errorFailureTimeMs = watermark.failureTimeMs,
+                errorRetryAtMs = watermark.retryAtMs,
+                errorBannerSinceMs = watermark.bannerSinceMs,
+                dominantStationLabel = dominantStationLabel,
+                fogSpans = fogSpans,
+            ),
+        )
+        emptyNotice?.let {
+            com.weatherwidget.widget.HourlyEmptyNoticeRenderer.draw(
+                bitmap, it, context.resources.displayMetrics.density * bitmapDims.bitmapScale,
+            )
+        }
+        return bitmap to (SystemClock.elapsedRealtime() - renderStartMs)
     }
 
     /**

@@ -104,7 +104,8 @@ interface DailyHistoryDao {
             observedFogLevel = :observedFogLevel,
             observedFogTopTemp = :observedFogTopTemp,
             observedFogVisibilityMi = :observedFogVisibilityMi,
-            observedFogPredawn = :observedFogPredawn
+            observedFogPredawn = :observedFogPredawn,
+            observedFogClearedAt = :observedFogClearedAt
         WHERE date = :date
           AND source = :source
           AND locationLat = :locationLat
@@ -132,6 +133,7 @@ interface DailyHistoryDao {
         observedFogTopTemp: Float?,
         observedFogVisibilityMi: Float?,
         observedFogPredawn: Boolean?,
+        observedFogClearedAt: Long?,
     ): Int
 
     @Query(

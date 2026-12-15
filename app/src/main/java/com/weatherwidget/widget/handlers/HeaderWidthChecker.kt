@@ -78,6 +78,8 @@ object HeaderWidthChecker {
         allApiSourceLabels: List<String> = emptyList(),
         /** Button count the date reserves room for ([HeaderButtons.Want.dateReservedButtons]). */
         dateReservedButtons: Int = 0,
+        /** Active dense-fog lift tag (e.g. "Fog →11a"), or null when hidden. */
+        fogLiftText: String? = null,
     ): HeaderFit.Measured {
         val widthPx = dpToPx(context, widthDp.toFloat())
         fun scaledDp(dp: Float) = dpToPx(context, dp) * headerScale
@@ -98,6 +100,7 @@ object HeaderWidthChecker {
             icon = if (includeIcon) iconSlot else 0f,
             date = scaledText(dateText, HeaderConstants.DATE_TEXT_SIZE_DP),
             caption = scaledText(deltaLabelText, HeaderConstants.DELTA_LABEL_TEXT_SIZE_DP, HeaderConstants.DELTA_LABEL_MARGIN_START_DP),
+            fogLift = scaledText(fogLiftText, HeaderConstants.FOG_LIFT_TEXT_SIZE_DP, HeaderConstants.FOG_LIFT_MARGIN_START_DP),
             baseButtons = baseButtons,
             wantHome = wantHome,
             wantMonths = wantMonths,

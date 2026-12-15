@@ -166,6 +166,7 @@ object DailyForecastGraphRenderer {
         val precipText: String? = null,
         val precipColor: Int = 0xFF5AC8FA.toInt(),
         val precipTextSizeDp: Float = HeaderConstants.PRECIP_TEXT_BASE_SIZE_DP,
+        val fogLiftText: String? = null,
         val dateText: String? = null,
         val apiSourceText: String? = null,
         val apiTextSizeDp: Float = 12.6f,
@@ -173,6 +174,7 @@ object DailyForecastGraphRenderer {
         val showIcon: Boolean = true,
         val showDelta: Boolean = true,
         val showPrecip: Boolean = true,
+        val showFogLift: Boolean = false,
         /** Scale applied to header icons and fonts on wide widgets (1.0 = normal, 1.35 = wide). */
         val headerScale: Float = 1f,
         /**

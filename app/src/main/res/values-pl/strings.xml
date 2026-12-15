@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">O %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Prognoza odniesiona do nowszego uruchomienia %1$s (poprzednie jej przeczyło)</string>
     <string name="forecast_delta_body">Różnica między uśrednioną temperaturą zmierzoną (różowy punkt) a interpolowaną prognozą godzinową (biała linia przerywana) w chwili pomiaru. Zacieniowana krzywa przyszłości przesuwa prognozę o tę wartość.</string>
+    <string name="header_fog_word">Mgła ustąpi</string>
+    <string name="source_compare_col_fog">Mgła</string>
+    <string name="source_compare_legend_fog">gęsta poranna mgła (&lt; ¼ mili) i godzina ustąpienia</string>
+    <string name="source_compare_observed_fog_active">Zaobserwowana gęsta mgła: %1$s (aktywna)</string>
+    <string name="source_compare_observed_fog_cleared">Zaobserwowana gęsta mgła: %1$s (ustąpiła %2$s)</string>
 </resources>

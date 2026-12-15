@@ -196,6 +196,7 @@ class DesktopWeatherDatabase(
                     addForecastPrecipCombinedColumns(stmt)
                     addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_CONFIRMED_AT_COLUMN, "INTEGER")
                     addNativeDailyHighColumns(stmt)
+                    addFogClearedAtColumns(stmt)
                     stmt.execute("PRAGMA user_version = $SCHEMA_VERSION")
                 } else {
                     migrate(conn, currentVersion, SCHEMA_VERSION)
@@ -706,6 +707,12 @@ class DesktopWeatherDatabase(
             if (from < 46) {
                 addNativeDailyHighColumns(stmt)
             }
+            // v47: morning fog burn-off/clear timestamp (`MorningFog.clearedAtMs`) on forecasts and
+            // daily_history. Room MIGRATION_94_95.
+            // plans/261215-dense-fog-lift-and-hourly-fog-band.md
+            if (from < 47) {
+                addFogClearedAtColumns(stmt)
+            }
             stmt.execute("PRAGMA user_version = $to")
         }
     }
@@ -768,6 +775,11 @@ class DesktopWeatherDatabase(
         addColumnIfMissing(stmt, "forecasts", FORECAST_NATIVE_DAILY_HIGH_COLUMN, "REAL")
         addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_NATIVE_DAILY_HIGH_COLUMN, "REAL")
         addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_PRIOR_NATIVE_DAILY_HIGH_COLUMN, "REAL")
+    }
+
+    private fun addFogClearedAtColumns(stmt: java.sql.Statement) {
+        addColumnIfMissing(stmt, "forecasts", FORECAST_FOG_CLEARED_AT_COLUMN, "INTEGER")
+        addColumnIfMissing(stmt, "daily_history", DAILY_HISTORY_FOG_CLEARED_AT_COLUMN, "INTEGER")
     }
 
     private fun addColumnIfMissing(stmt: java.sql.Statement, table: String, column: String, type: String) {
@@ -877,7 +889,7 @@ class DesktopWeatherDatabase(
          * the v24 bump, even though that test is about the v22 cloud columns and not about the
          * version number at all.
          */
-        const val SCHEMA_VERSION = 46
+        const val SCHEMA_VERSION = 47
         private const val HOURLY_TABLE_MERGE_VERSION = 36
 
         /** Room's `HourlyActualEntity` declares the same columns (MIGRATION_84_85). */
@@ -994,6 +1006,14 @@ class DesktopWeatherDatabase(
          */
         const val FORECAST_FOG_PREDAWN_COLUMN = "fogPredawn"
         const val DAILY_HISTORY_FOG_PREDAWN_COLUMN = "observedFogPredawn"
+
+        /**
+         * Epoch ms of the first clear hour/report after the morning's fog (`MorningFog.clearedAtMs`):
+         * nullable INTEGER on `forecasts` and `daily_history`. Shared by desktop v47 and Room
+         * MIGRATION_94_95. plans/261215-dense-fog-lift-and-hourly-fog-band.md
+         */
+        const val FORECAST_FOG_CLEARED_AT_COLUMN = "fogClearedAt"
+        const val DAILY_HISTORY_FOG_CLEARED_AT_COLUMN = "observedFogClearedAt"
 
         /**
          * The hour (epoch ms) the frozen daytime chance peaked, paired with

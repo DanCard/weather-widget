@@ -62,6 +62,8 @@ object HeaderFit {
         val icon: Float = 0f,
         val date: Float = 0f,
         val caption: Float = 0f,
+        /** Active dense-fog lift tag width including leading margin (0 when hidden). */
+        val fogLift: Float = 0f,
         /** Buttons that are always wanted (observations, history, etc.); home and months come on top. */
         val baseButtons: Int = 0,
         val wantHome: Boolean = false,
@@ -87,6 +89,7 @@ object HeaderFit {
         val showIcon: Boolean = false,
         val showDate: Boolean = false,
         val showCaption: Boolean = false,
+        val showFogLift: Boolean = false,
         /** Total buttons shown, home and months included. */
         val buttons: Int = 0,
         val homeShown: Boolean = false,
@@ -107,8 +110,9 @@ object HeaderFit {
         if (m.delta > 0f) offer(plan.copy(showDelta = true))
         offerButtons(m, plan)?.let { plan = it }
         if (m.icon > 0f) offer(plan.copy(showIcon = true))
+        if (m.fogLift > 0f) offer(plan.copy(showFogLift = true))
         if (m.date > 0f) offer(plan.copy(showDate = true), narrowButtons = false)
-        if (m.caption > 0f && plan.showDelta && !plan.showRain) {
+        if (m.caption > 0f && plan.showDelta && !plan.showRain && !plan.showFogLift) {
             offer(plan.copy(showCaption = true), narrowButtons = false)
         }
         return plan
@@ -227,5 +231,6 @@ object HeaderFit {
             (if (plan.showTemp) m.temp else 0f) +
             (if (plan.showDelta) m.delta else 0f) +
             (if (plan.showCaption) m.caption else 0f) +
-            (if (plan.showRain) m.rain else 0f)
+            (if (plan.showRain) m.rain else 0f) +
+            (if (plan.showFogLift) m.fogLift else 0f)
 }

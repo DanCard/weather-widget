@@ -21,6 +21,7 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.StrokeJoin
 import androidx.compose.ui.graphics.drawscope.DrawScope
 import androidx.compose.ui.graphics.drawscope.Stroke
+import androidx.compose.ui.graphics.drawscope.clipRect
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.SpanStyle
@@ -79,6 +80,7 @@ data class CloudGraphPlacementDebug(
 @Composable
 fun CloudCoverGraph(
     hourly: List<HourlyForecast>,
+    observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
     /**
      * Day-ago cloud predictions by top-of-hour epoch ms. When present for an elapsed hour, the
      * dashed curve shows that prediction and the solid curve shows what actually happened; when
@@ -115,6 +117,16 @@ fun CloudCoverGraph(
 
     val watermarkPainter = painterResource("drawable/ic_weather_mostly_cloudy.xml")
     var hoverPos by remember { mutableStateOf<Offset?>(null) }
+    val fogSpans = remember(hourly, observations, displaySourceId, start, cutoff, now) {
+        com.weatherwidget.shared.fog.HourlyFogBand.spans(
+            hourly = hourly,
+            observations = observations,
+            displaySourceId = displaySourceId,
+            windowStartMs = start,
+            windowEndMs = cutoff,
+            nowMs = now,
+        )
+    }
 
     Canvas(
         modifier = modifier
@@ -228,6 +240,25 @@ fun CloudCoverGraph(
             endY = graphBottom
         )
         drawPath(fillPath, brush = fillBrush)
+
+        // Dense ground-fog band along graphBottom (shared HourlyFogBand, same ovals as Android).
+        if (fogSpans.isNotEmpty()) {
+            val fogHourWidthPx = (xAtTime(start + 3_600_000L) - xAtTime(start)).coerceAtLeast(1f)
+            val fogOvals = com.weatherwidget.shared.fog.HourlyFogBand.plan(
+                fogSpans, xAtTime, graphBottom, graphHeight, fogHourWidthPx,
+            )
+            if (fogOvals.isNotEmpty()) {
+                clipRect(left = 0f, top = graphTop, right = w, bottom = graphBottom) {
+                    fogOvals.forEach { oval ->
+                        drawOval(
+                            color = Color(oval.argb),
+                            topLeft = Offset(oval.left, oval.top),
+                            size = Size(oval.right - oval.left, oval.bottom - oval.top),
+                        )
+                    }
+                }
+            }
+        }
 
         // --- Vertical-layer glyph curves ---
         // Each layer is a curve whose line is made of repeated tiny letters -- `m` and `h`. Shared

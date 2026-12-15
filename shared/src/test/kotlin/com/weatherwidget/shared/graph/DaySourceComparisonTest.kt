@@ -235,7 +235,7 @@ class DaySourceComparisonTest {
         assertEquals("49°", c.low)
         assertEquals("30%", c.dayRain)
         assertEquals("1pm", c.peak)
-        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "45%", "30m"), c.values())
+        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "45%", "—", "30m"), c.values())
         assertEquals("20%", c.nightRain)
         assertEquals("45%", c.cloud)
         assertEquals("", c.amount)
@@ -281,7 +281,8 @@ class DaySourceComparisonTest {
 
     /** Every character 7 units wide, bold 8: the widths below are easy to count. */
     private val fakeMeasure: (String, Boolean) -> Float = { text, bold -> text.length * if (bold) 8f else 7f }
-    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Age")
+    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Fog", "Age")
+    private val nonFogColumns = SortColumn.entries.indices.toList() - DaySourceComparison.FOG_COLUMN
 
     private fun layoutCells(amount: String = "0.25\"") = listOf(
         DaySourceComparison.Cells("Google", "55.8°", "48.2°", "100%", "9am", "75%", amount, "99%", "0m", false, lowWhole = "48°"),
@@ -300,7 +301,7 @@ class DaySourceComparisonTest {
         val layout = DaySourceComparison.layout(600f, 6f, layoutHeaders, cells, fakeMeasure)
         println("DaySourceComparisonTest wide layout: $layout")
         assertEquals(DaySourceComparison.FitStep.ALL, layout.step)
-        assertEquals("no Now values (not today): never offered", (0 until 10).toList() - 3, layout.columns)
+        assertEquals("no Now or Fog values: neither offered", nonFogColumns - DaySourceComparison.HEADER_RAIN_COLUMN, layout.columns)
         assertEquals("48.2°", layout.values(cells[0])[2])
         assertEquals(600f, layout.widths.sum(), 0.01f)
         // Source keeps its content width ("Google" bold = 48); every other column carries the same gap.
@@ -312,8 +313,8 @@ class DaySourceComparisonTest {
     @Test
     fun `layout rounds Low before dropping Amount, then drops Amount`() {
         val cells = layoutCells()
-        val all = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 10).toList() - 3, emptyList()), cells)
-        val whole = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.WHOLE_LOWS, (0 until 10).toList() - 3, emptyList()), cells)
+        val all = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, nonFogColumns - DaySourceComparison.HEADER_RAIN_COLUMN, emptyList()), cells)
+        val whole = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.WHOLE_LOWS, nonFogColumns - DaySourceComparison.HEADER_RAIN_COLUMN, emptyList()), cells)
         println("DaySourceComparisonTest content all=$all wholeLows=$whole")
         assertTrue(whole < all)
 
@@ -522,9 +523,10 @@ class DaySourceComparisonTest {
         assertEquals("Rain ▾", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort))
         assertEquals("Rain ▴", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort.tapped(SortColumn.DAY_RAIN)))
         assertEquals("High", DaySourceComparison.headerLabel("High", SortColumn.HIGH, sort))
-        assertEquals(10, SortColumn.entries.size)
+        assertEquals(11, SortColumn.entries.size)
         assertEquals(5, DaySourceComparison.AMOUNT_COLUMN)
         assertEquals(3, DaySourceComparison.HEADER_RAIN_COLUMN)
+        assertEquals(9, DaySourceComparison.FOG_COLUMN)
         assertEquals(DaySourceComparison.AMOUNT_COLUMN, SortColumn.AMOUNT.ordinal)
     }
 
@@ -622,15 +624,15 @@ class DaySourceComparisonTest {
     @Test
     fun `layout adds Now only with plenty of width, dropping it before lows round or Total drops`() {
         val cells = nowCells()
-        val withNow = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 10).toList(), emptyList(), true), cells)
-        val without = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, (0 until 10).toList() - 3, emptyList()), cells)
+        val withNow = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, nonFogColumns, emptyList(), true), cells)
+        val without = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, nonFogColumns - DaySourceComparison.HEADER_RAIN_COLUMN, emptyList()), cells)
         println("DaySourceComparisonTest Now content with=$withNow without=$without")
         val minGap = 6f
         val plentyGap = minGap * DaySourceComparison.HEADER_RAIN_MIN_GAP_DP / DaySourceComparison.MIN_COLUMN_GAP_DP
 
         val wide = DaySourceComparison.layout(withNow + 9 * plentyGap, minGap, layoutHeaders, cells, fakeMeasure)
         assertTrue(wide.showHeaderRain)
-        assertEquals((0 until 10).toList(), wide.columns)
+        assertEquals(nonFogColumns, wide.columns)
         assertEquals("100%", wide.values(cells[0])[3])
         assertEquals("Rain spans Now..Total", 3..7, wide.rainGroupSpan())
         // The label starts at Now's text, clear of Low's (not at Now's gap), and ends at Total's right edge.
@@ -658,7 +660,7 @@ class DaySourceComparisonTest {
         val wide = DaySourceComparison.layout(800f, 6f, layoutHeaders, cells, fakeMeasure)
         assertTrue(wide.showHeaderRain)
         assertEquals(DaySourceComparison.FitStep.NO_AMOUNT, wide.step)
-        assertEquals((0 until 10).toList() - DaySourceComparison.AMOUNT_COLUMN, wide.columns)
+        assertEquals(nonFogColumns - DaySourceComparison.AMOUNT_COLUMN, wide.columns)
     }
 
     @Test
@@ -925,5 +927,43 @@ class DaySourceComparisonTest {
             zone = zone,
         )
         assertEquals("07:00 pre-9am high must survive running morning computedHighAt", 56.4f, rows.single().high)
+    }
+
+    @Test
+    fun `conditional Fog column appears only when a source has dense fog and sorts densest first`() {
+        val headers = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Fog", "Age")
+        val measure: (String, Boolean) -> Float = { text, _ -> text.length * 7f }
+        val nonDenseRows = listOf(
+            DaySourceComparison.Row(WeatherSource.NWS, 60f, 44f, 0, 0, null, null, null, 40, 1000L, sourceOrder = 0),
+            DaySourceComparison.Row(WeatherSource.OPEN_METEO, 59f, 45f, 0, 0, null, null, null, 50, 1000L, sourceOrder = 1),
+        )
+        val nonDenseCells = nonDenseRows.map { DaySourceComparison.cells(it, 2000L, useCelsius = false) }
+        val nonDenseLayout = DaySourceComparison.layout(460f, 5f, headers, nonDenseCells, measure)
+        assertFalse("Fog column hidden when no source has dense fog", nonDenseLayout.showFog)
+        assertFalse(DaySourceComparison.FOG_COLUMN in nonDenseLayout.columns)
+
+        val denseRows = listOf(
+            DaySourceComparison.Row(
+                WeatherSource.NWS, 60f, 44f, 0, 0, null, null, null, 40, 1000L, sourceOrder = 0,
+            ),
+            DaySourceComparison.Row(
+                WeatherSource.TOMORROW_IO, 59f, 45f, 0, 0, null, null, null, 80, 1000L, sourceOrder = 1,
+                denseFog = com.weatherwidget.shared.fog.MorningFog(com.weatherwidget.shared.fog.FogLevel.DENSE, 52.5f, 0.10f),
+                denseFogLabel = "150m →11a",
+            ),
+            DaySourceComparison.Row(
+                WeatherSource.OPEN_METEO, 59f, 45f, 0, 0, null, null, null, 95, 1000L, sourceOrder = 2,
+                denseFog = com.weatherwidget.shared.fog.MorningFog(com.weatherwidget.shared.fog.FogLevel.DENSE, 52.4f, 0.0621f),
+                denseFogLabel = "100m →11a",
+            ),
+        )
+        val denseCells = denseRows.map { DaySourceComparison.cells(it, 2000L, useCelsius = false) }
+        val denseLayout = DaySourceComparison.layout(460f, 5f, headers, denseCells, measure)
+        assertTrue("Fog column shown when any source has dense fog", denseLayout.showFog)
+        assertTrue(DaySourceComparison.FOG_COLUMN in denseLayout.columns)
+
+        // Sorting by FOG puts densest visibility first (Open-Meteo 0.0621 < Tomorrow.io 0.10) and blank NWS last.
+        val sorted = DaySourceComparison.sort(denseRows, DaySourceComparison.Sort(DaySourceComparison.SortColumn.FOG, descending = false))
+        assertEquals(listOf(WeatherSource.OPEN_METEO, WeatherSource.TOMORROW_IO, WeatherSource.NWS), sorted.map { it.source })
     }
 }

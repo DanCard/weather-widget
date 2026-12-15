@@ -328,6 +328,7 @@ object DailyActualsAssembler {
         observedFogTopTemp = row.observedFogTopTemp,
         observedFogVisibilityMi = row.observedFogVisibilityMi,
         observedFogPredawn = row.observedFogPredawn,
+        observedFogClearedAt = row.observedFogClearedAt,
     )
 
     private fun inBox(row: DailyHistory, lat: Double, lon: Double): Boolean =

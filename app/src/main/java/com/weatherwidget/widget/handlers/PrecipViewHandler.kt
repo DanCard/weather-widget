@@ -296,6 +296,11 @@ object PrecipViewHandler {
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             // From now, not the panned hour: the daily view's value (HeaderContent.nowRowsWindowMs).
             precipHourly = currentTempHourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
+            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
+                context, lat, lon, displaySource,
+                hourly = hourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
+            ),
+            fogWord = context.getString(R.string.header_fog_word),
         )
         // Same line as the daily header and desktop's, so every view's header is checkable from logcat.
         Log.d(HeaderContent.LOG_TAG, "widget=$appWidgetId " + HeaderContent.logLine(displaySource.id, HeaderContent.View.PRECIPITATION, content))
@@ -341,6 +346,7 @@ object PrecipViewHandler {
                 HeaderContent.sourceLabel(it.id)
             },
             dateText = content.dateText,
+            fogLiftText = content.fogLiftText,
         )
         val headerScale = headerResult.headerScale
         val fit = headerResult.fit

@@ -552,6 +552,26 @@ above 1 SM stays a faint 4–10 % band (1.10×), and a saturation-only hint draw
 (`MorningFog.predawn`) draws petite: ⅓ the height and ½ the width, opacity unchanged. Combined fog is
 pre-dawn only when both sides are. `DailyBarRenderer` and `DailyForecastGraph` only fill the ovals.
 
+Dense-fog lift time and hourly ground fog (`plans/261215-dense-fog-lift-and-hourly-fog-band.md`,
+gated to dense fog):
+- **Header (`ActiveFogLift` + `HeaderContent` + `HeaderFit`):** while the nearest fresh station
+  reports dense fog (`≤ ¼ SM`, `≤ 75 min`, spike-filtered) — or remains in fog proper (`≤ 1 SM` /
+  `FG`) within an uninterrupted dense-fog run (up to 6 h lookback; clears immediately once visibility
+  rises above `1 SM`) — and the displayed source itself forecasts fog with a clear hour ahead
+  (`< MorningFog.heightLevel(strongest)`), daily and hourly headers show `Fog lift 11a` (localized
+  prefix on Android; smaller 9 dp / 8 sp font, suppresses `"from yest"`, may narrow buttons to
+  `minButtonWidth` on phone widths, drops when it still cannot fit). Sources that forecast no fog at
+  all show nothing.
+- **Hourly ground-fog band (`HourlyFogBand`):** Temperature and Cloud Cover graphs draw a clipped
+  layered mist band along `graphBottom` for dense-fog hours (past hours from observed `≤ ¼ SM`
+  METARs; while observed dense fog is active, carried continuously through `now` and through the
+  displayed source's own fog-clearing hour; plus any future dense `< ¼ SM` forecast hours), scaled by
+  `FogOpacity.alpha`.
+- **Forecast Comparison (`DaySourceComparison`):** a conditional `Fog` column (`100m →11a`, `—`,
+  sortable densest-first) appears only on days where at least one source forecasts dense fog, paired
+  with a legend summary of observed dense fog (`Observed dense fog: 200m (active)` / `(cleared 10:35a)`)
+  backed by persisted `forecasts.fogClearedAt` and `daily_history.observedFogClearedAt`.
+
 Android's `WeatherWidgetProvider` and interaction coordinators route widget actions, serialize
 interactions per widget, load cached state, and paint through the widget render pipeline. RemoteViews
 cannot describe arbitrary touch regions, so renderers and click routing must agree on the same geometry.

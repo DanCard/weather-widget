@@ -66,6 +66,8 @@ internal object DailyHeaderResolver {
         skipYesterday: Boolean,
         /** Rain falling now ([com.weatherwidget.widget.AndroidRainNow]): the icon becomes blue dots. */
         rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
+        /** Active dense-fog lift ([com.weatherwidget.widget.AndroidActiveFogLift]). */
+        activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
     ): HeaderResolution {
         val resolution = resolveState(
             context = context,
@@ -89,6 +91,7 @@ internal object DailyHeaderResolver {
             dateOffset = dateOffset,
             skipYesterday = skipYesterday,
             rainNow = rainNow,
+            activeFogLift = activeFogLift,
         )
         bind(
             context = context,
@@ -125,6 +128,7 @@ internal object DailyHeaderResolver {
         skipYesterday: Boolean,
         /** Rain falling now ([com.weatherwidget.widget.AndroidRainNow]): the icon becomes blue dots. */
         rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
+        activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
     ): HeaderResolution {
         val today = now.toLocalDate()
 
@@ -160,6 +164,8 @@ internal object DailyHeaderResolver {
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             // The now-centred rows every view's rain % reads, so all four headers show one value.
             precipHourly = currentTempHourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
+            activeFogLift = activeFogLift,
+            fogWord = context.getString(R.string.header_fog_word),
         )
         val iconRes = WeatherIconMapper.fromIconName(content.iconName ?: WeatherConditionResolver.IC_UNKNOWN)
         val formattedTemp = content.tempText
@@ -240,6 +246,7 @@ internal object DailyHeaderResolver {
             wantFullscreen = buttons.wantFullscreen,
             allApiSourceLabels = allApiSourceLabels,
             dateReservedButtons = if (dimensions.isIconWidth) 0 else buttons.dateReservedButtons,
+            fogLiftText = content.fogLiftText,
         )
         val fit = HeaderFit.resolve(measured)
         Log.d(HeaderContent.LOG_TAG, "widget=$appWidgetId " + HeaderContent.logLine(displaySource.id, HeaderContent.View.DAILY, content))
@@ -268,6 +275,7 @@ internal object DailyHeaderResolver {
             isPrecipVisible = isPrecipVisible,
             precipTextSizeDp = precipTextSizeDp,
             precipText = headerPrecipText,
+            fogLiftText = content.fogLiftText,
             apiSourceText = apiSourceText,
             apiTextSizeDp = apiTextSizeDp,
             fit = fit,
@@ -373,6 +381,13 @@ internal object DailyHeaderResolver {
             scale = state.headerScale,
         )
 
+        HeaderRemoteViewsBinder.bindFogLift(
+            context = context,
+            views = views,
+            fogLiftText = null, // Daily header paints its text into the bitmap; keep RemoteViews slot hidden.
+            scale = state.headerScale,
+        )
+
         if (useGraph) {
             HeaderRemoteViewsBinder.applyFit(
                 views,
@@ -380,6 +395,7 @@ internal object DailyHeaderResolver {
                 isDeltaVisible = state.deltaVisible,
                 isPrecipVisible = state.isPrecipVisible,
                 isIconVisible = state.iconRes != 0,
+                isFogLiftVisible = false,
             )
         }
     }

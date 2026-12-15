@@ -97,6 +97,7 @@ import com.weatherwidget.util.NavigationUtils
 import com.weatherwidget.util.StationHistoryUrl
 import com.weatherwidget.util.WeatherIconMapper
 import com.weatherwidget.widget.ActiveLocationResolver
+import com.weatherwidget.widget.AndroidActiveFogLift
 import com.weatherwidget.widget.AndroidFetchScheduleReader
 import com.weatherwidget.widget.AndroidRainNow
 import com.weatherwidget.widget.CloudCoverGraphRenderer
@@ -107,6 +108,7 @@ import com.weatherwidget.widget.FetchDotDebug
 import com.weatherwidget.widget.ForecastDeltaDebug
 import com.weatherwidget.widget.GpsResampler
 import com.weatherwidget.widget.GraphFailureWatermarkRenderer
+import com.weatherwidget.widget.HourlyFogBandRenderer
 import com.weatherwidget.widget.HourlyForecastLoader
 import com.weatherwidget.widget.PrecipitationGraphRenderer
 import com.weatherwidget.widget.RoomHourlyOnDemandHost
@@ -196,6 +198,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private lateinit var tempDeltaView: TextView
     private lateinit var tempDeltaLabelView: TextView
     private lateinit var precipProbView: TextView
+    private lateinit var fogLiftView: TextView
     private lateinit var headerDateView: TextView
     private lateinit var btnHome: ImageButton
     private lateinit var btnObservations: ImageButton
@@ -441,6 +444,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         tempDeltaView = findViewById(R.id.fullscreen_temp_delta)
         tempDeltaLabelView = findViewById(R.id.fullscreen_temp_delta_label)
         precipProbView = findViewById(R.id.fullscreen_precip_prob)
+        fogLiftView = findViewById(R.id.fullscreen_fog_lift)
         headerDateView = findViewById(R.id.fullscreen_header_date)
         btnHome = findViewById(R.id.fullscreen_btn_home)
         btnObservations = findViewById(R.id.fullscreen_btn_observations)
@@ -990,6 +994,9 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             AndroidRainNow.level(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, where = "fullscreen")
         }
         val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+        val activeFogLift = withContext(Dispatchers.IO) {
+            AndroidActiveFogLift.resolve(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, sharedHourly)
+        }
         val todayRow = data.weatherByDate[data.today]
         val content = HeaderContent.build(
             view = viewKind,
@@ -1010,6 +1017,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             rainNow = rainNow,
             rainLookaheadHours = widgetStateManager.getHeaderRainLookaheadHours(),
             precipHourly = sharedHourly,
+            activeFogLift = activeFogLift,
+            fogWord = getString(R.string.header_fog_word),
         )
         isRainingNow = content.isRainingNow
 
@@ -1025,7 +1034,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         if (!s.isHourly && content.deltaText != null) {
             tempDeltaView.text = content.deltaText
             tempDeltaView.visibility = View.VISIBLE
-            tempDeltaLabelView.visibility = if (content.precipProbability == null) View.VISIBLE else View.GONE
+            tempDeltaLabelView.visibility = if (content.precipProbability == null && content.fogLiftText == null) View.VISIBLE else View.GONE
         } else {
             tempDeltaView.visibility = View.GONE
             tempDeltaLabelView.visibility = View.GONE
@@ -1036,6 +1045,13 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             precipProbView.visibility = View.VISIBLE
         } else {
             precipProbView.visibility = View.GONE
+        }
+
+        if (!content.fogLiftText.isNullOrBlank()) {
+            fogLiftView.text = content.fogLiftText
+            fogLiftView.visibility = View.VISIBLE
+        } else {
+            fogLiftView.visibility = View.GONE
         }
 
         sourcePillView.text = data.source.shortDisplayName
@@ -1176,6 +1192,10 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         val precipText = precipProbView.text?.toString().orEmpty()
         if (precipProbView.visibility == View.VISIBLE && precipText.isNotBlank()) {
             total += precipProbView.paddingStart + precipProbView.paddingEnd + precipProbView.paint.measureText(precipText)
+        }
+        val fogText = fogLiftView.text?.toString().orEmpty()
+        if (fogLiftView.visibility == View.VISIBLE && fogText.isNotBlank()) {
+            total += fogLiftView.paddingStart + fogLiftView.paddingEnd + fogLiftView.paint.measureText(fogText)
         }
         return total
     }
@@ -1392,6 +1412,21 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     zoneId = zone,
                 )
             }
+            val tempFogSpans = if (built.hours.size >= 2) {
+                HourlyFogBandRenderer.loadSpans(
+                    context = this@FullscreenWidgetActivity,
+                    lat = data.lat,
+                    lon = data.lon,
+                    displaySource = data.source,
+                    hourly = data.hourlyRows.map { it.toHourlyForecast() },
+                    windowStartMs = built.hours.first().dateTime.atZone(zone).toInstant().toEpochMilli(),
+                    windowEndMs = built.hours.last().dateTime.atZone(zone).toInstant().toEpochMilli(),
+                    nowMs = nowMs,
+                    zone = zone,
+                )
+            } else {
+                emptyList()
+            }
             var dotDebug: FetchDotDebug? = null
             var deltaDebug: ForecastDeltaDebug? = null
             var domDebug: DominantStationDebug? = null
@@ -1419,6 +1454,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 dominantStationLabel = domLabel,
                 headerBandBottomPx = 0f,
                 hasHeaderOverlay = false,
+                fogSpans = tempFogSpans,
             )
             TempRenderOut(bmp, dotDebug, deltaDebug, domDebug, built.breakdowns, built.dominantStation)
         }
@@ -1504,6 +1540,22 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 endMs = cloudSeries.windowEnd,
                 nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
             )
+            val cloudFogSpans = if (hours.size >= 2) {
+                val fogZone = ZoneId.systemDefault()
+                HourlyFogBandRenderer.loadSpans(
+                    context = this@FullscreenWidgetActivity,
+                    lat = data.lat,
+                    lon = data.lon,
+                    displaySource = data.source,
+                    hourly = data.hourlyRows.map { it.toHourlyForecast() },
+                    windowStartMs = hours.first().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
+                    windowEndMs = hours.last().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
+                    nowMs = now.atZone(fogZone).toInstant().toEpochMilli(),
+                    zone = fogZone,
+                )
+            } else {
+                emptyList()
+            }
             var scrubGeom: CloudCoverGraphRenderer.CloudScrubGeometry? = null
             val bmp = CloudCoverGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
@@ -1522,6 +1574,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 errorRetryAtMs = watermark?.retryAtMs,
                 errorBannerSinceMs = watermark?.bannerSinceMs,
                 onScrubGeometryResolved = { scrubGeom = it },
+                fogSpans = cloudFogSpans,
             )
             bmp to scrubGeom
         }

@@ -47,6 +47,27 @@ internal object HeaderRemoteViewsBinder {
         }
     }
 
+    fun bindFogLift(
+        context: Context,
+        views: RemoteViews,
+        fogLiftText: String?,
+        scale: Float = 1.0f,
+    ) {
+        if (!fogLiftText.isNullOrBlank()) {
+            views.setTextViewText(R.id.fog_lift_text, fogLiftText)
+            views.setTextColor(R.id.fog_lift_text, com.weatherwidget.shared.fog.ActiveFogLift.HEADER_COLOR_ARGB)
+            val fogPx = TypedValue.applyDimension(
+                TypedValue.COMPLEX_UNIT_DIP,
+                HeaderConstants.FOG_LIFT_TEXT_SIZE_DP * scale,
+                context.resources.displayMetrics,
+            )
+            views.setTextViewTextSize(R.id.fog_lift_text, TypedValue.COMPLEX_UNIT_PX, fogPx)
+            views.setViewVisibility(R.id.fog_lift_text, View.VISIBLE)
+        } else {
+            views.setViewVisibility(R.id.fog_lift_text, View.GONE)
+        }
+    }
+
     fun bindPrecipProbability(
         context: Context,
         views: RemoteViews,
@@ -265,6 +286,7 @@ internal object HeaderRemoteViewsBinder {
         isDeltaVisible: Boolean,
         isPrecipVisible: Boolean,
         isIconVisible: Boolean = true,
+        isFogLiftVisible: Boolean = false,
     ) {
         fun vis(shown: Boolean) = if (shown) View.VISIBLE else View.GONE
         val iconVis = vis(isIconVisible && fit.showIcon)
@@ -276,7 +298,8 @@ internal object HeaderRemoteViewsBinder {
         val precipVis = vis(isPrecipVisible && fit.showRain)
         views.setViewVisibility(R.id.precip_probability, precipVis)
         views.setViewVisibility(R.id.precip_touch_zone, precipVis)
-        if (!fit.showTemp && !fit.showRain && !fit.showDelta && !fit.showIcon) {
+        views.setViewVisibility(R.id.fog_lift_text, vis(isFogLiftVisible && fit.showFogLift))
+        if (!fit.showTemp && !fit.showRain && !fit.showDelta && !fit.showIcon && !fit.showFogLift) {
             views.setViewVisibility(R.id.current_weather_container, View.GONE)
         }
     }

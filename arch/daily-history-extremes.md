@@ -13,7 +13,7 @@ interchangeable measurements.
 | `priorForecastHighTemp` / `priorForecastLowTemp` | Previous day's forecast for this date, selected at the shared cutoff rules |
 | `nativeDailyHighTemp` / `priorNativeDailyHighTemp` | NWS native daily `MaxT` paired with `forecastHighTemp` (same-day) and `priorForecastHighTemp` (yesterday's forecast), archived so multi-season accuracy of NWS hourly-max vs. native `MaxT` can be compared across 18 months (`NwsDailyMapper` uses the combined hourly max for NWS daily `highTemp` whenever local hours 12–16 are covered, keeping `MinT` for lows; `plans/261210-nws-daily-high-from-hourly-and-archive-native-max.md`). Null for non-NWS rows and pre-migration rows |
 | `actualsSource`, `apiStationId`, `apiStationDistanceKm`, `lastWriter` | Provenance used for selection and auditing |
-| `observedFogLevel` / `observedFogTopTemp` / `observedFogVisibilityMi` / `observedFogPredawn` | The morning's observed fog from the source's actuals provider (`ObservedMorningFog`): level code (0 = none, 1 hint … 4 dense), burn-off °F, lowest visibility, and whether every foggy report came before sunrise (drawn petite; null on rows written before the column reads as daylight fog). Written by `DailyBlendRecomputeRun`; a recompute that cannot judge fog keeps the stored values |
+| `observedFogLevel` / `observedFogTopTemp` / `observedFogVisibilityMi` / `observedFogPredawn` / `observedFogClearedAt` | The morning's observed fog from the source's actuals provider (`ObservedMorningFog`): level code (0 = none, 1 hint … 4 dense), burn-off °F, lowest visibility, whether every foggy report came before sunrise (drawn petite; null on rows written before the column reads as daylight fog), and epoch ms of the first clear report after the fog (null while ongoing or pre-migration). Written by `DailyBlendRecomputeRun`; a recompute that cannot judge fog keeps the stored values |
 
 A missing provider actual must remain null rather than being silently replaced with a forecast.
 Display fallbacks and accuracy-baseline fallback are separate decisions with their own shared rules.
@@ -252,4 +252,4 @@ fog (`MorningFog.heightLevel`; `plans/261111-fog-height-dense-top-bottom-weighte
 the same rows (`DailyActualsAssembler`), like today's blend, on every Android paint path including
 widget taps. Bumping
 `DailyBlendRecomputeRun.WRITE_RULES_VERSION` to 3 backfilled the days still in reach; 5 rewrote them
-under the height-level rule; 6 added the pre-dawn flag; 9 added the `M1/4SM` + `VV` refinement.
+under the height-level rule; 6 added the pre-dawn flag; 9 added the `M1/4SM` + `VV` refinement; 10 added `observedFogClearedAt`.

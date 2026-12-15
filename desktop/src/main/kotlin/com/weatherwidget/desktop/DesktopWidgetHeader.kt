@@ -101,7 +101,15 @@ internal fun WidgetHeader(
     val rainNow = remember(forecast.raw, forecast.sourceId, config.lat, config.lon, nowEpoch / 60_000L, dataUpdateCount) {
         desktopRainNow(forecast, config.lat, config.lon, nowEpoch)
     }
-    val content = remember(forecast.raw, forecast.sourceId, displaySource, displayTemp, deltaVal, nowLocal, targetHour, config.viewMode, config.lat, config.lon, config.settings.useCelsius, config.settings.headerRainLookaheadHours, headerWidthDp, rainNow) {
+    val activeFogLift = remember(forecast.raw, forecast.sourceId, nowEpoch / 60_000L, dataUpdateCount) {
+        com.weatherwidget.shared.fog.ActiveFogLift.resolve(
+            observations = forecast.raw.rawObservations,
+            hourly = forecast.raw.hourly,
+            displaySourceId = forecast.sourceId,
+            nowMs = nowEpoch,
+        )
+    }
+    val content = remember(forecast.raw, forecast.sourceId, displaySource, displayTemp, deltaVal, nowLocal, targetHour, config.viewMode, config.lat, config.lon, config.settings.useCelsius, config.settings.headerRainLookaheadHours, headerWidthDp, rainNow, activeFogLift) {
         desktopHeaderContent(
             forecast = forecast,
             // The label moves on the click; the rest waits for that source's snapshot.
@@ -118,6 +126,7 @@ internal fun WidgetHeader(
             widthDp = headerWidthDp,
             rainNow = rainNow,
             rainLookaheadHours = config.settings.headerRainLookaheadHours,
+            activeFogLift = activeFogLift,
         )
     }
 
@@ -169,6 +178,7 @@ internal fun WidgetHeader(
     val dateText = content.dateText
     val tempStyle = MaterialTheme.typography.displaySmall.copy(fontSize = (HEADER_CURRENT_TEMP_SP * scale).sp)
     val deltaStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (9 * scale).sp)
+    val fogLiftStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (8 * scale).sp)
     val captionStyle = MaterialTheme.typography.labelSmall.copy(fontSize = (7.5f * scale).sp)
     val precipStyle = MaterialTheme.typography.labelMedium.copy(
         fontSize = (HEADER_TEMP_BASE_SP * (content.precipFontScale ?: 1f) * scale).sp,
@@ -219,6 +229,7 @@ internal fun WidgetHeader(
             icon = if (content.iconName != null) 18 * scale else 0f,
             date = nominalDateWidthDp,
             caption = if (content.deltaText != null) CAPTION_MARGIN_DP + widthDp(DELTA_CAPTION, captionStyle) else 0f,
+            fogLift = content.fogLiftText?.let { DELTA_MARGIN_DP + widthDp(it, fogLiftStyle) } ?: 0f,
             baseButtons = buttonsWant.baseButtons,
             wantHome = buttonsWant.wantHome,
             wantMonths = buttonsWant.wantMonths,
@@ -389,6 +400,20 @@ internal fun WidgetHeader(
                                 .clickable { onUpdateConfig(config.copy(viewMode = precipTargetMode)) }
                                 .padding(start = PRECIP_MARGIN_DP.dp)
                                 .testTag("header_precip_toggle")
+                        )
+                    }
+                    content.fogLiftText?.takeIf { fit.showFogLift }?.let { fogLiftText ->
+                        Text(
+                            text = fogLiftText,
+                            style = fogLiftStyle,
+                            color = Color(com.weatherwidget.shared.fog.ActiveFogLift.HEADER_COLOR_ARGB),
+                            maxLines = 1,
+                            softWrap = false,
+                            modifier = Modifier
+                                .align(Alignment.CenterVertically)
+                                .offset(y = 2.dp)
+                                .padding(start = DELTA_MARGIN_DP.dp)
+                                .testTag("header_fog_lift")
                         )
                     }
                 }
@@ -632,6 +657,7 @@ internal fun desktopHeaderContent(
     rainNow: RainNow.Now?,
     labelSourceId: String = displaySourceId,
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
+    activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
 ): HeaderContent.Content {
     val view = desktopHeaderView(viewMode)
     val today = forecast.raw.daily.firstOrNull { it.date == now.toLocalDate().toString() }
@@ -657,6 +683,8 @@ internal fun desktopHeaderContent(
         rainNow = rainNow,
         labelSourceId = labelSourceId,
         rainLookaheadHours = rainLookaheadHours,
+        activeFogLift = activeFogLift,
+        fogWord = "Fog lift",
     )
     HeaderContentLog.changed(displaySourceId, view, content)
     return content

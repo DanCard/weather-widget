@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">Pukul %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Prakiraan ditambatkan ke pembaruan %1$s yang lebih baru (pembaruan sebelumnya bertentangan)</string>
     <string name="forecast_delta_body">Selisih antara suhu pengamatan gabungan (titik merah muda) dan prakiraan per jam hasil interpolasi (garis putus-putus putih) pada waktu pengamatan. Kurva masa depan berbayang menggeser prakiraan sebesar nilai ini.</string>
+    <string name="header_fog_word">Kabut hilang</string>
+    <string name="source_compare_col_fog">Kabut</string>
+    <string name="source_compare_legend_fog">kabut pagi tebal (&lt; ¼ mil) dan waktu menghilang</string>
+    <string name="source_compare_observed_fog_active">Kabut tebal teramati: %1$s (aktif)</string>
+    <string name="source_compare_observed_fog_cleared">Kabut tebal teramati: %1$s (hilang %2$s)</string>
 </resources>

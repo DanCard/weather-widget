@@ -607,4 +607,9 @@
     <string name="forecast_delta_context_at">At %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Forecast anchored to newer %1$s run (earlier run contradicted it)</string>
     <string name="forecast_delta_body">Difference between the blended observed temperature (pink dot) and the interpolated hourly forecast (white dashed line) at the observation time. The shaded future curve shifts the forecast by this amount.</string>
+    <string name="header_fog_word">Fog lift</string>
+    <string name="source_compare_col_fog">Fog</string>
+    <string name="source_compare_legend_fog">dense morning fog (&lt; ¼ mi) and when it lifts</string>
+    <string name="source_compare_observed_fog_active">Observed dense fog: %1$s (active)</string>
+    <string name="source_compare_observed_fog_cleared">Observed dense fog: %1$s (cleared %2$s)</string>
 </resources>

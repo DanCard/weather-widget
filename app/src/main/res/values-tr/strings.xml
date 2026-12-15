@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">%1$s itibariyle · %2$s</string>
     <string name="forecast_delta_anchor_note">Tahmin daha yeni %1$s çalıştırmasına bağlandı (önceki çalıştırma çelişiyordu)</string>
     <string name="forecast_delta_body">Gözlem zamanındaki harmanlanmış gözlenen sıcaklık (pembe nokta) ile saatlik tahmin (beyaz kesikli çizgi) arasındaki fark. Gölgeli gelecek eğrisi tahmini bu miktar kadar kaydırır.</string>
+    <string name="header_fog_word">Sis dağılır</string>
+    <string name="source_compare_col_fog">Sis</string>
+    <string name="source_compare_legend_fog">yoğun sabah sisi (&lt; ¼ mil) ve dağılma saati</string>
+    <string name="source_compare_observed_fog_active">Gözlenen yoğun sis: %1$s (aktif)</string>
+    <string name="source_compare_observed_fog_cleared">Gözlenen yoğun sis: %1$s (dağıldı %2$s)</string>
 </resources>

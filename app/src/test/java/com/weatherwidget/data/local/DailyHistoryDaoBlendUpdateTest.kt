@@ -97,6 +97,7 @@ class DailyHistoryDaoBlendUpdateTest {
             observedFogTopTemp = 50f,
             observedFogVisibilityMi = 0.75f,
             observedFogPredawn = true,
+            observedFogClearedAt = 1_500L,
         )
         assertEquals(1, updated)
 
@@ -113,6 +114,7 @@ class DailyHistoryDaoBlendUpdateTest {
         assertEquals(50f, stored.observedFogTopTemp)
         assertEquals(0.75f, stored.observedFogVisibilityMi)
         assertEquals(true, stored.observedFogPredawn)
+        assertEquals(1_500L, stored.observedFogClearedAt)
 
         // Provenance columns the recompute must never touch.
         assertEquals("nws_station_pull", stored.actualsSource)
@@ -149,6 +151,7 @@ class DailyHistoryDaoBlendUpdateTest {
             observedFogTopTemp = 50f,
             observedFogVisibilityMi = 0.75f,
             observedFogPredawn = null,
+            observedFogClearedAt = 1_500L,
         )
         assertEquals(0, updated)
 
@@ -157,5 +160,6 @@ class DailyHistoryDaoBlendUpdateTest {
         assertEquals("nws_station_pull", stored.actualsSource)
         assertEquals(3_000L, stored.updatedAt)
         assertEquals(null, stored.observedFogLevel) // the stale write's fog did not land either
+        assertEquals(null, stored.observedFogClearedAt)
     }
 }

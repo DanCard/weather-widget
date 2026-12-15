@@ -63,6 +63,7 @@ internal object StartupActualsRefresh {
         "observedFogTopTemp" to { it.observedFogTopTemp },
         "observedFogVisibilityMi" to { it.observedFogVisibilityMi },
         "observedFogPredawn" to { it.observedFogPredawn },
+        "observedFogClearedAt" to { it.observedFogClearedAt },
         "location" to { it.locationLat to it.locationLon },
         "forecastColumns" to { listOf(it.forecastHighTemp, it.forecastLowTemp, it.forecastDayPrecipChance, it.forecastNightPrecipChance, it.priorForecastHighTemp, it.priorForecastLowTemp, it.noonCloudPercent) },
         "provenance" to { listOf(it.actualsSource, it.lastWriter, it.apiHighTemp, it.apiLowTemp, it.actualsBorrowedFromKm, it.borrowedWithoutLocalRow) },

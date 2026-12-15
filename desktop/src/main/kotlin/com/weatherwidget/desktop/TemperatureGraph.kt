@@ -287,6 +287,17 @@ fun TemperatureGraph(
 
 
     val dominantStationId = actualSeries.latestDominantContribution?.contribution?.stationId
+    val fogSpans = remember(hourly, observations, displaySourceId, start, cutoff, now, zoneId) {
+        com.weatherwidget.shared.fog.HourlyFogBand.spans(
+            hourly = hourly,
+            observations = observations,
+            displaySourceId = displaySourceId,
+            windowStartMs = start,
+            windowEndMs = cutoff,
+            nowMs = now,
+            zone = zoneId,
+        )
+    }
     Box(modifier.semantics { set(HourlyDominantStationId, dominantStationId) }) {
     DominantStationCursorBox(hovered = hoverTarget, modifier = Modifier.fillMaxSize()) {
     Canvas(
@@ -471,6 +482,26 @@ fun TemperatureGraph(
         if (transitionX != null && ghostLineDrawn) {
             clipRect(left = transitionX, top = 0f, right = w, bottom = footer.graphBottom(h, scale)) {
                 drawFill(expectedCoords, scale)
+            }
+        }
+
+        // Dense ground-fog band along graphBottom (shared HourlyFogBand, same ovals as Android).
+        if (fogSpans.isNotEmpty()) {
+            val fogBottom = footer.graphBottom(h, scale)
+            val fogHourWidthPx = (xAtTime(start + 3_600_000L) - xAtTime(start)).coerceAtLeast(1f)
+            val fogOvals = com.weatherwidget.shared.fog.HourlyFogBand.plan(
+                fogSpans, ::xAtTime, fogBottom, graphHeight, fogHourWidthPx,
+            )
+            if (fogOvals.isNotEmpty()) {
+                clipRect(left = 0f, top = top, right = w, bottom = fogBottom) {
+                    fogOvals.forEach { oval ->
+                        drawOval(
+                            color = Color(oval.argb),
+                            topLeft = Offset(oval.left, oval.top),
+                            size = Size(oval.right - oval.left, oval.bottom - oval.top),
+                        )
+                    }
+                }
             }
         }
 

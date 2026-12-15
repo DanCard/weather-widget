@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">%1$s 時点 · %2$s</string>
     <string name="forecast_delta_anchor_note">新しい %1$s の予報ランを基準にしています（前回の予報と矛盾したため）</string>
     <string name="forecast_delta_body">観測時刻におけるブレンド観測気温（ピンクの点）と補間された1時間ごとの予報（白い破線）の差です。今後の網掛け曲線はこの分だけ予報をずらしています。</string>
+    <string name="header_fog_word">霧解消</string>
+    <string name="source_compare_col_fog">霧</string>
+    <string name="source_compare_legend_fog">朝の濃霧（&lt; ¼マイル）と解消時刻</string>
+    <string name="source_compare_observed_fog_active">観測された濃霧: %1$s（継続中）</string>
+    <string name="source_compare_observed_fog_cleared">観測された濃霧: %1$s（解消 %2$s）</string>
 </resources>

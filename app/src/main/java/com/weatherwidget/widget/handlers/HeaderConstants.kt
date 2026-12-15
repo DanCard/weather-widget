@@ -15,9 +15,12 @@ object HeaderConstants {
     // Reduced ~20% (10 -> 8) so the opportunistic caption stays out of the way on
     // crowded narrow headers.
     const val DELTA_LABEL_TEXT_SIZE_DP = 8f
+    /** Compact active dense-fog lift tag ("Fog lift 11a"), sized to fit phone-width headers. */
+    const val FOG_LIFT_TEXT_SIZE_DP = 9f
     const val WEATHER_ICON_END_MARGIN_DP = 2f
     const val DELTA_MARGIN_START_DP = 4f
     const val DELTA_LABEL_MARGIN_START_DP = 2f
+    const val FOG_LIFT_MARGIN_START_DP = 4f
     const val PRECIP_MARGIN_START_DP = 8f
     const val API_SOURCE_MARGIN_END_DP = 32f
     // Extra right margin applied only when the API label is a single source (no " - ")

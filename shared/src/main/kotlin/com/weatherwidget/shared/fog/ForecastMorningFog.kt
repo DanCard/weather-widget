@@ -42,6 +42,7 @@ object ForecastMorningFog {
             topTempF = MorningFog.burnOffTemp(last.temperature, firstClear?.temperature ?: last.temperature),
             visibilityMi = foggy.mapNotNull { it.second.second }.minOrNull(),
             predawn = sunriseMs != null && foggy.all { (hour, _) -> hour.dateTime + HALF_HOUR_MS < sunriseMs },
+            clearedAtMs = firstClear?.dateTime,
         )
     }
 

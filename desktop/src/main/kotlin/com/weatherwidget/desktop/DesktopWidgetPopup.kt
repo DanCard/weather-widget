@@ -361,6 +361,7 @@ internal fun WidgetPopup(
                             if (config.viewMode == ViewMode.CLOUD_COVER) {
                                 CloudCoverGraph(
                                     hourly = snapshot.raw.hourly,
+                                    observations = snapshot.raw.rawObservations,
                                     priorDayCloudForecast = snapshot.priorDayCloudForecast,
                                     retroCloudActual = snapshot.retroCloudActual,
                                     priorDayBandForecast = snapshot.priorDayBandForecast,

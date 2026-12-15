@@ -334,6 +334,7 @@ internal object DailyGraphRenderer {
                 precipText = if (isPrecipVisible) headerState.precipText ?: "${ctx.precipProb}%" else null,
                 precipTextSizeDp = headerState.precipTextSizeDp
                     ?: HeaderConstants.PRECIP_TEXT_BASE_SIZE_DP,
+                fogLiftText = headerState.fogLiftText,
                 dateText = dateText,
                 apiSourceText = if (isIconWidth) null else apiSourceText,
                 apiTextSizeDp = apiTextSizeDp,
@@ -341,6 +342,7 @@ internal object DailyGraphRenderer {
                 showIcon = fit.showIcon,
                 showDelta = deltaVisible && fit.showDelta,
                 showPrecip = isPrecipVisible && headerPrecipPlacement.showHeaderPrecip,
+                showFogLift = !headerState.fogLiftText.isNullOrBlank() && fit.showFogLift,
                 headerScale = headerScale,
                 centerIconsWidthDp = if (fit.placement == HeaderFit.ButtonPlacement.SHOWN) {
                     buttonsSpan?.let { (l, r) -> (r - l) / ctx.context.resources.displayMetrics.density } ?: 0f

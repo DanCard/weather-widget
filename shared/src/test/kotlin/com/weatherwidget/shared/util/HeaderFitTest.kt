@@ -233,4 +233,38 @@ class HeaderFitTest {
         assertEquals("date must not jump when HOME appears on API click", xHome, xOther, 0.01f)
         assertEquals("date must not jump when rain % replaces caption", xHome, xRain, 0.01f)
     }
+
+    @Test
+    fun `active fog lift shows when room allows, suppresses caption, never squeezes buttons, and drops on narrow headers`() {
+        val wide = HeaderFit.Measured(
+            width = 500f,
+            rightCluster = 70f,
+            gap = 8f,
+            temp = 52f,
+            delta = 30f,
+            icon = 22f,
+            date = 48f,
+            caption = 42f,
+            fogLift = 58f,
+            baseButtons = 2,
+            buttonWidth = 36f,
+            minButtonWidth = 24f,
+        )
+        val widePlan = HeaderFit.resolve(wide)
+        assertTrue("wide header shows fogLift", widePlan.showFogLift)
+        assertFalse("caption hides beside fogLift", widePlan.showCaption)
+        assertEquals(36f, widePlan.buttonZone, 0.01f)
+
+        // Phone-width header where fogLift fits by narrowing buttons to minButtonWidth.
+        val phone = wide.copy(width = 300f)
+        val phonePlan = HeaderFit.resolve(phone)
+        assertTrue("phone header keeps fogLift by narrowing buttons", phonePlan.showFogLift)
+        assertEquals(HeaderFit.ButtonPlacement.SHOWN, phonePlan.placement)
+
+        // Very tight header where fogLift does not fit even at minButtonWidth: fogLift drops cleanly.
+        val tight = wide.copy(width = 250f)
+        val tightPlan = HeaderFit.resolve(tight)
+        assertFalse("very tight header drops fogLift when even minButtonWidth cannot fit", tightPlan.showFogLift)
+        assertEquals(HeaderFit.ButtonPlacement.SHOWN, tightPlan.placement)
+    }
 }

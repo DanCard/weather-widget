@@ -15,6 +15,7 @@ internal object DailyForecastHeaderRenderer {
         val deltaPaint: Paint,
         val deltaLabelPaint: Paint,
         val precipPaint: Paint,
+        val fogLiftPaint: Paint,
         val apiPaint: Paint,
         val datePaint: Paint,
         val dateMeasurePaint: Paint,
@@ -159,6 +160,13 @@ internal object DailyForecastHeaderRenderer {
                 (HeaderConstants.PRECIP_EXTRA_DROP_DP * labelScale).dp(layout.density)
             canvas.drawText(header.precipText, cursorX, precipBaseline, headerPaints.precipPaint)
             cursorX += headerPaints.precipPaint.measureText(header.precipText)
+        }
+
+        if (header.showFogLift && !header.fogLiftText.isNullOrBlank()) {
+            cursorX += (HeaderConstants.FOG_LIFT_MARGIN_START_DP * labelScale).dp(layout.density)
+            val fogBaseline = tempCenterY - (headerPaints.fogLiftPaint.ascent() + headerPaints.fogLiftPaint.descent()) / 2f
+            canvas.drawText(header.fogLiftText, cursorX, fogBaseline, headerPaints.fogLiftPaint)
+            cursorX += headerPaints.fogLiftPaint.measureText(header.fogLiftText)
         }
 
         if (header.settingsIconRes != 0) {
@@ -310,6 +318,10 @@ internal object DailyForecastHeaderRenderer {
         if (header.showPrecip && !header.precipText.isNullOrBlank()) {
             cursorX += (HeaderConstants.PRECIP_MARGIN_START_DP * labelScale).dp(density)
             cursorX += paints.precipPaint.measureText(header.precipText)
+        }
+        if (header.showFogLift && !header.fogLiftText.isNullOrBlank()) {
+            cursorX += (HeaderConstants.FOG_LIFT_MARGIN_START_DP * labelScale).dp(density)
+            cursorX += paints.fogLiftPaint.measureText(header.fogLiftText)
         }
         return cursorX
     }
@@ -511,6 +523,15 @@ internal object DailyForecastHeaderRenderer {
                     (HeaderConstants.PRECIP_EXTRA_DROP_DP * labelScale).dp(layout.density),
             )
         }
+        if (header.showFogLift && !header.fogLiftText.isNullOrBlank()) {
+            cursorX += (HeaderConstants.FOG_LIFT_MARGIN_START_DP * labelScale).dp(layout.density)
+            cursorX += considerText(
+                header.fogLiftText,
+                paints.fogLiftPaint,
+                cursorX,
+                tempCenterY - (paints.fogLiftPaint.ascent() + paints.fogLiftPaint.descent()) / 2f,
+            )
+        }
         val leftClusterRight = cursorX
 
         // --- right cluster: gear anchored to the right edge, API label right-aligned ---
@@ -599,6 +620,11 @@ internal object DailyForecastHeaderRenderer {
             precipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
                 color = header.precipColor
                 textSize = (header.precipTextSizeDp * labelScale).dp(density)
+                textAlign = Paint.Align.LEFT
+            },
+            fogLiftPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = com.weatherwidget.shared.fog.ActiveFogLift.HEADER_COLOR_ARGB
+                textSize = (HeaderConstants.FOG_LIFT_TEXT_SIZE_DP * labelScale).dp(density)
                 textAlign = Paint.Align.LEFT
             },
             apiPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {

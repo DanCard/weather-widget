@@ -99,6 +99,7 @@ object ObservedMorningFog {
             topTempF = MorningFog.burnOffTemp(lastFoggy.temperature, firstClear?.temperature ?: judged.last().first.temperature),
             visibilityMi = strongest.mapNotNull { it.second!!.second }.minOrNull(),
             predawn = sunriseMs != null && foggy.all { it.first.timestamp < sunriseMs },
+            clearedAtMs = firstClear?.timestamp,
         )
     }
 

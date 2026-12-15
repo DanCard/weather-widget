@@ -54,6 +54,8 @@ data class ForecastEntity(
     val fogVisibilityMi: Float? = null,
     // True when every foggy hour came before sunrise (drawn petite). Null = no fog, or written before v88.
     val fogPredawn: Boolean? = null,
+    // Epoch ms of the first clear hour after the morning's fog. Null = no fog, ongoing, or written before v95.
+    val fogClearedAt: Long? = null,
     // NWS only: provider's native daily MaxT before hourly-max override, preserved alongside
     // highTemp for multi-season accuracy tracking on daily_history. Null for other sources and
     // rows written before Room v94 / desktop v46.
@@ -66,7 +68,7 @@ val ForecastEntity.hourlySummary: com.weatherwidget.shared.util.DailyHourlySumma
         noonCloudPercent, hourlyDayPrecipMax, hourlyNightPrecipMax, hourlyDayPrecipPeakAt,
         dayPrecipCombined = hourlyDayPrecipCombined,
         nightPrecipCombined = hourlyNightPrecipCombined,
-        fog = com.weatherwidget.shared.fog.MorningFog.fromColumns(fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn),
+        fog = com.weatherwidget.shared.fog.MorningFog.fromColumns(fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn, fogClearedAt),
     )
 
 fun ForecastEntity.withHourlySummary(summary: com.weatherwidget.shared.util.DailyHourlySummaries.Summary): ForecastEntity = copy(
@@ -80,6 +82,7 @@ fun ForecastEntity.withHourlySummary(summary: com.weatherwidget.shared.util.Dail
     fogTopTemp = summary.fog?.topTempF,
     fogVisibilityMi = summary.fog?.visibilityMi,
     fogPredawn = com.weatherwidget.shared.fog.MorningFog.predawnColumn(summary.fog),
+    fogClearedAt = com.weatherwidget.shared.fog.MorningFog.clearedAtColumn(summary.fog),
 )
 
 /** This row as the shared daily model's shown row for [date] (`:shared` DailyColumnBuilder). */
@@ -105,6 +108,7 @@ fun ForecastEntity.toDailyForecast(date: java.time.LocalDate) = com.weatherwidge
     fogTopTemp = fogTopTemp,
     fogVisibilityMi = fogVisibilityMi,
     fogPredawn = fogPredawn,
+    fogClearedAt = fogClearedAt,
     nativeDailyHighTemp = nativeDailyHighTemp,
     fetchedAt = fetchedAt,
     lastConfirmedAt = lastConfirmedAt,

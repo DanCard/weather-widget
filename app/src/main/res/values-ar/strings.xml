@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">الساعة %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">تم ربط التوقع بالتحديث الأحدث %1$s (التحديث السابق تعارض معه)</string>
     <string name="forecast_delta_body">الفرق بين درجة الحرارة المرصودة المدمجة (النقطة الوردية) والتوقع الساعي المستوفى (الخط الأبيض المتقطع) عند وقت الرصد. يقوم المنحنى المظلل المستقبلي بإزاحة التوقع بهذا المقدار.</string>
+    <string name="header_fog_word">انقشاع الضباب</string>
+    <string name="source_compare_col_fog">ضباب</string>
+    <string name="source_compare_legend_fog">ضباب صباحي كثيف (&lt; ¼ ميل) ووقت انقشاعه</string>
+    <string name="source_compare_observed_fog_active">ضباب كثيف مرصود: %1$s (نشط)</string>
+    <string name="source_compare_observed_fog_cleared">ضباب كثيف مرصود: %1$s (انقشع %2$s)</string>
 </resources>

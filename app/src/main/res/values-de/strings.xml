@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">Um %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Prognose am neueren %1$s-Lauf ausgerichtet (früherer Lauf widersprach ihm)</string>
     <string name="forecast_delta_body">Unterschied zwischen der gemischten Messtemperatur (rosa Punkt) und der interpolierten Stundenprognose (weiße gestrichelte Linie) zum Messzeitpunkt. Die schattierte Zukunftskurve verschiebt die Prognose um diesen Wert.</string>
+    <string name="header_fog_word">Nebel löst</string>
+    <string name="source_compare_col_fog">Nebel</string>
+    <string name="source_compare_legend_fog">dichter Morgennebel (&lt; ¼ Meile) und Auflösungszeit</string>
+    <string name="source_compare_observed_fog_active">Beobachteter dichter Nebel: %1$s (aktiv)</string>
+    <string name="source_compare_observed_fog_cleared">Beobachteter dichter Nebel: %1$s (aufgelöst %2$s)</string>
 </resources>

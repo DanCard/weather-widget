@@ -37,6 +37,7 @@ internal object HourlyHeaderBinder {
         buttons: HeaderButtons.Want,
         allApiSourceLabels: List<String> = emptyList(),
         dateText: String? = null,
+        fogLiftText: String? = null,
     ): HeaderResult {
         val safeSourceIndicator = sourceIndicator ?: ""
         val headerScale = HeaderWidthChecker.computeHeaderScale(
@@ -71,6 +72,7 @@ internal object HourlyHeaderBinder {
             wantMonths = buttons.wantMonths,
             wantFullscreen = buttons.wantFullscreen,
             allApiSourceLabels = allApiSourceLabels,
+            fogLiftText = fogLiftText,
         )
         val fit = HeaderFit.resolve(measured)
         HeaderFitPersistLog.record(context, appWidgetId, view, widthDp.toFloat(), headerScale, fit, measured)
@@ -119,12 +121,20 @@ internal object HourlyHeaderBinder {
         )
         HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, isPrecipVisible)
 
+        HeaderRemoteViewsBinder.bindFogLift(
+            context = context,
+            views = views,
+            fogLiftText = fogLiftText,
+            scale = headerScale,
+        )
+
         HeaderRemoteViewsBinder.applyFit(
             views,
             fit,
             isDeltaVisible = false,
             isPrecipVisible = isPrecipVisible,
             isIconVisible = iconRes != 0,
+            isFogLiftVisible = !fogLiftText.isNullOrBlank(),
         )
         HeaderRemoteViewsBinder.bindHeaderDate(
             context = context,

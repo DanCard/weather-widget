@@ -1410,4 +1410,47 @@ class WeatherDatabaseMigrationTest {
         }
         db.close()
     }
+
+    /**
+     * plans/261215-dense-fog-lift-and-hourly-fog-band.md: adds fogClearedAt to forecasts and
+     * observedFogClearedAt to daily_history, preserving existing rows as NULL and round-tripping values.
+     */
+    @Test
+    fun migrate94To95AddsFogClearedAtColumns() {
+        helper.createDatabase(testDb, 94).use { db ->
+            db.execSQL(
+                "INSERT INTO forecasts (targetDate, dateOfPrediction, locationLat, locationLon, highTemp, lowTemp, " +
+                    "condition, isClimateNormal, source, lastConfirmedAt, fetchedAt, fogLevel, fogVisibilityMi) " +
+                    "VALUES (1797292800000, 1797292800000, 37.417, -122.089, 60.0, 44.0, 'Fog', 0, 'OPEN_METEO', 1000, 1000, 4, 0.062)",
+            )
+            db.execSQL(
+                "INSERT INTO daily_history (date, source, locationLat, locationLon, computedHighTemp, computedLowTemp, " +
+                    "condition, updatedAt, observedFogLevel, observedFogVisibilityMi) " +
+                    "VALUES (1797292800000, 'OPEN_METEO', 37.417, -122.089, 60.5, 44.2, 'Fog', 2000, 4, 0.125)",
+            )
+        }
+        val db = helper.runMigrationsAndValidate(testDb, 95, true, WeatherDatabase.MIGRATION_94_95)
+        db.query("SELECT fogLevel, fogClearedAt FROM forecasts").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(4, c.getInt(0))
+            assertTrue(c.isNull(1))
+        }
+        db.query("SELECT observedFogLevel, observedFogClearedAt FROM daily_history").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(4, c.getInt(0))
+            assertTrue(c.isNull(1))
+        }
+        val clearMs = 1797361200000L
+        db.execSQL("UPDATE forecasts SET fogClearedAt = $clearMs")
+        db.execSQL("UPDATE daily_history SET observedFogClearedAt = $clearMs")
+        db.query("SELECT fogClearedAt FROM forecasts").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(clearMs, c.getLong(0))
+        }
+        db.query("SELECT observedFogClearedAt FROM daily_history").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(clearMs, c.getLong(0))
+        }
+        db.close()
+    }
 }

@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">В %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Прогноз привязан к более новому выпуску %1$s (предыдущий ему противоречил)</string>
     <string name="forecast_delta_body">Разница между смешанной фактической температурой (розовая точка) и интерполированным почасовым прогнозом (белая пунктирная линия) в момент наблюдения. Затенённая будущая кривая смещает прогноз на эту величину.</string>
+    <string name="header_fog_word">Туман до</string>
+    <string name="source_compare_col_fog">Туман</string>
+    <string name="source_compare_legend_fog">густой утренний туман (&lt; ¼ мили) и время рассеивания</string>
+    <string name="source_compare_observed_fog_active">Наблюдаемый густой туман: %1$s (сейчас)</string>
+    <string name="source_compare_observed_fog_cleared">Наблюдаемый густой туман: %1$s (рассеялся %2$s)</string>
 </resources>

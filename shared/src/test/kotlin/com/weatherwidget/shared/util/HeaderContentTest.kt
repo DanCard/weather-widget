@@ -90,7 +90,7 @@ class HeaderContentTest {
 
         assertEquals(same.copy(sourceLabel = "Meteo"), other)
         assertEquals(
-            "source=NWS view=DAILY icon=${other.iconName} temp=${other.tempText} delta=${other.deltaText} precip=null date=${other.dateText} label=Meteo",
+            "source=NWS view=DAILY icon=${other.iconName} temp=${other.tempText} delta=${other.deltaText} precip=null fog=null date=${other.dateText} label=Meteo",
             HeaderContent.logLine("NWS", View.DAILY, other),
         )
     }

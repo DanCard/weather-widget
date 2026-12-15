@@ -572,4 +572,9 @@
     <string name="forecast_delta_context_at">A las %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Pronóstico anclado a la ejecución más reciente de %1$s (la anterior lo contradecía)</string>
     <string name="forecast_delta_body">Diferencia entre la temperatura observada combinada (punto rosa) y el pronóstico horario interpolado (línea blanca discontinua) en el momento de la observación. La curva futura sombreada desplaza el pronóstico en esta cantidad.</string>
+    <string name="header_fog_word">Niebla levanta</string>
+    <string name="source_compare_col_fog">Niebla</string>
+    <string name="source_compare_legend_fog">niebla matutina densa (&lt; ¼ mi) y hora en que se disipa</string>
+    <string name="source_compare_observed_fog_active">Niebla densa observada: %1$s (activa)</string>
+    <string name="source_compare_observed_fog_cleared">Niebla densa observada: %1$s (disipada %2$s)</string>
 </resources>

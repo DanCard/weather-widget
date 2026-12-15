@@ -75,6 +75,8 @@ data class DailyHistory(
     val observedFogVisibilityMi: Float? = null,
     /** True when every foggy report came before sunrise (`MorningFog.predawn`, drawn petite). */
     val observedFogPredawn: Boolean? = null,
+    /** Epoch ms of the first clear report after the morning's observed fog (`MorningFog.clearedAtMs`). */
+    val observedFogClearedAt: Long? = null,
     /**
      * The hour (epoch ms) [forecastDayPrecipChance] peaked: frozen with it as a pair, so a past day
      * keeps its peak-hour label. Null for rows frozen before the column (Room 89 / desktop v41).
@@ -103,13 +105,14 @@ data class DailyHistory(
     val borrowedWithoutLocalRow: Boolean = false,
 ) {
     val observedFog: com.weatherwidget.shared.fog.MorningFog?
-        get() = com.weatherwidget.shared.fog.MorningFog.fromColumns(observedFogLevel, observedFogTopTemp, observedFogVisibilityMi, observedFogPredawn)
+        get() = com.weatherwidget.shared.fog.MorningFog.fromColumns(observedFogLevel, observedFogTopTemp, observedFogVisibilityMi, observedFogPredawn, observedFogClearedAt)
 
     fun withObservedFog(fog: com.weatherwidget.shared.fog.MorningFog?): DailyHistory = copy(
         observedFogLevel = fog?.level,
         observedFogTopTemp = fog?.topTempF,
         observedFogVisibilityMi = fog?.visibilityMi,
         observedFogPredawn = com.weatherwidget.shared.fog.MorningFog.predawnColumn(fog),
+        observedFogClearedAt = com.weatherwidget.shared.fog.MorningFog.clearedAtColumn(fog),
     )
 
     fun toLocalDate(): LocalDate =

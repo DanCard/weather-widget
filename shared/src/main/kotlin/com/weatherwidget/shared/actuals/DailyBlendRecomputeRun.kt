@@ -58,9 +58,11 @@ object DailyBlendRecomputeRun {
      * whose actuals feed has no rain (Tomorrow.io, OpenWeatherMap) takes its rain from the gauges, so
      * its NULL past-day rain is rebuilt (plans/261120-rain-actuals-from-gauges-for-rainless-feeds.md).
      * `9` (2026-12-15): `M1/4SM` with `VV001`/`VV000` refines observed fog visibility into the 100 m /
-     * 30 m pea-soup tiers (plans/261215-tiered-dense-fog-indicators.md).
+     * 30 m pea-soup tiers (plans/261215-tiered-dense-fog-indicators.md). `10` (same day): persist
+     * `observedFogClearedAt` for Forecast Comparison fog lift history
+     * (plans/261215-dense-fog-lift-and-hourly-fog-band.md).
      */
-    const val WRITE_RULES_VERSION = 9
+    const val WRITE_RULES_VERSION = 10
 
     private const val DAY_MS = 86_400_000L
 

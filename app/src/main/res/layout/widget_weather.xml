@@ -1761,6 +1761,19 @@
                 android:textColor="#AA5AC8FA" />
         </FrameLayout>
 
+        <TextView
+            android:id="@+id/fog_lift_text"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_gravity="center_vertical"
+            android:layout_marginStart="4dp"
+            android:layout_marginTop="-10dp"
+            android:maxLines="1"
+            android:text=""
+            android:textSize="9sp"
+            android:textColor="#FFD0DAE2"
+            android:visibility="gone" />
+
     </LinearLayout>
 
     <!-- Header action buttons (daily and hourly), right-anchored immediately to the left of

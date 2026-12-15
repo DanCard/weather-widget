@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">%1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">预报已锚定到较新的 %1$s 批次（早前批次与之矛盾）</string>
     <string name="forecast_delta_body">观测时刻的融合实测温度（粉色圆点）与插值逐小时预报（白色虚线）之间的差值。未来阴影曲线会按此偏差平移预报。</string>
+    <string name="header_fog_word">雾散</string>
+    <string name="source_compare_col_fog">雾</string>
+    <string name="source_compare_legend_fog">早晨浓雾（&lt; ¼英里）及消散时间</string>
+    <string name="source_compare_observed_fog_active">实测浓雾：%1$s（持续中）</string>
+    <string name="source_compare_observed_fog_cleared">实测浓雾：%1$s（%2$s消散）</string>
 </resources>

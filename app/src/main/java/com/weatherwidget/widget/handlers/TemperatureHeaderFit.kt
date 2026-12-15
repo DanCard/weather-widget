@@ -72,6 +72,7 @@ internal object TemperatureHeaderFit {
             wantMonths = headerButtons.wantMonths,
             wantFullscreen = headerButtons.wantFullscreen,
             allApiSourceLabels = header.allApiSourceLabels,
+            fogLiftText = header.fogLiftText,
         )
         return Resolved(headerScale, headerButtons, deltaLabelText, measured, HeaderFit.resolve(measured))
     }

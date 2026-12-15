@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">%1$s پر · %2$s</string>
     <string name="forecast_delta_anchor_note">پیش گوئی نئے %1$s رن سے منسلک ہے (پچھلا رن اس سے متضاد تھا)</string>
     <string name="forecast_delta_body">مشاہدے کے وقت مخلوط مشاہدہ شدہ درجہ حرارت (گلابی نقطہ) اور فی گھنٹہ پیش گوئی (سفید نقطہ دار لکیر) کے درمیان فرق۔ سایہ دار مستقبل کا خط پیش گوئی کو اسی مقدار سے منتقل کرتا ہے۔</string>
+    <string name="header_fog_word">دھند چھٹے گی</string>
+    <string name="source_compare_col_fog">دھند</string>
+    <string name="source_compare_legend_fog">صبح کی گھنی دھند (&lt; ¼ میل) اور چھٹنے کا وقت</string>
+    <string name="source_compare_observed_fog_active">مشاہدہ شدہ گھنی دھند: %1$s (جاری)</string>
+    <string name="source_compare_observed_fog_cleared">مشاہدہ شدہ گھنی دھند: %1$s (چھٹ گئی %2$s)</string>
 </resources>

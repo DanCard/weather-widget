@@ -40,4 +40,5 @@ data class CloudRenderRequest(
     val onDominantStationPlaced: ((DominantStationLabel.Placement?) -> Unit)? = null,
     val onLayerGlyphsPlaced: ((List<GraphRect>) -> Unit)? = null,
     val onScrubGeometryResolved: ((CloudCoverGraphRenderer.CloudScrubGeometry) -> Unit)? = null,
+    val fogSpans: List<com.weatherwidget.shared.fog.HourlyFogBand.Span> = emptyList(),
 )

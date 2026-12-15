@@ -23,6 +23,8 @@ data class MorningFog(
     val topTempF: Float?,
     val visibilityMi: Float?,
     val predawn: Boolean = false,
+    /** Epoch ms of the first clear hour/report below [heightLevel] after the fog; null when ongoing or none. */
+    val clearedAtMs: Long? = null,
 ) {
     val isFoggy: Boolean get() = level > FogLevel.NONE
 
@@ -50,11 +52,20 @@ data class MorningFog(
          * Rebuilds the stored columns; null when nothing was stored (the level column is null). A null
          * [predawn] (rows written before the column) reads as daylight fog, the size those rows drew at.
          */
-        fun fromColumns(level: Int?, topTempF: Float?, visibilityMi: Float?, predawn: Boolean?): MorningFog? =
-            level?.let { if (it <= FogLevel.NONE) NONE else MorningFog(it, topTempF, visibilityMi, predawn == true) }
+        fun fromColumns(
+            level: Int?,
+            topTempF: Float?,
+            visibilityMi: Float?,
+            predawn: Boolean?,
+            clearedAtMs: Long? = null,
+        ): MorningFog? =
+            level?.let { if (it <= FogLevel.NONE) NONE else MorningFog(it, topTempF, visibilityMi, predawn == true, clearedAtMs) }
 
         /** The stored predawn column: null when there is no fog to size. */
         fun predawnColumn(fog: MorningFog?): Boolean? = fog?.takeIf { it.isFoggy }?.predawn
+
+        /** The stored cleared-at column: null when there is no fog or it has not cleared. */
+        fun clearedAtColumn(fog: MorningFog?): Long? = fog?.takeIf { it.isFoggy }?.clearedAtMs
 
         /**
          * Observed and forecast fog for one column. The stronger level wins, the top is the higher
@@ -71,6 +82,7 @@ data class MorningFog(
                 topTempF = listOfNotNull(a.topTempF, b.topTempF).maxOrNull(),
                 visibilityMi = listOfNotNull(a.visibilityMi, b.visibilityMi).minOrNull(),
                 predawn = a.predawn && b.predawn,
+                clearedAtMs = listOfNotNull(a.clearedAtMs, b.clearedAtMs).maxOrNull(),
             )
         }
     }

@@ -1313,7 +1313,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             R.string.source_compare_col_source, R.string.source_compare_col_high, R.string.source_compare_col_low,
             R.string.source_compare_col_now, R.string.source_compare_col_rain, R.string.source_compare_col_amount,
             R.string.source_compare_col_peak, R.string.source_compare_col_night,
-            R.string.source_compare_col_cloud, R.string.source_compare_col_age,
+            R.string.source_compare_col_cloud, R.string.source_compare_col_fog, R.string.source_compare_col_age,
         ).map { getString(it) }
         val header = names.mapIndexed { i, name -> DaySourceComparison.headerLabel(name, DaySourceComparison.SortColumn.entries[i], sort) }
         // Rotation recreates the activity, so landscape lays out again at its wider width (the Now
@@ -1352,6 +1352,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
             showHeaderRain = layout.showHeaderRain,
             rainLookaheadHours = widgetStateManager.getHeaderRainLookaheadHours(),
             cloudCoverHour = widgetStateManager.getCloudCoverHour(),
+            showFog = layout.showFog,
+            observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
         )
     }
 
@@ -1403,6 +1405,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
         rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
         cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
         use24HourClock: Boolean = android.text.format.DateFormat.is24HourFormat(this),
+        showFog: Boolean = false,
+        observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
     ): CharSequence {
         val notes = mapOf(
             DaySourceComparison.SortColumn.DAY_RAIN to R.string.source_compare_legend_rain,
@@ -1410,12 +1414,24 @@ class ForecastComparisonActivity : AppCompatActivity() {
             DaySourceComparison.SortColumn.NIGHT_RAIN to R.string.source_compare_legend_night,
             DaySourceComparison.SortColumn.AMOUNT to R.string.source_compare_legend_amount,
             DaySourceComparison.SortColumn.CLOUD to R.string.source_compare_legend_cloud,
+            DaySourceComparison.SortColumn.FOG to R.string.source_compare_legend_fog,
             DaySourceComparison.SortColumn.AGE to R.string.source_compare_legend_age,
         )
         val clampedCloudHour = com.weatherwidget.shared.settings.DisplaySettings.clampCloudCoverHour(cloudCoverHour)
         val text = android.text.SpannableStringBuilder()
-        DaySourceComparison.legendColumns(showAmount, showHeaderRain).forEachIndexed { i, column ->
-            if (i > 0) text.append("\n")
+        var hasLines = false
+        if (observedDenseFog != null) {
+            val obsLine = if (observedDenseFog.clearedTimeText != null) {
+                getString(R.string.source_compare_observed_fog_cleared, observedDenseFog.visibilityText, observedDenseFog.clearedTimeText)
+            } else {
+                getString(R.string.source_compare_observed_fog_active, observedDenseFog.visibilityText)
+            }
+            text.append(obsLine, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            hasLines = true
+        }
+        DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog).forEach { column ->
+            if (hasLines) text.append("\n")
+            hasLines = true
             text.append(names[column.ordinal], android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             val note = when (column) {
                 DaySourceComparison.SortColumn.HEADER_RAIN -> getString(R.string.source_compare_legend_now, rainLookaheadHours)

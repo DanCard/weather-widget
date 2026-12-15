@@ -355,6 +355,11 @@ internal object TemperatureStateResolver {
             rainNow = com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "temperature"),
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             appWidgetId = appWidgetId,
+            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
+                context, lat, lon, displaySource,
+                hourly = hourlyForecasts.map { it.toHourlyForecast() },
+            ),
+            fogWord = context.getString(com.weatherwidget.R.string.header_fog_word),
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {
                 HeaderContent.sourceLabel(it.id)
             },
@@ -590,6 +595,22 @@ internal object TemperatureStateResolver {
                 "text=${actualsSourceLabel?.fullText ?: "null"}",
         )
 
+        val fogZone = java.time.ZoneId.systemDefault()
+        val fogSpans = if (graphHours.size >= 2) {
+            com.weatherwidget.widget.HourlyFogBandRenderer.loadSpans(
+                context = context,
+                lat = lat,
+                lon = lon,
+                displaySource = displaySource,
+                hourly = hourlyForecasts.map { it.toHourlyForecast() },
+                windowStartMs = graphHours.first().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
+                windowEndMs = graphHours.last().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
+                nowMs = now.atZone(fogZone).toInstant().toEpochMilli(),
+                zone = fogZone,
+            )
+        } else {
+            emptyList()
+        }
         val renderStartMs = System.currentTimeMillis()
         bitmap = renderOrNull(
             onFailure = { e ->
@@ -627,6 +648,7 @@ internal object TemperatureStateResolver {
                 dominantStationLabel = dominantStationLabel,
                 actualsSourceLabel = actualsSourceLabel,
                 headerBandBottomPx = headerBandBottomPx,
+                fogSpans = fogSpans,
             )
         }
         bitmap?.let { drawn ->

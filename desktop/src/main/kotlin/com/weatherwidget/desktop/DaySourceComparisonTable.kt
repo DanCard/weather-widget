@@ -157,7 +157,15 @@ internal fun DaySourceComparisonTable(
                     )
                 }
                 Text(
-                    legendText(layout.showAmount, DaySourceComparison.showStarNote(cells), layout.showHeaderRain, rainLookaheadHours, cloudCoverHour),
+                    legendText(
+                        layout.showAmount,
+                        DaySourceComparison.showStarNote(cells),
+                        layout.showHeaderRain,
+                        rainLookaheadHours,
+                        cloudCoverHour,
+                        showFog = layout.showFog,
+                        observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
+                    ),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
                     fontSize = DaySourceComparison.LEGEND_FONT_SP.sp,
@@ -194,9 +202,19 @@ internal fun legendText(
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
     cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+    showFog: Boolean = false,
+    observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
 ): AnnotatedString = buildAnnotatedString {
-    DaySourceComparison.legendColumns(showAmount, showHeaderRain).forEachIndexed { i, column ->
-        if (i > 0) append("\n")
+    var hasLines = false
+    if (observedDenseFog != null) {
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Observed dense fog: ") }
+        append(observedDenseFog.visibilityText)
+        append(observedDenseFog.clearedTimeText?.let { " (cleared $it)" } ?: " (active)")
+        hasLines = true
+    }
+    DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog).forEach { column ->
+        if (hasLines) append("\n")
+        hasLines = true
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(HEADERS[column.ordinal]) }
         append(" ")
         append(
@@ -253,11 +271,12 @@ internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(
     DaySourceComparison.SortColumn.NIGHT_RAIN to "highest hourly chance, 8pm–8am",
     DaySourceComparison.SortColumn.AMOUNT to "forecast total, 8am–8pm",
     DaySourceComparison.SortColumn.CLOUD to "cloud cover at noon",
+    DaySourceComparison.SortColumn.FOG to "dense morning fog (< ¼ mi) and when it lifts",
     DaySourceComparison.SortColumn.AGE to "time since the source last confirmed this forecast; grey after 24 h",
 )
 
 /** Column headers in [DaySourceComparison.SortColumn] order; Now…Night sit under [RAIN_GROUP]. */
-internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Age")
+internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Fog", "Age")
 
 /** One table row: [values] are the [layout]'s shown columns; cell tags and [onCellClick] use the shared column index. */
 @Composable

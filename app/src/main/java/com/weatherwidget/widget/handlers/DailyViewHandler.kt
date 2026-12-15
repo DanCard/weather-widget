@@ -23,6 +23,7 @@ import com.weatherwidget.data.local.HourlyForecastEntity
 import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.data.local.log
+import com.weatherwidget.data.local.toHourlyForecast
 import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.repository.ClimateGapFiller
@@ -268,6 +269,11 @@ object DailyViewHandler : WidgetViewHandler {
             dateOffset = dateOffset,
             skipYesterday = skipYesterday,
             rainNow = com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "daily", nowMs = nowMs),
+            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
+                context, lat, lon, displaySource,
+                hourly = hourlyForecasts.map { it.toHourlyForecast() },
+                nowMs = nowMs,
+            ),
         )
 
         val currentTemp = headerResolution.state.currentTemp
@@ -984,6 +990,8 @@ object DailyViewHandler : WidgetViewHandler {
         val precipTextSizeDp: Float?,
         /** The header's rain text — "40%", or with the nowcast "40% 14:15–"; null when hidden. */
         val precipText: String? = null,
+        /** Active dense-fog lift tag ("Fog →11a") while observed dense fog is active; null otherwise. */
+        val fogLiftText: String? = null,
         val apiSourceText: String,
         val apiTextSizeDp: Float,
         /** What the header shows, from the shared drop order ([HeaderFit]). */

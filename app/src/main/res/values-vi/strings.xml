@@ -585,4 +585,9 @@
     <string name="forecast_delta_context_at">Lúc %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Dự báo neo theo bản cập nhật mới hơn %1$s (bản trước trái ngược)</string>
     <string name="forecast_delta_body">Chênh lệch giữa nhiệt độ quan trắc tổng hợp (chấm hồng) và dự báo theo giờ nội suy (đường nét đứt trắng) tại thời điểm quan trắc. Đường cong tương lai đổ bóng dịch chuyển dự báo theo mức này.</string>
+    <string name="header_fog_word">Sương tan</string>
+    <string name="source_compare_col_fog">Sương mù</string>
+    <string name="source_compare_legend_fog">sương mù sáng dày đặc (&lt; ¼ dặm) và giờ tan</string>
+    <string name="source_compare_observed_fog_active">Sương mù dày quan trắc: %1$s (đang có)</string>
+    <string name="source_compare_observed_fog_cleared">Sương mù dày quan trắc: %1$s (tan lúc %2$s)</string>
 </resources>

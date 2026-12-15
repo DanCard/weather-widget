@@ -79,6 +79,7 @@ class RoomDailyBlendRecomputeHost(
             observedFogTopTemp = merged.observedFogTopTemp,
             observedFogVisibilityMi = merged.observedFogVisibilityMi,
             observedFogPredawn = merged.observedFogPredawn,
+            observedFogClearedAt = merged.observedFogClearedAt,
         )
 
     override suspend fun log(tag: String, message: String, level: String) = appLogDao.log(tag, message, level)

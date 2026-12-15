@@ -454,6 +454,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                                     fog = com.weatherwidget.shared.fog.MorningFog.fromColumns(
                                         rs.getNullableInt("fogLevel"), rs.getNullableFloat("fogTopTemp"), rs.getNullableFloat("fogVisibilityMi"),
                                         rs.getNullableInt("fogPredawn")?.let { it != 0 },
+                                        rs.getNullableLong("fogClearedAt"),
                                     ),
                                 ),
                                 nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
@@ -537,8 +538,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
              daytimePrecipProbability, nighttimePrecipProbability, lastConfirmedAt, fetchedAt,
              hindcastHighTemp, hindcastLowTemp, noonCloudPercent, hourlyDayPrecipMax, hourlyNightPrecipMax,
              hourlyDayPrecipPeakAt, fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn,
-             hourlyDayPrecipCombined, hourlyNightPrecipCombined, nativeDailyHighTemp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             hourlyDayPrecipCombined, hourlyNightPrecipCombined, nativeDailyHighTemp, fogClearedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         conn.prepareStatement(sql).use { stmt ->
             // The local date of this write (shared with Android), never the UTC date.
@@ -576,6 +577,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setNullableInt(27, v.summary.dayPrecipCombined)
                 stmt.setNullableInt(28, v.summary.nightPrecipCombined)
                 stmt.setNullableFloat(29, v.nativeDailyHighTemp)
+                stmt.setNullableLong(30, com.weatherwidget.shared.fog.MorningFog.clearedAtColumn(v.summary.fog))
                 stmt.addBatch()
             }
             stmt.executeBatch()
@@ -900,7 +902,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                     computedHighTemp = ?, computedLowTemp = ?, computedHighAt = ?, computedLowAt = ?,
                     condition = ?, precipAmountMm = ?, precipDayMm = ?, precipNightMm = ?,
                     lastWriter = ?, updatedAt = ?,
-                    observedFogLevel = ?, observedFogTopTemp = ?, observedFogVisibilityMi = ?, observedFogPredawn = ?
+                    observedFogLevel = ?, observedFogTopTemp = ?, observedFogVisibilityMi = ?, observedFogPredawn = ?, observedFogClearedAt = ?
                 WHERE date = ? AND source = ? AND locationLat = ? AND locationLon = ? AND updatedAt = ?
                 """.trimIndent(),
             ).use { stmt ->
@@ -918,11 +920,12 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setNullableFloat(12, merged.observedFogTopTemp)
                 stmt.setNullableFloat(13, merged.observedFogVisibilityMi)
                 stmt.setNullableInt(14, merged.observedFogPredawn?.let { if (it) 1 else 0 })
-                stmt.setLong(15, merged.date)
-                stmt.setString(16, merged.source)
-                stmt.setDouble(17, merged.locationLat)
-                stmt.setDouble(18, merged.locationLon)
-                stmt.setLong(19, expectedUpdatedAt)
+                stmt.setNullableLong(15, merged.observedFogClearedAt)
+                stmt.setLong(16, merged.date)
+                stmt.setString(17, merged.source)
+                stmt.setDouble(18, merged.locationLat)
+                stmt.setDouble(19, merged.locationLon)
+                stmt.setLong(20, expectedUpdatedAt)
                 stmt.executeUpdate()
             }
         }
@@ -973,8 +976,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
     private fun insertDailyHistory(conn: java.sql.Connection, extremes: List<DailyHistory>) {
         val sql = """
             INSERT OR REPLACE INTO daily_history
-            (date, source, locationLat, locationLon, computedHighTemp, computedLowTemp, condition, updatedAt, precipAmountMm, precipDayMm, precipNightMm, forecastDayPrecipChance, forecastNightPrecipChance, forecastHighTemp, forecastLowTemp, forecastPrecipAmountMm, noonCloudPercent, apiHighTemp, apiLowTemp, apiStationId, apiStationDistanceKm, actualsSource, lastWriter, computedHighAt, computedLowAt, priorForecastHighTemp, priorForecastLowTemp, observedFogLevel, observedFogTopTemp, observedFogVisibilityMi, observedFogPredawn, forecastDayPrecipPeakAt, nativeDailyHighTemp, priorNativeDailyHighTemp)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            (date, source, locationLat, locationLon, computedHighTemp, computedLowTemp, condition, updatedAt, precipAmountMm, precipDayMm, precipNightMm, forecastDayPrecipChance, forecastNightPrecipChance, forecastHighTemp, forecastLowTemp, forecastPrecipAmountMm, noonCloudPercent, apiHighTemp, apiLowTemp, apiStationId, apiStationDistanceKm, actualsSource, lastWriter, computedHighAt, computedLowAt, priorForecastHighTemp, priorForecastLowTemp, observedFogLevel, observedFogTopTemp, observedFogVisibilityMi, observedFogPredawn, forecastDayPrecipPeakAt, nativeDailyHighTemp, priorNativeDailyHighTemp, observedFogClearedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         conn.prepareStatement(sql).use { stmt ->
             for (ex in extremes) {
@@ -1012,6 +1015,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setNullableLong(32, ex.forecastDayPrecipPeakAt)
                 stmt.setNullableFloat(33, ex.nativeDailyHighTemp)
                 stmt.setNullableFloat(34, ex.priorNativeDailyHighTemp)
+                stmt.setNullableLong(35, ex.observedFogClearedAt)
                 stmt.addBatch()
             }
             stmt.executeBatch()
@@ -2395,6 +2399,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         fogTopTemp = rs.getNullableFloat("fogTopTemp"),
                         fogVisibilityMi = rs.getNullableFloat("fogVisibilityMi"),
                         fogPredawn = rs.getNullableInt("fogPredawn")?.let { it != 0 },
+                        fogClearedAt = rs.getNullableLong("fogClearedAt"),
                         nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
                         fetchedAt = rs.getLong("fetchedAt"),
                         lastConfirmedAt = rs.getLong("lastConfirmedAt"),
@@ -2816,6 +2821,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             observedFogTopTemp = rs.getNullableFloat("observedFogTopTemp"),
             observedFogVisibilityMi = rs.getNullableFloat("observedFogVisibilityMi"),
             observedFogPredawn = rs.getNullableInt("observedFogPredawn")?.let { it != 0 },
+            observedFogClearedAt = rs.getNullableLong("observedFogClearedAt"),
             forecastDayPrecipPeakAt = rs.getNullableLong("forecastDayPrecipPeakAt"),
             nativeDailyHighTemp = rs.getNullableFloat("nativeDailyHighTemp"),
             priorNativeDailyHighTemp = rs.getNullableFloat("priorNativeDailyHighTemp"),
@@ -3046,6 +3052,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         fogTopTemp = rs.getNullableFloat("fogTopTemp"),
                         fogVisibilityMi = rs.getNullableFloat("fogVisibilityMi"),
                         fogPredawn = rs.getNullableInt("fogPredawn")?.let { it != 0 },
+                        fogClearedAt = rs.getNullableLong("fogClearedAt"),
                         fetchedAt = fetchedAt,
                         lastConfirmedAt = lastConfirmedAt,
                     )

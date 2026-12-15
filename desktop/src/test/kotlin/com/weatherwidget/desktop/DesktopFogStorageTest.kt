@@ -274,5 +274,74 @@ class DesktopFogStorageTest {
         val w30 = o30.first().right - o30.first().left
         assertTrue("width increases 200m < 100m < 30m: $w200 / $w100 / $w30", w200 < w100 && w100 < w30)
         assertEquals(60f * FogPatch.WIDTH_FRACTION, w30, 0.01f)
+        // Observed clear timestamps round-tripped through recompute and SQLite.
+        val expectedCleared200 = day200.atTime(10, 55).atZone(zone).toInstant().toEpochMilli()
+        assertEquals(expectedCleared200, fog200.clearedAtMs)
+    }
+
+    /** v46 -> v47 migration + end-to-end DaySourceComparison conditional dense Fog column & observed note on real SQLite. */
+    @Test
+    fun `v46 migrates to v47 and DaySourceComparison loads dense fog lift times from real SQLite`() = runBlocking {
+        DesktopWeatherDatabase(path).initialize()
+        DriverManager.getConnection("jdbc:sqlite:$path").use { conn ->
+            conn.createStatement().use { st ->
+                st.execute("ALTER TABLE forecasts DROP COLUMN ${DesktopWeatherDatabase.FORECAST_FOG_CLEARED_AT_COLUMN}")
+                st.execute("ALTER TABLE daily_history DROP COLUMN ${DesktopWeatherDatabase.DAILY_HISTORY_FOG_CLEARED_AT_COLUMN}")
+                st.execute("PRAGMA user_version = 46")
+            }
+        }
+        val dao = DesktopWeatherDao(DesktopWeatherDatabase(path).apply { initialize() })
+        DriverManager.getConnection("jdbc:sqlite:$path").use { conn ->
+            conn.createStatement().use { st ->
+                st.executeQuery("PRAGMA user_version").use { assertEquals(DesktopWeatherDatabase.SCHEMA_VERSION, it.getInt(1)) }
+            }
+        }
+
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day = LocalDate.of(2026, 12, 15)
+        val nowLocal = day.atTime(8, 30)
+        val nowMs = nowLocal.atZone(zone).toInstant().toEpochMilli()
+        val clear11 = day.atTime(11, 0).atZone(zone).toInstant().toEpochMilli()
+        val obsClear = day.atTime(10, 35).atZone(zone).toInstant().toEpochMilli()
+
+        val omFog = MorningFog(FogLevel.DENSE, topTempF = 52.4f, visibilityMi = 0.0621f, predawn = false, clearedAtMs = clear11)
+        val nwsFog = MorningFog(FogLevel.FOG, topTempF = 55f, visibilityMi = 0.5f, predawn = false, clearedAtMs = clear11)
+        dao.upsertForecasts(
+            lat, lon, "OPEN_METEO",
+            listOf(
+                DailyForecast(day.toString(), 60f, 44f, "Light Fog", source = "OPEN_METEO")
+                    .let { it.withHourlySummary(it.hourlySummary.copy(fog = omFog)) },
+            ),
+            nowMs = nowMs,
+        )
+        dao.upsertForecasts(
+            lat, lon, "NWS",
+            listOf(
+                DailyForecast(day.toString(), 61f, 44f, "Areas Of Fog", source = "NWS")
+                    .let { it.withHourlySummary(it.hourlySummary.copy(fog = nwsFog)) },
+            ),
+            nowMs = nowMs,
+        )
+        val obsFog = MorningFog(FogLevel.DENSE, topTempF = 52f, visibilityMi = 0.125f, predawn = false, clearedAtMs = obsClear)
+        dao.upsertDailyHistory(
+            listOf(
+                DailyHistory(day.toEpochDay() * 86_400_000L, "OPEN_METEO", lat, lon, 60f, 44f, "Fog", updatedAt = nowMs).withObservedFog(obsFog),
+                DailyHistory(day.toEpochDay() * 86_400_000L, "NWS", lat, lon, 60f, 44f, "Fog", updatedAt = nowMs).withObservedFog(obsFog),
+            ),
+        )
+
+        val host = DesktopDaySourceComparisonHost(
+            dao = dao,
+            sources = listOf(com.weatherwidget.data.model.WeatherSource.OPEN_METEO, com.weatherwidget.data.model.WeatherSource.NWS),
+        )
+        val rows = com.weatherwidget.shared.graph.DaySourceComparison.load(host, day, lat, lon, nowLocal, zone, use24HourClock = false)
+        val bySrc = rows.associateBy { it.source.id }
+        println("comparison rows=${rows.map { "${it.source.id}:${it.denseFogLabel}" }}")
+        // Open-Meteo had DENSE fog (100m ->11a); NWS only had FOG (0.5 mi) so stays null under dense-only gate.
+        assertEquals("100m →11a", bySrc.getValue("OPEN_METEO").denseFogLabel)
+        assertNull(bySrc.getValue("NWS").denseFogLabel)
+        val obsSummary = com.weatherwidget.shared.graph.DaySourceComparison.observedDenseFogSummary(rows)!!
+        assertEquals("200m", obsSummary.visibilityText)
+        assertEquals("10:35a", obsSummary.clearedTimeText)
     }
 }

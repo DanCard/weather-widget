@@ -123,7 +123,14 @@ internal object TemperatureViewBinder {
             textSizeDp = header.precipTextSizeDp,
             scale = headerScale,
         )
-HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, header.isPrecipVisible)
+        HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, header.isPrecipVisible)
+
+        HeaderRemoteViewsBinder.bindFogLift(
+            context = context,
+            views = views,
+            fogLiftText = header.fogLiftText,
+            scale = headerScale,
+        )
 
         // What the fit kept (computed above, before the header binds).
         HeaderRemoteViewsBinder.applyFit(
@@ -132,6 +139,7 @@ HeaderTapTargetHelper.setPrecipitationTouchZoneVisible(views, header.isPrecipVis
             isDeltaVisible = header.isDeltaVisible,
             isPrecipVisible = header.isPrecipVisible,
             isIconVisible = header.iconRes != 0,
+            isFogLiftVisible = !header.fogLiftText.isNullOrBlank(),
         )
         HeaderRemoteViewsBinder.bindHeaderDate(
             context = context,

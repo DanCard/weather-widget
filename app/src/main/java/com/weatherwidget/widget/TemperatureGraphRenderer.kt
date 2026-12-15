@@ -145,6 +145,7 @@ object TemperatureGraphRenderer {
         onDominantStationPlaced: ((DominantStationDebug) -> Unit)? = null,
         onActualsSourcePlaced: ((ActualsSourceDebug) -> Unit)? = null,
         onForecastDeltaPlaced: ((ForecastDeltaDebug) -> Unit)? = null,
+        fogSpans: List<com.weatherwidget.shared.fog.HourlyFogBand.Span> = emptyList(),
     ): Bitmap {
         job?.ensureActive()
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -282,6 +283,17 @@ object TemperatureGraphRenderer {
             layout.graphTop,
             layout.graphHeight,
             paints.currentTimePaint
+        )
+
+        HourlyFogBandRenderer.draw(
+            canvas = canvas,
+            spans = fogSpans,
+            minTimeEpochUtcSec = minTimeEpoch,
+            hourWidthPx = hourWidth,
+            widthPx = widthPx.toFloat(),
+            graphTop = layout.graphTop,
+            graphBottom = layout.graphBottom,
+            graphHeight = layout.graphHeight,
         )
 
         TemperatureGraphSeriesRenderer.draw(

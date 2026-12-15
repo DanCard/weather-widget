@@ -572,4 +572,9 @@
     <string name="forecast_delta_context_at">À %1$s · %2$s</string>
     <string name="forecast_delta_anchor_note">Prévision ancrée sur la sortie plus récente de %1$s (la précédente la contredisait)</string>
     <string name="forecast_delta_body">Différence entre la température observée fusionnée (point rose) et la prévision horaire interpolée (ligne blanche en pointillés) à l\'heure d\'observation. La courbe future ombrée décale la prévision de cette valeur.</string>
+    <string name="header_fog_word">Brouillard lève</string>
+    <string name="source_compare_col_fog">Brouillard</string>
+    <string name="source_compare_legend_fog">brouillard matinal dense (&lt; ¼ mi) et heure de dissipation</string>
+    <string name="source_compare_observed_fog_active">Brouillard dense observé : %1$s (actif)</string>
+    <string name="source_compare_observed_fog_cleared">Brouillard dense observé : %1$s (dissipé %2$s)</string>
 </resources>

@@ -127,6 +127,8 @@ data class DailyForecast(
     val fogVisibilityMi: Float? = null,
     // True when every foggy hour came before sunrise (MorningFog.predawn, drawn petite).
     val fogPredawn: Boolean? = null,
+    // Epoch ms of the first clear hour after the morning's fog (MorningFog.clearedAtMs); null before v95 / desktop v47.
+    val fogClearedAt: Long? = null,
     // NWS only: epoch ms the day's daytime period ends; a row whose period is over is not stored
     // (DailyForecastWrite). Never persisted.
     val periodEndMs: Long? = null,
@@ -146,7 +148,7 @@ data class DailyForecast(
             noonCloudPercent, hourlyDayPrecipMax, hourlyNightPrecipMax, hourlyDayPrecipPeakAt,
             dayPrecipCombined = hourlyDayPrecipCombined,
             nightPrecipCombined = hourlyNightPrecipCombined,
-            fog = com.weatherwidget.shared.fog.MorningFog.fromColumns(fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn),
+            fog = com.weatherwidget.shared.fog.MorningFog.fromColumns(fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn, fogClearedAt),
         )
 
     fun withHourlySummary(summary: com.weatherwidget.shared.util.DailyHourlySummaries.Summary): DailyForecast = copy(
@@ -160,6 +162,7 @@ data class DailyForecast(
         fogTopTemp = summary.fog?.topTempF,
         fogVisibilityMi = summary.fog?.visibilityMi,
         fogPredawn = com.weatherwidget.shared.fog.MorningFog.predawnColumn(summary.fog),
+        fogClearedAt = com.weatherwidget.shared.fog.MorningFog.clearedAtColumn(summary.fog),
     )
 }
 

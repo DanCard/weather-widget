@@ -2,6 +2,7 @@ package com.weatherwidget.shared.util
 
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.fog.ActiveFogLift
 import com.weatherwidget.shared.observations.RainNow
 import com.weatherwidget.shared.settings.DisplaySettings
 import com.weatherwidget.widget.CurrentTemperatureResolver
@@ -60,6 +61,8 @@ object HeaderContent {
         val sourceLabel: String,
         /** Compact header date ("Tue 8", "Wed 9") for the slot left of the action buttons. */
         val dateText: String,
+        /** Active dense-fog lift tag ("Fog lift 11a") while observed dense fog is active; null otherwise. */
+        val fogLiftText: String? = null,
     )
 
     @Suppress("LongParameterList")
@@ -101,9 +104,16 @@ object HeaderContent {
          */
         precipHourly: List<HourlyForecast> = hourly,
         zone: ZoneId = ZoneId.systemDefault(),
+        /** Active dense-fog lift ([ActiveFogLift.resolve]); null when not in dense fog or source missed it. */
+        activeFogLift: ActiveFogLift.Lift? = null,
+        /** Localized prefix for [fogLiftText] (Android passes `R.string.header_fog_word`, desktop passes `"Fog lift"`). */
+        fogWord: String? = null,
     ): Content {
         val precip = precipitation(precipHourly, displaySourceId, fallbackDailyPrecip, now, rainLookaheadHours)
         val precipText = precip.probability?.let { "$it%" }
+        val fogLiftText = activeFogLift?.let { lift ->
+            fogWord?.takeIf { it.isNotBlank() }?.let { ActiveFogLift.formatHeaderLabel(lift, fogWord = it, zone = zone) }
+        }
         return Content(
             iconName = rainNowIcon(rainNow) ?: iconName(view, iconHourly, displaySourceId, dailyFallback, now, lat, lon, zone),
             isRainingNow = rainNow != null,
@@ -117,13 +127,14 @@ object HeaderContent {
             precipFontScale = precip.probability?.let(DailyRainLabels::headerPrecipFontScale),
             sourceLabel = sourceLabel(labelSourceId),
             dateText = HeaderFormatter.headerDate(view, now, centerTime),
+            fogLiftText = fogLiftText,
         )
     }
 
     /** The [LOG_TAG] line, both platforms: what the header shows, and the source its data came from. */
     fun logLine(dataSourceId: String, view: View, content: Content): String =
         "source=$dataSourceId view=$view icon=${content.iconName} temp=${content.tempText} " +
-            "delta=${content.deltaText} precip=${content.precipText} date=${content.dateText} label=${content.sourceLabel}"
+            "delta=${content.deltaText} precip=${content.precipText} fog=${content.fogLiftText} date=${content.dateText} label=${content.sourceLabel}"
 
     /** Bare short display name ("NWS", "Meteo", "Google") across every view and pan. */
     fun sourceLabel(sourceId: String): String = WeatherSource.fromId(sourceId).shortDisplayName

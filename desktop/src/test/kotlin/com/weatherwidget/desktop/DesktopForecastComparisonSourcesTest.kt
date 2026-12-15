@@ -139,7 +139,7 @@ class DesktopForecastComparisonSourcesTest {
         assertTrue(legend, legend.contains("\nCloud cloud cover at noon\n"))
         assertTrue(legend, legend.endsWith("Age time since the source last confirmed this forecast; grey after 24 h\n$APPLY_ORDER_LABEL $APPLY_ORDER_NOTE"))
         assertTrue(legend, legend.endsWith("\nSet API order puts your weather sources in this table's order; the top one becomes your primary source."))
-        assertEquals("every legend column has text", DaySourceComparison.legendColumns(true).toSet(), LEGEND_TEXT.keys)
+        assertEquals("every legend column has text", DaySourceComparison.legendColumns(showAmount = true, showFog = true).toSet(), LEGEND_TEXT.keys)
     }
 
     @Test
