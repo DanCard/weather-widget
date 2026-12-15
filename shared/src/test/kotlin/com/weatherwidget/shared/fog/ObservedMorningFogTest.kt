@@ -275,11 +275,11 @@ class ObservedMorningFogTest {
         val day = nov16
         val upTo1055 = nov16Readings().filter { it.timestamp <= at(day, 10, 55) }
 
-        // 11:00: 10:55 is KNUQ's latest report, 5 minutes old — it counts.
+        // 11:00: 10:55 is KNUQ's latest report, 5 minutes old — it counts (M1/4SM + VV000 refines to 30 m while active).
         val live = ObservedMorningFog.forDate(upTo1055, day, zone, at(day, 11, 0))!!
         println("nov16 live 11:00 fog=$live spikes=${spikeKeys(upTo1055, at(day, 11, 0))}")
         assertEquals(FogLevel.DENSE, live.level)
-        assertEquals(0.125f, live.visibilityMi!!, 0f)
+        assertEquals(ObservedMorningFog.VV000_VISIBILITY_MI, live.visibilityMi!!, 0f)
 
         // 11:15's 10 SM CLR arrives: the report is neither active nor confirmed, so it is gone. So is
         // 09:35's 6 SM BR between 7 SM reports.
@@ -344,5 +344,45 @@ class ObservedMorningFogTest {
             metar("KNUQ", day, 11, 15, "KNUQ 161915Z AUTO 14004KT 10SM CLR 14/11 A3011 RMK AO2"),
         )
         assertFalse(ObservedMorningFog.forDate(readings, day, zone, settled(day))!!.isFoggy)
+    }
+
+    @Test
+    fun `M1_4SM with VV001 and VV000 refines automated floor into 100 m and 30 m tiers`() {
+        val day = LocalDate.of(2026, 12, 15)
+
+        // Today's real KNUQ report: M1/4SM FG OVC002 stays at 200 m (0.125 mi).
+        val ovc200 = listOf(
+            metar("KNUQ", day, 7, 35, "KNUQ 151535Z AUTO 00000KT 1/4SM FG OVC003 10/09 A3021 RMK AO2"),
+            metar("KNUQ", day, 7, 55, "KNUQ 151555Z AUTO 36006KT M1/4SM FG OVC002 09/09 A3023 RMK AO2"),
+        )
+        val fog200 = ObservedMorningFog.forDate(ovc200, day, zone, settled(day))!!
+        assertEquals(FogLevel.DENSE, fog200.level)
+        assertEquals(0.125f, fog200.visibilityMi!!, 0f)
+
+        // M1/4SM + VV001 (100 ft obscured sky) refines to 100 m tier.
+        val vv100 = listOf(
+            metar("KNUQ", day, 7, 35, "KNUQ 151535Z AUTO 00000KT 1/4SM FG OVC002 09/09 A3021 RMK AO2"),
+            metar("KNUQ", day, 7, 55, "KNUQ 151555Z AUTO 00000KT M1/4SM FG VV001 09/09 A3023 RMK AO2"),
+        )
+        val fog100 = ObservedMorningFog.forDate(vv100, day, zone, settled(day))!!
+        assertEquals(FogLevel.DENSE, fog100.level)
+        assertEquals(ObservedMorningFog.VV001_VISIBILITY_MI, fog100.visibilityMi!!, 0f)
+
+        // M1/4SM + VV000 (0 ft obscured sky, confirmed by neighbor) refines to 30 m pea-soup tier.
+        val vv30 = listOf(
+            metar("KNUQ", day, 7, 35, "KNUQ 151535Z AUTO 00000KT M1/4SM FG VV001 09/09 A3021 RMK AO2"),
+            metar("KNUQ", day, 7, 55, "KNUQ 151555Z AUTO 00000KT M1/4SM FG VV000 09/09 A3023 RMK AO2"),
+        )
+        val fog30 = ObservedMorningFog.forDate(vv30, day, zone, settled(day))!!
+        assertEquals(FogLevel.DENSE, fog30.level)
+        assertEquals(ObservedMorningFog.VV000_VISIBILITY_MI, fog30.visibilityMi!!, 0f)
+
+        // M1/4SM + VV002 (200 ft) stays at 200 m; non-floor 1/4SM + VV001 keeps measured 0.25 mi; staffed 0SM passes through.
+        val vv002 = MetarDecoder.decode("KNUQ 151555Z AUTO 00000KT M1/4SM FG VV002 09/09 A3023 RMK AO2")!!
+        assertEquals(0.125f, ObservedMorningFog.metarFog(vv002)!!.second!!, 0f)
+        val exactQuarterVv = MetarDecoder.decode("KSJC 151553Z 00000KT 1/4SM FG VV001 08/08 A3022 RMK AO2")!!
+        assertEquals(0.25f, ObservedMorningFog.metarFog(exactQuarterVv)!!.second!!, 0f)
+        val zeroSm = MetarDecoder.decode("KPAO 151530Z 00000KT 0SM FG VV000 09/09 A3022")!!
+        assertEquals(0f, ObservedMorningFog.metarFog(zeroSm)!!.second!!, 0f)
     }
 }

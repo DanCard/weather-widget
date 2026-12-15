@@ -544,9 +544,11 @@ visibility and top. Today's fog is recomputed live, so no stored state is involv
 (`plans/261116-isolated-fog-report-counts-only-while-active.md`).
 
 `FogPatch` plans the nested ovals (height from the low to the burn-off temperature of the fog proper,
-layers gathered toward the low so the top fades, opacity from the lowest visibility: fog proper
-(≤ 1 SM) 50–90 % on a log scale, mist above 1 SM a faint 4–10 % band, and a saturation-only hint
-nothing, since most mornings flagged foggy were mist nobody saw; `FogOpacity`). Fog whose every hour or report came before that day's sunrise at the site
+layers gathered toward the low so the top fades, opacity and width from the lowest visibility via
+`FogOpacity` / `FogPatch.style`; `plans/261215-tiered-dense-fog-indicators.md`): the full dense visual
+(90 % alpha, 1.30× width, power 2.0) is reserved for ≤ 30 m pea-soup fog, stepping down by optical
+density through 100 m (78 % / 1.24×) and 200 m / ⅛ SM (65 % / 1.18×) to 24 % at 1 SM (1.10×); mist
+above 1 SM stays a faint 4–10 % band (1.10×), and a saturation-only hint draws nothing. Fog whose every hour or report came before that day's sunrise at the site
 (`MorningFog.predawn`) draws petite: ⅓ the height and ½ the width, opacity unchanged. Combined fog is
 pre-dawn only when both sides are. `DailyBarRenderer` and `DailyForecastGraph` only fill the ovals.
 

@@ -148,35 +148,50 @@ object FogLevel {
 /**
  * How opaque the fog ellipse is, from the lowest visibility (user, 2026-11-11: dynamic, from visibility).
  *
- * Fog proper (≤ [FOG_BOUNDARY_MI], the [FogLevel.fromVisibility] line) runs on a log scale from
- * [FOG_MIN_ALPHA] at 1 SM to [MAX_ALPHA] at ⅛ SM (cap raised 35 % → … → 90 % at the user's request: dense
- * fog read as wispy). Mist above 1 SM is a faint band, [MIST_MIN_ALPHA] at 6 SM to [MIST_MAX_ALPHA] at
- * 1 SM, and a [FogLevel.HINT] (saturated air, nothing reported) draws nothing. User 2026-11-30: "I often see
- * fog indicator on daily forecast view, but I don't see fog, only exception is when there is heavy fog" —
- * Nov 9–30 at KNUQ had 3 fog mornings (⅛–¼ SM) against 14 of mist or hint that drew at up to 45 %.
+ * The current dense visual (90 % alpha, 1.30× width, power 2.0) is reserved for 30 m pea-soup fog
+ * ([PEASOUP_30M_MI]); every less intense level scales downward by visual/optical density
+ * (`-ln(1 - α)`, since nested ovals compound multiplicatively; plans/261215-tiered-dense-fog-indicators.md):
+ * - Mist (> [FOG_BOUNDARY_MI]): faint [MIST_MIN_ALPHA] (4 %) at 6 SM to [MIST_MAX_ALPHA] (10 %) at 1 SM.
+ * - Fog proper (1 SM → 200 m / ⅛ SM): [FOG_MIN_ALPHA] (24 %) to [FOG_200M_ALPHA] (65 %).
+ * - Dense fog (200 m → 100 m): [FOG_200M_ALPHA] (65 %) to [FOG_100M_ALPHA] (78 %).
+ * - Pea-soup fog (100 m → ≤ 30 m): [FOG_100M_ALPHA] (78 %) to [MAX_ALPHA] (90 %).
+ * A [FogLevel.HINT] (saturated air, nothing reported) draws nothing.
  */
 object FogOpacity {
     const val MIST_MIN_ALPHA = 0.04f
     const val MIST_MAX_ALPHA = 0.10f
-    const val FOG_MIN_ALPHA = 0.50f
+    const val FOG_MIN_ALPHA = 0.24f
+    const val FOG_200M_ALPHA = 0.65f
+    const val FOG_100M_ALPHA = 0.78f
     const val MAX_ALPHA = 0.90f
     const val FOG_BOUNDARY_MI = 1f
+    const val FOG_200M_MI = 0.125f
+    const val FOG_100M_MI = 0.0621f
+    const val PEASOUP_30M_MI = 0.0186f
     private const val CLEAR_MI = 6f
-    private const val DENSE_MI = 0.125f
+
+    /** Effective visibility (statute miles), falling back to the level's stand-in and clamped to [PEASOUP_30M_MI]..[CLEAR_MI]. */
+    fun effectiveVisibilityMi(fog: MorningFog): Float =
+        (fog.visibilityMi ?: FogLevel.standInVisibility(fog.level) ?: CLEAR_MI).coerceIn(PEASOUP_30M_MI, CLEAR_MI)
 
     fun alpha(fog: MorningFog): Float {
         if (!fog.isFoggy || fog.level == FogLevel.HINT) return 0f
-        val v = (fog.visibilityMi ?: FogLevel.standInVisibility(fog.level) ?: CLEAR_MI).coerceIn(DENSE_MI, CLEAR_MI)
-        return if (v > FOG_BOUNDARY_MI) {
-            MIST_MIN_ALPHA + logFraction(v, CLEAR_MI, FOG_BOUNDARY_MI) * (MIST_MAX_ALPHA - MIST_MIN_ALPHA)
-        } else {
-            FOG_MIN_ALPHA + logFraction(v, FOG_BOUNDARY_MI, DENSE_MI) * (MAX_ALPHA - FOG_MIN_ALPHA)
+        val v = effectiveVisibilityMi(fog)
+        return when {
+            v > FOG_BOUNDARY_MI ->
+                MIST_MIN_ALPHA + logFraction(v, CLEAR_MI, FOG_BOUNDARY_MI) * (MIST_MAX_ALPHA - MIST_MIN_ALPHA)
+            v >= FOG_200M_MI ->
+                FOG_MIN_ALPHA + logFraction(v, FOG_BOUNDARY_MI, FOG_200M_MI) * (FOG_200M_ALPHA - FOG_MIN_ALPHA)
+            v >= FOG_100M_MI ->
+                FOG_200M_ALPHA + logFraction(v, FOG_200M_MI, FOG_100M_MI) * (FOG_100M_ALPHA - FOG_200M_ALPHA)
+            else ->
+                FOG_100M_ALPHA + logFraction(v, FOG_100M_MI, PEASOUP_30M_MI) * (MAX_ALPHA - FOG_100M_ALPHA)
         }
     }
 
     /** 0 at [from] SM to 1 at [to] SM, on a log scale. */
-    private fun logFraction(v: Float, from: Float, to: Float): Float =
-        (kotlin.math.ln(from) - kotlin.math.ln(v)) / (kotlin.math.ln(from) - kotlin.math.ln(to))
+    internal fun logFraction(v: Float, from: Float, to: Float): Float =
+        ((kotlin.math.ln(from) - kotlin.math.ln(v)) / (kotlin.math.ln(from) - kotlin.math.ln(to))).coerceIn(0f, 1f)
 }
 
 /** Provider visibility in statute miles, one conversion for every parser. */

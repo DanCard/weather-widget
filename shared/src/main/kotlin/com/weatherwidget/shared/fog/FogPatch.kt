@@ -18,7 +18,13 @@ object FogPatch {
 
     data class Oval(val left: Float, val top: Float, val right: Float, val bottom: Float, val argb: Int)
 
-    /** Width as a share of the column; over 1, so it spills into the neighbours (user, 2026-11-11). */
+    /** Visual footprint and rim softness for a given fog intensity (plans/261215-tiered-dense-fog-indicators.md). */
+    data class Style(val widthFraction: Float, val alphaWeightPower: Double)
+
+    /** Width as a share of the column: 30 m pea-soup keeps the full 1.30× spill; lighter fog narrows gently. */
+    const val BASE_WIDTH_FRACTION = 1.10f
+    const val FOG_200M_WIDTH_FRACTION = 1.18f
+    const val FOG_100M_WIDTH_FRACTION = 1.24f
     const val WIDTH_FRACTION = 1.3f
 
     /** Nested ellipses; each is inset [INSET_FRACTION] of the outer size from the last. */
@@ -37,7 +43,7 @@ object FogPatch {
     const val TOP_SHRINK = 0.75f
     const val BOTTOM_SHRINK = 0.10f
 
-    /** Layer alphas weight the inner layers by this power of their rank, so the outline is faint. */
+    /** Layer alphas weight the inner layers by this power of their rank, so the outline is faint without collapsing the halo. */
     const val ALPHA_WEIGHT_POWER = 2.0
 
     /** The smallest patch: a circle this many times the ellipse's normal width. */
@@ -56,6 +62,27 @@ object FogPatch {
 
     /** Fog white (#E6EBEF); the alpha is per layer. */
     const val FOG_RGB = 0xE6EBEF
+
+    /** Width and rim weighting for [fog]: 30 m pea-soup uses the full dense ceiling; lighter tiers step down gently. */
+    fun style(fog: MorningFog): Style {
+        val v = FogOpacity.effectiveVisibilityMi(fog)
+        val widthFraction = when {
+            v >= FogOpacity.FOG_BOUNDARY_MI -> BASE_WIDTH_FRACTION
+            v >= FogOpacity.FOG_200M_MI -> {
+                val t = FogOpacity.logFraction(v, FogOpacity.FOG_BOUNDARY_MI, FogOpacity.FOG_200M_MI)
+                BASE_WIDTH_FRACTION + t * (FOG_200M_WIDTH_FRACTION - BASE_WIDTH_FRACTION)
+            }
+            v >= FogOpacity.FOG_100M_MI -> {
+                val t = FogOpacity.logFraction(v, FogOpacity.FOG_200M_MI, FogOpacity.FOG_100M_MI)
+                FOG_200M_WIDTH_FRACTION + t * (FOG_100M_WIDTH_FRACTION - FOG_200M_WIDTH_FRACTION)
+            }
+            else -> {
+                val t = FogOpacity.logFraction(v, FogOpacity.FOG_100M_MI, FogOpacity.PEASOUP_30M_MI)
+                FOG_100M_WIDTH_FRACTION + t * (WIDTH_FRACTION - FOG_100M_WIDTH_FRACTION)
+            }
+        }
+        return Style(widthFraction = widthFraction, alphaWeightPower = ALPHA_WEIGHT_POWER)
+    }
 
     /**
      * @param lowTempF the column's lowest drawn temperature; the ellipse sits on it.
@@ -78,7 +105,8 @@ object FogPatch {
         val high = maxOf(highTempF ?: lowTempF, lowTempF)
         val top = (fog.topTempF ?: lowTempF).coerceIn(lowTempF, high)
 
-        val baseWidth = columnWidth * WIDTH_FRACTION
+        val style = style(fog)
+        val baseWidth = columnWidth * style.widthFraction
         // A fog that has only just begun (top at the low) is a circle MIN_PATCH_SCALE × the ellipse's
         // width, narrowing smoothly to that width as the fog grows (user, 2026-11-11: "B: Bigger
         // minimum circle" — today's 26 % circle was hard to see over the bright today column).
@@ -95,7 +123,7 @@ object FogPatch {
         // to 4/255) does not drift the centre off the target.
         var reached = 0.0
         val alphas = (1..LAYERS).map { k ->
-            val ideal = 1.0 - (1.0 - totalAlpha).pow((k.toDouble() / LAYERS).pow(ALPHA_WEIGHT_POWER))
+            val ideal = 1.0 - (1.0 - totalAlpha).pow((k.toDouble() / LAYERS).pow(style.alphaWeightPower))
             val needed = 1.0 - (1.0 - ideal) / (1.0 - reached)
             val byte = (needed * 255.0).roundToInt().coerceIn(0, 255)
             reached = 1.0 - (1.0 - reached) * (1.0 - byte / 255.0)

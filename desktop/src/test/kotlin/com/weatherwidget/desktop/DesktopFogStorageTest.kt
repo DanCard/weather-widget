@@ -1,12 +1,20 @@
 package com.weatherwidget.desktop
 
+import com.weatherwidget.data.local.desktop.DesktopObservationEntity
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.local.desktop.DesktopWeatherDatabase
 import com.weatherwidget.data.model.DailyForecast
 import com.weatherwidget.data.model.DailyHistory
+import com.weatherwidget.data.model.StationType
+import com.weatherwidget.shared.actuals.DailyBlendRecomputeRun
+import com.weatherwidget.shared.actuals.InMemoryReducedSignatureStore
 import com.weatherwidget.shared.fog.FogLevel
+import com.weatherwidget.shared.fog.FogOpacity
+import com.weatherwidget.shared.fog.FogPatch
 import com.weatherwidget.shared.fog.MorningFog
+import com.weatherwidget.shared.fog.ObservedMorningFog
 import com.weatherwidget.test.category.ShortDuration
+import kotlinx.coroutines.runBlocking
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -16,6 +24,7 @@ import org.junit.experimental.categories.Category
 import java.nio.file.Files
 import java.sql.DriverManager
 import java.time.LocalDate
+import java.time.ZoneId
 
 /**
  * The fog columns on real SQLite (plans/261111-daily-bar-morning-fog.md): forecast fog round-trips
@@ -180,5 +189,90 @@ class DesktopFogStorageTest {
         println("kept=$kept")
         assertEquals(FogLevel.FOG, kept.level)
         assertEquals(false, kept.predawn)
+    }
+
+    /** End-to-end real SQLite + DailyBlendRecomputeRun + FogPatch for 200 m, 100 m, and 30 m KNUQ METARs. */
+    @Test
+    fun `recompute and FogPatch distinguish 200 m OVC002, 100 m VV001, and 30 m VV000 end to end`() = runBlocking {
+        val dao = DesktopWeatherDao(DesktopWeatherDatabase(path).apply { initialize() })
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day200 = LocalDate.of(2026, 12, 12)
+        val day100 = LocalDate.of(2026, 12, 13)
+        val day30 = LocalDate.of(2026, 12, 14)
+        val nowMs = LocalDate.of(2026, 12, 15).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+
+        fun obs(day: LocalDate, h: Int, m: Int, tempF: Float, raw: String) = DesktopObservationEntity(
+            stationId = "KNUQ",
+            stationName = "Moffett",
+            timestamp = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli(),
+            temperature = tempF,
+            condition = "Fog",
+            locationLat = lat,
+            locationLon = lon,
+            distanceKm = 3.8f,
+            stationType = StationType.OFFICIAL,
+            fetchedAt = nowMs,
+            api = "NWS",
+            isMetar = true,
+            rawMetar = raw,
+        )
+
+        dao.upsertObservations(
+            listOf(
+                obs(day200, 7, 35, 48f, "KNUQ 121535Z AUTO 00000KT 1/4SM FG OVC003 09/09 A3021 RMK AO2"),
+                obs(day200, 7, 55, 48f, "KNUQ 121555Z AUTO 36006KT M1/4SM FG OVC002 09/09 A3023 RMK AO2"),
+                obs(day200, 10, 55, 62f, "KNUQ 121855Z AUTO 00000KT 10SM CLR 17/10 A3023 RMK AO2"),
+
+                obs(day100, 7, 35, 48f, "KNUQ 131535Z AUTO 00000KT 1/4SM FG OVC002 09/09 A3021 RMK AO2"),
+                obs(day100, 7, 55, 48f, "KNUQ 131555Z AUTO 00000KT M1/4SM FG VV001 09/09 A3023 RMK AO2"),
+                obs(day100, 10, 55, 62f, "KNUQ 131855Z AUTO 00000KT 10SM CLR 17/10 A3023 RMK AO2"),
+
+                obs(day30, 7, 35, 48f, "KNUQ 141535Z AUTO 00000KT M1/4SM FG VV001 09/09 A3021 RMK AO2"),
+                obs(day30, 7, 55, 48f, "KNUQ 141555Z AUTO 00000KT M1/4SM FG VV000 09/09 A3023 RMK AO2"),
+                obs(day30, 10, 55, 62f, "KNUQ 141855Z AUTO 00000KT 10SM CLR 17/10 A3023 RMK AO2"),
+            ),
+        )
+
+        val host = DesktopDailyBlendRecomputeHost(
+            weatherDao = dao,
+            lat = lat,
+            lon = lon,
+            personalStationWeight = 0.35,
+            signatures = InMemoryReducedSignatureStore(),
+        )
+        DailyBlendRecomputeRun.range(host, day200, day30, nowMs, zone, force = true)
+
+        val byDate = dao.getExtremesInRange(
+            day200.toEpochDay() * 86_400_000L,
+            day30.toEpochDay() * 86_400_000L,
+            lat,
+            lon,
+        ).filter { it.source == "NWS" }.associateBy { it.date }
+
+        val fog200 = byDate.getValue(day200.toEpochDay() * 86_400_000L).observedFog!!
+        val fog100 = byDate.getValue(day100.toEpochDay() * 86_400_000L).observedFog!!
+        val fog30 = byDate.getValue(day30.toEpochDay() * 86_400_000L).observedFog!!
+        println("stored fogs: 200m=$fog200, 100m=$fog100, 30m=$fog30")
+
+        assertEquals(0.125f, fog200.visibilityMi!!, 0f)
+        assertEquals(ObservedMorningFog.VV001_VISIBILITY_MI, fog100.visibilityMi!!, 0f)
+        assertEquals(ObservedMorningFog.VV000_VISIBILITY_MI, fog30.visibilityMi!!, 0f)
+
+        val yAt: (Float) -> Float = { t -> (80f - t) * 20f }
+        fun plan(f: MorningFog) = FogPatch.plan(f, lowTempF = 48f, highTempF = 68f, yAt = yAt, centerX = 100f, columnWidth = 60f, inkRadius = 4.5f)
+        fun combinedAlpha(ovals: List<FogPatch.Oval>) =
+            1f - ovals.fold(1f) { clear, o -> clear * (1f - (o.argb ushr 24) / 255f) }
+
+        val o200 = plan(fog200)
+        val o100 = plan(fog100)
+        val o30 = plan(fog30)
+        assertEquals(0.65f, combinedAlpha(o200), 0.006f)
+        assertEquals(0.78f, combinedAlpha(o100), 0.006f)
+        assertEquals(0.90f, combinedAlpha(o30), 0.004f)
+        val w200 = o200.first().right - o200.first().left
+        val w100 = o100.first().right - o100.first().left
+        val w30 = o30.first().right - o30.first().left
+        assertTrue("width increases 200m < 100m < 30m: $w200 / $w100 / $w30", w200 < w100 && w100 < w30)
+        assertEquals(60f * FogPatch.WIDTH_FRACTION, w30, 0.01f)
     }
 }

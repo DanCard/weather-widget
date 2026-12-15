@@ -57,8 +57,10 @@ object DailyBlendRecomputeRun {
      * rows (plans/261116-isolated-fog-report-counts-only-while-active.md). `8` (2026-11-20): a source
      * whose actuals feed has no rain (Tomorrow.io, OpenWeatherMap) takes its rain from the gauges, so
      * its NULL past-day rain is rebuilt (plans/261120-rain-actuals-from-gauges-for-rainless-feeds.md).
+     * `9` (2026-12-15): `M1/4SM` with `VV001`/`VV000` refines observed fog visibility into the 100 m /
+     * 30 m pea-soup tiers (plans/261215-tiered-dense-fog-indicators.md).
      */
-    const val WRITE_RULES_VERSION = 8
+    const val WRITE_RULES_VERSION = 9
 
     private const val DAY_MS = 86_400_000L
 

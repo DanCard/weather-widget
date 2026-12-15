@@ -113,4 +113,25 @@ class MetarDecoderTest {
         assertEquals(com.weatherwidget.shared.util.PrecipTrace.MM, rmk.precip24HourMm!!, 0f)
         assertNull("no P group at all is not a trace", MetarDecoder.decode("KNUQ 211955Z AUTO 35007KT 9SM SCT019 18/13 A2985 RMK AO2")!!.remarks!!.hourlyPrecipMm)
     }
+
+    @Test
+    fun `visibilityBelowFloor flags M-prefixed automated floor reports only`() {
+        val mQuarter = MetarDecoder.decode("KNUQ 151555Z AUTO 36006KT M1/4SM FG OVC002 09/09 A3023 RMK AO2")!!
+        assertEquals(0.125f, mQuarter.visibilityStatuteMiles!!, 0f)
+        assertTrue(mQuarter.visibilityBelowFloor)
+
+        val exactCases = listOf(
+            "KNUQ 151535Z AUTO 00000KT 1/4SM FG OVC003 10/09 A3021 RMK AO2" to 0.25f,
+            "KPAO 151530Z 00000KT 1/8SM OVC001 09/09 A3022" to 0.125f,
+            "KPAO 111447Z 00000KT 1/16SM VV001 12/12 A3019" to 0.0625f,
+            "KPAO 111447Z 00000KT 0SM FG VV000 12/12 A3019" to 0f,
+            "KNUQ 151555Z AUTO 00000KT P6SM CLR 15/08 A3020 RMK AO2" to 6f,
+            "KNUQ 151555Z AUTO 00000KT 10SM CLR 15/08 A3020 RMK AO2" to 10f,
+        )
+        exactCases.forEach { (raw, expected) ->
+            val decoded = MetarDecoder.decode(raw)!!
+            assertEquals(raw, expected, decoded.visibilityStatuteMiles!!, 0.0001f)
+            assertFalse(raw, decoded.visibilityBelowFloor)
+        }
+    }
 }

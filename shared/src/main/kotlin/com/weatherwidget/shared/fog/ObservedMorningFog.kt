@@ -50,6 +50,17 @@ object ObservedMorningFog {
     /** How long an unconfirmed foggy report stays active as its station's latest (user: 45 minutes). */
     const val ACTIVE_MS = 45 * 60_000L
 
+    /** Automated ASOS visibility floor (`M1/4SM`, decoded as ⅛ SM ≈ 200 m). */
+    private const val AUTO_FLOOR_VISIBILITY_MI = 0.125f
+
+    /** Vertical visibility thresholds (m) for refining an `M1/4SM` report: `VV000` (0 ft) and `VV001` (100 ft). */
+    private const val VV000_MAX_METERS = 15.0
+    private const val VV001_MAX_METERS = 35.0
+
+    /** Effective visibility when an automated station hits `M1/4SM` with `VV001` (100 m) or `VV000` (30 m). */
+    const val VV001_VISIBILITY_MI = FogOpacity.FOG_100M_MI
+    const val VV000_VISIBILITY_MI = FogOpacity.PEASOUP_30M_MI
+
     /**
      * [date]'s fog from [readings]: null when no reading in the window can speak to fog (none at all,
      * or only personal stations with neither a condition nor a raw report), [MorningFog.NONE] when the
@@ -140,7 +151,7 @@ object ObservedMorningFog {
 
     /** Both station rules on a decoded report. */
     fun metarFog(report: MetarDecoder.MetarReport): Pair<Int, Float?>? {
-        val visibility = report.visibilityStatuteMiles
+        val visibility = effectiveVisibility(report)
         val flagged = report.presentWeather.filterNot { it.startsWith("VC") }
         val fogFlag = flagged.firstOrNull { "FG" in it }
         val mistFlag = flagged.any { "BR" in it }
@@ -165,6 +176,24 @@ object ObservedMorningFog {
             return FogLevel.fromVisibility(visibility) to visibility
         }
         return if (saturatedWithCondensation(report)) FogLevel.HINT to visibility else null
+    }
+
+    /**
+     * Automated stations (ASOS/AWOS, e.g. KNUQ `AUTO`) bottom out at `M1/4SM` (0.125 mi ≈ 200 m) and
+     * cannot report `1/16SM` or `0SM`. When a report sits on that `M`-prefixed floor and the ceilometer
+     * reports an obscured sky (`VV001` = 100 ft, `VV000` = 0 ft), refine the visibility into the 100 m
+     * or 30 m pea-soup tier; `OVC002` / `OVC001` / `VV002+` stay at 200 m.
+     * plans/261215-tiered-dense-fog-indicators.md
+     */
+    internal fun effectiveVisibility(report: MetarDecoder.MetarReport): Float? {
+        val raw = report.visibilityStatuteMiles ?: return null
+        if (!report.visibilityBelowFloor || raw > AUTO_FLOOR_VISIBILITY_MI) return raw
+        val vvMeters = report.skyLayers.firstOrNull { it.amount == "VV" }?.baseMeters ?: return raw
+        return when {
+            vvMeters < VV000_MAX_METERS -> VV000_VISIBILITY_MI
+            vvMeters <= VV001_MAX_METERS -> VV001_VISIBILITY_MI
+            else -> raw
+        }
     }
 
     private val PRECIP_CODES = listOf("RA", "SN", "DZ", "PL", "GR", "GS", "SG", "IC", "UP")

@@ -40,6 +40,8 @@ object MetarDecoder {
         val remarks: MetarRemarks?,
         /** Prevailing visibility; `M1/4SM` reads 0.125 (below a quarter), `P6SM` 6. Null when absent. */
         val visibilityStatuteMiles: Float? = null,
+        /** True when prevailing visibility carried the `M` ("less than") prefix (e.g. `M1/4SM` at an AUTO floor). */
+        val visibilityBelowFloor: Boolean = false,
         /** Present-weather groups as written (`BR`, `FG`, `-RA`, `MIFG`, `VCFG`). */
         val presentWeather: List<String> = emptyList(),
         /** Sustained wind; calm (`00000KT`) is 0. Null when the group is absent or missing (`/////KT`). */
@@ -144,6 +146,8 @@ object MetarDecoder {
             if (m.groupValues[4] == "MPS") (speed * 1.94384f).toInt() else speed
         }
 
+        val parsedVisibility = parseVisibilityGroup(bodyTokens)
+
         return MetarReport(
             rawReport = clean,
             reportType = reportType,
@@ -155,7 +159,8 @@ object MetarDecoder {
             altimeterHpa = altHpa,
             skyLayers = skyLayers,
             remarks = remarks,
-            visibilityStatuteMiles = parseVisibility(bodyTokens),
+            visibilityStatuteMiles = parsedVisibility?.first,
+            visibilityBelowFloor = parsedVisibility?.second == true,
             presentWeather = bodyTokens.filter { PRESENT_WEATHER_REGEX.matches(it) },
             windSpeedKt = windSpeedKt,
         )
@@ -166,18 +171,22 @@ object MetarDecoder {
      * an eighth), `P6SM`, or the two-token `1 1/2SM`. Only the first group counts (a directional
      * `VIS NW 3/4` lives in the remarks, which [decode] has already cut off).
      */
-    internal fun parseVisibility(tokens: List<String>): Float? {
+    internal fun parseVisibility(tokens: List<String>): Float? = parseVisibilityGroup(tokens)?.first
+
+    /** Returns `(miles, belowFloor)` where `belowFloor` is true for an `M`-prefixed visibility group. */
+    private fun parseVisibilityGroup(tokens: List<String>): Pair<Float, Boolean>? {
         tokens.forEachIndexed { i, token ->
             VIS_WHOLE_REGEX.matchEntire(token)?.let { m ->
-                return m.groupValues[2].toFloat()
+                return m.groupValues[2].toFloat() to (m.groupValues[1] == "M")
             }
             VIS_FRACTION_REGEX.matchEntire(token)?.let { m ->
                 val denominator = m.groupValues[3].toFloat()
                 if (denominator == 0f) return null
+                val belowFloor = m.groupValues[1] == "M"
                 var miles = m.groupValues[2].toFloat() / denominator
-                if (m.groupValues[1] == "M") miles /= 2f
+                if (belowFloor) miles /= 2f
                 val whole = tokens.getOrNull(i - 1)?.takeIf { WHOLE_NUMBER_REGEX.matches(it) }?.toFloat() ?: 0f
-                return whole + miles
+                return (whole + miles) to belowFloor
             }
         }
         return null

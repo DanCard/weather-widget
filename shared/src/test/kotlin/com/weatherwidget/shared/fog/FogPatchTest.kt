@@ -22,23 +22,26 @@ class FogPatchTest {
     private val noAhead: () -> MorningFog? = { error("ahead read") }
 
     @Test
-    fun `fog proper is strong, mist a faint band, and a hint draws nothing`() {
+    fun `fog proper scales across 200 m, 100 m and 30 m pea-soup, mist stays faint, hint draws nothing`() {
         fun alpha(v: Float, level: Int = FogLevel.FOG) = FogOpacity.alpha(MorningFog(level, 55f, v))
-        // Fog proper (≤ 1 SM): 50 % at 1 SM on a log scale to 90 % at ⅛ SM.
-        assertEquals(0.50f, alpha(1f), 0.002f)
-        assertEquals(0.633f, alpha(0.5f), 0.002f)
-        assertEquals(0.767f, alpha(0.25f), 0.002f)
-        assertEquals(0.90f, alpha(0.125f), 0.001f)
-        assertEquals(0.90f, alpha(0f), 0.001f)
-        // Mist above 1 SM: 4 % at 6 SM to 10 % at 1 SM. KNUQ 2026-11-17 BR at 2 SM drew 36 % before.
+        // Fog proper (≤ 1 SM): 24 % at 1 SM -> 65 % at 200 m (⅛ SM) -> 78 % at 100 m -> 90 % at ≤ 30 m pea-soup.
+        assertEquals(0.24f, alpha(1f), 0.002f)
+        assertEquals(0.377f, alpha(0.5f), 0.002f)
+        assertEquals(0.513f, alpha(0.25f), 0.002f)
+        assertEquals(0.65f, alpha(0.125f, FogLevel.DENSE), 0.002f)
+        assertEquals(0.78f, alpha(FogOpacity.FOG_100M_MI, FogLevel.DENSE), 0.002f)
+        assertEquals(0.90f, alpha(FogOpacity.PEASOUP_30M_MI, FogLevel.DENSE), 0.001f)
+        assertEquals(0.90f, alpha(0f, FogLevel.DENSE), 0.001f)
+        // Mist above 1 SM: 4 % at 6 SM to 10 % at 1 SM (unchanged).
         assertEquals(0.04f, alpha(6f, FogLevel.LIGHT), 0.001f)
         assertEquals(0.04f, alpha(10f, FogLevel.LIGHT), 0.001f)
         assertEquals(0.063f, alpha(3f, FogLevel.LIGHT), 0.002f)
         assertEquals(0.081f, alpha(1.75f, FogLevel.LIGHT), 0.002f)
         assertTrue(alpha(1.01f, FogLevel.LIGHT) <= FogOpacity.MIST_MAX_ALPHA)
-        // Words only: NWS "Patchy fog" (LIGHT, stand-in 3 SM) stays faint; "Fog" (stand-in ½ SM) does not.
+        // Words only: NWS "Patchy fog" (LIGHT, stand-in 3 SM) stays faint; "Fog" (½ SM) and "Dense Fog" (⅛ SM / 200 m) scale cleanly.
         assertEquals(0.063f, FogOpacity.alpha(MorningFog(FogLevel.LIGHT, 55f, null)), 0.002f)
-        assertEquals(0.633f, FogOpacity.alpha(MorningFog(FogLevel.FOG, 55f, null)), 0.002f)
+        assertEquals(0.377f, FogOpacity.alpha(MorningFog(FogLevel.FOG, 55f, null)), 0.002f)
+        assertEquals(0.65f, FogOpacity.alpha(MorningFog(FogLevel.DENSE, 55f, null)), 0.002f)
         // A saturation hint is not fog anyone saw.
         assertEquals(0f, FogOpacity.alpha(MorningFog(FogLevel.HINT, 55f, 7f)), 0f)
         assertEquals(0f, FogOpacity.alpha(MorningFog.NONE), 0f)
@@ -46,21 +49,61 @@ class FogPatchTest {
     }
 
     @Test
+    fun `200 m, 100 m and 30 m pea-soup indicators step up monotonically and reserve full visual for 30 m`() {
+        val fog200 = MorningFog(FogLevel.DENSE, topTempF = 64f, visibilityMi = FogOpacity.FOG_200M_MI)
+        val fog100 = MorningFog(FogLevel.DENSE, topTempF = 64f, visibilityMi = FogOpacity.FOG_100M_MI)
+        val fog30 = MorningFog(FogLevel.DENSE, topTempF = 64f, visibilityMi = FogOpacity.PEASOUP_30M_MI)
+
+        val s200 = FogPatch.style(fog200)
+        val s100 = FogPatch.style(fog100)
+        val s30 = FogPatch.style(fog30)
+        assertEquals(FogPatch.FOG_200M_WIDTH_FRACTION, s200.widthFraction, 0.001f)
+        assertEquals(FogPatch.FOG_100M_WIDTH_FRACTION, s100.widthFraction, 0.001f)
+        assertEquals(FogPatch.WIDTH_FRACTION, s30.widthFraction, 0.001f)
+        assertEquals(FogPatch.ALPHA_WEIGHT_POWER, s200.alphaWeightPower, 0.001)
+        assertEquals(FogPatch.ALPHA_WEIGHT_POWER, s100.alphaWeightPower, 0.001)
+        assertEquals(FogPatch.ALPHA_WEIGHT_POWER, s30.alphaWeightPower, 0.001)
+
+        fun plan(f: MorningFog) = FogPatch.plan(f, lowTempF = 52.8f, highTempF = 70.9f, yAt = yAt, centerX = 100f, columnWidth = 60f, inkRadius = 4.5f)
+        fun combinedAlpha(ovals: List<FogPatch.Oval>) =
+            1f - ovals.fold(1f) { clear, o -> clear * (1f - (o.argb ushr 24) / 255f) }
+
+        val o200 = plan(fog200)
+        val o100 = plan(fog100)
+        val o30 = plan(fog30)
+        val w200 = o200.first().right - o200.first().left
+        val w100 = o100.first().right - o100.first().left
+        val w30 = o30.first().right - o30.first().left
+        println("200m: w=$w200 a=${combinedAlpha(o200)}; 100m: w=$w100 a=${combinedAlpha(o100)}; 30m: w=$w30 a=${combinedAlpha(o30)}")
+
+        assertTrue("width increases 200m < 100m < 30m: $w200 / $w100 / $w30", w200 < w100 && w100 < w30)
+        assertEquals(60f * FogPatch.WIDTH_FRACTION, w30, 0.01f)
+        assertEquals(0.65f, combinedAlpha(o200), 0.006f)
+        assertEquals(0.78f, combinedAlpha(o100), 0.006f)
+        assertEquals(0.90f, combinedAlpha(o30), 0.004f)
+        // Below 30 m clamps cleanly to the 30 m pea-soup ceiling.
+        assertEquals(o30, plan(fog30.copy(visibilityMi = 0f)))
+    }
+
+    @Test
     fun `ellipse sits on the low, reaches the burn-off, wider than the bar`() {
         val ovals = FogPatch.plan(fog, lowTempF = 52.8f, highTempF = 70.9f, yAt = yAt, centerX = 100f, columnWidth = 60f, inkRadius = 4.5f)
         println("ovals=$ovals")
-        assertTrue(ovals.size in (FogPatch.LAYERS - 2)..FogPatch.LAYERS) // a layer rounding to 0 is skipped
+        assertTrue(ovals.size in (FogPatch.LAYERS - 3)..FogPatch.LAYERS) // faint outer layers rounding to 0 are skipped
         val outer = ovals.first()
-        // The outermost layers' weighted alpha can round to 0 and be skipped: allow two layers' inset.
+        val expectedBaseWidth = 60f * FogPatch.style(fog).widthFraction
+        // The outermost layers' weighted alpha can round to 0 and be skipped: allow up to three layers' inset.
         fun nearWidth(w: Float, expected: Float) =
-            assertTrue("width $w vs $expected", w <= expected + 0.01f && w >= expected * (1f - 4f * FogPatch.INSET_FRACTION))
-        // A short fog (top 4° above the low) gets the larger minimum patch, at least 130 % of the column.
-        assertTrue(outer.right - outer.left in 78f * (1f - 4f * FogPatch.INSET_FRACTION)..(78f * FogPatch.MIN_PATCH_SCALE))
-        // A tall fog is exactly 130 % of the column: it spills into the neighbours.
+            assertTrue("width $w vs $expected", w <= expected + 0.01f && w >= expected * (1f - 6f * FogPatch.INSET_FRACTION))
+        // A short fog (top 4° above the low) gets the minimum circle scaled from its base width.
+        assertTrue(outer.right - outer.left in expectedBaseWidth * (1f - 6f * FogPatch.INSET_FRACTION)..(expectedBaseWidth * FogPatch.MIN_PATCH_SCALE))
+        // A tall fog is its tier's width (~111 % of column at 0.75 SM; 130 % at 30 m pea-soup).
         val tall = FogPatch.plan(fog.copy(topTempF = 66f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
-        nearWidth(tall.right - tall.left, 78f)
+        nearWidth(tall.right - tall.left, expectedBaseWidth)
+        val peaSoupTall = FogPatch.plan(fog.copy(topTempF = 66f, visibilityMi = FogOpacity.PEASOUP_30M_MI), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
+        assertEquals(60f * FogPatch.WIDTH_FRACTION, peaSoupTall.right - peaSoupTall.left, 0.01f)
         assertTrue(outer.right - outer.left > 9f) // much wider than the 9 px bar
-        assertEquals(yAt(52.8f) + 4.5f, outer.bottom, (outer.bottom - outer.top) * FogPatch.BOTTOM_SHRINK * 2f / (FogPatch.LAYERS - 1))
+        assertEquals(yAt(52.8f) + 4.5f, outer.bottom, (outer.bottom - outer.top) * FogPatch.BOTTOM_SHRINK * 4f / (FogPatch.LAYERS - 1))
         // Reaches past y(56.9) by the tip allowance.
         assertTrue(outer.top < yAt(56.9f))
         // Nested: each inside the last.
@@ -69,12 +112,12 @@ class FogPatchTest {
         }
         // The layers compound to the target opacity at the centre.
         val combined = 1f - ovals.fold(1f) { clear, o -> clear * (1f - (o.argb ushr 24) / 255f) }
-        assertEquals(FogOpacity.alpha(fog), combined, 0.004f)
+        assertEquals(FogOpacity.alpha(fog), combined, 0.005f)
     }
 
     @Test
     fun `layers gather low in the ellipse, so the top fades`() {
-        val tall = FogPatch.plan(fog.copy(topTempF = 62f, visibilityMi = 0.125f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f)
+        val tall = FogPatch.plan(fog.copy(topTempF = 62f, visibilityMi = FogOpacity.PEASOUP_30M_MI), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f)
         val outer = tall.first()
         val inner = tall.last()
         val height = outer.bottom - outer.top
@@ -95,13 +138,13 @@ class FogPatchTest {
 
     @Test
     fun `short patch is a circle, long fog stops at the bar top, none draws nothing`() {
-        // Dense, so even the outermost layer's weighted alpha rounds above 0 and is drawn.
-        val dense = fog.copy(visibilityMi = 0.125f)
-        val atLow = FogPatch.plan(dense.copy(topTempF = 52.9f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
+        // Pea-soup (30 m), so full 1.30× width and even the outermost layer's weighted alpha rounds above 0.
+        val peaSoup = fog.copy(visibilityMi = FogOpacity.PEASOUP_30M_MI)
+        val atLow = FogPatch.plan(peaSoup.copy(topTempF = 52.9f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
         assertEquals(atLow.right - atLow.left, atLow.bottom - atLow.top, 0.01f)
         assertEquals(78f * FogPatch.MIN_PATCH_SCALE, atLow.right - atLow.left, 0.01f) // 1.25 × the ellipse width
 
-        val allDay = FogPatch.plan(dense.copy(topTempF = 90f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
+        val allDay = FogPatch.plan(peaSoup.copy(topTempF = 90f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
         assertEquals(yAt(70.9f) - 4.5f, allDay.top, 0.01f)
 
         assertTrue(FogPatch.plan(MorningFog.NONE, 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).isEmpty())
@@ -150,7 +193,7 @@ class FogPatchTest {
     @Test
     fun `pre-dawn fog is a third the height and half the width, still on the low`() {
         // User 2026-11-12: "predawn fog [should be] petite. Not very tall. Maybe a third height? Not very wide either."
-        val dense = fog.copy(visibilityMi = 0.125f) // dense so no outer layer rounds away
+        val dense = fog.copy(visibilityMi = FogOpacity.PEASOUP_30M_MI) // pea-soup so no outer layer rounds away
         for (top in listOf(52.9f, 56.9f, 66f)) {
             val day = FogPatch.plan(dense.copy(topTempF = top), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
             val dawn = FogPatch.plan(dense.copy(topTempF = top, predawn = true), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).first()
