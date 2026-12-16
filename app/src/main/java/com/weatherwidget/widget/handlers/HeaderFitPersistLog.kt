@@ -55,7 +55,7 @@ internal object HeaderFitPersistLog {
         latest.getOrPut(appWidgetId) { java.util.concurrent.ConcurrentHashMap() }[view] =
             Latest(fitLine, HeaderFit.shortLine(view, widthDp, fit))
         val line = "widget=$appWidgetId $fitLine"
-        if (!changes.changed("$appWidgetId/$view", fit)) {
+        if (!changes.changed("$appWidgetId/$view", fit, widthDp = kotlin.math.round(widthDp).toInt())) {
             Log.d(HeaderFit.LOG_TAG, line)
             return
         }

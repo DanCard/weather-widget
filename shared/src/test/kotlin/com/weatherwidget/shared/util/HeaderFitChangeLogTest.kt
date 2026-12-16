@@ -60,4 +60,14 @@ class HeaderFitChangeLogTest {
         assertTrue("another view starts fresh", log.changed("w12/hourly", shown))
         assertTrue("another widget starts fresh", log.changed("w13/daily", shown))
     }
+
+    @Test
+    fun widthChangesAreRecordedWhileSameWidthTicksStayQuiet() {
+        val log = HeaderFitChangeLog()
+        assertTrue("first render records", log.changed("w12/daily", shown, widthDp = 662))
+        assertFalse("same width and text-only change stays quiet", log.changed("w12/daily", shown.copy(showDate = true, buttonZone = 32f), widthDp = 662))
+        assertTrue("width change from rotate/fold must persist", log.changed("w12/daily", shown, widthDp = 337))
+        assertFalse("repeated rotated width stays quiet", log.changed("w12/daily", shown, widthDp = 337))
+        assertTrue("rotating back must persist", log.changed("w12/daily", shown, widthDp = 662))
+    }
 }

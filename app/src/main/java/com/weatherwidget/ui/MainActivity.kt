@@ -104,7 +104,12 @@ class MainActivity : AppCompatActivity() {
         }
 
         findViewById<Button>(R.id.open_settings_button).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(
+                SettingsActivity.createIntent(
+                    this,
+                    com.weatherwidget.shared.util.BugReportFormat.ORIGIN_MAIN,
+                ),
+            )
         }
 
         findViewById<Button>(R.id.open_months_view_button).setOnClickListener {

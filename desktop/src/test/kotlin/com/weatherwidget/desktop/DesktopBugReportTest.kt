@@ -51,6 +51,7 @@ class DesktopBugReportTest {
 
         val summary = entries.getValue("summary.txt").decodeToString()
         assertTrue("summary names the zip to attach", summary.contains(zip.absolutePath))
+        assertTrue("summary names desktop origin", summary.contains("Opened from: Desktop ("))
         assertTrue("summary lists recent taps", summary.contains("CLICK_DAILY date=2026-11-21 targetView=CLOUD_COVER"))
 
         val tsv = entries.getValue("logs.tsv").decodeToString().trimEnd('\n').lines()

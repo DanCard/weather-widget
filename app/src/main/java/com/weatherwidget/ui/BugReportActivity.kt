@@ -68,9 +68,15 @@ class BugReportActivity : AppCompatActivity() {
     private lateinit var diagnosticsPreviewText: TextView
     private lateinit var sendButton: Button
 
+    private var openedOrigin: String? = null
+    private var openedWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_bug_report)
+
+        openedOrigin = intent.getStringExtra(SettingsActivity.EXTRA_SETTINGS_ORIGIN)
+        openedWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
 
         setupViews()
         loadPreview()
@@ -151,6 +157,10 @@ class BugReportActivity : AppCompatActivity() {
             append("\n")
 
             append("--- ACTIVE WIDGETS ---\n")
+            val validOpenedWidgetId = openedWidgetId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            val openedView = validOpenedWidgetId?.let { widgetStateManager.getViewMode(it).name }
+            val openedSource = validOpenedWidgetId?.let { widgetStateManager.getCurrentDisplaySource(it).name }
+            append("${BugReportFormat.openedFromLine(openedOrigin, validOpenedWidgetId, openedView, openedSource)}\n")
             append("Count: ${widgetIds.size}\n")
             if (includeMetadataCheckbox.isChecked) {
                 for (id in widgetIds) {
@@ -158,7 +168,8 @@ class BugReportActivity : AppCompatActivity() {
                     val locStr = if (loc != null) "${String.format(Locale.US, "%.4f", loc.first)}, ${String.format(Locale.US, "%.4f", loc.second)}" else "Not Set"
                     val source = widgetStateManager.getCurrentDisplaySource(id).name
                     val view = widgetStateManager.getViewMode(id).name
-                    append("- Widget #$id: API=$source | View=$view | Coordinates=$locStr\n")
+                    val openedTag = if (id == validOpenedWidgetId) " [opened from]" else ""
+                    append("- Widget #$id$openedTag: API=$source | View=$view | Coordinates=$locStr\n")
                     BugReportDeviceDiagnostics.widgetSizeLine(this@BugReportActivity, appWidgetManager, id)
                         .lines().forEach { append("  $it\n") }
                     val headerFits = HeaderFitPersistLog.latestShortLines(id)
@@ -266,19 +277,15 @@ class BugReportActivity : AppCompatActivity() {
         lifecycleScope.launch(ioDispatcher) {
             val zone = ZoneId.systemDefault()
             val now = ZonedDateTime.now(zone)
-            val nowMs = now.toInstant().toEpochMilli()
             val appVersion = getAppVersionDetails()
             val metadataText = generatePreviewText()
-
-            val logs = if (includeLogs) loadReportLogs(nowMs) else emptyList()
-            val taps = BugReportLogs.tapLines(logs, zone)
-            val summary = summaryText(description, appVersion, taps, metadataText)
 
             val appWidgetManager = AppWidgetManager.getInstance(this@BugReportActivity)
             val widgetIds = appWidgetManager.getAppWidgetIds(
                 ComponentName(this@BugReportActivity, WeatherWidgetProvider::class.java),
             )
-            // View inflation for the images must happen on the main thread.
+            // View inflation for the images must happen on the main thread. Capture before loading
+            // logs so any HEADER_WRAP warnings detected here also land in this report's logs.tsv.
             val images = if (includeLogs) {
                 withContext(Dispatchers.Main) {
                     widgetIds.associateWith { WidgetImageCapture.capture(this@BugReportActivity, appWidgetManager, it) }
@@ -286,10 +293,45 @@ class BugReportActivity : AppCompatActivity() {
             } else {
                 emptyMap()
             }
+            val fontScale = resources.configuration.fontScale
+            val layoutWarnings = buildList {
+                images.forEach { (id, img) ->
+                    if (img.layoutIssues.isNotEmpty()) {
+                        val wrapMsg = BugReportFormat.headerWrapLog(
+                            surface = BugReportFormat.ORIGIN_WIDGET,
+                            widgetId = id,
+                            view = widgetStateManager.getViewMode(id).name,
+                            widthDp = img.widthDp,
+                            fontScale = fontScale,
+                            issues = img.layoutIssues,
+                        )
+                        appLogDao.log(BugReportFormat.TAG_HEADER_WRAP, wrapMsg, "WARN")
+                        add("Widget #$id: ${img.layoutNote}")
+                    }
+                }
+            }
+
+            val logs = if (includeLogs) loadReportLogs(System.currentTimeMillis()) else emptyList()
+            val taps = BugReportLogs.tapLines(logs, zone)
+            val summary = buildString {
+                append(summaryText(description, appVersion, taps, metadataText))
+                if (layoutWarnings.isNotEmpty()) {
+                    append("\n--- HEADER LAYOUT WARNINGS ---\n")
+                    layoutWarnings.forEach { append("$it\n") }
+                }
+            }
             val headerDetail = buildString {
                 widgetIds.forEach { id ->
                     HeaderFitPersistLog.latestLines(id).values.forEach { append("widget=$id $it\n") }
-                    images[id]?.let { append("widget=$id ${it.note}\n") }
+                    images[id]?.let { img ->
+                        append("widget=$id ${img.note}\n")
+                        if (img.png != null) {
+                            append("widget=$id ${img.layoutNote}\n")
+                        }
+                    }
+                }
+                FullscreenWidgetActivity.latestHeaderDiagnostic?.let { diag ->
+                    append("$diag\n")
                 }
             }
 

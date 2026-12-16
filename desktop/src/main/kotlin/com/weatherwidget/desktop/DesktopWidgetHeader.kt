@@ -33,6 +33,7 @@ import com.weatherwidget.shared.util.HeaderContent
 import com.weatherwidget.shared.observations.RadarNowSample
 import com.weatherwidget.shared.observations.RadarNowSampler
 import com.weatherwidget.shared.observations.RainNow
+import com.weatherwidget.shared.util.BugReportFormat
 import com.weatherwidget.shared.util.GraphSelector
 import com.weatherwidget.shared.util.HeaderButton
 import com.weatherwidget.shared.util.HeaderButtons
@@ -348,6 +349,16 @@ internal fun WidgetHeader(
                                 Text(
                                     text = tempDisplayText,
                                     style = tempStyle,
+                                    onTextLayout = { res ->
+                                        HeaderWrapLog.check(
+                                            view = config.viewMode.name,
+                                            widthDp = measured.width.toInt(),
+                                            field = "current_temp",
+                                            text = tempDisplayText,
+                                            lineCount = res.lineCount,
+                                            overflow = res.hasVisualOverflow,
+                                        )
+                                    },
                                     modifier = Modifier.layout { measurable, constraints ->
                                         val placeable = measurable.measure(constraints)
                                         val tightH = (placeable.height - trimTop - trimBottom).coerceAtLeast(1)
@@ -363,6 +374,16 @@ internal fun WidgetHeader(
                                     text = deltaText,
                                     style = deltaStyle,
                                     color = Color(0xFFFF6B35),
+                                    onTextLayout = { res ->
+                                        HeaderWrapLog.check(
+                                            view = config.viewMode.name,
+                                            widthDp = measured.width.toInt(),
+                                            field = "current_temp_delta",
+                                            text = deltaText,
+                                            lineCount = res.lineCount,
+                                            overflow = res.hasVisualOverflow,
+                                        )
+                                    },
                                     modifier = Modifier.align(Alignment.CenterVertically).offset(y = 2.dp)
                                 )
                                 if (fit.showCaption) {
@@ -376,6 +397,16 @@ internal fun WidgetHeader(
                                         color = Color(0xFFFF6B35).copy(alpha = 0.7f),
                                         maxLines = 1,
                                         softWrap = false,
+                                        onTextLayout = { res ->
+                                            HeaderWrapLog.check(
+                                                view = config.viewMode.name,
+                                                widthDp = measured.width.toInt(),
+                                                field = "current_temp_delta_label",
+                                                text = DELTA_CAPTION,
+                                                lineCount = res.lineCount,
+                                                overflow = res.hasVisualOverflow,
+                                            )
+                                        },
                                         modifier = Modifier.align(Alignment.CenterVertically).offset(y = 2.dp)
                                     )
                                 }
@@ -559,6 +590,34 @@ private object HeaderFitLog {
     fun changed(view: String, scale: Float, plan: HeaderFit.Plan, measured: HeaderFit.Measured) {
         if (!changes.changed(view, plan)) return
         Log.i(HeaderFit.LOG_TAG, HeaderFit.logLine(view, measured.width, scale, plan, measured))
+    }
+}
+
+/** Logs [BugReportFormat.TAG_HEADER_WRAP] once per distinct wrap/overflow on desktop header text. */
+private object HeaderWrapLog {
+    private val lastByKey = HashMap<String, String>()
+
+    @Synchronized
+    fun check(view: String, widthDp: Int, field: String, text: String, lineCount: Int, overflow: Boolean) {
+        if (lineCount <= 1 && !overflow) return
+        val issue = if (lineCount > 1) {
+            "wrap($field=${lineCount}L:\"${text.take(24)}\")"
+        } else {
+            "overflow($field:\"${text.take(24)}\")"
+        }
+        val key = "$view/$field"
+        val sig = "$widthDp/$issue"
+        if (lastByKey[key] == sig) return
+        lastByKey[key] = sig
+        Log.w(
+            BugReportFormat.TAG_HEADER_WRAP,
+            BugReportFormat.headerWrapLog(
+                surface = BugReportFormat.ORIGIN_DESKTOP,
+                view = view,
+                widthDp = widthDp,
+                issues = listOf(issue),
+            ),
+        )
     }
 }
 

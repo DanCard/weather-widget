@@ -320,6 +320,23 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
         bindViews()
         restoreOrInitState(savedInstanceState)
+        if (savedInstanceState == null) {
+            val widgetIdOrNull = appWidgetId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            val openMsg = com.weatherwidget.shared.util.BugReportFormat.fullscreenOpenLog(
+                widgetId = widgetIdOrNull,
+                view = if (state.monthsView) "MONTHS" else state.viewMode.name,
+                source = displaySource.name,
+            )
+            lifecycleScope.launch(Dispatchers.IO) {
+                try {
+                    appLogDao.log(com.weatherwidget.shared.util.BugReportFormat.TAG_FULLSCREEN_OPEN, openMsg, "INFO")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e(TAG, "Could not persist FULLSCREEN_OPEN breadcrumb", e)
+                }
+            }
+        }
         applyHeaderButtonSpacing()
         setupListeners()
         onBackPressedDispatcher.addCallback(
@@ -630,11 +647,23 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         }
         btnSettings.setOnClickListener {
             dismissOverlay()
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(
+                SettingsActivity.createIntent(
+                    this,
+                    com.weatherwidget.shared.util.BugReportFormat.ORIGIN_FULLSCREEN,
+                    appWidgetId,
+                ),
+            )
         }
         btnClose.setOnClickListener { finish() }
         configureButton.setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(
+                SettingsActivity.createIntent(
+                    this,
+                    com.weatherwidget.shared.util.BugReportFormat.ORIGIN_FULLSCREEN,
+                    appWidgetId,
+                ),
+            )
         }
         navLeft.setOnClickListener {
             dismissOverlay()
@@ -1163,6 +1192,80 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             "headerSpacing widthDp=${"%.0f".format(headerWidthDp)} buttons=$visibleIconCount " +
                 "zoneDp=${"%.1f".format(spec.buttonZoneWidthDp)} pillMarginDp=${"%.1f".format(spec.pillHorizontalMarginDp)}",
         )
+        scheduleHeaderLayoutInspection()
+    }
+
+    private var lastHeaderWrapSignature: String? = null
+
+    private fun scheduleHeaderLayoutInspection() {
+        fullscreenHeaderView.post {
+            if (isDestroyed || isFinishing) return@post
+            inspectFullscreenHeaderLayout()
+        }
+    }
+
+    internal fun inspectFullscreenHeaderLayout(): List<String> {
+        val density = resources.displayMetrics.density.coerceAtLeast(0.5f)
+        val widthDp = (fullscreenHeaderView.width / density).roundToInt()
+        val heightDp = (fullscreenHeaderView.height / density).roundToInt()
+        val fontScale = resources.configuration.fontScale
+        val issues = mutableListOf<String>()
+        val headerViews: List<Pair<TextView, String>> = listOf(
+            currentTempView to "current_temp",
+            tempDeltaView to "temp_delta",
+            tempDeltaLabelView to "temp_delta_label",
+            precipProbView to "precip_prob",
+            fogLiftView to "fog_lift",
+            headerDateView to "header_date",
+            sourcePillView to "source_pill",
+            btnGraphSelector to "graph_selector",
+        )
+        for ((tv, name) in headerViews) {
+            if (tv.visibility != View.VISIBLE) continue
+            val text = tv.text?.toString().orEmpty()
+            if (text.isBlank()) continue
+            val lines = tv.lineCount
+            if (lines > 1) {
+                issues.add("wrap($name=${lines}L:\"${text.take(24)}\")")
+            } else if (lines == 1 && (tv.layout?.getEllipsisCount(0) ?: 0) > 0) {
+                issues.add("ellipsized($name:\"${text.take(24)}\")")
+            }
+        }
+        if (heightDp > 64) {
+            issues.add("tallHeader(${heightDp}dp)")
+        }
+        val viewName = if (state.monthsView) "MONTHS" else state.viewMode.name
+        val widgetIdOrNull = appWidgetId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+        latestHeaderDiagnostic = "fullscreen widget=${widgetIdOrNull ?: "none"} view=$viewName " +
+            "size=${widthDp}x${heightDp}dp fontScale=${"%.2f".format(java.util.Locale.US, fontScale)} " +
+            if (issues.isEmpty()) "layout=OK" else "issues=[${issues.joinToString("; ")}]"
+
+        if (issues.isNotEmpty()) {
+            val sig = "$widgetIdOrNull/$viewName/$widthDp/${issues.joinToString(";")}"
+            if (sig != lastHeaderWrapSignature) {
+                lastHeaderWrapSignature = sig
+                val msg = com.weatherwidget.shared.util.BugReportFormat.headerWrapLog(
+                    surface = com.weatherwidget.shared.util.BugReportFormat.ORIGIN_FULLSCREEN,
+                    widgetId = widgetIdOrNull,
+                    view = viewName,
+                    widthDp = widthDp,
+                    fontScale = fontScale,
+                    issues = issues,
+                )
+                if (::appLogDao.isInitialized) {
+                    lifecycleScope.launch(Dispatchers.IO) {
+                        try {
+                            appLogDao.log(com.weatherwidget.shared.util.BugReportFormat.TAG_HEADER_WRAP, msg, "WARN")
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            Log.e(TAG, "Could not persist HEADER_WRAP warning: $msg", e)
+                        }
+                    }
+                }
+            }
+        }
+        return issues
     }
 
     private fun measureLeftClusterWidthPx(): Float {
@@ -2515,6 +2618,11 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
 
     companion object {
         private const val TAG = "FullscreenWidgetActivity"
+
+        /** Latest laid-out fullscreen header line in this process, included in bug report HEADER DETAIL. */
+        @Volatile
+        internal var latestHeaderDiagnostic: String? = null
+
         private const val MAX_FULLSCREEN_DAILY_COLUMNS = 9
         private const val HOURLY_PINCH_SENSITIVITY = 0.28f
         private const val PINCH_STEP_THRESHOLD = 1.25f

@@ -18,6 +18,7 @@ import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.test.UnconfinedTestDispatcher
 import org.junit.After
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -323,6 +324,7 @@ class BugReportActivityRobolectricTest {
                 }
             }
             assertTrue("summary.txt carries header detail", entries.getValue("summary.txt").decodeToString().contains("--- HEADER DETAIL ---"))
+            assertTrue("summary.txt carries layout inspection note", entries.getValue("summary.txt").decodeToString().contains("widget=$widgetId layout:"))
         }
     }
 
@@ -361,5 +363,109 @@ class BugReportActivityRobolectricTest {
                 previewText.contains("  header: daily 140dp buttons=HIDDEN"),
             )
         }
+    }
+
+    @Test
+    fun `diagnostics preview names the originating widget and marks it opened from`() {
+        val appWidgetManager = android.appwidget.AppWidgetManager.getInstance(context)
+        val provider = android.content.ComponentName(context, com.weatherwidget.widget.WeatherWidgetProvider::class.java)
+        val widgetA = 101
+        val widgetB = 202
+        shadowOf(appWidgetManager).bindAppWidgetId(widgetA, provider)
+        shadowOf(appWidgetManager).bindAppWidgetId(widgetB, provider)
+
+        val intent = Intent(context, BugReportActivity::class.java).apply {
+            putExtra(SettingsActivity.EXTRA_SETTINGS_ORIGIN, com.weatherwidget.shared.util.BugReportFormat.ORIGIN_WIDGET)
+            putExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, widgetB)
+        }
+        ActivityScenario.launch<BugReportActivity>(intent).onActivity { activity ->
+            activity.ioDispatcher = testDispatcher
+            activity.loadPreview()
+            shadowOf(context.mainLooper).idle()
+
+            val previewText = activity.findViewById<TextView>(R.id.bug_report_diagnostics_preview_text).text.toString()
+            println("BugReportActivityRobolectricTest origin preview:\n$previewText")
+            assertTrue("Should show Opened from line for widgetB", previewText.contains("Opened from: Widget #$widgetB ("))
+            assertTrue("Should annotate widgetB with [opened from]", previewText.contains("- Widget #$widgetB [opened from]:"))
+            assertFalse("Should not annotate widgetA with [opened from]", previewText.contains("- Widget #$widgetA [opened from]:"))
+        }
+    }
+
+    @Test
+    fun `setupSettingsShortcut carries widget origin and widgetId into SettingsActivity intent`() {
+        val widgetId = 392
+        val captured = mutableListOf<android.app.PendingIntent>()
+        val views = object : android.widget.RemoteViews(context.packageName, R.layout.widget_weather) {
+            override fun setOnClickPendingIntent(viewId: Int, pendingIntent: android.app.PendingIntent?) {
+                if (viewId == R.id.settings_touch_zone && pendingIntent != null) captured += pendingIntent
+            }
+        }
+        com.weatherwidget.widget.handlers.setupSettingsShortcut(context, views, widgetId)
+        assertEquals(1, captured.size)
+        val savedIntent = shadowOf(captured.single()).savedIntent
+        println("BugReportActivityRobolectricTest settings shortcut intent extras: ${savedIntent.extras}")
+        assertEquals(
+            com.weatherwidget.shared.util.BugReportFormat.ORIGIN_WIDGET,
+            savedIntent.getStringExtra(SettingsActivity.EXTRA_SETTINGS_ORIGIN),
+        )
+        assertEquals(
+            widgetId,
+            savedIntent.getIntExtra(android.appwidget.AppWidgetManager.EXTRA_APPWIDGET_ID, android.appwidget.AppWidgetManager.INVALID_APPWIDGET_ID),
+        )
+    }
+
+    @Test
+    fun `inspectHeaderLayout detects wrapped header text and cluster overlap`() {
+        val root = android.view.LayoutInflater.from(context).inflate(R.layout.widget_weather, null)
+        // Force a tiny 60px width so a multi-word header caption wraps onto >1 line and clusters overlap.
+        root.findViewById<android.view.View>(R.id.current_weather_container).visibility = android.view.View.VISIBLE
+        root.findViewById<android.view.View>(R.id.top_right_header_container).visibility = android.view.View.VISIBLE
+        val deltaLabel = root.findViewById<TextView>(R.id.current_temp_delta_label)
+        deltaLabel.visibility = android.view.View.VISIBLE
+        deltaLabel.text = "from yesterday long label"
+        val apiSource = root.findViewById<TextView>(R.id.api_source)
+        apiSource.visibility = android.view.View.VISIBLE
+        apiSource.text = "OPEN_METEO"
+
+        root.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(60, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(200, android.view.View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 60, 200)
+
+        val issues = WidgetImageCapture.inspectHeaderLayout(root)
+        println("BugReportActivityRobolectricTest inspectHeaderLayout(60px): $issues")
+        assertTrue("Expected overlap or wrap issue at 60px width: $issues", issues.isNotEmpty())
+        assertTrue(
+            "Expected left>right overlap at 60px width: $issues",
+            issues.any { it.startsWith("overlap(left>right=") },
+        )
+
+        // Explicit 2-line text in a header TextView must be flagged as wrap(...).
+        deltaLabel.text = "from\nyest"
+        apiSource.text = "NWS"
+        root.findViewById<android.view.View>(R.id.hourly_center_header_container).visibility = android.view.View.GONE
+        root.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1200, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 1200, 400)
+        val wrapIssues = WidgetImageCapture.inspectHeaderLayout(root)
+        println("BugReportActivityRobolectricTest inspectHeaderLayout(2-line): $wrapIssues")
+        assertTrue(
+            "Expected wrap issue for 2-line header TextView: $wrapIssues",
+            wrapIssues.any { it.startsWith("wrap(current_temp_delta_label=2L:") },
+        )
+
+        // At generous width with short single-line text, no issues should be reported.
+        deltaLabel.text = "from yest"
+        root.measure(
+            android.view.View.MeasureSpec.makeMeasureSpec(1200, android.view.View.MeasureSpec.EXACTLY),
+            android.view.View.MeasureSpec.makeMeasureSpec(400, android.view.View.MeasureSpec.EXACTLY),
+        )
+        root.layout(0, 0, 1200, 400)
+        val cleanIssues = WidgetImageCapture.inspectHeaderLayout(root)
+        println("BugReportActivityRobolectricTest inspectHeaderLayout(1200px): $cleanIssues")
+        assertTrue("Expected no layout issues at 1200px width, got: $cleanIssues", cleanIssues.isEmpty())
     }
 }

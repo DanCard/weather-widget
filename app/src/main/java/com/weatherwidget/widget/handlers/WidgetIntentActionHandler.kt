@@ -509,13 +509,22 @@ internal object WidgetIntentActionHandler {
         val startMs = SystemClock.elapsedRealtime()
         val database = WeatherDatabase.getDatabase(context)
         val viewMode = WidgetStateManager(context).getViewMode(appWidgetId)
+        val appWidgetManager = AppWidgetManager.getInstance(context)
+        val dims = WidgetSizeCalculator.getWidgetSize(context, appWidgetManager, appWidgetId)
+        val orient = when (context.resources.configuration.orientation) {
+            android.content.res.Configuration.ORIENTATION_PORTRAIT -> "portrait"
+            android.content.res.Configuration.ORIENTATION_LANDSCAPE -> "landscape"
+            else -> "undefined"
+        }
         database.appLogDao().log(
             "WIDGET_LIFECYCLE",
-            "phase=handleResize_entry widget=$appWidgetId thread=${Thread.currentThread().name}",
+            "phase=handleResize_entry widget=$appWidgetId view=${viewMode.name} " +
+                "size=${dims.widthDp}x${dims.heightDp}dp cols=${dims.cols} rows=${dims.rows} " +
+                "orient=$orient thread=${Thread.currentThread().name}",
         )
         ResizeDiagnosticsLogger.log(
             context,
-            AppWidgetManager.getInstance(context),
+            appWidgetManager,
             appWidgetId,
             viewMode.name,
             database.appLogDao(),

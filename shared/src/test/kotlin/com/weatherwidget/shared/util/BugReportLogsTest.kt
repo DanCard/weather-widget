@@ -131,4 +131,55 @@ class BugReportLogsTest {
         println("BugReportLogsTest recent-only taps: $lines")
         assertEquals(listOf("20:40:00 CLICK_DAILY date=2026-11-21"), lines)
     }
+
+    @Test
+    fun settingsAndFullscreenOpenAppearInRecentTapsAndHeaderWrapIsKeyEvent() {
+        val rows = listOf(
+            row(30.0, BugReportFormat.TAG_HEADER_WRAP, "INFO", "surface=widget widget=383 issues=wrap(api_source=2L)"),
+            row(0.2, BugReportFormat.TAG_FULLSCREEN_OPEN, "INFO", BugReportFormat.fullscreenOpenLog(392, "DAILY", "NWS")),
+            row(0.1, BugReportFormat.TAG_SETTINGS_OPEN, "INFO", BugReportFormat.settingsOpenLog(BugReportFormat.ORIGIN_WIDGET, 392, "DAILY", "NWS")),
+        )
+        val selected = BugReportLogs.select(rows, now)
+        println("BugReportLogsTest origin/wrap selected: ${selected.map { "${it.part.label}:${it.row.tag}:${it.row.message}" }}")
+        assertEquals("30h HEADER_WRAP must be retained as key event", 3, selected.size)
+        assertEquals(BugReportLogs.Part.KEY, selected.first().part)
+        assertEquals(BugReportFormat.TAG_HEADER_WRAP, selected.first().row.tag)
+
+        val taps = BugReportLogs.tapLines(selected, zone)
+        println("BugReportLogsTest origin taps: $taps")
+        assertEquals(2, taps.size)
+        assertTrue(taps[0].contains("FULLSCREEN_OPEN widget=392 view=DAILY source=NWS"))
+        assertTrue(taps[1].contains("SETTINGS_OPEN origin=widget widget=392 view=DAILY source=NWS"))
+    }
+
+    @Test
+    fun openedFromLineAndHeaderWrapLogFormatClearly() {
+        assertEquals(
+            "Opened from: Widget #392 (DAILY, NWS)",
+            BugReportFormat.openedFromLine(BugReportFormat.ORIGIN_WIDGET, 392, "DAILY", "NWS"),
+        )
+        assertEquals(
+            "Opened from: Fullscreen (Widget #392, TEMPERATURE, NWS)",
+            BugReportFormat.openedFromLine(BugReportFormat.ORIGIN_FULLSCREEN, 392, "TEMPERATURE", "NWS"),
+        )
+        assertEquals(
+            "Opened from: Desktop (DAILY, NWS)",
+            BugReportFormat.openedFromLine(BugReportFormat.ORIGIN_DESKTOP, view = "DAILY", source = "NWS"),
+        )
+        assertEquals(
+            "Opened from: Launcher / unknown",
+            BugReportFormat.openedFromLine(null),
+        )
+        assertEquals(
+            "surface=widget widget=383 view=TEMPERATURE widthDp=337 fontScale=1.15 issues=wrap(api_source=2L:\"NWS\")",
+            BugReportFormat.headerWrapLog(
+                surface = BugReportFormat.ORIGIN_WIDGET,
+                widgetId = 383,
+                view = "TEMPERATURE",
+                widthDp = 337,
+                fontScale = 1.15f,
+                issues = listOf("wrap(api_source=2L:\"NWS\")"),
+            ),
+        )
+    }
 }

@@ -65,16 +65,25 @@ screenshot, the launcher's live view tree, and a bugreport for every running emu
 
 In-app bug reports (Settings → Submit Bug Report on both platforms) go to daniecarde55@gmail.com,
 subject `Weather widget bug report: <description start> (<version>)`. The mail body is a short
-summary (description, version, recent taps, device, `--- DISPLAY ---` pixels/dpi/dp/font scale,
-launcher, and per widget its view, `size=WxHdp`, launcher min/max options and `header:` decision).
+summary (description, version, recent taps including `SETTINGS_OPEN`/`FULLSCREEN_OPEN`, device,
+`--- DISPLAY ---` pixels/dpi/dp/font scale, launcher, `Opened from:` origin naming which widget or
+screen led into Settings, and per widget its view, `[opened from]` marker, `size=WxHdp`, launcher
+min/max options and `header:` decision).
 The evidence is the attached `weather-widget-report-<stamp>.zip` (shared `BugReportZip`):
 
-- `summary.txt`: the body plus full `HEADER_FIT` lines and image notes.
+- `summary.txt`: the body (plus `--- HEADER LAYOUT WARNINGS ---` if any widget header wrapped or
+  overlapped at capture time) plus full `HEADER_FIT` lines, image notes, per-widget `layout:`
+  inspection notes, and the latest fullscreen header diagnostic line if Fullscreen ran in-process.
 - `logs.tsv`: every `app_logs` row of the last 2 h plus key events from the full 72 h
-  (`BugReportLogs`: WARN/ERROR and `KEY_EVENT_TAGS`), oldest first, one row per line, column
-  `part` = `recent`/`key`. Load it with `sqlite3 :memory: '.mode tabs' '.import logs.tsv logs'`.
+  (`BugReportLogs`: WARN/ERROR and `KEY_EVENT_TAGS`, including `HEADER_WRAP`), oldest first, one
+  row per line, column `part` = `recent`/`key`. Resize entries (`WIDGET_LIFECYCLE
+  phase=handleResize_entry`) carry `view`, `size=WxHdp`, `cols`, `rows`, and `orient`. Load it with
+  `sqlite3 :memory: '.mode tabs' '.import logs.tsv logs'`.
 - `widget-<id>.png` (Android): each widget as the app last pushed it, replayed from
   `WidgetViewsHistory` (last full RemoteViews + partials since); `window-<n>.png` on desktop.
+  Android also inspects the inflated header views for multi-line wrapping (`lineCount > 1`),
+  ellipsization, or cluster overlap, logging `HEADER_WRAP` at WARN on any issue (mirrored in
+  `FullscreenWidgetActivity` and desktop's `DesktopWidgetHeader`).
 - `weather_database.db`: a `VACUUM INTO` copy; open it directly instead of
   `backup_databases.py` for a phone that is not on adb. Android attaches it only with the
   metadata checkbox; API keys live in preferences and are never attached.
@@ -88,7 +97,8 @@ Plan: `plans/261121-bug-report-attachments.md`.
 
 Header buttons: every header render logs `HEADER_FIT` (width, measured pieces, plan) to logcat.
 The shared `HeaderFitChangeLog` persists a line only for the first render of each widget and view
-in a process and whenever its buttons change (shown/hidden, count, home, months). Android writes it
+in a process and whenever its buttons change (shown/hidden, count, home, months) or its integer
+width changes (e.g. fold/unfold or rotation resize on Android). Android writes it
 to `app_logs` at INFO (a key event, so it reaches `logs.tsv` for 72 h); desktop logs it on the same
 rule. The report also lists each widget's latest decision (`header: daily 384dp buttons=SHOWN 3`,
 or `not rendered since app process start`).

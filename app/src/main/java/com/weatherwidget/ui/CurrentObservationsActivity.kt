@@ -207,7 +207,13 @@ class CurrentObservationsActivity : AppCompatActivity() {
         }
 
         findViewById<View>(R.id.settings_button).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            startActivity(
+                SettingsActivity.createIntent(
+                    this,
+                    com.weatherwidget.shared.util.BugReportFormat.ORIGIN_OBSERVATIONS,
+                    appWidgetId,
+                ),
+            )
         }
 
         loadObservations()

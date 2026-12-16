@@ -1,6 +1,8 @@
 package com.weatherwidget.ui
 
+import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import android.os.Bundle
@@ -42,6 +44,7 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.BuiltInApiKeys
 import com.weatherwidget.data.repository.FetchMetadata
 import com.weatherwidget.shared.util.ApiKeySignupUrls
+import com.weatherwidget.shared.util.BugReportFormat
 import com.weatherwidget.shared.util.RefreshNotice
 import com.weatherwidget.shared.util.SettingsRefreshAllSources
 import com.weatherwidget.shared.util.RefreshOutcome
@@ -152,9 +155,47 @@ class SettingsActivity : AppCompatActivity() {
             }
         }
 
+    companion object {
+        const val EXTRA_SETTINGS_ORIGIN = "com.weatherwidget.extra.SETTINGS_ORIGIN"
+
+        fun createIntent(
+            context: Context,
+            origin: String,
+            appWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID,
+        ): Intent = Intent(context, SettingsActivity::class.java).apply {
+            putExtra(EXTRA_SETTINGS_ORIGIN, origin)
+            if (appWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, appWidgetId)
+            }
+        }
+    }
+
+    private var launchedOrigin: String? = null
+    private var launchedWidgetId: Int = AppWidgetManager.INVALID_APPWIDGET_ID
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         setContentView(R.layout.activity_settings)
+
+        launchedOrigin = intent.getStringExtra(EXTRA_SETTINGS_ORIGIN)
+        launchedWidgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+        if (savedInstanceState == null) {
+            val widgetIdOrNull = launchedWidgetId.takeIf { it != AppWidgetManager.INVALID_APPWIDGET_ID }
+            val view = widgetIdOrNull?.let { widgetStateManager.getViewMode(it).name }
+            val source = widgetIdOrNull?.let { widgetStateManager.getCurrentDisplaySource(it).name }
+            val logMessage = BugReportFormat.settingsOpenLog(launchedOrigin, widgetIdOrNull, view, source)
+            val appContext = applicationContext
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                try {
+                    WeatherDatabase.getDatabase(appContext).appLogDao()
+                        .log(BugReportFormat.TAG_SETTINGS_OPEN, logMessage, "INFO")
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    Log.e("SettingsActivity", "Could not persist SETTINGS_OPEN breadcrumb", e)
+                }
+            }
+        }
 
         setupViews()
     }
@@ -281,7 +322,12 @@ class SettingsActivity : AppCompatActivity() {
 
         val submitBugReportButton = findViewById<Button>(R.id.submit_bug_report_button)
         submitBugReportButton.setOnClickListener {
-            val intent = Intent(this, BugReportActivity::class.java)
+            val intent = Intent(this, BugReportActivity::class.java).apply {
+                launchedOrigin?.let { putExtra(EXTRA_SETTINGS_ORIGIN, it) }
+                if (launchedWidgetId != AppWidgetManager.INVALID_APPWIDGET_ID) {
+                    putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, launchedWidgetId)
+                }
+            }
             startActivity(intent)
         }
 

@@ -44,6 +44,13 @@ internal fun bugReportBody(config: DesktopConfig, attachment: java.io.File? = nu
         appendLine("…")
         appendLine()
         appendLine("---- diagnostic info ----")
+        appendLine(
+            BugReportFormat.openedFromLine(
+                origin = BugReportFormat.ORIGIN_DESKTOP,
+                view = config.viewMode.name,
+                source = config.settings.weatherSource,
+            ),
+        )
         appendLine("App version: desktop (jpackage 1.0.0)")
         appendLine("OS: ${System.getProperty("os.name")} ${System.getProperty("os.version")} (${System.getProperty("os.arch")})")
         appendLine("JVM: ${System.getProperty("java.vm.name")} ${System.getProperty("java.version")}")

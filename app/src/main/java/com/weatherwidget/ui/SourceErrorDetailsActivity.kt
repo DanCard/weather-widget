@@ -76,7 +76,14 @@ class SourceErrorDetailsActivity : AppCompatActivity() {
 
         findViewById<Button>(R.id.error_details_api_key_settings).apply {
             visibility = if (content.offerApiKeySettings) View.VISIBLE else View.GONE
-            setOnClickListener { startActivity(Intent(this@SourceErrorDetailsActivity, SettingsActivity::class.java)) }
+            setOnClickListener {
+                startActivity(
+                    SettingsActivity.createIntent(
+                        this@SourceErrorDetailsActivity,
+                        com.weatherwidget.shared.util.BugReportFormat.ORIGIN_SOURCE_ERROR,
+                    ),
+                )
+            }
         }
 
     }

@@ -466,7 +466,11 @@ internal fun setupSettingsShortcut(
     appWidgetId: Int,
     includeTextMode: Boolean = false,
 ) {
-    val settingsIntent = Intent(context, SettingsActivity::class.java)
+    val settingsIntent = SettingsActivity.createIntent(
+        context = context,
+        origin = com.weatherwidget.shared.util.BugReportFormat.ORIGIN_WIDGET,
+        appWidgetId = appWidgetId,
+    )
     val settingsPendingIntent =
         PendingIntent.getActivity(
             context,

@@ -264,7 +264,14 @@ class ForecastComparisonActivity : AppCompatActivity() {
             refreshViewedSource()
         }
         findViewById<View>(R.id.settings_button).setOnClickListener {
-            startActivity(Intent(this, SettingsActivity::class.java))
+            val widgetId = intent.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, AppWidgetManager.INVALID_APPWIDGET_ID)
+            startActivity(
+                SettingsActivity.createIntent(
+                    this,
+                    com.weatherwidget.shared.util.BugReportFormat.ORIGIN_COMPARISON,
+                    widgetId,
+                ),
+            )
         }
         applyDataScreenStyle()
         findViewById<Button>(R.id.source_comparison_apply_order_button).setOnClickListener {
