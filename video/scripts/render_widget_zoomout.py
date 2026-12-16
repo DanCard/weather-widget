@@ -163,8 +163,8 @@ def render_aspect(aspect: str) -> None:
 
     # Exact WordBoundary sync timestamps (with 0.35s VO lead-in already included)
     t_glance = find_phrase_time(timings, vo_a_name, "At a glance", fallback=5.5)
-    t_live_temp = find_phrase_time(timings, vo_a_name, "live temperature", fallback=7.0)
-    t_yest_actual = find_phrase_time(timings, vo_a_name, "yesterday's actual", fallback=10.0)
+    t_live_temp = find_phrase_time(timings, vo_a_name, "current temperature", fallback=7.0)
+    t_yest_actual = find_phrase_time(timings, vo_a_name, "yesterday's measured", fallback=10.0)
 
     t_today_col = find_phrase_time(timings, vo_b_name, "Today's highlighted", fallback=0.45)
     t_color_bars = find_phrase_time(timings, vo_b_name, "Color-coded bars", fallback=5.1)
@@ -231,7 +231,7 @@ def render_aspect(aspect: str) -> None:
                 u=0.785, v=0.720,
                 box=(1405, 645, 1860, 795),
                 title="Highs, Lows & Icons",
-                subtitle="Daily temperature ranges and condition icons cleanly underneath.",
+                subtitle="Daily temperature ranges and weather icons below each bar.",
                 accent=ACCENT_CYAN,
                 anchor_side="left",
             ),
@@ -298,7 +298,7 @@ def render_aspect(aspect: str) -> None:
                 u=0.785, v=0.720,
                 box=(558, 1440, 1038, 1690),
                 title="Highs, Lows & Icons",
-                subtitle="Daily ranges and weather icons neatly tucked underneath.",
+                subtitle="Daily ranges and weather icons below each bar.",
                 accent=ACCENT_CYAN,
                 anchor_side="top",
             ),

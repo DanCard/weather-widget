@@ -11,6 +11,7 @@
 3. `proceed, should we create a separate directory for this sub project?`
 4. `Remove the music or lower substantially music volume.`
 5. `Sometimes what the narration is talking about, isn't what is shown on the screen.  Can we get those in sync?  Especially when they say "tap" <something>. would be nice to show some kind of tapping animation and screen change.`
+6. `Don't use marketing words like honest and clean. / 41 seconds: dotted ghost line, but there is no dotted ghost line on the screen. / Should highlight what is being talked about. When talking about the dotted ghost line should at least point to it.`
 
 ---
 

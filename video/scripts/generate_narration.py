@@ -36,61 +36,61 @@ LINES: list[tuple[str, str, str]] = [
     (
         "vo_01a_zoomout.mp3",
         "AVA",
-        "Weather Analyzer Widget puts dense, honest weather right on your Android home screen. "
-        "At a glance, you see the live temperature, how it compares to yesterday, "
-        "and yesterday's actual weather-station highs and lows right beside what was predicted.",
+        "Weather Analyzer Widget shows forecasts and weather-station readings right on your Android home screen. "
+        "At a glance, you see the current temperature, how it compares to yesterday, "
+        "and yesterday's measured highs and lows beside what was predicted.",
     ),
     (
         "vo_01b_zoomout.mp3",
         "EMMA",
-        "Today's highlighted column tracks real readings against the forecast in real time. "
-        "Color-coded bars show sun, clouds, and rain across the week — with daily highs, lows, and icons tucked cleanly underneath — "
-        "and every icon along the top unlocks a deeper view in one tap.",
+        "Today's highlighted column tracks measured readings against the forecast as the day progresses. "
+        "Color-coded bars show sun, clouds, and rain across the week, with daily highs, lows, and weather icons underneath. "
+        "Every icon along the top opens another view in one tap.",
     ),
     (
         "vo_02_hourly.mp3",
         "ANDREW",
-        "Tap the upper half of any day for an hourly temperature curve — tracking actual observations against the forecast, "
-        "plus a dotted ghost line projected forward from today's trend. "
-        "Tap the graph button to switch to hourly cloud cover, and tap again for precipitation.",
+        "Tap the upper half of any day for an hourly temperature curve — showing measured observations in pink "
+        "against the white dashed forecast, plus a dotted ghost line projected forward from today's offset. "
+        "Tap the graph button for hourly cloud cover, and tap again for precipitation.",
     ),
     (
         "vo_03_history_sources.mp3",
         "AVA",
-        "Tap the side arrows to browse up to thirty days of past weather, then tap Home to jump right back to today. "
-        "Need a second opinion? Tap the source name in the top corner to switch between the National Weather Service, "
-        "Open-Meteo, and Silurian right on your widget.",
+        "Tap the side arrows to browse up to thirty days of past weather, then tap Home to jump back to today. "
+        "Tap the source name in the top corner to switch between the National Weather Service, "
+        "Open-Meteo, and Silurian right on the widget.",
     ),
     (
         "vo_04_fullscreen.mp3",
         "EMMA",
-        "Tap the fullscreen icon for an edge-to-edge view, then tap Today to explore hourly curves with smooth panning. "
+        "Tap the fullscreen icon for a full-screen view, then tap Today to open hourly curves and pan across time. "
         "Tap the live temperature dot or the forecast delta label "
-        "to inspect the exact nearby weather stations and math behind every number.",
+        "to see the nearby weather station and calculation behind each number.",
     ),
     (
         "vo_05_stations_radar.mp3",
         "ANDREW",
-        "Tap the thermometer icon to check live readings from surrounding weather stations. "
-        "And from the precipitation graph, tap Radar to watch the built-in animated map for approaching storms.",
+        "Tap the thermometer icon to check readings from surrounding weather stations. "
+        "From the precipitation graph, tap Radar to view the animated radar map for approaching storms.",
     ),
     (
         "vo_06_accuracy.mp3",
         "AVA",
-        "Wondering which weather source is actually most accurate where you live? "
-        "Tap the chart icon for Forecast Comparison — see every source side by side, "
-        "then scroll down to inspect forecast evolution and real thirty-day temperature and rain accuracy.",
+        "To see which weather source has been most accurate at your location, "
+        "tap the chart icon for Forecast Comparison. View every source side by side, "
+        "then scroll down for forecast evolution and thirty-day temperature and rain accuracy.",
     ),
     (
         "vo_07_settings.mp3",
         "EMMA",
-        "The National Weather Service and Open-Meteo work out of the box with no API keys, no accounts, and no ads. "
-        "Tap the gear icon for Settings — drag to reorder sources, enable notifications, switch units, or pin any location.",
+        "The National Weather Service and Open-Meteo work without API keys, accounts, or ads. "
+        "Tap the gear icon for Settings to reorder sources, enable station notifications, switch units, or set your location.",
     ),
     (
         "vo_08_outro.mp3",
         "AVA",
-        "Weather Analyzer Widget. Honest forecasts, right on your home screen.",
+        "Weather Analyzer Widget — forecasts and station readings on your home screen.",
     ),
 ]
 

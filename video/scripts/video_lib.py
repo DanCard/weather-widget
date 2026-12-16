@@ -498,6 +498,84 @@ def find_phrase_time(
     return fallback
 
 
+def draw_phone_pointer(
+    canvas: Image.Image,
+    target_xy: tuple[float, float] | None,
+    label_center: tuple[float, float],
+    text: str,
+    accent: tuple[int, int, int] = ACCENT_CYAN,
+    alpha: float = 1.0,
+    box_rect: tuple[float, float, float, float] | None = None,
+) -> Image.Image:
+    """Draw a high-contrast pointing arrow + glass pill (and optional glowing highlight box) on a phone frame."""
+    if alpha <= 0.01:
+        return canvas
+    a = max(0.0, min(1.0, alpha))
+    overlay = Image.new("RGBA", canvas.size, (0, 0, 0, 0))
+    d = ImageDraw.Draw(overlay)
+
+    # Optional glowing highlight rectangle around a UI section/card
+    if box_rect is not None:
+        bx0, by0, bx1, by1 = box_rect
+        d.rounded_rectangle([bx0 - 3, by0 - 3, bx1 + 3, by1 + 3], radius=18, outline=(0, 0, 0, int(160 * a)), width=8)
+        d.rounded_rectangle([bx0, by0, bx1, by1], radius=16, outline=(*accent, int(245 * a)), width=4)
+
+    f_lbl = load_font(30, "Bold")
+    bb = d.textbbox((0, 0), text, font=f_lbl)
+    tw, th = bb[2] - bb[0], bb[3] - bb[1]
+    pw, ph = tw + 34, th + 22
+    lx = max(20, min(canvas.width - pw - 20, int(round(label_center[0] - pw / 2))))
+    ly = max(20, min(canvas.height - ph - 20, int(round(label_center[1] - ph / 2))))
+    l_cx = lx + pw / 2.0
+    l_cy = ly + ph / 2.0
+
+    # Arrow from pill edge to target_xy
+    if target_xy is not None:
+        tx, ty = target_xy
+        # Pick closest top/bottom edge on pill
+        sx = l_cx
+        sy = float(ly) if ty < l_cy else float(ly + ph)
+        dx, dy = tx - sx, ty - sy
+        dist = math.hypot(dx, dy) or 1.0
+        ux, uy = dx / dist, dy / dist
+        ring_r = 12.0
+        tip_x = tx - ux * (ring_r + 3.0)
+        tip_y = ty - uy * (ring_r + 3.0)
+        line_end_x = tip_x - ux * 12.0
+        line_end_y = tip_y - uy * 12.0
+
+        d.line([(sx, sy), (line_end_x, line_end_y)], fill=(0, 0, 0, int(185 * a)), width=10)
+        d.line([(sx, sy), (line_end_x, line_end_y)], fill=(*accent, int(250 * a)), width=5)
+
+        # Arrowhead
+        head_len = 18.0
+        head_w = 10.0
+        px, py = -uy, ux
+        tri = [
+            (tip_x, tip_y),
+            (tip_x - ux * head_len + px * head_w, tip_y - uy * head_len + py * head_w),
+            (tip_x - ux * head_len - px * head_w, tip_y - uy * head_len - py * head_w),
+        ]
+        d.polygon(tri, fill=(*accent, int(255 * a)))
+
+        # Glowing target ring
+        d.ellipse([tx - ring_r - 3, ty - ring_r - 3, tx + ring_r + 3, ty + ring_r + 3], outline=(0, 0, 0, int(190 * a)), width=5)
+        d.ellipse([tx - ring_r, ty - ring_r, tx + ring_r, ty + ring_r], outline=(*accent, int(255 * a)), width=4)
+        d.ellipse([tx - 4, ty - 4, tx + 4, ty + 4], fill=(255, 255, 255, int(255 * a)))
+
+    # Pill badge
+    d.rounded_rectangle([lx + 3, ly + 5, lx + pw + 3, ly + ph + 5], radius=ph // 2, fill=(0, 0, 0, int(145 * a)))
+    d.rounded_rectangle(
+        [lx, ly, lx + pw, ly + ph],
+        radius=ph // 2,
+        fill=(14, 21, 34, int(240 * a)),
+        outline=(*accent, int(245 * a)),
+        width=3,
+    )
+    d.text((lx + 17, ly + 8), text, font=f_lbl, fill=(250, 252, 255, int(255 * a)))
+    return Image.alpha_composite(canvas, overlay)
+
+
 def draw_tap_animation(
     canvas: Image.Image,
     xy: tuple[float, float],

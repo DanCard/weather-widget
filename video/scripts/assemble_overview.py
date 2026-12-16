@@ -171,7 +171,7 @@ TIMELINE: list[Shot] = [
         bullets=(
             "Tap the chart icon to compare All Sources side-by-side",
             "Scroll down to inspect how high/low forecasts evolved over time",
-            "Review 30-day temperature & rain accuracy against real actuals",
+            "Review 30-day temperature & rain accuracy against station actuals",
         ),
         vertical_sub="Tap chart icon for All Sources · Scroll for 30-day accuracy",
         footer_tip="Fair solar-based cutoffs prevent last-minute forecast cheating.",
@@ -183,14 +183,14 @@ TIMELINE: list[Shot] = [
         clip_base="synced_07_settings.mp4",
         vo_name="vo_07_settings.mp3",
         min_duration=14.5,
-        chapter_tag="06  ·  CUSTOMIZE & PRIVACY",
-        title="Zero Ads. Zero Accounts. Your Rules.",
+        chapter_tag="06  ·  SETTINGS & SOURCES",
+        title="No Ads or Accounts Required",
         bullets=(
-            "NWS (US) & Open-Meteo (worldwide) work with zero API keys",
-            "Tap the gear icon to drag-reorder sources & manage notifications",
+            "NWS (US) & Open-Meteo (worldwide) work without API keys",
+            "Tap the gear icon to reorder sources & configure notifications",
             "Follow GPS, search, or pin coordinates — switch °F / °C anytime",
         ),
-        vertical_sub="No ads · Tap gear for Settings, source order & °F / °C",
+        vertical_sub="No ads or accounts · Tap gear to reorder sources & set °F / °C",
         footer_tip="Source-available on GitHub · Linux Desktop companion also available.",
         accent=ACCENT_VIOLET,
         label="Shot 07 — Settings & Customization",
@@ -251,7 +251,7 @@ def render_outro_card_png(out_path: Path, width: int, height: int, aspect: str) 
 
     y = draw_centered("Weather Analyzer Widget", title_y, f_main, (248, 251, 255, 255))
     y += 28
-    y = draw_centered("Honest forecasts, right on your home screen.", y, f_sub, (*ACCENT_CYAN, 245))
+    y = draw_centered("Forecasts and station readings on your home screen.", y, f_sub, (*ACCENT_CYAN, 245))
     y += 46
     y = draw_centered("Free  ·  No Ads  ·  No Accounts  ·  Available on Google Play", y, f_meta, (210, 224, 242, 235))
     y += 22
@@ -294,7 +294,7 @@ def build_segment(
             vf_parts.append(f"fade=t=out:st={max(0.0, dur - shot.fade_out):.3f}:d={shot.fade_out:.3f}")
         cmd = [
             "ffmpeg", "-y",
-            "-loop", "1", "-t", f"{dur:.3f}", "-i", str(card_png),
+            "-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(card_png),
         ]
         if vo_path:
             cmd.extend([
@@ -309,7 +309,11 @@ def build_segment(
                 "-vf", ",".join(vf_parts),
                 "-map", "0:v:0", "-map", "1:a:0",
             ])
-        cmd.extend(["-t", f"{dur:.3f}", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-c:a", "aac", "-b:a", "192k", str(out_path)])
+        cmd.extend([
+            "-t", f"{dur:.3f}", "-r", str(FPS), "-video_track_timescale", "15360",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
+            "-c:a", "aac", "-b:a", "192k", str(out_path),
+        ])
         run_ffmpeg(cmd)
         return out_path, dur
 
@@ -346,11 +350,15 @@ def build_segment(
                 "-vf", ",".join(vf_parts),
                 "-map", "0:v:0", "-map", "1:a:0",
             ])
-        cmd.extend(["-t", f"{dur:.3f}", "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17", "-c:a", "aac", "-b:a", "192k", str(out_path)])
+        cmd.extend([
+            "-t", f"{dur:.3f}", "-r", str(FPS), "-video_track_timescale", "15360",
+            "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
+            "-c:a", "aac", "-b:a", "192k", str(out_path),
+        ])
         run_ffmpeg(cmd)
         return out_path, dur
 
-    # kind == "phone": Composite 1080x2400 emulator footage into bezel + info overlay!
+    # kind == "phone": Composite 720x1600 synced CFR footage into bezel + info overlay!
     sx, sy, sw, sh = phone_rect
     panel_png = tmp_dir / f"panel_{idx:02d}_{tag}.png"
     if aspect == "16:9":
@@ -374,10 +382,13 @@ def build_segment(
             accent=shot.accent,
         )
 
-    # Speed-fit clip cleanly when requested or slightly shorter than narration
+    # Never speed-stretch word-synced CFR clips; only pad trailing static frame if dur > avail
     pts_part = ""
     pad_part = ""
-    if shot.fit_clip and avail > dur:
+    if clip_name.startswith("synced_"):
+        if avail < dur:
+            pad_part = f",tpad=stop_mode=clone:stop_duration={dur - avail:.3f}"
+    elif shot.fit_clip and avail > dur:
         factor = dur / avail
         pts_part = f"setpts={factor:.4f}*PTS,"
     elif avail < dur:
@@ -387,7 +398,7 @@ def build_segment(
         if out_dur < dur:
             pad_part = f",tpad=stop_mode=clone:stop_duration={dur - out_dur:.3f}"
 
-    post_filters = [wm_filter]
+    post_filters = [f"fps={FPS}", wm_filter]
     if shot.fade_in > 0:
         post_filters.append(f"fade=t=in:st=0:d={shot.fade_in:.3f}")
     if shot.fade_out > 0:
@@ -402,10 +413,10 @@ def build_segment(
 
     cmd = [
         "ffmpeg", "-y",
-        "-loop", "1", "-t", f"{dur:.3f}", "-i", str(bezel_bg_path),
+        "-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(bezel_bg_path),
         "-ss", f"{shot.trim_start:.3f}", "-i", str(clip_path),
-        "-loop", "1", "-t", f"{dur:.3f}", "-i", str(bezel_top_path),
-        "-loop", "1", "-t", f"{dur:.3f}", "-i", str(panel_png),
+        "-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(bezel_top_path),
+        "-loop", "1", "-framerate", str(FPS), "-t", f"{dur:.3f}", "-i", str(panel_png),
     ]
     if vo_path:
         cmd.extend([
@@ -421,7 +432,7 @@ def build_segment(
             "-map", "[vout]", "-map", "4:a:0",
         ])
     cmd.extend([
-        "-t", f"{dur:.3f}",
+        "-t", f"{dur:.3f}", "-r", str(FPS), "-video_track_timescale", "15360",
         "-c:v", "libx264", "-pix_fmt", "yuv420p", "-crf", "17",
         "-c:a", "aac", "-b:a", "192k",
         str(out_path),
@@ -536,10 +547,40 @@ def assemble(aspect: str, use_vo: bool = True, use_music: bool = False) -> Path:
 
     info = probe_video_info(out_file)
     size_mb = out_file.stat().st_size / (1024 * 1024)
+    # Automated A/V sync & CFR verification gate (catches 25fps vs 30fps concat bugs immediately!)
+    chk = subprocess.run(
+        [
+            "ffprobe", "-v", "error",
+            "-show_entries", "stream=codec_type,avg_frame_rate,duration,nb_frames",
+            "-of", "default=noprint_wrappers=1",
+            str(out_file),
+        ],
+        stdout=subprocess.PIPE, stderr=subprocess.PIPE, text=True, check=True,
+    ).stdout
+    v_fps = 0.0
+    v_dur = 0.0
+    a_dur = 0.0
+    cur_type = ""
+    for line in chk.splitlines():
+        if line.startswith("codec_type="):
+            cur_type = line.split("=", 1)[1].strip()
+        elif line.startswith("avg_frame_rate=") and cur_type == "video":
+            num, den = line.split("=", 1)[1].split("/")
+            v_fps = float(num) / max(float(den), 1.0)
+        elif line.startswith("duration="):
+            val = float(line.split("=", 1)[1])
+            if cur_type == "video":
+                v_dur = val
+            elif cur_type == "audio":
+                a_dur = val
     print(f"\nAssembled ({aspect}): {out_file}")
-    print(f"  Duration: {float(info.get('format.duration', '0')):.2f}s | Size: {size_mb:.2f} MB | "
+    print(f"  Duration: v={v_dur:.2f}s a={a_dur:.2f}s | avg_fps={v_fps:.3f} | Size: {size_mb:.2f} MB | "
           f"Video: {info.get('stream0.width')}x{info.get('stream0.height')} {info.get('stream0.codec_name')} {info.get('stream0.pix_fmt')} | "
           f"Audio: {info.get('stream1.codec_name')} {info.get('stream1.sample_rate')}Hz {info.get('stream1.channels')}ch")
+    if abs(v_fps - FPS) > 0.15:
+        raise RuntimeError(f"SYNC GATE FAILED: video avg_fps={v_fps:.3f} != {FPS} (mixed frame rate concat bug!)")
+    if abs(v_dur - a_dur) > 0.30:
+        raise RuntimeError(f"SYNC GATE FAILED: video duration ({v_dur:.2f}s) != audio duration ({a_dur:.2f}s)")
     return out_file
 
 
