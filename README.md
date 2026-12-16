@@ -1,110 +1,40 @@
-# Weather Widget
+# Weather Analyzer Widget
+
+**See which weather forecast is actually right where you live.**
 
 [![Get it on Google Play](https://img.shields.io/badge/Google%20Play-Weather%20Analyzer%20Widget-414141?logo=googleplay)](https://play.google.com/store/apps/details?id=com.weatherwidget)
+[![Linux APT Repo](https://img.shields.io/badge/Linux%20(Debian%2FUbuntu)-apt%20install-E95420?logo=ubuntu&logoColor=white)](#install-on-linux-debianubuntu)
+[![Video Guide](https://img.shields.io/badge/YouTube-2--min%20Walkthrough-FF0000?logo=youtube&logoColor=white)](https://youtu.be/JQdu9zcy-W8)
+[![License](https://img.shields.io/badge/License-Source--Available%20(Free%2C%20No%20Ads)-2ea44f)](LICENSE)
 
-Android and Linux weather widget. Graphs daily and hourly forecasts for temperature, cloud cover, and rain.
+A local-first **Linux desktop** and **Android** weather widget that compares up to 7 forecast providers side by side, logs every forecast snapshot into SQLite, and grades each provider's 30-day accuracy against real nearby weather stations.
 
-## Overview
+No ads. No accounts. No tracking. Works out of the box with **NWS** (US) and **Open-Meteo** (worldwide) — no API key needed.
 
-Provides real-time weather updates and forecasts right on your home screen.
+<table>
+  <tr>
+    <td align="center" width="52%">
+      <img src="docs/images/desktop-tour.gif" alt="Linux desktop popup tour: daily view, provider switching, hourly temperature with actuals and ghost curve, and cloud cover" width="100%" />
+      <br />
+      <sub><b>Linux desktop popup:</b> cycle daily, hourly temperature, cloud cover &amp; providers with keyboard shortcuts</sub>
+    </td>
+    <td align="center" width="48%">
+      <img src="docs/images/desktop-accuracy.png" alt="30-day forecast accuracy table for temperature and rain across 7 providers" width="100%" />
+      <br />
+      <sub><b>30-day accuracy scoreboard:</b> high/low error, directional bias, ±3° hit rate &amp; rain amount accuracy</sub>
+    </td>
+  </tr>
+</table>
 
-**Video Guide (2 min):** [Watch on YouTube (16:9)](https://youtu.be/JQdu9zcy-W8) · [Vertical phone cut (9:16)](https://youtube.com/shorts/lGNKJwYAStA)
+**2-Minute Video Guide:** [Watch on YouTube (16:9)](https://youtu.be/JQdu9zcy-W8) · [Vertical phone cut (9:16)](https://youtube.com/shorts/lGNKJwYAStA)
 
-It also includes a **Linux desktop companion** (Compose for Desktop) that shares the same weather layer and adds a system-tray temperature readout, a forecast-accuracy database, and an optional clock-sized panel readout via XFCE's Generic Monitor (genmon). See [Desktop App (Linux)](#desktop-app-linux).
+---
 
-## Key Features
+## Quick Install
 
-* **History comparison:**
-  * Header row shows delta from prior day
-  * Delta from forecast for current temp
-  * Able to view prior day forecast for comparison to today
-* **Multi-Source Weather Forecast Integration:**
-  * Configurable providers: NWS (US-only, official government data), Open-Meteo, Silurian,
-    Tomorrow.io, WeatherAPI, OpenWeatherMap, and Google Weather.
-  * NWS and Open-Meteo need no API key; the other providers accept keys in Settings or from a local build.
-  * Priority fallback logic fetches from alternate sources if a primary source is unavailable or lacks coverage for the current location.
-* **Adaptive Android Widget Layouts:**
-  * Dynamically adapts its UI layout to fit any widget size from 1x1 up to 8+ columns and 2+ rows.
-  * *1x1:* Show high/low extrema, weather condition icon, and current temp (if space allows).
-  * *1x3 (Narrow/Horizontal):* Shows yesterday, today, and tomorrow in clean text mode.
-  * *2x3 (Graphical):* Adds daily graphical temperature range bars.
-  * *4+ Columns / 2+ Rows:* Adds full forecast graphs and visualizes up to 7+ days.
-  * Generous touch targets for left/right navigation, view toggling, and API selection.
-* **Custom Graphical Renderers:**
-  * *Daily Graph:* Renders custom temperature bars. For past days, overlays 1-day-ahead forecast snapshots (yellow bars) next to actual observations for visual comparison.
-  * *Hourly Graph:* Renders a smooth Bezier temperature curve with min/max labels, start/end values, and a vertical "Now" indicator line.
-  * *Precipitation Graph:* Shows hourly chance of rain (0-100%) and expected rain volumes.
-  * *Cloud Cover Graph:* Displays hourly cloud coverage percentage.
-  * *Label Collision Avoidance:* Intelligent positioning algorithms prevent overlapping text elements.
-* **Current Temperature Interpolation & Units:**
-  * Real-time current temperature estimation by interpolating hourly forecast data points, saving battery by avoiding redundant network fetches.
-  * Support for both Celsius and Fahrenheit, updating all labels and graphs automatically.
-* **Detailed Forecast Accuracy Tracking:**
-  * Captures forecast snapshots throughout each day's evolution for later comparison with actuals.
-  * Retrieves historical observations from NWS (with up to 5 nearby fallback stations for resilience).
-  * Compares predictions vs. observations to compute detailed 30-day statistics: high/low error margins, directional temperature bias, and a 0-5 rating score.
-  * *Forecast Comparison Activity:* Inspect forecast evolution over time relative to actual weather.
-* **Battery & Power-Aware Sync System:**
-  * Lightweight UI refreshes use cached data separately from forecast and observation network fetches.
-  * Fetch scheduling adapts to battery level, charging, and screen state, reducing or suspending background work when power is limited.
-  * WorkManager, alarms, and opportunistic jobs provide updates and stall recovery on devices with aggressive OEM battery-saving controls.
-* **Linux Desktop Companion App (Compose Multiplatform):**
-  * System-tray temperature icon and tray context menu.
-  * Graphical pop-up window showing hourly/daily graphs and details, mirroring the Android layout.
-  * *XFCE Panel Integration (Genmon):* High-performance IPC Server supplying clock-sized Pango markup weather summaries directly to the XFCE panel.
-  * Single-instance enforcement (last-launch-wins) and autostart capabilities.
-* **Diagnostic Tools & Play Store Hardening:**
-  * Diagnostics UI showing persistent database logs (`app_logs`) to track API fetches, scheduler updates, and system events.
-  * Explicit background location disclosures and a built-in privacy policy viewer.
+### Install on Linux (Debian/Ubuntu)
 
-## Tech Stack
-
-The application is built using modern Android development practices and libraries:
-
-*   **Kotlin:** The primary programming language.
-*   **Coroutines & Flow:** For asynchronous programming and reactive data streams.
-*   **Hilt:** For Dependency Injection.
-*   **Room:** For local database and caching.
-*   **Ktor:** For making network requests to the weather API.
-*   **WorkManager:** For scheduling background sync tasks.
-
-## Install (Android)
-
-Available on Google Play: **[Weather Analyzer Widget](https://play.google.com/store/apps/details?id=com.weatherwidget)**
-
-After installing, long-press your home screen → **Widgets** → **Weather Widget**, and drag it into
-place. Resize it to anything from 1x1 upward; the layout adapts to the space it is given. NWS and
-Open-Meteo work with no setup — the other sources are optional and key-based, configurable in
-Settings.
-
-## Setup Instructions
-
-A debug build needs **Java 21** but no API key for the keyless NWS and Open-Meteo sources.
-
-1. Clone the repository and open it in Android Studio.
-2. Sync the Gradle files, then build and run on an emulator or physical device.
-3. Optional: add provider keys to `local.properties` for local builds, or enter them in the app's
-   Settings. For example:
-
-   ```properties
-   WEATHER_API_KEY=your_actual_api_key_here
-   ```
-
-Release builds have additional signing and provider-key validation; see the build configuration and
-[operations](arch/operations.md) for release commands.
-
-## Desktop App (Linux)
-
-The `:desktop` module is a [Compose for Desktop](https://www.jetbrains.com/lp/compose-multiplatform/)
-tray app that reuses the shared weather/networking layer. It shows the current temperature as a
-system-tray icon, a draggable popup with hourly/daily graphs, and a forecast-accuracy view. Weather
-data is cached in a local SQLite database (`~/.local/share/weather-widget/weather.db`).
-
-> **Desktop Environment Note:** Currently, the Linux desktop companion has only been tested on **XFCE**. If you would like support or testing verified on other popular desktop environments like GNOME or KDE, please let me know.
-
-### Install via apt (Debian/Ubuntu)
-
-The desktop app is published as a GPG-signed apt repository — no building required:
+Published as a GPG-signed `apt` repository (`amd64`) — no building required:
 
 ```bash
 curl -fsSL https://github.com/DanCard/weather-widget/releases/download/apt/key.gpg | sudo tee /usr/share/keyrings/weather-widget.gpg > /dev/null
@@ -112,89 +42,188 @@ echo "deb [signed-by=/usr/share/keyrings/weather-widget.gpg] https://github.com/
 sudo apt update && sudo apt install weather-widget-desktop
 ```
 
-Upgrades arrive through normal `sudo apt upgrade`. The published build ships without premium
-API keys — NWS and Open-Meteo work out of the box; add your own keys in Settings for the other
-sources. Details and maintainer docs: [docs/APT_REPO.md](docs/APT_REPO.md).
+Upgrades arrive via normal `sudo apt upgrade`. NWS and Open-Meteo work out of the box; optional API keys for Google Weather, Tomorrow.io, WeatherAPI, Silurian, and OpenWeatherMap can be added in Settings. See [docs/APT_REPO.md](docs/APT_REPO.md) for maintainer details.
 
-### Build & install (from source)
+> **Desktop Environment Note:** The Linux desktop app is currently tested daily on **XFCE** (including a clock-sized panel readout via `genmon`). Feedback or testing reports on GNOME, KDE Plasma, or Wayland setups are very welcome!
 
-Requires **Java 21** and, to build the installer, a full JDK that includes `jpackage` (Android
-Studio's bundled JBR does **not** — set `JPACKAGE_HOME` or `-Djpackage.home` to a full JDK, or install
-one at `/usr/lib/jvm/java-21-openjdk-amd64`).
+### Install on Android
 
-```bash
-# Build the repo-local app distribution used by autostart
-./gradlew :desktop:createDistributable
+Available on Google Play: **[Weather Analyzer Widget](https://play.google.com/store/apps/details?id=com.weatherwidget)**
 
-# Build, stop the running app, and start the new repo-local distributable
-scripts/buildStart-desktop.sh
+Long-press your home screen → **Widgets** → **Weather Widget**, and resize it anywhere from `1×1` up to `8+` columns (tested on phones, tablets, and foldables).
 
-# Development only: run without the distributable wrapper
-./gradlew :desktop:run
+---
 
-# Optional installer build, if a system package is wanted
-./gradlew :desktop:packageDeb
-```
+## Why Weather Analyzer?
 
-Daily autostart uses `scripts/desktop-app-launcher-and-autostart.sh`, which launches the repo-local
-distributable at `desktop/build/compose/binaries/main/app/weather-widget-desktop/bin/weather-widget-desktop`.
-If the distributable is missing, the script rebuilds it once with `:desktop:createDistributable`.
-Use `scripts/buildStart-desktop.sh` to test a newly built daily app immediately.
-Launching again does not produce a second tray icon: the new instance writes a `.quit-<launchId>`
-trigger file that the running instance detects, so the incumbent exits and the newest launch takes
-over (last-launch-wins). Brief tray overlap during the handoff is expected.
+Most weather apps show a single provider's guess and erase yesterday's miss. Weather Analyzer keeps the receipts.
 
-### Tray icon
+<table>
+  <tr>
+    <td align="center" width="50%">
+      <img src="docs/images/desktop-hourly-temp.png" alt="Hourly temperature graph showing observed station actuals, dashed forecast curve, shifted ghost projection, dominant station, and forecast delta" width="100%" />
+      <br />
+      <sub><b>Observed vs. Forecast:</b> pink ground-truth curve from nearby METAR/NWS stations, live delta (<code>-3.1 from forecast</code>), and a shifted ghost projection</sub>
+    </td>
+    <td align="center" width="50%">
+      <img src="docs/images/desktop-daily.png" alt="Linux desktop daily forecast view with past actuals, yesterday forecast bars, dense fog glow, cloud splits, and rain chances" width="100%" />
+      <br />
+      <sub><b>At-a-glance daily view:</b> past actuals (pink) beside yesterday's forecast (yellow), live thermometer bar for today, fog glow, cloud cover splits &amp; rain chances</sub>
+    </td>
+  </tr>
+</table>
 
-Once running, a temperature icon appears in your system tray. Right-click it for the menu:
+### What It Tracks & Displays
 
-| Item | Action |
-|------|--------|
-| **Show** | Open the weather popup |
-| **Forecast Accuracy** | Accuracy stats (forecast vs. actual, per day) |
-| **Settings** | Location, source, and display options |
-| **Update location…** | Re-pick your location |
-| **Quit** | Exit |
+* **Forecast Accountability & Evolution:**
+  * Captures forecast snapshots continuously so you can watch how a day's predicted high, low, and rain chance drifted over the last 7 days.
+  * Compares forecasts against blended nearby official station measurements (NWS & METAR) with solar-anchored cutoffs (5 hours before typical extremes) so late same-day updates can't game the score.
+  * Computes 30-day statistics per provider: average absolute error (`±Err`), warm/cool directional bias, percentage of days within `±3°`, and rain amount accuracy.
+* **All-Sources Side-by-Side Comparison:**
+  * Compare every enabled provider for any day in one sortable table — high, low, near-term/day/night rain %, peak rain hour, noon cloud cover, morning fog lift time, and forecast age.
+  * One click on **Set API order** applies your preferred sort order across the app.
+* **Real-Time Ground Truth & Radar:**
+  * Live observed-vs-forecast delta (`+1.2 from forecast`) and delta from yesterday (`-1.3 from yest`).
+  * Live NOAA radar rain-now indicator (teardrop intensity scaled to radar echo strength) and observed radar rain ticks on the hourly rain graph.
+  * Built-in animated **Sim Loop** rain maps: **HRRR 3 km** 18-hour high-resolution simulated future radar (CONUS) and global **Open-Meteo** 48-hour precipitation loops.
+  * Dense morning fog indicators with predicted lift times.
+* **Engineered to Stay Out of Your Way:**
+  * **Linux:** Headless background daemon + on-demand Compose UI, local SQLite cache (`~/.local/share/weather-widget/weather.db`), and `strace`-tuned JVM idle settings (`SerialGC`, disabled perf/safepoint/deflation timers) for near-zero idle CPU.
+  * **Android:** Adaptive layouts from `1×1` to full foldable/tablet grids, cached UI repaints separated from network syncs, and battery-aware fetch scheduling.
 
-### Big panel temperature (XFCE genmon)
+<table>
+  <tr>
+    <td align="center" width="52%" valign="top">
+      <img src="docs/images/desktop-sources-evolution.png" alt="All sources comparison table and 7-day high, low, and rain chance forecast evolution graphs" width="100%" />
+      <br />
+      <sub><b>All-Sources table &amp; forecast evolution:</b> compare 7 providers for any day and see how predictions shifted over the past week</sub>
+    </td>
+    <td align="center" width="48%" valign="top">
+      <img src="docs/images/android-widget.png" alt="Android home-screen widget showing multi-day forecast bars, past actuals, fog glow, and current temperature delta" width="100%" />
+      <br />
+      <sub><b>Android home-screen widget:</b> shared core logic and graph layouts across Android and Linux</sub>
+    </td>
+  </tr>
+</table>
 
-The tray icon is constrained to a small square by the panel. For a large, clock-sized temperature
-readout next to your clock, use the bundled [genmon](https://docs.xfce.org/panel-plugins/xfce4-genmon-plugin)
-client. It is a small C program that connects to the running desktop app over a Unix socket
-(`~/.local/share/weather-widget/weather.sock`) and prints the Pango markup the app already has
-cached — no database reads and no extra network calls. The desktop app must be running.
+---
+
+## Linux Desktop Guide
+
+The `:desktop` app (Compose for Desktop) runs as a lightweight background daemon with a system-tray temperature icon, an on-demand graphical popup, and an optional clock-sized panel readout.
+
+### Keyboard Shortcuts (Main Popup)
+
+| Key | Action |
+|-----|--------|
+| `Space` | Cycle view: Daily → Temperature → Cloud Cover → Rain → Daily |
+| `t` / `c` / `r` | Jump directly to Temperature, Cloud Cover, or Rain graph |
+| `↑` / `↓` | Switch weather provider |
+| `←` / `→` | Pan backward / forward in time |
+| `Home` | Return to today / primary provider |
+| `Esc` | Close popup |
+
+Hover over the **Now** dot, observation age label (`10m`), or forecast delta (`-3.1 from forecast`) on the hourly temperature graph for station breakdowns and next-fetch countdowns. Click the dominant station label (`knuq ...`) to open its NWS station readings page.
+
+### Tray Icon
+
+Right-click the system-tray temperature icon for quick access to **Show**, **Forecast Accuracy**, **Settings**, **Update location…**, and **Quit**.
+
+### Clock-Sized Panel Temperature (XFCE Genmon)
+
+Because system tray icons are constrained to a small square, the repo includes a tiny C client for [xfce4-genmon-plugin](https://docs.xfce.org/panel-plugins/xfce4-genmon-plugin) that reads cached Pango markup over a Unix domain socket (`~/.local/share/weather-widget/weather.sock`) — zero database queries, zero extra network calls, and clicking the temperature opens the popup.
 
 1. Install **`xfce4-genmon-plugin`** if needed (`sudo apt install xfce4-genmon-plugin`).
-2. Build the client (needs `gcc`):
+2. Build the client (requires `gcc`):
    ```bash
    make -C genmon
    ```
-   The binary is gitignored, so it is built per-checkout. The autostart launcher also runs this on
-   every launch — a no-op when it is already current.
-3. Right-click the panel → **Panel → Add New Items → Generic Monitor**.
-4. Open its properties and set **Command** to the built binary, using your own checkout path:
-   ```
+   The autostart launcher also builds this automatically when `gcc` is available.
+3. Right-click your XFCE panel → **Panel → Add New Items → Generic Monitor**.
+4. In its properties, set **Command** to the built binary:
+   ```text
    /path/to/weather-widget/genmon/genmon-weather-bin
    ```
-   Set **Period** to ~120s and clear the label.
+   Set **Period** to `120` seconds and clear the label.
 5. Drag it next to your clock. **Clicking it opens the popup.**
 
-If `gcc` is unavailable the build is skipped rather than failing the launch, and the panel falls back
-to a grey `--`. An empty reading renders as the literal text `(genmon)`. To change the glyph size,
-edit the `font=` attributes in `desktop/src/main/kotlin/com/weatherwidget/desktop/PanelIpcServer.kt`
-(currently `Sans Bold 22` for the temperature).
+To customize font sizes, see `PanelIpcServer.kt` (`desktop/src/main/kotlin/com/weatherwidget/desktop/PanelIpcServer.kt`).
+
+---
+
+## Android Widget Guide
+
+* **Adaptive sizing:** Scales cleanly from `1×1` (high/low + condition icon + current temp) to `1×3` (yesterday/today/tomorrow text), `2×3` (daily graphical bars), and `4+` columns / `2+` rows (full 7+ day graphs, foldables, and tablets).
+* **Tap interactions:** Tap any day to zoom into hourly temperature, cloud cover, or precipitation graphs; tap the source name to cycle providers; tap the accuracy/observations buttons for detailed station blends and 30-day accuracy tables.
+* **Power-aware sync:** Uses cached repaints for clock updates, interpolates current temperature between observations, and scales back background fetches as battery drops.
+
+---
+
+## Supported Weather Providers
+
+| Provider | Coverage | API Key Required? |
+|----------|----------|-------------------|
+| **NWS (NOAA)** | United States | No (built in) |
+| **Open-Meteo** | Worldwide | No (built in) |
+| **Google Weather** | Worldwide | Optional (add in Settings) |
+| **Tomorrow.io** | Worldwide | Optional (add in Settings) |
+| **WeatherAPI** | Worldwide | Optional (add in Settings) |
+| **Silurian** | Worldwide | Optional (add in Settings) |
+| **OpenWeatherMap** | Worldwide | Optional (add in Settings) |
+
+---
+
+## Building from Source
+
+Requires **Java 21**. No API keys are needed for NWS and Open-Meteo; optional provider keys can be added in Settings or `local.properties` (e.g. `WEATHER_API_KEY=...`).
+
+### Android
+
+```bash
+./gradlew assembleDebug
+./gradlew installDebug
+```
+
+Or open the repository in Android Studio and run on an emulator or device.
+
+### Linux Desktop
+
+Packaging (`.deb` / AppImage) requires a full JDK with `jpackage` (Android Studio's bundled JBR omits `jpackage` — set `JPACKAGE_HOME` or `-Djpackage.home`, or install OpenJDK 21 at `/usr/lib/jvm/java-21-openjdk-amd64`).
+
+```bash
+# Build the repo-local distributable
+./gradlew :desktop:createDistributable
+
+# Build, stop any running instance, and launch the updated desktop app
+scripts/buildStart-desktop.sh
+
+# Development run without packaging
+./gradlew :desktop:run
+
+# Build a .deb installer
+./gradlew :desktop:packageDeb
+```
+
+Single-instance handoff uses a last-launch-wins trigger file (`.quit-<launchId>`), so relaunching cleanly replaces the running instance without duplicating tray icons.
+
+### Architecture & Tech Stack
+
+The project is split into three Gradle modules so weather logic, accuracy calculations, graph layout, and API clients stay in lockstep across platforms:
+
+* **`:shared`** — Pure JVM Kotlin: weather models, Ktor API clients, forecast/observation runners, IDW station blending, accuracy grading, and shared graph geometry/label placement.
+* **`:app`** — Android: Room, Hilt, WorkManager/alarms, adaptive RemoteViews/Canvas rendering, and Material activities.
+* **`:desktop`** — Linux: Compose Multiplatform (Skia), local SQLite, Dorkbox SystemTray, Unix-socket panel IPC, and Linux session/power integration.
+
+See [arch/ARCHITECTURE.md](arch/ARCHITECTURE.md) for the full architecture map.
+
+---
 
 ## License
 
-**Source-Available — Redistributable, Non-Commercial.**
+**Source-Available — Free, Redistributable, Non-Commercial.**
 
 Copyright (c) 2026 Daniel Cardenas.
 
-The source code is publicly accessible for **viewing, educational, and LLM-training**
-purposes. **Verbatim redistribution** of the software (source or binary, at no charge) is
-permitted — including via OS package archives and their mirrors — as is modification solely
-for packaging/porting. Creating derivative works beyond that, selling the software, or using
-it commercially (other than LLM training) requires the **express prior written permission**
-of the copyright holder.
+The source code is publicly accessible for **viewing, educational, and LLM-training** purposes. **Verbatim redistribution** of the software (source or binary, at no charge) is permitted — including via OS package archives and their mirrors — as is modification solely for packaging/porting. Creating derivative works beyond that, selling the software, or using it commercially (other than LLM training) requires the **express prior written permission** of the copyright holder.
 
-See the [LICENSE](LICENSE) file for the full terms.
+See [LICENSE](LICENSE) for the full terms.

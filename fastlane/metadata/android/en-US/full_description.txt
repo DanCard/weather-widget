@@ -1,31 +1,26 @@
-A resizable home-screen widget with many features and modes.
+See which weather forecast is actually right where you live.
 
-FEATURES
-• Tap days for hourly temperature curves, rain chances, and cloud cover
-• Dense information format
-• Customizable location modes (follow device location, search, or pin coordinates manually)
+Weather Analyzer Widget is a data-dense, resizable home-screen widget that compares multiple weather providers side by side, tracks how forecasts evolve over time, and grades 30-day accuracy against real nearby weather stations.
 
-WEATHER SOURCES
-• National Weather Service (US) and Open-Meteo (worldwide) are built in (no API keys required)
-• Option to configure other API keys (Silurian, Tomorrow.io, WeatherAPI, Visual Crossing, etc.) in settings
-• Tap the source name on the widget to switch and compare forecasts
+AT-A-GLANCE GRAPHS & ADAPTIVE LAYOUTS
+• Adapts cleanly from 1×1 up to full tablet and foldable home-screen grids
+• Daily view overlays yesterday's forecast beside actual measured temperatures, plus cloud cover splits, rain chances, peak rain hours, and dense morning fog indicators
+• Tap any day for hourly temperature curves (with observed actuals, live delta from forecast, and shifted ghost projection), cloud cover, and precipitation graphs
+• Live NOAA radar rain-now indicator plus built-in animated HRRR 3 km simulated future radar (US) and global 48-hour Open-Meteo rain map loops
 
-FORECAST vs. ACTUAL
-• Displays predicted temperature ranges alongside actual measured ranges from local weather stations
-• Browse up to 30 days of history with the widget's navigation arrows
-• Tracks accuracy statistics: average error, bias, and days within ±3°F
-• Inspect forecast evolution: see how the prediction for a given day changed over time
+MULTI-SOURCE COMPARISON & 30-DAY ACCURACY
+• Built-in keyless sources: National Weather Service (US) and Open-Meteo (worldwide)
+• Optionally add your own API keys in Settings for Google Weather, Tomorrow.io, WeatherAPI, Silurian, and OpenWeatherMap
+• Tap the provider name on the widget to switch sources instantly, or open Forecast Comparison to compare all sources in one sortable table and reorder your favorites
+• Tracks 30-day high/low error, warm/cool bias, ±3° hit rate, and rain amount accuracy using solar-anchored cutoffs so late same-day updates can't skew the score
+• Inspect 7-day forecast evolution charts to see how predictions shifted before the day arrived
 
-BATTERY-CONSCIOUS SYNCING
-• Updates displayed temperature from cache with minimal background wakeups
-• Network fetches automatically scale back as battery drains
-• Interpolates current temperatures smoothly from hourly forecasts
+BATTERY-CONSCIOUS & PRIVACY-FIRST
+• No ads. No accounts. No tracking. Location is used only to fetch weather for your coordinates
+• Cached UI repaints stay separate from network syncs, and background fetches automatically scale back as battery drains
+• Smoothly interpolates current temperature from hourly data and nearby METAR/NWS station observations
 
-OPEN SOURCE
-• Source code available on GitHub: https://github.com/DanCard/weather-widget/
-
-PRIVACY & PERMISSIONS
-• No ads. No accounts. Location data is only used to fetch weather forecasts for your coordinates.
-
-NOTE / FEEDBACK
-• Has not been thoroughly tested across all devices. You may encounter sizing issues or bugs. Feedback and bug reports are very welcome!
+LINUX DESKTOP COMPANION & SOURCE-AVAILABLE
+• Includes a matching Linux desktop app (tray icon, popup graphs, and 30-day accuracy tracker)
+• Source-available on GitHub (free, non-commercial): https://github.com/DanCard/weather-widget/
+• Actively developed — feedback and bug reports are welcome via Settings or GitHub!
