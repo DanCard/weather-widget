@@ -228,7 +228,10 @@ A forecast fetch never carries station observations or a current reading: NWS's 
 on both platforms (`NwsForecastReply`). Desktop's full refresh adds the shared
 `ActualsFeedPolicy.fullRefreshFetch` observation pull for the displayed source's feed — NWS displaying
 itself included — taking the recent window when stored rows reach the last hour and the week only on a
-real gap.
+real gap. Both platforms resolve NWS observation stations through the shared 24-hour site-keyed cache
+(`NwsStationDiscovery`, keyed by `LocationMatch.quantize`; SQLite `station_cache` on desktop,
+`weather_prefs` on Android), skipping `/points/` on cache hits and falling back to an expired entry
+(`NWS_STATION_CACHE_STALE`) if `/points/` or `/stations` fails.
 
 The station network a source can borrow (METAR) sizes its routine pull from the gap since
 the newest row stored for that feed at the site, plus a 30-minute margin, between 2 and 24 hours; with

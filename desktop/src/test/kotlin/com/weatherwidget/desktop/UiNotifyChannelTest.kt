@@ -77,4 +77,58 @@ class UiNotifyChannelTest {
             server.close()
         }
     }
+
+    @Test
+    fun `wake push notifies onWake without triggering a full data reload`() {
+        val dir = Files.createTempDirectory("ui-notify-wake-test")
+        val server = UiNotifyServer(dir)
+        val reasons = CopyOnWriteArrayList<String>()
+        val connectLatch = CountDownLatch(1)
+        val wakeLatch = CountDownLatch(1)
+        val client = UiNotifyClient(
+            appDataDir = dir,
+            onWake = { wakeLatch.countDown() },
+            onNotify = { reason ->
+                reasons.add(reason)
+                if (reason == "connect") connectLatch.countDown()
+            },
+        )
+        try {
+            server.start()
+            client.start()
+            assertTrue("client never connected", connectLatch.await(5, TimeUnit.SECONDS))
+
+            var attempts = 0
+            while (!wakeLatch.await(150, TimeUnit.MILLISECONDS) && attempts < 20) {
+                server.pushWake()
+                attempts++
+            }
+            assertTrue("expected onWake callback on pushWake()", wakeLatch.count == 0L)
+            // Brief settle to verify no spurious "push" data reload arrived for WAKE_BYTE.
+            Thread.sleep(150)
+            assertTrue("pushWake() must not trigger a full 'push' reload, got $reasons", !reasons.contains("push"))
+
+            // Subsequent data update still triggers "push" as usual.
+            val pushLatch = CountDownLatch(1)
+            val dataClient = UiNotifyClient(
+                appDataDir = dir,
+                onWake = {},
+                onNotify = { reason -> if (reason == "push") pushLatch.countDown() },
+            )
+            try {
+                dataClient.start()
+                var pushAttempts = 0
+                while (!pushLatch.await(150, TimeUnit.MILLISECONDS) && pushAttempts < 20) {
+                    server.pushDataUpdated()
+                    pushAttempts++
+                }
+                assertTrue("expected 'push' after pushDataUpdated()", pushLatch.count == 0L)
+            } finally {
+                dataClient.close()
+            }
+        } finally {
+            client.close()
+            server.close()
+        }
+    }
 }

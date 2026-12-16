@@ -416,6 +416,13 @@ autostart runs outside systemd and was never affected. Last-launch-wins uses `.q
 `~/.local/share/weather-widget/`: a new launch removes old tokens and writes its own, and older
 instances detect it through file watching with polling fallback. Brief tray overlap is expected.
 
+On system resume (`logind` `PrepareForSleep (false)` or heartbeat jump), the daemon immediately
+refreshes local `current_status`/panel markup and pushes a `W` byte on `ui-notify.sock` (`notifyWake`)
+ahead of its delayed network catch-up. The UI tracks its `STATUS_TICK_MS` wall clock through
+`DesktopStatusClock` and syncs `nowMs` on every `W` wake push, cache reload, snapshot publish, and
+resume fallback tick, restarting its monotonic `delay()` ticker whenever a boundary was missed so
+hourly actuals are never clipped to a pre-sleep clock.
+
 Every UI window passes an `icon`; a `Window` without one falls back to Java's Duke image. The main
 Weather Widget window shows the live temperature (`TemperatureTrayPainter`, whole degrees). Every other
 window shows a grey glyph for what it is (`WindowIcons.kt`): the header button's own drawable where one

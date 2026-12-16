@@ -295,12 +295,31 @@ internal fun runDesktopUiApplication() = application {
         val snapshotCache = remember { DesktopSnapshotCache() }
         val reloadDeduplicator = remember { DesktopReloadDeduplicator() }
         var activeReloadJob by remember { mutableStateOf<Job?>(null) }
+        // Shared UI wall clock passed to the header status resolver and hourly TemperatureGraph.
+        // Advanced on every STATUS_TICK_MS boundary AND synced on every data reload / wake / resume
+        // so a monotonic delay() frozen across suspend can never clip fresh observations.
+        var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
+        val statusClock = remember { DesktopStatusClock(nowMs) }
+        var clockResyncEpoch by remember { mutableStateOf(0) }
+        fun syncUiClock(now: Long = System.currentTimeMillis(), reason: String) {
+            val prev = nowMs
+            val result = statusClock.sync(now)
+            nowMs = result.nowMs
+            if (result.resyncTicker) {
+                clockResyncEpoch++
+                Log.i(
+                    TAG,
+                    "UI clock resynced ($reason): prev=$prev now=$now scheduled=${result.previousBoundaryMs} deltaMs=${now - prev}",
+                )
+            }
+        }
         // The one way a finished load reaches the popup: only from the repository still selected.
         // false = dropped, see [DesktopSnapshotPublish].
         fun publishIfCurrent(repo: DesktopWeatherRepository, snapshot: ForecastSnapshot, origin: String): Boolean {
             val current = currentRepository.value
             if (DesktopSnapshotPublish.isCurrent(repo, current)) {
                 forecast = snapshot
+                syncUiClock(reason = "publish:$origin")
                 currentConfigState.value?.let { cfg ->
                     snapshotCache.put(DesktopSnapshotCache.keyFor(cfg, snapshot.sourceId), snapshot)
                 }
@@ -349,6 +368,7 @@ internal fun runDesktopUiApplication() = application {
                                 }
                             }
                         }
+                        syncUiClock(reason = "reload:$reason")
                         dataUpdateCount++
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
@@ -402,6 +422,12 @@ internal fun runDesktopUiApplication() = application {
                 appDataDir(),
                 onSwitchRefresh = { signal -> uiScope.launch { announceSwitchRefresh(signal) } },
                 onLocationRefresh = { locationRefreshTicks.value++ },
+                onWake = {
+                    uiScope.launch {
+                        syncUiClock(reason = "socket:wake")
+                        dataUpdateCount++
+                    }
+                },
             ) { reason -> reloadCachedForecast("socket:$reason") }
             client.start()
             onDispose { client.close() }
@@ -475,6 +501,7 @@ internal fun runDesktopUiApplication() = application {
                             val cached = snapshotCache.get(DesktopSnapshotCache.keyFor(effective, effective.displaySource))
                             if (cached != null && !holdForLocationChange(cached)) {
                                 forecast = cached
+                                syncUiClock(reason = "source_switch")
                                 DesktopSourceSwitch.onDataShown(cached.sourceId)
                             }
                         }
@@ -633,6 +660,7 @@ internal fun runDesktopUiApplication() = application {
                     if (cached == null) adoptEmptySource(repo, fetchEnded = false)
                     if (cached != null && !holdForLocationChange(cached)) {
                         forecast = cached
+                        syncUiClock(reason = "initial_cache")
                         DesktopSourceSwitch.onDataShown(cached.sourceId)
                         val lastFetch = if (memoryCached != null) {
                             (dataStatus as? DataStatus.Live)?.updatedAt ?: System.currentTimeMillis()
@@ -656,6 +684,9 @@ internal fun runDesktopUiApplication() = application {
                 val gapMs = now - expectedMs
                 val resumed = isSuspendJump(UI_FALLBACK_TICK_MS, gapMs, SUSPEND_JUMP_SLACK_MS)
                 expectedMs = now
+                if (resumed || statusClock.hasMissedBoundary(now)) {
+                    syncUiClock(now, reason = if (resumed) "fallback:resume" else "fallback:missed_boundary")
+                }
                 if (!resumed && now - lastReloadMs < UI_FALLBACK_RELOAD_MS) continue
                 if (!fallbackReloadAdmitted(resumed)) continue
                 try {
@@ -879,10 +910,12 @@ internal fun runDesktopUiApplication() = application {
         // owns the resolution (and re-persists it on the same cadence), so this process only
         // re-reads a single row instead of re-running the IDW blend. Boundary-aligned and
         // phase-locked with the daemon loop in DaemonProcess.kt — see STATUS_TICK_MS.
-        var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
-        LaunchedEffect(Unit) {
+        // Keyed on clockResyncEpoch so any missed wall-clock boundary across suspend cancels the
+        // frozen monotonic delay() and re-locks immediately to the next STATUS_TICK_MS boundary.
+        LaunchedEffect(clockResyncEpoch) {
             while (true) {
-                kotlinx.coroutines.delay(STATUS_TICK_MS - (System.currentTimeMillis() % STATUS_TICK_MS))
+                val waitMs = statusClock.scheduleNextDelayMs(System.currentTimeMillis())
+                kotlinx.coroutines.delay(waitMs)
                 nowMs = System.currentTimeMillis()
             }
         }

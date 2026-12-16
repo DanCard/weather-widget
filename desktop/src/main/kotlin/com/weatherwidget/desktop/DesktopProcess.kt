@@ -46,6 +46,11 @@ fun notifyLocationRefresh() {
     runCatching { uiNotifyServerRef?.pushLocationRefresh() }
 }
 
+/** Forwards a system resume signal (`logind` PrepareForSleep=false / heartbeat) to the UI immediately. */
+fun notifyWake() {
+    runCatching { uiNotifyServerRef?.pushWake() }
+}
+
 fun notifyDataUpdated() {
     touchTrigger(DATA_UPDATED_TRIGGER)
     runCatching { uiNotifyServerRef?.pushDataUpdated() }
@@ -126,6 +131,76 @@ const val CATCH_UP_FORECAST_MAX_AGE_MS = 8 * 3_600_000L
  * wakeup per minute. See `plans/260817-desktop-idle-cpu-blend-memoization.md`.
  */
 const val STATUS_TICK_MS = 120_000L
+
+/**
+ * Tracks the desktop UI's [STATUS_TICK_MS] wall-clock state and detects when a monotonic `delay()`
+ * missed its scheduled boundary across system suspend.
+ *
+ * `kotlinx.coroutines.delay()` runs on `CLOCK_MONOTONIC`, which freezes during suspend. On wake,
+ * the UI's 2-minute status ticker can still have up to [STATUS_TICK_MS] remaining, leaving `nowMs`
+ * stuck at a pre-sleep timestamp while reloaded observations already contain newer readings (causing
+ * `TemperatureGraph` / `ActualTemperatureSeriesBuilder` to clip the actuals line at the pre-sleep
+ * time and hide the fetch dot). Calling [sync] on every cache reload, snapshot publish, wake signal,
+ * popup show, or resume tick updates `nowMs` immediately and signals [SyncResult.resyncTicker]
+ * whenever wall clock has crossed (or stepped backward past) the pending tick boundary, so the
+ * frozen `delay()` is cancelled and re-locked to the next [STATUS_TICK_MS] wall-clock boundary
+ * without adding idle wakeups.
+ */
+internal class DesktopStatusClock(
+    initialNowMs: Long,
+    private val periodMs: Long = STATUS_TICK_MS,
+) {
+    var scheduledBoundaryMs: Long = nextBoundaryMs(initialNowMs, periodMs)
+        private set
+
+    data class SyncResult(
+        val nowMs: Long,
+        val previousBoundaryMs: Long,
+        val resyncTicker: Boolean,
+    )
+
+    /**
+     * Advances the clock to [nowMs] and reports whether the background ticker missed its scheduled
+     * boundary (or the wall clock jumped backward past one full period) and must be restarted.
+     */
+    fun sync(nowMs: Long): SyncResult {
+        val prevBoundary = scheduledBoundaryMs
+        val needsResync = hasMissedBoundary(nowMs)
+        if (needsResync) {
+            scheduledBoundaryMs = nextBoundaryMs(nowMs, periodMs)
+        }
+        return SyncResult(
+            nowMs = nowMs,
+            previousBoundaryMs = prevBoundary,
+            resyncTicker = needsResync,
+        )
+    }
+
+    /**
+     * Computes the delay until the next [periodMs] wall-clock boundary from [nowMs] and records that
+     * boundary as [scheduledBoundaryMs]. Always in `1..periodMs`.
+     */
+    fun scheduleNextDelayMs(nowMs: Long): Long {
+        val delayMs = delayToNextBoundaryMs(nowMs, periodMs)
+        scheduledBoundaryMs = nowMs + delayMs
+        return delayMs
+    }
+
+    /**
+     * True when [nowMs] has reached or passed the currently scheduled boundary, or jumped backward
+     * by more than one full [periodMs].
+     */
+    fun hasMissedBoundary(nowMs: Long): Boolean =
+        nowMs >= scheduledBoundaryMs || (scheduledBoundaryMs - nowMs) > periodMs
+
+    companion object {
+        fun delayToNextBoundaryMs(nowMs: Long, periodMs: Long = STATUS_TICK_MS): Long =
+            periodMs - Math.floorMod(nowMs, periodMs)
+
+        fun nextBoundaryMs(nowMs: Long, periodMs: Long = STATUS_TICK_MS): Long =
+            nowMs + delayToNextBoundaryMs(nowMs, periodMs)
+    }
+}
 
 // Resume-from-suspend detection. The fetch loops sleep on coroutine `delay()`, which schedules
 // against CLOCK_MONOTONIC and freezes during suspend, so they do NOT fire on wake. We detect resume

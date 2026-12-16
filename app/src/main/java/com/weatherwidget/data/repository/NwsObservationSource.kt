@@ -11,13 +11,13 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.FetchOutcome
 import com.weatherwidget.data.remote.NwsApi
 import com.weatherwidget.data.remote.NwsMetarTextApi
+import com.weatherwidget.shared.observations.NwsStationDiscovery
 import com.weatherwidget.shared.observations.NwsStationHistoryFetcher
 import com.weatherwidget.shared.observations.NwsStationLatestFetcher
 import com.weatherwidget.util.SharedPreferencesUtil
 import javax.inject.Singleton
 
 private const val TAG = "NwsObservationSource"
-private const val STATION_CACHE_MAX_AGE_MS = 86_400_000L
 
 internal data class HistoricalStationObservations(
     val entities: List<ObservationEntity>,
@@ -43,6 +43,26 @@ class NwsObservationSource(
 ) {
     private val prefs = SharedPreferencesUtil.getPrefs(context, "weather_prefs")
 
+    private val stationDiscovery = NwsStationDiscovery(
+        nwsApi = nwsApi,
+        cache = object : NwsStationDiscovery.StationCache {
+            override fun read(key: String): NwsStationDiscovery.StationCache.Entry? {
+                val encoded = prefs.getString(key, null) ?: return null
+                val stations = encoded.split("|").mapNotNull(NwsApi.Companion::decodeStationInfo)
+                val savedAtMs = prefs.getLong("${key}_time", 0L)
+                return NwsStationDiscovery.StationCache.Entry(stations, savedAtMs)
+            }
+
+            override fun write(key: String, stations: List<NwsApi.StationInfo>, savedAtMs: Long) {
+                prefs.edit()
+                    .putString(key, stations.joinToString("|", transform = NwsApi.Companion::encodeStationInfo))
+                    .putLong("${key}_time", savedAtMs)
+                    .apply()
+            }
+        },
+        log = { tag, message, level -> appLogDao.log(tag, message, level) },
+    )
+
     suspend fun stationsForLocation(
         latitude: Double,
         longitude: Double,
@@ -56,78 +76,34 @@ class NwsObservationSource(
     suspend fun stationsForLocationOutcome(
         latitude: Double,
         longitude: Double,
-    ): FetchOutcome<List<NwsApi.StationInfo>> {
-        val gridPoint = try {
-            nwsApi.getGridPoint(latitude, longitude)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.e(TAG, "Failed to get NWS grid point for ($latitude, $longitude)", e)
-            appLogDao.log(
-                "NWS_GRIDPOINT_FAIL",
-                "lat=$latitude lon=$longitude error=${e::class.simpleName}:${e.message}",
-                "WARN",
-            )
-            return FetchOutcome.failed(e)
-        }
-        return stationsFromUrlOutcome(gridPoint.observationStationsUrl.orEmpty())
-    }
+    ): FetchOutcome<List<NwsApi.StationInfo>> =
+        stationDiscovery.stationsForLocationOutcome(latitude, longitude)
 
     internal suspend fun stationsFromUrl(stationsUrl: String): List<NwsApi.StationInfo> =
         stationsFromUrlOutcome(stationsUrl).valueOrNull().orEmpty()
 
     private suspend fun stationsFromUrlOutcome(stationsUrl: String): FetchOutcome<List<NwsApi.StationInfo>> {
-        if (stationsUrl.isEmpty()) return FetchOutcome.NoData
-
-        // Cache keyed by the stations URL's hashCode: compact and stable for a single location's
-        // gridpoint. Collision risk is negligible (a handful of URLs per install); a wrong hit
-        // would at worst serve a stale station list until the 24h cache expiry refreshes it.
         val stationsKey = "observation_stations_v4_${stationsUrl.hashCode()}"
         val timeKey = "observation_stations_time_v4_${stationsUrl.hashCode()}"
-        val cachedString = prefs.getString(stationsKey, null)
-        val cachedStations = cachedString
-            ?.split("|")
-            ?.mapNotNull(NwsApi.Companion::decodeStationInfo)
-            .orEmpty()
-        val lastUpdateMs = prefs.getLong(timeKey, 0L)
-        if (cachedString != null && System.currentTimeMillis() - lastUpdateMs < STATION_CACHE_MAX_AGE_MS) {
-            return FetchOutcome.Success(cachedStations)
-        }
-
-        val fetched = try {
-            nwsApi.getObservationStations(stationsUrl)
-        } catch (e: kotlinx.coroutines.CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            if (cachedStations.isNotEmpty()) {
-                appLogDao.log(
-                    "NWS_STATION_CACHE_STALE",
-                    "urlHash=${stationsUrl.hashCode()} count=${cachedStations.size} " +
-                        "error=${e::class.simpleName}:${e.message}",
-                    "WARN",
-                )
-                Log.w(TAG, "Station refresh failed; using ${cachedStations.size} cached stations", e)
-                return FetchOutcome.Success(cachedStations)
+        val legacyCache = object : NwsStationDiscovery.StationCache {
+            override fun read(key: String): NwsStationDiscovery.StationCache.Entry? {
+                val encoded = prefs.getString(stationsKey, null) ?: return null
+                val stations = encoded.split("|").mapNotNull(NwsApi.Companion::decodeStationInfo)
+                return NwsStationDiscovery.StationCache.Entry(stations, prefs.getLong(timeKey, 0L))
             }
-            appLogDao.log(
-                "NWS_STATION_LIST_FAIL",
-                "urlHash=${stationsUrl.hashCode()} error=${e::class.simpleName}:${e.message}",
-                "WARN",
-            )
-            Log.e(TAG, "Failed to fetch NWS station list", e)
-            return FetchOutcome.failed(e)
-        }
 
-        if (fetched.isNotEmpty()) {
-            prefs.edit()
-                .putString(
-                    stationsKey,
-                    fetched.joinToString("|", transform = NwsApi.Companion::encodeStationInfo),
-                )
-                .putLong(timeKey, System.currentTimeMillis())
-                .apply()
+            override fun write(key: String, stations: List<NwsApi.StationInfo>, savedAtMs: Long) {
+                prefs.edit()
+                    .putString(stationsKey, stations.joinToString("|", transform = NwsApi.Companion::encodeStationInfo))
+                    .putLong(timeKey, savedAtMs)
+                    .apply()
+            }
         }
-        return FetchOutcome.Success(fetched)
+        return NwsStationDiscovery(
+            nwsApi = nwsApi,
+            cache = legacyCache,
+            log = { tag, message, level -> appLogDao.log(tag, message, level) },
+        ).stationsFromUrlOutcome(stationsUrl, stationsKey)
     }
 
     /**

@@ -131,6 +131,26 @@ class DesktopWeatherService(
         log = { tag, message, level -> weatherDao?.let { DesktopAppLogQueue.log(it, tag, message, level) } },
     )
 
+    /** Shared 24-hour site-keyed NWS station discovery backed by `station_cache` in SQLite. */
+    private val nwsStationDiscovery = com.weatherwidget.shared.observations.NwsStationDiscovery(
+        nwsApi = nwsApi,
+        cache = if (weatherDao != null) {
+            object : com.weatherwidget.shared.observations.NwsStationDiscovery.StationCache {
+                override fun read(key: String) =
+                    weatherDao.getCachedStationsEntry(key)?.let { (stations, updatedAt) ->
+                        com.weatherwidget.shared.observations.NwsStationDiscovery.StationCache.Entry(stations, updatedAt)
+                    }
+
+                override fun write(key: String, stations: List<NwsApi.StationInfo>, savedAtMs: Long) {
+                    weatherDao.upsertStationCache(key, stations, savedAtMs)
+                }
+            }
+        } else {
+            com.weatherwidget.shared.observations.NwsStationDiscovery.NOOP_CACHE
+        },
+        log = { tag, message, level -> weatherDao?.let { DesktopAppLogQueue.log(it, tag, message, level) } },
+    )
+
     /**
      * METAR fetching, shared verbatim with Android.
      *
@@ -320,11 +340,7 @@ class DesktopWeatherService(
      * deep zoom while NWS is down degrades to the Open-Meteo fallback curve rather than crashing.
      */
     override suspend fun fetchObservationHistory(historyDays: Long): List<ObservationReading> = coroutineScope {
-        val grid = bestEffort("gridpoint for obs history") { nwsApi.getGridPoint(latitude, longitude) }
-            ?: return@coroutineScope emptyList<ObservationReading>()
-        val stations = bestEffort("observation stations for obs history") {
-            grid.observationStationsUrl?.let { url -> getCachedOrFetchStations(url) }
-        } ?: emptyList()
+        val stations = nwsStationDiscovery.stationsForLocationOutcome(latitude, longitude).valueOrNull().orEmpty()
         fetchObservationBundles(stations, historyDays).flatMap { bundle ->
             buildList {
                 bundle.latest?.let { add(it) }
@@ -342,11 +358,7 @@ class DesktopWeatherService(
      */
     /** Nearest stations including personal ones — the history blend interpolates across all. */
     override suspend fun nearestStationsForDailyActuals(): List<NwsApi.StationInfo> {
-        val grid = bestEffort("gridpoint for daily extremes") { nwsApi.getGridPoint(latitude, longitude) }
-            ?: return emptyList()
-        val stations = bestEffort("observation stations for daily extremes") {
-            grid.observationStationsUrl?.let { url -> getCachedOrFetchStations(url) }
-        } ?: emptyList()
+        val stations = nwsStationDiscovery.stationsForLocationOutcome(latitude, longitude).valueOrNull().orEmpty()
         return stations.take(MAX_OBSERVATION_STATIONS)
     }
 
@@ -417,19 +429,6 @@ class DesktopWeatherService(
             null
         }
 
-    private suspend fun getCachedOrFetchStations(stationsUrl: String): List<NwsApi.StationInfo> {
-        val cacheKey = "nws_stations_${stationsUrl.hashCode()}"
-        weatherDao?.getCachedStations(cacheKey, STATION_CACHE_MS)?.let { cached ->
-            if (cached.isNotEmpty()) return cached
-        }
-
-        val fetched = nwsApi.getObservationStations(stationsUrl)
-        if (fetched.isNotEmpty()) {
-            weatherDao?.upsertStationCache(cacheKey, fetched)
-        }
-        return fetched
-    }
-
     private suspend fun fetchObservationBundles(
         stations: List<NwsApi.StationInfo>,
         historyDays: Long = HISTORY_DAYS,
@@ -480,15 +479,7 @@ class DesktopWeatherService(
     )
 
     override suspend fun nwsObservationStations(): FetchOutcome<List<NwsApi.StationInfo>> =
-        try {
-            val url = nwsApi.getGridPoint(latitude, longitude).observationStationsUrl
-            if (url.isNullOrEmpty()) FetchOutcome.NoData else FetchOutcome.Success(getCachedOrFetchStations(url))
-        } catch (e: CancellationException) {
-            throw e
-        } catch (e: Exception) {
-            Log.w(TAG, "gap-fill station lookup failed: $e")
-            FetchOutcome.failed(e)
-        }
+        nwsStationDiscovery.stationsForLocationOutcome(latitude, longitude)
 
     override suspend fun fetchMetarHistory(stationIds: List<String>, hours: Int) =
         aviationWeatherApi.fetchMetars(stationIds, hours)
@@ -625,12 +616,9 @@ class DesktopWeatherService(
 
     private suspend fun fetchNwsObservationsOnly(recentOnly: Boolean): RawFetch = coroutineScope {
         val startMs = System.currentTimeMillis()
-        val grid = nwsApi.getGridPoint(latitude, longitude)
-        
-        // Resolve candidate observation stations once, then try official stations first.
-        val stations = bestEffort("observation stations") {
-            grid.observationStationsUrl?.let { url -> getCachedOrFetchStations(url) }
-        } ?: emptyList()
+        // Resolve candidate observation stations via the 24-hour site-keyed cache (skips /points/
+        // on cache hits; throws on /points/ failure when no cached stations exist).
+        val stations = nwsStationDiscovery.stationsForLocationOrThrow(latitude, longitude)
 
         val bundles = fetchObservationBundles(stations, recentOnly = recentOnly)
         // Never stored (see fetchNwsObservations); no reading when nothing blends.
@@ -685,7 +673,6 @@ class DesktopWeatherService(
 
         private const val TAG = "DesktopWeatherService"
         private const val MAX_OBSERVATION_STATIONS = 5
-        private const val STATION_CACHE_MS = 24 * 60 * 60 * 1000L
         internal const val FRESH_OBSERVATION_MS = 30 * 60 * 1000L
     }
 }

@@ -1346,6 +1346,20 @@ internal class DaemonRuntime(
         weatherDao.log(WakeEventLog.TAG, WakeEventLog.message("resume:$reason"), "INFO")
         weatherDao.log("RESUME_DETECT", "resume detected ($reason) — catch-up refresh in ${pauseMs}ms", "INFO")
         Log.i(TAG, "Resume detected ($reason) — catch-up refresh in ${pauseMs}ms.")
+        // Immediately refresh local current_status/panel and notify the UI over ui-notify.sock so
+        // its monotonic STATUS_TICK_MS clock, NOW line, and interpolated temperature advance at
+        // wake instead of waiting for the network hold-off or frozen 2-minute delay.
+        daemonScope.launch {
+            try {
+                panelPublisher.refreshCurrentStatus()
+                panelPublisher.triggerPanelRefresh()
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "Immediate post-resume status refresh failed: ${e.message}")
+            }
+            notifyWake()
+        }
         if (catchUpRefreshJob?.isActive == true) {
             weatherDao.log("RESUME_DETECT", "superseding pending catch-up job (last-wins)", "INFO")
         }

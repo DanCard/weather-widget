@@ -209,6 +209,36 @@ class NwsObservationSourceTest {
         assertEquals(listOf(station), source.stationsFromUrl(url))
     }
 
+    @Test
+    fun `second stationsForLocationOutcome at same quantized site skips getGridPoint`() = runTest {
+        val url = "https://example.test/stations"
+        val station = NwsApi.StationInfo("KNUQ", "Moffett", 37.41, -122.05, StationType.OFFICIAL)
+        coEvery { nwsApi.getGridPoint(any(), any()) } returns NwsApi.GridPointInfo(
+            gridId = "MTR", gridX = 93, gridY = 87, forecastUrl = "f",
+            observationStationsUrl = url,
+        )
+        coEvery { nwsApi.getObservationStations(url) } returns listOf(station)
+
+        assertEquals(FetchOutcome.Success(listOf(station)), source.stationsForLocationOutcome(37.4166, -122.0889))
+        assertEquals(FetchOutcome.Success(listOf(station)), source.stationsForLocationOutcome(37.4167, -122.0888))
+        io.mockk.coVerify(exactly = 1) { nwsApi.getGridPoint(any(), any()) }
+        io.mockk.coVerify(exactly = 1) { nwsApi.getObservationStations(any()) }
+    }
+
+    @Test
+    fun `expired site-keyed station cache rescues when getGridPoint fails`() = runTest {
+        val station = NwsApi.StationInfo("KNUQ", "Moffett", 37.41, -122.05, StationType.OFFICIAL)
+        val siteKey = com.weatherwidget.shared.observations.NwsStationDiscovery.cacheKey(37.4166, -122.0889)
+        SharedPreferencesUtil.getPrefs(context, "weather_prefs")
+            .edit()
+            .putString(siteKey, NwsApi.encodeStationInfo(station))
+            .putLong("${siteKey}_time", 0L)
+            .commit()
+        coEvery { nwsApi.getGridPoint(any(), any()) } throws IOException("points timeout")
+
+        assertEquals(FetchOutcome.Success(listOf(station)), source.stationsForLocationOutcome(37.4166, -122.0889))
+    }
+
     // fetchLatest's two cases moved to :shared NwsStationLatestFetcherTest with the step itself
     // (plans/261013-shared-current-conditions-fetch.md Phase 2).
 }

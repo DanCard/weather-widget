@@ -47,6 +47,13 @@ enum class SwitchRefreshSignal(val byte: Byte) {
 /** A location-change refresh ended ([DesktopLocationRefreshResult]). Also reloads, as every byte does. */
 internal const val LOCATION_REFRESH_BYTE: Byte = 'L'.code.toByte()
 
+/**
+ * The daemon received a system resume signal (`logind` `PrepareForSleep (false)` or heartbeat jump)
+ * and refreshed `current_status` locally. Re-syncs the UI's frozen `STATUS_TICK_MS` clock and status
+ * readout immediately without triggering a full observation-table reload before the catch-up fetch.
+ */
+internal const val WAKE_BYTE: Byte = 'W'.code.toByte()
+
 /** Daemon side: accepts UI connections and pushes a byte on each data change. */
 class UiNotifyServer(private val appDataDir: Path) {
     private val clients = CopyOnWriteArrayList<SocketChannel>()
@@ -86,6 +93,8 @@ class UiNotifyServer(private val appDataDir: Path) {
 
     fun pushLocationRefresh() = push(LOCATION_REFRESH_BYTE)
 
+    fun pushWake() = push(WAKE_BYTE)
+
     private fun push(byte: Byte) {
         if (clients.isEmpty()) return
         val dead = mutableListOf<SocketChannel>()
@@ -123,6 +132,7 @@ class UiNotifyClient(
     private val appDataDir: Path,
     private val onSwitchRefresh: (SwitchRefreshSignal) -> Unit = {},
     private val onLocationRefresh: () -> Unit = {},
+    private val onWake: () -> Unit = {},
     private val onNotify: (reason: String) -> Unit,
 ) {
     @Volatile private var running = false
@@ -146,11 +156,21 @@ class UiNotifyClient(
                         val n = channel.read(buf)
                         if (n < 0) break // server closed → reconnect
                         if (n > 0) {
+                            var needsDataReload = false
                             for (i in 0 until n) {
-                                val b = buf.get(i)
-                                if (b == LOCATION_REFRESH_BYTE) onLocationRefresh() else SwitchRefreshSignal.of(b)?.let(onSwitchRefresh)
+                                when (val b = buf.get(i)) {
+                                    WAKE_BYTE -> onWake()
+                                    LOCATION_REFRESH_BYTE -> {
+                                        onLocationRefresh()
+                                        needsDataReload = true
+                                    }
+                                    else -> {
+                                        SwitchRefreshSignal.of(b)?.let(onSwitchRefresh)
+                                        needsDataReload = true
+                                    }
+                                }
                             }
-                            onNotify("push")
+                            if (needsDataReload) onNotify("push")
                         }
                     }
                 } catch (e: Exception) {

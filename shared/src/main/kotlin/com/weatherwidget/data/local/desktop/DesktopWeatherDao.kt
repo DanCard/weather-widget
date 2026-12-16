@@ -1432,7 +1432,28 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
         return null
     }
 
-    fun upsertStationCache(cacheKey: String, stations: List<NwsApi.StationInfo>) {
+    /**
+     * Reads a `station_cache` entry regardless of age so callers ([NwsStationDiscovery]) can both
+     * serve fresh hits and fall back to expired cached stations if NWS `/points/` or `/stations`
+     * fails.
+     */
+    fun getCachedStationsEntry(cacheKey: String): Pair<List<NwsApi.StationInfo>, Long>? {
+        db.getConnection().use { conn ->
+            conn.prepareStatement("SELECT stations, updatedAt FROM station_cache WHERE cacheKey = ?").use { stmt ->
+                stmt.setString(1, cacheKey)
+                val rs = stmt.executeQuery()
+                if (rs.next()) {
+                    val stations = rs.getString("stations")
+                        .split("|")
+                        .mapNotNull(NwsApi.Companion::decodeStationInfo)
+                    return stations to rs.getLong("updatedAt")
+                }
+            }
+        }
+        return null
+    }
+
+    fun upsertStationCache(cacheKey: String, stations: List<NwsApi.StationInfo>, updatedAtMs: Long = System.currentTimeMillis()) {
         db.getConnection().use { conn ->
             conn.prepareStatement(
                 """
@@ -1442,7 +1463,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             ).use { stmt ->
                 stmt.setString(1, cacheKey)
                 stmt.setString(2, stations.joinToString("|", transform = NwsApi.Companion::encodeStationInfo))
-                stmt.setLong(3, System.currentTimeMillis())
+                stmt.setLong(3, updatedAtMs)
                 stmt.executeUpdate()
             }
         }
