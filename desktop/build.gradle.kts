@@ -178,7 +178,7 @@ compose.desktop {
         nativeDistributions {
             targetFormats(TargetFormat.Deb, TargetFormat.AppImage)
             packageName = "weather-widget-desktop"
-            packageVersion = "26121201"
+            packageVersion = "26121601"
             description = "Weather Widget — tray temperature + forecast accuracy"
             vendor = "weather-widget"
             appResourcesRootDir.set(panelResourcesRoot)
