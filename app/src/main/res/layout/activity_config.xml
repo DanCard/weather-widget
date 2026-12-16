@@ -224,5 +224,14 @@
                 android:layout_marginTop="16dp" />
         </LinearLayout>
 
+        <Button
+            android:id="@+id/config_watch_video_button"
+            android:layout_width="match_parent"
+            android:layout_height="wrap_content"
+            android:background="@drawable/rounded_button_navy"
+            android:textColor="#FFFFFF"
+            android:textSize="18sp"
+            android:text="@string/config_watch_video_guide" />
+
     </LinearLayout>
 </ScrollView>

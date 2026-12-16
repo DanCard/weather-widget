@@ -4,6 +4,7 @@ import android.appwidget.AppWidgetManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
+import android.content.res.Configuration
 import android.net.Uri
 import android.os.Bundle
 import android.provider.Settings
@@ -43,8 +44,10 @@ import com.weatherwidget.R
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.BuiltInApiKeys
 import com.weatherwidget.data.repository.FetchMetadata
+import com.weatherwidget.shared.settings.Platform
 import com.weatherwidget.shared.util.ApiKeySignupUrls
 import com.weatherwidget.shared.util.BugReportFormat
+import com.weatherwidget.shared.util.HelpVideoLinks
 import com.weatherwidget.shared.util.RefreshNotice
 import com.weatherwidget.shared.util.SettingsRefreshAllSources
 import com.weatherwidget.shared.util.RefreshOutcome
@@ -318,6 +321,16 @@ class SettingsActivity : AppCompatActivity() {
         viewAppLogsButton.setOnClickListener {
             val intent = Intent(this, AppLogsActivity::class.java)
             startActivity(intent)
+        }
+
+        findViewById<Button>(R.id.watch_video_guide_button).setOnClickListener {
+            val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            val url = HelpVideoLinks.overviewUrl(Platform.ANDROID, isPortrait = isPortrait)
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: Exception) {
+                Toast.makeText(this, getString(R.string.support_development_no_browser, url), Toast.LENGTH_LONG).show()
+            }
         }
 
         val submitBugReportButton = findViewById<Button>(R.id.submit_bug_report_button)

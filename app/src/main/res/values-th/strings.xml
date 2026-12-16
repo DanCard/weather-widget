@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">หมอกหนาตอนเช้า (&lt; ¼ ไมล์) และเวลาที่จางลง</string>
     <string name="source_compare_observed_fog_active">หมอกหนาที่ตรวจวัดได้: %1$s (กำลังเกิด)</string>
     <string name="source_compare_observed_fog_cleared">หมอกหนาที่ตรวจวัดได้: %1$s (จางเมื่อ %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">วิธีใช้งาน</string>
+    <string name="how_to_use_description">รับชมวิดีโอแนะนำ 2 นาทีเกี่ยวกับแท่งอุณหภูมิรายวัน กราฟรายชั่วโมง การสลับแหล่งข้อมูล เรดาร์ และความแม่นยำย้อนหลัง 30 วัน</string>
+    <string name="watch_video_guide">ดูวิดีโอแนะนำ</string>
+    <string name="config_watch_video_guide">ดูวิดีโอวิธีใช้งาน (2 นาที)</string>
 </resources>

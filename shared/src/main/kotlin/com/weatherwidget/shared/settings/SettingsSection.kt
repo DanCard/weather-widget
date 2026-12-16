@@ -39,6 +39,7 @@ enum class SettingsSection(
     ICON_GALLERY("Icon gallery"),
     /** The desktop ships no translations (user-facing text cannot live in `:shared`), so no picker. */
     LANGUAGE("Language", platforms = setOf(Platform.ANDROID)),
+    HOW_TO_USE("How to Use"),
     FEEDBACK("Feedback & Bug Reports"),
     API_KEYS("API Keys"),
     SUPPORT("Support Development"),

@@ -577,4 +577,10 @@
     <string name="source_compare_legend_fog">brouillard matinal dense (&lt; ¼ mi) et heure de dissipation</string>
     <string name="source_compare_observed_fog_active">Brouillard dense observé : %1$s (actif)</string>
     <string name="source_compare_observed_fog_cleared">Brouillard dense observé : %1$s (dissipé %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Mode d\'emploi</string>
+    <string name="how_to_use_description">Regardez une présentation de 2 minutes sur les barres journalières, les courbes horaires, le changement de source, le radar et la précision sur 30 jours.</string>
+    <string name="watch_video_guide">Voir le guide vidéo</string>
+    <string name="config_watch_video_guide">Voir la vidéo d\'aide (2 min)</string>
 </resources>

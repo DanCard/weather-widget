@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">густой утренний туман (&lt; ¼ мили) и время рассеивания</string>
     <string name="source_compare_observed_fog_active">Наблюдаемый густой туман: %1$s (сейчас)</string>
     <string name="source_compare_observed_fog_cleared">Наблюдаемый густой туман: %1$s (рассеялся %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Как пользоваться</string>
+    <string name="how_to_use_description">Посмотрите 2-минутное руководство по дневным столбцам, почасовым графикам, смене источников, радару и точности за 30 дней.</string>
+    <string name="watch_video_guide">Смотреть видеоруководство</string>
+    <string name="config_watch_video_guide">Смотреть 2-мин. видеоинструкцию</string>
 </resources>

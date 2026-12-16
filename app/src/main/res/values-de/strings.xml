@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">dichter Morgennebel (&lt; ¼ Meile) und Auflösungszeit</string>
     <string name="source_compare_observed_fog_active">Beobachteter dichter Nebel: %1$s (aktiv)</string>
     <string name="source_compare_observed_fog_cleared">Beobachteter dichter Nebel: %1$s (aufgelöst %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Anleitung</string>
+    <string name="how_to_use_description">Sieh dir eine 2-minütige Einführung zu Tagesbalken, Stundenkurven, Quellenwechsel, Radar und 30-Tage-Genauigkeit an.</string>
+    <string name="watch_video_guide">Video-Anleitung ansehen</string>
+    <string name="config_watch_video_guide">2-Min.-Anleitungsvideo ansehen</string>
 </resources>

@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">ضباب صباحي كثيف (&lt; ¼ ميل) ووقت انقشاعه</string>
     <string name="source_compare_observed_fog_active">ضباب كثيف مرصود: %1$s (نشط)</string>
     <string name="source_compare_observed_fog_cleared">ضباب كثيف مرصود: %1$s (انقشع %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">كيفية الاستخدام</string>
+    <string name="how_to_use_description">شاهد شرحًا مدته دقيقتان يغطي الأعمدة اليومية والمنحنيات الساعية وتبديل المصادر والرادار ودقة 30 يومًا.</string>
+    <string name="watch_video_guide">مشاهدة دليل الفيديو</string>
+    <string name="config_watch_video_guide">مشاهدة فيديو الشرح (دقيقتان)</string>
 </resources>

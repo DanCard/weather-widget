@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">yoğun sabah sisi (&lt; ¼ mil) ve dağılma saati</string>
     <string name="source_compare_observed_fog_active">Gözlenen yoğun sis: %1$s (aktif)</string>
     <string name="source_compare_observed_fog_cleared">Gözlenen yoğun sis: %1$s (dağıldı %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Nasıl Kullanılır</string>
+    <string name="how_to_use_description">Günlük çubuklar, saatlik eğriler, kaynak değiştirme, radar ve 30 günlük doğruluk hakkında 2 dakikalık rehberi izleyin.</string>
+    <string name="watch_video_guide">Video Rehberi İzle</string>
+    <string name="config_watch_video_guide">2 Dakikalık Kullanım Videosunu İzle</string>
 </resources>

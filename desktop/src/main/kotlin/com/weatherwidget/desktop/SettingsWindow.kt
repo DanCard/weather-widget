@@ -50,11 +50,13 @@ import com.weatherwidget.desktop.theme.WeatherOutlinedButton
 import com.weatherwidget.desktop.theme.WeatherTypography
 import com.weatherwidget.shared.graph.HourlyZoomRules
 import com.weatherwidget.shared.util.ApiKeySignupUrls
+import com.weatherwidget.shared.util.HelpVideoLinks
 import com.weatherwidget.shared.sourceview.SourceDragRun
 import com.weatherwidget.shared.util.Log
 import com.weatherwidget.shared.util.PreviousLocationToggle
 import com.weatherwidget.shared.settings.DisplaySettings
 import com.weatherwidget.shared.settings.IntSliderSpec
+import com.weatherwidget.shared.settings.Platform
 import com.weatherwidget.shared.settings.SettingsSection
 import com.weatherwidget.shared.util.WeatherSourceOrdering
 import kotlin.math.roundToInt
@@ -436,6 +438,26 @@ internal fun SettingsWindow(
                                     text = "View Icon Gallery",
                                     onClick = onOpenIconGallery,
                                     modifier = Modifier.testTag("view_icon_gallery_btn"),
+                                    prominent = true,
+                                )
+                            }
+                        }
+
+                        SettingsCard(title = SettingsSection.HOW_TO_USE.title) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = "Watch a 2-minute walkthrough covering daily bars, hourly curves, " +
+                                        "source switching, radar, and 30-day accuracy.",
+                                    style = WeatherTypography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SecondaryActionButton(
+                                    text = "Watch Video Guide",
+                                    onClick = { openInBrowser(HelpVideoLinks.overviewUrl(Platform.DESKTOP)) },
+                                    modifier = Modifier.testTag("watch_video_guide_btn"),
                                     prominent = true,
                                 )
                             }

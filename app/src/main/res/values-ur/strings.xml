@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">صبح کی گھنی دھند (&lt; ¼ میل) اور چھٹنے کا وقت</string>
     <string name="source_compare_observed_fog_active">مشاہدہ شدہ گھنی دھند: %1$s (جاری)</string>
     <string name="source_compare_observed_fog_cleared">مشاہدہ شدہ گھنی دھند: %1$s (چھٹ گئی %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">استعمال کا طریقہ</string>
+    <string name="how_to_use_description">روزانہ بارز، فی گھنٹہ گراف، ذرائع کی تبدیلی، ریڈار اور 30 دن کی درستگی پر 2 منٹ کی ویڈیو رہنمائی دیکھیں۔</string>
+    <string name="watch_video_guide">ویڈیو گائیڈ دیکھیں</string>
+    <string name="config_watch_video_guide">2 منٹ کی رہنما ویڈیو دیکھیں</string>
 </resources>

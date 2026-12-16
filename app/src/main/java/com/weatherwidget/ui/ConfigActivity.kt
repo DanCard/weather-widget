@@ -5,6 +5,7 @@ import android.appwidget.AppWidgetManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.net.ConnectivityManager
 import android.net.Uri
 import android.os.Build
@@ -16,7 +17,9 @@ import android.view.View
 import android.view.ViewGroup
 import com.weatherwidget.data.local.LocationMatch
 import com.weatherwidget.data.model.RecentLocation
+import com.weatherwidget.shared.settings.Platform
 import com.weatherwidget.shared.util.CurrentLocationSetting
+import com.weatherwidget.shared.util.HelpVideoLinks
 import com.weatherwidget.shared.util.PreviousLocationToggle
 import com.weatherwidget.shared.util.RecentLocationsHelper
 import com.weatherwidget.util.SharedPreferencesUtil
@@ -311,6 +314,16 @@ class ConfigActivity : AppCompatActivity() {
                 }
             } else {
                 Toast.makeText(this, getString(R.string.invalid_coordinates_range), Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        findViewById<Button>(R.id.config_watch_video_button).setOnClickListener {
+            val isPortrait = resources.configuration.orientation == Configuration.ORIENTATION_PORTRAIT
+            val url = HelpVideoLinks.overviewUrl(Platform.ANDROID, isPortrait = isPortrait)
+            try {
+                startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            } catch (e: Exception) {
+                Toast.makeText(this, getString(R.string.support_development_no_browser, url), Toast.LENGTH_LONG).show()
             }
         }
     }

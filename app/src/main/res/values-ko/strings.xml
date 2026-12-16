@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">짙은 아침 안개(&lt; ¼마일) 및 해소 시각</string>
     <string name="source_compare_observed_fog_active">관측된 짙은 안개: %1$s (진행 중)</string>
     <string name="source_compare_observed_fog_cleared">관측된 짙은 안개: %1$s (해소 %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">사용 방법</string>
+    <string name="how_to_use_description">일별 막대, 시간별 곡선, 소스 전환, 레이더, 30일 정확도를 2분 만에 안내하는 동영상 가이드를 시청하세요.</string>
+    <string name="watch_video_guide">동영상 가이드 보기</string>
+    <string name="config_watch_video_guide">2분 사용법 동영상 보기</string>
 </resources>

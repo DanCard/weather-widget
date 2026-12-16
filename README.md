@@ -8,6 +8,8 @@ Android and Linux weather widget. Graphs daily and hourly forecasts for temperat
 
 Provides real-time weather updates and forecasts right on your home screen.
 
+**Video Guide (2 min):** [Watch on YouTube (16:9)](https://youtu.be/JQdu9zcy-W8) · [Vertical phone cut (9:16)](https://youtube.com/shorts/lGNKJwYAStA)
+
 It also includes a **Linux desktop companion** (Compose for Desktop) that shares the same weather layer and adds a system-tray temperature readout, a forecast-accuracy database, and an optional clock-sized panel readout via XFCE's Generic Monitor (genmon). See [Desktop App (Linux)](#desktop-app-linux).
 
 ## Key Features

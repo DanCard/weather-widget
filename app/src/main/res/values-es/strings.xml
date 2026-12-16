@@ -577,4 +577,10 @@
     <string name="source_compare_legend_fog">niebla matutina densa (&lt; ¼ mi) y hora en que se disipa</string>
     <string name="source_compare_observed_fog_active">Niebla densa observada: %1$s (activa)</string>
     <string name="source_compare_observed_fog_cleared">Niebla densa observada: %1$s (disipada %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Cómo usar</string>
+    <string name="how_to_use_description">Mira una guía de 2 minutos sobre barras diarias, curvas por hora, cambio de fuentes, radar y precisión de 30 días.</string>
+    <string name="watch_video_guide">Ver guía en video</string>
+    <string name="config_watch_video_guide">Ver video de uso (2 min)</string>
 </resources>

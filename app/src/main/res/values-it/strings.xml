@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">nebbia mattutina fitta (&lt; ¼ mi) e ora di dissolvimento</string>
     <string name="source_compare_observed_fog_active">Nebbia fitta osservata: %1$s (attiva)</string>
     <string name="source_compare_observed_fog_cleared">Nebbia fitta osservata: %1$s (dissolta %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Come usare</string>
+    <string name="how_to_use_description">Guarda una guida di 2 minuti su barre giornaliere, curve orarie, cambio sorgente, radar e precisione a 30 giorni.</string>
+    <string name="watch_video_guide">Guarda la guida video</string>
+    <string name="config_watch_video_guide">Guarda il video guida (2 min)</string>
 </resources>

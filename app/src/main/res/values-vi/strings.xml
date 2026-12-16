@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">sương mù sáng dày đặc (&lt; ¼ dặm) và giờ tan</string>
     <string name="source_compare_observed_fog_active">Sương mù dày quan trắc: %1$s (đang có)</string>
     <string name="source_compare_observed_fog_cleared">Sương mù dày quan trắc: %1$s (tan lúc %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Cách sử dụng</string>
+    <string name="how_to_use_description">Xem hướng dẫn 2 phút về thanh nhiệt độ ngày, đường cong theo giờ, chuyển nguồn, radar và độ chính xác 30 ngày.</string>
+    <string name="watch_video_guide">Xem video hướng dẫn</string>
+    <string name="config_watch_video_guide">Xem video cách dùng (2 phút)</string>
 </resources>

@@ -135,6 +135,7 @@ label = "Test Location",
         composeTestRule.onNodeWithText("Set Location…").assertExists()
         composeTestRule.onNodeWithText("Widget Location: Test Location", substring = true).assertExists()
         composeTestRule.onNodeWithText("View Icon Gallery").assertExists()
+        composeTestRule.onNodeWithText("Watch Video Guide").assertExists()
         composeTestRule.onNodeWithText("Submit Bug Report").assertExists()
         // Data Usage holds only the door to the Usage stats window (its numbers moved there).
         composeTestRule.onNodeWithText("Usage stats…").assertExists()

@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">घना सुबह का कोहरा (&lt; ¼ मील) और छंटने का समय</string>
     <string name="source_compare_observed_fog_active">देखा गया घना कोहरा: %1$s (सक्रिय)</string>
     <string name="source_compare_observed_fog_cleared">देखा गया घना कोहरा: %1$s (छंटा %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">उपयोग कैसे करें</string>
+    <string name="how_to_use_description">दैनिक बार, प्रति घंटा ग्राफ़, स्रोत बदलने, रडार और 30-दिन की सटीकता पर 2 मिनट का वीडियो गाइड देखें।</string>
+    <string name="watch_video_guide">वीडियो गाइड देखें</string>
+    <string name="config_watch_video_guide">2 मिनट का उपयोग वीडियो देखें</string>
 </resources>

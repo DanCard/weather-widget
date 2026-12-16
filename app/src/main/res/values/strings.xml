@@ -612,4 +612,10 @@
     <string name="source_compare_legend_fog">dense morning fog (&lt; ¼ mi) and when it lifts</string>
     <string name="source_compare_observed_fog_active">Observed dense fog: %1$s (active)</string>
     <string name="source_compare_observed_fog_cleared">Observed dense fog: %1$s (cleared %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">How to Use</string>
+    <string name="how_to_use_description">Watch a 2-minute walkthrough covering daily bars, hourly curves, source switching, radar, and 30-day accuracy.</string>
+    <string name="watch_video_guide">Watch Video Guide</string>
+    <string name="config_watch_video_guide">Watch 2-min How-To Video</string>
 </resources>

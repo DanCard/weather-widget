@@ -577,4 +577,10 @@
     <string name="source_compare_legend_fog">густий ранковий туман (&lt; ¼ милі) і час розсіювання</string>
     <string name="source_compare_observed_fog_active">Спостережуваний густий туман: %1$s (активний)</string>
     <string name="source_compare_observed_fog_cleared">Спостережуваний густий туман: %1$s (розсіявся %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Як користуватися</string>
+    <string name="how_to_use_description">Перегляньте 2-хвилинний посібник про денні стовпчики, погодинні графіки, зміну джерел, радар і точність за 30 днів.</string>
+    <string name="watch_video_guide">Дивитися відеопосібник</string>
+    <string name="config_watch_video_guide">Дивитися 2-хв. відеоінструкцію</string>
 </resources>

@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">kabut pagi tebal (&lt; ¼ mil) dan waktu menghilang</string>
     <string name="source_compare_observed_fog_active">Kabut tebal teramati: %1$s (aktif)</string>
     <string name="source_compare_observed_fog_cleared">Kabut tebal teramati: %1$s (hilang %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Cara Menggunakan</string>
+    <string name="how_to_use_description">Tonton panduan 2 menit tentang batang harian, kurva per jam, penggantian sumber, radar, dan akurasi 30 hari.</string>
+    <string name="watch_video_guide">Tonton Panduan Video</string>
+    <string name="config_watch_video_guide">Tonton Video Panduan 2 Menit</string>
 </resources>

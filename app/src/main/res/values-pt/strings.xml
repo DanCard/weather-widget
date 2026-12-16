@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">nevoeiro matinal denso (&lt; ¼ mi) e horário de dissipação</string>
     <string name="source_compare_observed_fog_active">Nevoeiro denso observado: %1$s (ativo)</string>
     <string name="source_compare_observed_fog_cleared">Nevoeiro denso observado: %1$s (dissipado %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Como usar</string>
+    <string name="how_to_use_description">Assista a um guia de 2 minutos sobre barras diárias, curvas horárias, troca de fontes, radar e precisão de 30 dias.</string>
+    <string name="watch_video_guide">Assistir ao guia em vídeo</string>
+    <string name="config_watch_video_guide">Assistir ao vídeo de uso (2 min)</string>
 </resources>

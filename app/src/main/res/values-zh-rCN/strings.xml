@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">早晨浓雾（&lt; ¼英里）及消散时间</string>
     <string name="source_compare_observed_fog_active">实测浓雾：%1$s（持续中）</string>
     <string name="source_compare_observed_fog_cleared">实测浓雾：%1$s（%2$s消散）</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">使用说明</string>
+    <string name="how_to_use_description">观看 2 分钟视频指南，了解每日温度条、逐小时曲线、数据源切换、雷达和 30 天准确度。</string>
+    <string name="watch_video_guide">观看视频指南</string>
+    <string name="config_watch_video_guide">观看 2 分钟使用视频</string>
 </resources>

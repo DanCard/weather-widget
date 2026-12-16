@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">gęsta poranna mgła (&lt; ¼ mili) i godzina ustąpienia</string>
     <string name="source_compare_observed_fog_active">Zaobserwowana gęsta mgła: %1$s (aktywna)</string>
     <string name="source_compare_observed_fog_cleared">Zaobserwowana gęsta mgła: %1$s (ustąpiła %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">Jak używać</string>
+    <string name="how_to_use_description">Obejrzyj 2-minutowy przewodnik po słupkach dziennych, wykresach godzinowych, przełączaniu źródeł, radarze i dokładności z 30 dni.</string>
+    <string name="watch_video_guide">Obejrzyj przewodnik wideo</string>
+    <string name="config_watch_video_guide">Obejrzyj 2-min. film instruktażowy</string>
 </resources>

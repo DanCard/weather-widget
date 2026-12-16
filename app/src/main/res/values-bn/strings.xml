@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">ঘন সকালের কুয়াশা (&lt; ¼ মাইল) ও কেটে যাওয়ার সময়</string>
     <string name="source_compare_observed_fog_active">পর্যবেক্ষিত ঘন কুয়াশা: %1$s (সক্রিয়)</string>
     <string name="source_compare_observed_fog_cleared">পর্যবেক্ষিত ঘন কুয়াশা: %1$s (কেটেছে %2$s)</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">ব্যবহারের নিয়ম</string>
+    <string name="how_to_use_description">দৈনিক বার, ঘণ্টাভিত্তিক গ্রাফ, উৎস পরিবর্তন, রাডার এবং ৩০ দিনের নির্ভুলতা নিয়ে ২ মিনিটের ভিডিও গাইড দেখুন।</string>
+    <string name="watch_video_guide">ভিডিও গাইড দেখুন</string>
+    <string name="config_watch_video_guide">২ মিনিটের ব্যবহারের ভিডিও দেখুন</string>
 </resources>

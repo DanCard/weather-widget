@@ -590,4 +590,10 @@
     <string name="source_compare_legend_fog">朝の濃霧（&lt; ¼マイル）と解消時刻</string>
     <string name="source_compare_observed_fog_active">観測された濃霧: %1$s（継続中）</string>
     <string name="source_compare_observed_fog_cleared">観測された濃霧: %1$s（解消 %2$s）</string>
+
+    <!-- How to Use video guide strings -->
+    <string name="how_to_use_title">使い方</string>
+    <string name="how_to_use_description">日別バー、時間別グラフ、データソース切替、レーダー、30日間の精度を2分で解説する動画ガイドをご覧ください。</string>
+    <string name="watch_video_guide">動画ガイドを見る</string>
+    <string name="config_watch_video_guide">2分の使い方動画を見る</string>
 </resources>
