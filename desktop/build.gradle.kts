@@ -1,4 +1,6 @@
 import org.jetbrains.compose.desktop.application.dsl.TargetFormat
+import java.nio.file.Files
+import java.nio.file.Path
 import java.util.Properties
 
 plugins {
@@ -101,6 +103,33 @@ dependencies {
     testImplementation(libs.ktor.client.mock)
 }
 
+val panelHelperSource = rootProject.file("genmon/genmon-weather.c")
+val panelResourcesRoot = layout.buildDirectory.dir("panel-resources")
+val panelHelperBinary = layout.buildDirectory.file("panel-resources/common/weather-widget-panel")
+
+val compilePanelHelper by tasks.registering(Exec::class) {
+    group = "build"
+    description = "Compiles the lightweight C panel IPC helper (weather-widget-panel) for packaging and tests."
+    val srcFile = panelHelperSource
+    val outFile = panelHelperBinary.get().asFile
+    inputs.file(srcFile)
+    outputs.file(outFile)
+    doFirst {
+        outFile.parentFile.mkdirs()
+    }
+    commandLine(
+        "gcc",
+        "-O3",
+        "-Wall",
+        srcFile.absolutePath,
+        "-o",
+        outFile.absolutePath,
+    )
+    doLast {
+        outFile.setExecutable(true, false)
+    }
+}
+
 compose.desktop {
     application {
         mainClass = "com.weatherwidget.desktop.MainKt"
@@ -152,6 +181,7 @@ compose.desktop {
             packageVersion = "26121201"
             description = "Weather Widget — tray temperature + forecast accuracy"
             vendor = "weather-widget"
+            appResourcesRootDir.set(panelResourcesRoot)
 
             // jpackage jlinks a MINIMIZED runtime. Without these, the packaged app crashes only when
             // installed (works fine via :desktop:run): java.sql for sqlite-jdbc/DriverManager, the
@@ -169,6 +199,79 @@ compose.desktop {
                 menuGroup = "Utility"
                 iconFile.set(project.file("icons/weather-widget.png"))
             }
+        }
+    }
+}
+
+// Wire the compiled C panel helper into every Compose packaging/distributable task.
+tasks.matching {
+    it.name in setOf(
+        "prepareAppResources",
+        "createDistributable",
+        "createReleaseDistributable",
+        "packageDeb",
+        "packageReleaseDeb",
+        "packageAppImage",
+        "packageReleaseAppImage",
+    )
+}.configureEach {
+    dependsOn(compilePanelHelper)
+}
+
+// Compose's resource copy drops executable bits on Linux; restore +x on the distributable payload.
+tasks.matching { it.name in setOf("createDistributable", "createReleaseDistributable") }.configureEach {
+    val bundledPanel = layout.buildDirectory.file(
+        "compose/binaries/main/app/weather-widget-desktop/lib/app/resources/weather-widget-panel",
+    ).get().asFile
+    doLast {
+        if (bundledPanel.isFile) {
+            bundledPanel.setExecutable(true, false)
+        }
+    }
+}
+
+// Expose /usr/bin/weather-widget-desktop and /usr/bin/weather-widget-panel as dpkg-owned symlinks
+// inside the generated .deb so `apt install` puts both on PATH and `apt remove` cleans them up.
+tasks.matching { it.name in setOf("packageDeb", "packageReleaseDeb") }.configureEach {
+    val debDir = layout.buildDirectory.dir("compose/binaries/main/deb").get().asFile
+    doLast {
+        val debFile = debDir.listFiles { f -> f.extension == "deb" }
+            ?.maxByOrNull { it.lastModified() }
+            ?: throw GradleException("No .deb produced in $debDir")
+        val stage = Files.createTempDirectory("weather-widget-deb-repack").toFile()
+        try {
+            fun runCmd(vararg cmd: String) {
+                val proc = ProcessBuilder(*cmd).inheritIO().start()
+                val exit = proc.waitFor()
+                if (exit != 0) throw GradleException("Command failed ($exit): ${cmd.joinToString(" ")}")
+            }
+            runCmd("dpkg-deb", "-R", debFile.absolutePath, stage.absolutePath)
+            val panelTarget = File(stage, "opt/weather-widget-desktop/lib/app/resources/weather-widget-panel")
+            val appTarget = File(stage, "opt/weather-widget-desktop/bin/weather-widget-desktop")
+            if (!panelTarget.isFile) {
+                throw GradleException("Bundled weather-widget-panel missing from .deb payload: $panelTarget")
+            }
+            if (!appTarget.isFile) {
+                throw GradleException("Bundled weather-widget-desktop missing from .deb payload: $appTarget")
+            }
+            panelTarget.setExecutable(true, false)
+            val usrBin = File(stage, "usr/bin").apply { mkdirs() }
+            runCmd("chmod", "0755", File(stage, "usr").absolutePath, usrBin.absolutePath)
+            val appLink = usrBin.toPath().resolve("weather-widget-desktop")
+            val panelLink = usrBin.toPath().resolve("weather-widget-panel")
+            Files.deleteIfExists(appLink)
+            Files.deleteIfExists(panelLink)
+            Files.createSymbolicLink(
+                appLink,
+                Path.of("/opt/weather-widget-desktop/bin/weather-widget-desktop"),
+            )
+            Files.createSymbolicLink(
+                panelLink,
+                Path.of("/opt/weather-widget-desktop/lib/app/resources/weather-widget-panel"),
+            )
+            runCmd("dpkg-deb", "--root-owner-group", "-b", stage.absolutePath, debFile.absolutePath)
+        } finally {
+            stage.deleteRecursively()
         }
     }
 }
@@ -284,7 +387,7 @@ val validateDesktopTestCategories by tasks.registering {
 }
 
 tasks.withType<Test>().configureEach {
-    dependsOn(validateDesktopTestCategories)
+    dependsOn(validateDesktopTestCategories, compilePanelHelper)
     maxParallelForks = (Runtime.getRuntime().availableProcessors() / 2).coerceIn(1, 4)
     jvmArgs(
         "-XX:TieredStopAtLevel=1",
@@ -293,6 +396,7 @@ tasks.withType<Test>().configureEach {
         "-XX:-UsePerfData",
     )
     systemProperty("user.timezone", "America/Los_Angeles")
+    systemProperty("weatherwidget.panelHelperPath", panelHelperBinary.get().asFile.absolutePath)
     // Isolate desktop tests from the host user's live ~/.cache/weather-widget/radar-now.txt.
     environment("XDG_CACHE_HOME", layout.buildDirectory.dir("tmp/test-xdg-cache").get().asFile.absolutePath)
 }

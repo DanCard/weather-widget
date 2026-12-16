@@ -45,6 +45,8 @@ enum class SettingsSection(
     SUPPORT("Support Development"),
     DATA_USAGE("Data Usage"),
     HEADER("Header"),
+    /** Desktop-only: Linux login autostart (~/.config/autostart) and panel bar integration. */
+    DESKTOP_INTEGRATION("Desktop & Startup", platforms = setOf(Platform.DESKTOP)),
     ;
 
     companion object {

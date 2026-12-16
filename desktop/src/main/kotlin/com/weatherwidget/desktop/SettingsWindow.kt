@@ -16,7 +16,10 @@ import androidx.compose.ui.input.pointer.PointerIcon
 import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.semantics.CustomAccessibilityAction
 import androidx.compose.ui.semantics.customActions
 import androidx.compose.ui.semantics.semantics
@@ -112,6 +115,8 @@ internal fun SettingsWindow(
     watchStore: DominantTempWatchStore = DominantTempWatchStore(),
     // Called right after the watch is armed, to record the on-screen reading as its baseline.
     onDominantTempWatchArmed: () -> Unit = {},
+    // Linux XDG login autostart manager, outside config.json (lives in ~/.config/autostart/).
+    autostart: DesktopAutostart = DesktopAutostart.default(),
 ) {
     // NOT keyed on `config`. It used to be — `remember(config) { mutableStateOf(config) }` — which
     // made Compose discard the in-progress draft and re-seed from the baseline every time anything
@@ -539,6 +544,18 @@ internal fun SettingsWindow(
                                 hours = currentConfig.settings.headerRainLookaheadHours,
                                 onChanged = { hours ->
                                     updateConfig(currentConfig.copy(settings = currentConfig.settings.copy(headerRainLookaheadHours = hours)))
+                                },
+                            )
+                        }
+
+                        // Desktop & Startup (desktop-only): XDG login autostart + panel bar commands.
+                        SettingsCard(title = SettingsSection.DESKTOP_INTEGRATION.title) {
+                            DesktopIntegrationSection(
+                                autostart = autostart,
+                                onCopied = { label ->
+                                    scope.launch {
+                                        snackbarHostState.showSnackbar("Copied $label command")
+                                    }
                                 },
                             )
                         }
@@ -1126,4 +1143,133 @@ internal fun IconGallery(iconSize: Dp = 32.dp, cellWidth: Dp = 80.dp) {
         }
     }
 }
+
+private data class PanelCommandPreset(
+    val label: String,
+    val formatArg: String?,
+)
+
+private val PANEL_COMMAND_PRESETS = listOf(
+    PanelCommandPreset("XFCE Genmon", null),
+    PanelCommandPreset("Waybar", "waybar"),
+    PanelCommandPreset("Polybar", "polybar"),
+    PanelCommandPreset("Plain / KDE", "plain"),
+    PanelCommandPreset("JSON", "json"),
+)
+
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun DesktopIntegrationSection(
+    autostart: DesktopAutostart,
+    onCopied: (String) -> Unit,
+) {
+    var autostartState by remember(autostart) { mutableStateOf(autostart.readState()) }
+    var autostartError by remember(autostart) { mutableStateOf<String?>(null) }
+    val clipboard = LocalClipboardManager.current
+    val helperBin = remember { DesktopAutostart.resolvePanelHelperCommand() }
+    var selectedPreset by remember { mutableStateOf(PANEL_COMMAND_PRESETS.first()) }
+    val commandText = remember(helperBin, selectedPreset) {
+        if (selectedPreset.formatArg == null) helperBin else "$helperBin --format ${selectedPreset.formatArg}"
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                text = "Start on login",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                text = when {
+                    autostartState.enabled -> "Starts Weather Widget automatically via ~/.config/autostart."
+                    autostartState.canEnable -> "Launches Weather Widget automatically when you sign in."
+                    else -> "Available when running the installed package (.deb, AppImage, or distributable)."
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            autostartError?.let { err ->
+                Spacer(Modifier.height(4.dp))
+                Text(
+                    text = err,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = autostartState.enabled,
+            enabled = autostartState.enabled || autostartState.canEnable,
+            onCheckedChange = { checked ->
+                autostart.setEnabled(checked)
+                    .onSuccess { updated ->
+                        autostartState = updated
+                        autostartError = null
+                    }
+                    .onFailure { err ->
+                        autostartError = err.message ?: "Could not update login autostart"
+                    }
+            },
+            modifier = Modifier.testTag("autostart_switch"),
+        )
+    }
+
+    HorizontalDivider(modifier = Modifier.padding(vertical = 10.dp), color = Color.White.copy(alpha = 0.08f))
+
+    Text(
+        text = "Panel bar readout",
+        style = MaterialTheme.typography.bodyLarge,
+    )
+    Spacer(Modifier.height(2.dp))
+    Text(
+        text = "Reads the daemon's cached temperature over a Unix socket (<1 ms, no JVM startup). " +
+            "Use `$helperBin --show` as the panel click command to open the popup.",
+        style = MaterialTheme.typography.bodySmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+    )
+    Spacer(Modifier.height(8.dp))
+    FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        PANEL_COMMAND_PRESETS.forEach { preset ->
+            FilterChip(
+                selected = preset == selectedPreset,
+                onClick = { selectedPreset = preset },
+                label = { Text(preset.label, style = MaterialTheme.typography.labelMedium) },
+            )
+        }
+    }
+    Spacer(Modifier.height(8.dp))
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .background(Color.Black.copy(alpha = 0.3f), RoundedCornerShape(6.dp))
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Text(
+            text = commandText,
+            style = MaterialTheme.typography.bodySmall.copy(fontFamily = FontFamily.Monospace),
+            color = MaterialTheme.colorScheme.onSurface,
+            modifier = Modifier.weight(1f).testTag("panel_command_text"),
+        )
+        Spacer(Modifier.width(8.dp))
+        TertiaryActionButton(
+            text = "Copy",
+            onClick = {
+                clipboard.setText(AnnotatedString(commandText))
+                onCopied(selectedPreset.label)
+            },
+            modifier = Modifier.testTag("copy_panel_cmd_btn"),
+        )
+    }
+}
+
 

@@ -14,7 +14,9 @@ sudo apt update
 sudo apt install weather-widget-desktop
 ```
 
-Upgrades then arrive via normal `sudo apt upgrade`.
+Upgrades then arrive via normal `sudo apt upgrade`. The package installs both
+`weather-widget-desktop` and the panel helper `weather-widget-panel` on `/usr/bin` (symlinks owned by
+`dpkg`), so XFCE Genmon, Waybar, Polybar, and KDE/i3blocks panel bars work with no separate build step.
 
 The published build ships **without** premium API keys (NWS and Open-Meteo work out of the box,
 no key needed). Keys for Silurian, Tomorrow.io, WeatherAPI, OpenWeatherMap, and Google Weather

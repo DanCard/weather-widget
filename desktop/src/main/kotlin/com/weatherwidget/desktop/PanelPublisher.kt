@@ -26,7 +26,7 @@ class PanelPublisher(
     private val configState: MutableStateFlow<DesktopConfig?>,
     private val resolverProvider: () -> CurrentStatusResolver?,
 ) {
-    private val ipcServer = PanelIpcServer(appDataDir) {
+    private val ipcServer = PanelIpcServer.forBundles(appDataDir) {
         val dataStatus = dataStatusState.value
         val config = configState.value
         // Serve the daemon's published current_status (a single DB read) instead of re-running the
@@ -44,7 +44,7 @@ class PanelPublisher(
         } else {
             snapshot?.resolved?.currentObservedAt
         }
-        generateMarkup(
+        generateBundle(
             observedAtMs = observedAt,
             currentTemp = effective.currentTemp,
             deltaFromYesterday = effective.deltaFromYesterday,

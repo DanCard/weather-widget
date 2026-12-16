@@ -28,9 +28,9 @@ class SettingsSectionTest {
         val desktop = SettingsSection.forPlatform(Platform.DESKTOP)
         assertEquals(SettingsSection.entries.filter { Platform.ANDROID in it.platforms }, android)
         assertEquals(SettingsSection.entries.filter { Platform.DESKTOP in it.platforms }, desktop)
-        // Language is the only Android-only section; nothing is desktop-only.
+        // Language is the only Android-only section; Desktop & Startup is the only desktop-only section.
         assertEquals(android - desktop.toSet(), listOf(SettingsSection.LANGUAGE))
-        assertTrue((desktop - android.toSet()).isEmpty())
+        assertEquals(desktop - android.toSet(), listOf(SettingsSection.DESKTOP_INTEGRATION))
     }
 
     @Test

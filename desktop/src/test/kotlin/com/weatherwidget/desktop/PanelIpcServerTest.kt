@@ -165,4 +165,12 @@ settings = DesktopSettings(useCelsius = false),
         """.trimIndent()
         org.junit.Assert.assertEquals(720, DisplayResolutionDetector.parseXwininfoHeight(xwininfoOutput))
     }
+
+    @Test
+    fun `isWeatherPanelCommand recognizes both legacy genmon-weather-bin and packaged weather-widget-panel`() {
+        assertTrue(PanelIpcServer.isWeatherPanelCommand("/home/user/weather-widget/genmon/genmon-weather-bin"))
+        assertTrue(PanelIpcServer.isWeatherPanelCommand("weather-widget-panel"))
+        assertTrue(PanelIpcServer.isWeatherPanelCommand("/usr/bin/weather-widget-panel --format genmon"))
+        assertFalse(PanelIpcServer.isWeatherPanelCommand("/usr/bin/date"))
+    }
 }

@@ -44,7 +44,7 @@ sudo apt update && sudo apt install weather-widget-desktop
 
 Upgrades arrive via normal `sudo apt upgrade`. NWS and Open-Meteo work out of the box; optional API keys for Google Weather, Tomorrow.io, WeatherAPI, Silurian, and OpenWeatherMap can be added in Settings. See [docs/APT_REPO.md](docs/APT_REPO.md) for maintainer details.
 
-> **Desktop Environment Note:** The Linux desktop app is currently tested daily on **XFCE** (including a clock-sized panel readout via `genmon`). Feedback or testing reports on GNOME, KDE Plasma, or Wayland setups are very welcome!
+> **Desktop Environment Note:** The Linux desktop app is tested daily on **XFCE**, and ships a bundled `weather-widget-panel` CLI helper supporting **XFCE Genmon, Waybar, Polybar, KDE Command Output, i3blocks, and JSON**. Feedback or testing reports on GNOME, KDE Plasma, or Wayland setups are very welcome!
 
 ### Install on Android
 
@@ -125,29 +125,44 @@ The `:desktop` app (Compose for Desktop) runs as a lightweight background daemon
 
 Hover over the **Now** dot, observation age label (`10m`), or forecast delta (`-3.1 from forecast`) on the hourly temperature graph for station breakdowns and next-fetch countdowns. Click the dominant station label (`knuq ...`) to open its NWS station readings page.
 
-### Tray Icon
+### Tray Icon & Start on Login
 
 Right-click the system-tray temperature icon for quick access to **Show**, **Forecast Accuracy**, **Settings**, **Update location…**, and **Quit**.
 
-### Clock-Sized Panel Temperature (XFCE Genmon)
+To start automatically when you sign in, open **Settings → Desktop & Startup** and enable **Start on login** (writes `~/.config/autostart/weather-widget-desktop.desktop`).
 
-Because system tray icons are constrained to a small square, the repo includes a tiny C client for [xfce4-genmon-plugin](https://docs.xfce.org/panel-plugins/xfce4-genmon-plugin) that reads cached Pango markup over a Unix domain socket (`~/.local/share/weather-widget/weather.sock`) — zero database queries, zero extra network calls, and clicking the temperature opens the popup.
+### Panel Bar Readout (XFCE Genmon, Waybar, Polybar, KDE / i3blocks)
 
-1. Install **`xfce4-genmon-plugin`** if needed (`sudo apt install xfce4-genmon-plugin`).
-2. Build the client (requires `gcc`):
-   ```bash
-   make -C genmon
-   ```
-   The autostart launcher also builds this automatically when `gcc` is available.
-3. Right-click your XFCE panel → **Panel → Add New Items → Generic Monitor**.
-4. In its properties, set **Command** to the built binary:
-   ```text
-   /path/to/weather-widget/genmon/genmon-weather-bin
-   ```
-   Set **Period** to `120` seconds and clear the label.
-5. Drag it next to your clock. **Clicking it opens the popup.**
+Because system tray icons are constrained to a small square, Weather Analyzer ships a lightweight native C client (`weather-widget-panel`, bundled in the `.deb` on `/usr/bin`) that reads cached output from the running daemon over a Unix domain socket (`< 1 ms`, zero JVM startup, zero extra network calls). Use `weather-widget-panel --show` as your bar's click command to open the popup.
 
-To customize font sizes, see `PanelIpcServer.kt` (`desktop/src/main/kotlin/com/weatherwidget/desktop/PanelIpcServer.kt`).
+*(Building from source instead of `apt`? Run `make -C genmon` to compile `genmon/weather-widget-panel` and `genmon/genmon-weather-bin`.)*
+
+* **XFCE Panel (Generic Monitor):**
+  1. Install `xfce4-genmon-plugin` (`sudo apt install xfce4-genmon-plugin`).
+  2. Panel → **Add New Items → Generic Monitor**, set **Command** to `weather-widget-panel`, **Period** to `120`s, and clear the label. Clicking it opens the popup automatically.
+* **Waybar (`~/.config/waybar/config.jsonc`):**
+  ```jsonc
+  "custom/weather": {
+    "exec": "weather-widget-panel --format waybar",
+    "return-type": "json",
+    "interval": 60,
+    "on-click": "weather-widget-panel --show"
+  }
+  ```
+  Style states in CSS with `#custom-weather.live`, `.stale`, `.warning`, and `.disconnected`.
+* **Polybar:**
+  ```ini
+  [module/weather]
+  type = custom/script
+  exec = weather-widget-panel --format polybar
+  interval = 60
+  click-left = weather-widget-panel --show
+  ```
+* **KDE Command Output / i3blocks / scripts:**
+  * Plain text: `weather-widget-panel --format plain` (e.g. `72.5° +1.2`)
+  * Structured JSON: `weather-widget-panel --format json`
+
+You can also copy ready-to-use panel commands straight from **Settings → Desktop & Startup**.
 
 ---
 

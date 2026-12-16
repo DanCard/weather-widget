@@ -5,70 +5,174 @@ import com.weatherwidget.shared.util.Log
 import java.net.StandardProtocolFamily
 import java.net.UnixDomainSocketAddress
 import java.nio.ByteBuffer
+import java.nio.channels.SelectionKey
+import java.nio.channels.Selector
 import java.nio.channels.ServerSocketChannel
+import java.nio.channels.SocketChannel
+import java.nio.charset.StandardCharsets
 import java.nio.file.Files
 import java.nio.file.Path
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicReference
 import kotlin.concurrent.thread
 
 /**
- * Serves weather markup over a Unix Domain Socket for the XFCE genmon panel plugin.
- * This replaces the legacy Python-based SQLite polling with a lightweight IPC push/pull.
+ * Serves weather panel output over Unix Domain Sockets:
+ * - `weather.sock`: backward-compatible XFCE genmon socket (writes Pango markup immediately on accept).
+ * - `weather-panel.sock`: multi-format socket (reads a short format line `genmon|waybar|polybar|plain|json`
+ *   with a bounded timeout and replies immediately from the cached [PanelRenderBundle]).
  */
-class PanelIpcServer(
+class PanelIpcServer private constructor(
     private val appDataDir: Path,
-    private val markupProvider: PanelIpcServer.() -> String
+    private val bundleSource: BundleSource,
 ) {
-    private var serverThread: Thread? = null
+    private class BundleSource(val render: PanelIpcServer.() -> PanelRenderBundle)
+
+    /** Primary constructor used by callers that supply only XFCE genmon markup (and existing tests). */
+    constructor(
+        appDataDir: Path,
+        markupProvider: PanelIpcServer.() -> String,
+    ) : this(
+        appDataDir = appDataDir,
+        bundleSource = BundleSource { PanelRenderBundle.fromGenmonOnly(markupProvider()) },
+    )
+
+    private val running = AtomicBoolean(false)
+    private var legacyServerThread: Thread? = null
+    private var multiFormatServerThread: Thread? = null
+    @Volatile private var legacyServerChannel: ServerSocketChannel? = null
+    @Volatile private var multiFormatServerChannel: ServerSocketChannel? = null
 
     private var cachedPluginId: String? = null
     private var lastLookupAttemptMs = 0L
 
     /**
-     * Last markup rendered, served verbatim to the next panel connect.
+     * Last rendered bundle, served verbatim to the next panel connect.
      *
-     * [markupProvider] is expensive — it runs a full multi-day IDW observation blend
-     * (`YesterdayDeltaCalculator` → `ActualTemperatureSeriesBuilder`) that measured ~350ms, purely
-     * to produce the small delta text. Running it on the accept path outlasted the panel client's
-     * read timeout, so the client gave up before the first byte and the panel went blank. Serving a
-     * cached string keeps the accept path effectively instant.
+     * Computing the snapshot can touch SQLite/blend state, so serving the cached bundle keeps
+     * the accept path effectively instant and re-renders for the next poll off the timed path.
      */
-    private val cachedMarkup = AtomicReference<String?>(null)
+    private val cachedBundle = AtomicReference<PanelRenderBundle?>(null)
 
     fun start() {
-        if (serverThread != null) return
-        
-        serverThread = thread(isDaemon = true, name = "PanelIpcServer") {
-            try {
-                val socketPath = appDataDir.resolve("weather.sock")
-                Files.deleteIfExists(socketPath)
-                
-                val address = UnixDomainSocketAddress.of(socketPath)
-                val serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(address)
-                
-                Log.i(TAG, "Panel IPC server listening on $socketPath")
+        if (!running.compareAndSet(false, true)) return
 
-                while (!Thread.interrupted()) {
-                    try {
-                        val clientChannel = serverChannel.accept()
-                        // Serve the cached render immediately. Only the first connect after startup
-                        // pays the render cost inline, and only because nothing is cached yet.
-                        val markup = cachedMarkup.get() ?: renderMarkup()
-                        clientChannel.write(ByteBuffer.wrap(markup.toByteArray()))
-                        clientChannel.close()
-                        // Re-render for the next poll now that this client is served. The panel polls
-                        // on a fixed period, so this costs no more CPU than before — it just moves the
-                        // work off the path the client is timing.
-                        renderMarkup()
-                    } catch (e: Exception) {
-                        if (Thread.interrupted()) break
-                        Log.e(TAG, "Error accepting IPC connection: $e")
-                    }
+        legacyServerThread = thread(isDaemon = true, name = "PanelIpcServer") {
+            serveLegacyGenmonSocket()
+        }
+        multiFormatServerThread = thread(isDaemon = true, name = "PanelIpcMultiServer") {
+            serveMultiFormatSocket()
+        }
+    }
+
+    fun stop() {
+        if (!running.compareAndSet(true, false)) return
+        runCatching { legacyServerChannel?.close() }
+        runCatching { multiFormatServerChannel?.close() }
+        legacyServerThread?.interrupt()
+        multiFormatServerThread?.interrupt()
+        runCatching { Files.deleteIfExists(appDataDir.resolve(LEGACY_SOCKET_NAME)) }
+        runCatching { Files.deleteIfExists(appDataDir.resolve(MULTI_FORMAT_SOCKET_NAME)) }
+    }
+
+    private fun serveLegacyGenmonSocket() {
+        try {
+            Files.createDirectories(appDataDir)
+            val socketPath = appDataDir.resolve(LEGACY_SOCKET_NAME)
+            Files.deleteIfExists(socketPath)
+
+            val address = UnixDomainSocketAddress.of(socketPath)
+            val serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(address)
+            legacyServerChannel = serverChannel
+
+            Log.i(TAG, "Panel IPC server listening on $socketPath")
+
+            while (running.get() && !Thread.interrupted()) {
+                try {
+                    val clientChannel = serverChannel.accept()
+                    val bundle = cachedBundle.get() ?: renderBundle()
+                    writeAllAndClose(clientChannel, bundle.genmon)
+                    renderBundle()
+                } catch (e: Exception) {
+                    if (!running.get() || Thread.interrupted()) break
+                    Log.e(TAG, "Error accepting legacy IPC connection: $e")
                 }
-            } catch (e: Exception) {
+            }
+        } catch (e: Exception) {
+            if (running.get()) {
                 Log.e(TAG, "Panel IPC server failed: $e")
             }
+        }
+    }
+
+    private fun serveMultiFormatSocket() {
+        try {
+            Files.createDirectories(appDataDir)
+            val socketPath = appDataDir.resolve(MULTI_FORMAT_SOCKET_NAME)
+            Files.deleteIfExists(socketPath)
+
+            val address = UnixDomainSocketAddress.of(socketPath)
+            val serverChannel = ServerSocketChannel.open(StandardProtocolFamily.UNIX).bind(address)
+            multiFormatServerChannel = serverChannel
+
+            Log.i(TAG, "Multi-format panel IPC server listening on $socketPath")
+
+            while (running.get() && !Thread.interrupted()) {
+                try {
+                    val clientChannel = serverChannel.accept()
+                    val format = readRequestedFormat(clientChannel)
+                    val bundle = cachedBundle.get() ?: renderBundle()
+                    writeAllAndClose(clientChannel, bundle.forFormat(format))
+                    renderBundle()
+                } catch (e: Exception) {
+                    if (!running.get() || Thread.interrupted()) break
+                    Log.e(TAG, "Error accepting multi-format IPC connection: $e")
+                }
+            }
+        } catch (e: Exception) {
+            if (running.get()) {
+                Log.e(TAG, "Multi-format panel IPC server failed: $e")
+            }
+        }
+    }
+
+    private fun readRequestedFormat(clientChannel: SocketChannel): PanelFormat {
+        val raw = runCatching {
+            clientChannel.configureBlocking(false)
+            val buf = ByteBuffer.allocate(64)
+            val deadlineNs = System.nanoTime() + FORMAT_READ_TIMEOUT_MS * 1_000_000L
+            Selector.open().use { selector ->
+                clientChannel.register(selector, SelectionKey.OP_READ)
+                while (buf.hasRemaining()) {
+                    val remainingMs = (deadlineNs - System.nanoTime()) / 1_000_000L
+                    if (remainingMs <= 0L) break
+                    if (selector.select(remainingMs) <= 0) break
+                    selector.selectedKeys().clear()
+                    val n = clientChannel.read(buf)
+                    if (n <= 0) break
+                    // Stop as soon as a newline terminates the short format word.
+                    if ((0 until buf.position()).any { buf.get(it) == '\n'.code.toByte() }) break
+                }
+            }
+            clientChannel.configureBlocking(true)
+            buf.flip()
+            val bytes = ByteArray(buf.remaining())
+            buf.get(bytes)
+            String(bytes, StandardCharsets.UTF_8)
+        }.getOrNull()
+        return PanelFormat.parse(raw) ?: PanelFormat.GENMON
+    }
+
+    private fun writeAllAndClose(clientChannel: SocketChannel, payload: String) {
+        try {
+            clientChannel.configureBlocking(true)
+            val buffer = ByteBuffer.wrap(payload.toByteArray(StandardCharsets.UTF_8))
+            while (buffer.hasRemaining()) {
+                clientChannel.write(buffer)
+            }
+        } finally {
+            runCatching { clientChannel.close() }
         }
     }
 
@@ -91,35 +195,44 @@ class PanelIpcServer(
     }
 
     /**
-     * Re-renders the panel markup into [cachedMarkup]. Returns the fresh markup, or — when the
-     * provider throws — the previously cached value, falling back to the placeholder only when
-     * nothing has ever rendered. A render failure must never leave the panel with no markup at
-     * all: the client prints whatever it receives, and empty output renders as "(genmon)".
+     * Re-renders all formats into [cachedBundle]. Returns the fresh bundle, or — when the
+     * provider throws — the previously cached bundle, falling back to the unavailable bundle only
+     * when nothing has ever rendered.
      */
-    private fun renderMarkup(): String = try {
-        markupProvider().also { cachedMarkup.set(it) }
+    private fun renderBundle(): PanelRenderBundle = try {
+        bundleSource.render(this).also { cachedBundle.set(it) }
     } catch (e: Exception) {
-        Log.e(TAG, "Failed to render panel markup: $e")
-        cachedMarkup.get() ?: unavailableMarkup()
+        Log.e(TAG, "Failed to render panel output: $e")
+        cachedBundle.get() ?: unavailableBundle()
     }
 
     fun triggerRefresh() {
-        // Re-render before poking the panel, not after: the plugin event makes genmon reconnect
-        // almost immediately, and it is served whatever is cached at that instant. Refreshing
-        // afterwards would show the previous value and only catch up on the following poll.
-        val previous = cachedMarkup.get()
-        val current = renderMarkup()
+        val previous = cachedBundle.get()
+        val current = renderBundle()
 
-        // Poking the panel costs a fork/exec of `xfce4-panel`, which makes it exec
-        // `genmon-weather-bin`, which opens this socket and reads — a whole process chain to
-        // redisplay a string the panel is already showing. On a status tick the temperature has
-        // usually not moved a whole degree, so the markup is byte-identical and the panel has
-        // nothing to learn. `previous == null` (nothing ever rendered) still pokes.
-        if (previous != null && previous == current) {
+        // Poking xfce4-panel costs a fork/exec chain. Skip when genmon markup is byte-identical.
+        if (previous != null && previous.genmon == current.genmon) {
             Log.v(TAG, "Panel markup unchanged — skipping xfce4-panel refresh.")
             return
         }
         triggerPanelRefresh()
+    }
+
+    fun generateBundle(
+        observedAtMs: Long?,
+        currentTemp: Float?,
+        deltaFromYesterday: Float?,
+        dataStatus: DataStatus,
+        config: DesktopConfig?,
+    ): PanelRenderBundle {
+        val input = buildStatusInput(
+            observedAtMs = observedAtMs,
+            currentTemp = currentTemp,
+            deltaFromYesterday = deltaFromYesterday,
+            dataStatus = dataStatus,
+            config = config,
+        )
+        return PanelOutputFormatter.renderAll(input)
     }
 
     fun generateMarkup(
@@ -127,56 +240,84 @@ class PanelIpcServer(
         currentTemp: Float?,
         deltaFromYesterday: Float?,
         dataStatus: DataStatus,
-        config: DesktopConfig?
-    ): String {
+        config: DesktopConfig?,
+    ): String = generateBundle(
+        observedAtMs = observedAtMs,
+        currentTemp = currentTemp,
+        deltaFromYesterday = deltaFromYesterday,
+        dataStatus = dataStatus,
+        config = config,
+    ).genmon
+
+    private fun buildStatusInput(
+        observedAtMs: Long?,
+        currentTemp: Float?,
+        deltaFromYesterday: Float?,
+        dataStatus: DataStatus,
+        config: DesktopConfig?,
+    ): PanelStatusInput {
         val useCelsius = config?.settings?.useCelsius
             ?: com.weatherwidget.shared.util.UnitDefaults.defaultUseCelsius(Locale.getDefault())
-        val temp = currentTemp
-        val displayTemp = if (useCelsius && temp != null) com.weatherwidget.shared.util.TempUtils.fahrenheitToCelsius(temp) else temp
+        val unit = if (useCelsius) "C" else "F"
+        val displayTemp = if (useCelsius && currentTemp != null) {
+            com.weatherwidget.shared.util.TempUtils.fahrenheitToCelsius(currentTemp)
+        } else {
+            currentTemp
+        }
         val body = if (displayTemp != null) String.format(Locale.US, "%.1f°", displayTemp) else "--"
 
         val screenHeight = DisplayResolutionDetector.currentScreenHeight()
         val (tempSize, deltaSize) = DisplayResolutionDetector.resolveGenmonFontSizes(screenHeight)
 
-        // The distributable can be deleted out from under us (a clean/rebuild) while this daemon
-        // keeps running on its deleted inode. We still serve fresh data here, but the daemon can no
-        // longer spawn the popup, so every genmon click fails silently. Surface that on the panel
-        // itself (and rewire the click to explain the fix) instead of leaving the user guessing.
         if (isUiLauncherMissing()) {
-            return missingLauncherMarkup(body, tempSize, deltaSize)
+            return missingLauncherInput(body, displayTemp?.toDouble(), unit, tempSize, deltaSize)
         }
 
         val isStale = dataStatus is DataStatus.Stale
-        val color = if (isStale || temp == null) STALE_COLOR else LIVE_COLOR
+        val state = when {
+            displayTemp == null -> PanelDisplayState.UNAVAILABLE
+            isStale -> PanelDisplayState.STALE
+            else -> PanelDisplayState.LIVE
+        }
 
         // Mirror the popup header (Main.kt): show the delta from yesterday, formatted "%+.1f"
-        // (no degree symbol), only when it is non-trivial. Always orange, like the header.
-        val deltaText = deltaFromYesterday
+        // (no degree symbol), only when it is non-trivial.
+        val displayDelta = deltaFromYesterday
             ?.takeIf { kotlin.math.abs(it) >= 0.1f }
-            ?.let {
-                val displayDelta = if (useCelsius) it / 1.8f else it
-                String.format(Locale.US, "%+.1f", displayDelta)
-            }
+            ?.let { if (useCelsius) it / 1.8f else it }
+        val deltaText = displayDelta?.let { String.format(Locale.US, "%+.1f", it) }
 
-        // Tooltip detail: measured when the published observation is fresh, interpolated otherwise.
         val detail = when {
             observedAtMs != null && (System.currentTimeMillis() - observedAtMs) <= 30 * 60 * 1000L -> "measured"
             observedAtMs != null -> "interpolated"
             config == null -> "not configured"
             else -> "no data"
         }
-        
+
         val ageStr = when (dataStatus) {
             is DataStatus.Live -> "just now"
             is DataStatus.Stale -> formatRelativeTime(dataStatus.updatedAt)
             else -> "unknown"
         }
-        
+
         val tooltip = "Weather Widget — $detail $ageStr"
         val showTrigger = appDataDir.resolve(".show").toAbsolutePath().toString()
         val clickCmd = "touch $showTrigger"
 
-        return buildPanelMarkup(body, color, deltaText, tooltip, clickCmd, tempSize, deltaSize)
+        return PanelStatusInput(
+            tempValue = displayTemp?.toDouble(),
+            unit = unit,
+            tempText = body,
+            deltaValue = displayDelta?.toDouble(),
+            deltaText = deltaText,
+            state = state,
+            detail = detail,
+            age = ageStr,
+            tooltip = tooltip,
+            clickCmd = clickCmd,
+            tempFontSize = tempSize,
+            deltaFontSize = deltaSize,
+        )
     }
 
     private fun formatRelativeTime(epochMs: Long): String {
@@ -193,6 +334,10 @@ class PanelIpcServer(
     companion object {
         private const val TAG = "PanelIpcServer"
         private const val LOOKUP_RETRY_INTERVAL_MS = 60_000L
+        private const val FORMAT_READ_TIMEOUT_MS = 200L
+
+        const val LEGACY_SOCKET_NAME = "weather.sock"
+        const val MULTI_FORMAT_SOCKET_NAME = "weather-panel.sock"
 
         const val LIVE_COLOR = "#FFD500"   // high-contrast yellow, matches the tray icon
         const val STALE_COLOR = "#888888"  // grayed when data is stale / missing
@@ -202,32 +347,64 @@ class PanelIpcServer(
         const val DEFAULT_TEMP_FONT_SIZE = 22
         const val DEFAULT_DELTA_FONT_SIZE = 20
 
-        /**
-         * Panel markup shown when the UI launcher binary was deleted (see [isUiLauncherMissing]).
-         * Keeps the live temperature but flags it with a red ⚠, explains the fix in the tooltip, and
-         * rewires the click away from the now-dead `touch .show` (which can no longer spawn the UI)
-         * to a desktop notification. Pure, so it's unit-testable. No `&` in the Pango-bound text
-         * (the panel/tooltip parse markup); the notify-send command is plain shell.
-         */
-        /**
-         * Placeholder for when the markup has never rendered successfully. Mirrors the panel
-         * client's own fallback so the two agree on what "no data" looks like.
-         */
+        /** Factory for multi-format servers that render a full [PanelRenderBundle] on each tick. */
+        fun forBundles(
+            appDataDir: Path,
+            bundleProvider: PanelIpcServer.() -> PanelRenderBundle,
+        ): PanelIpcServer = PanelIpcServer(appDataDir, BundleSource(bundleProvider))
+
+        internal fun isWeatherPanelCommand(cmdVal: String): Boolean =
+            cmdVal.contains("genmon-weather-bin") || cmdVal.contains("weather-widget-panel")
+
+        internal fun unavailableBundle(
+            tempFontSize: Int? = null,
+            deltaFontSize: Int? = null,
+        ): PanelRenderBundle {
+            val (tempSize, deltaSize) = resolveFontPair(tempFontSize, deltaFontSize)
+            return PanelOutputFormatter.renderAll(
+                PanelStatusInput(
+                    tempValue = null,
+                    unit = "F",
+                    tempText = "--",
+                    deltaValue = null,
+                    deltaText = null,
+                    state = PanelDisplayState.UNAVAILABLE,
+                    detail = "no data",
+                    age = "unknown",
+                    tooltip = "Weather Widget: no data",
+                    clickCmd = "#",
+                    tempFontSize = tempSize,
+                    deltaFontSize = deltaSize,
+                ),
+            )
+        }
+
         internal fun unavailableMarkup(
             tempFontSize: Int? = null,
             deltaFontSize: Int? = null,
-        ): String {
-            val (tempSize, deltaSize) = if (tempFontSize != null && deltaFontSize != null) {
-                tempFontSize to deltaFontSize
-            } else {
-                DisplayResolutionDetector.resolveGenmonFontSizes(DisplayResolutionDetector.currentScreenHeight())
-            }
-            return buildPanelMarkup(
-                body = "--",
-                color = STALE_COLOR,
+        ): String = unavailableBundle(tempFontSize, deltaFontSize).genmon
+
+        internal fun missingLauncherInput(
+            body: String,
+            tempValue: Double? = null,
+            unit: String = "F",
+            tempFontSize: Int? = null,
+            deltaFontSize: Int? = null,
+        ): PanelStatusInput {
+            val (tempSize, deltaSize) = resolveFontPair(tempFontSize, deltaFontSize)
+            return PanelStatusInput(
+                tempValue = tempValue,
+                unit = unit,
+                tempText = "$body ⚠",
+                deltaValue = null,
                 deltaText = null,
-                tooltip = "Weather Widget: no data",
-                clickCmd = "#",
+                state = PanelDisplayState.LAUNCHER_MISSING,
+                detail = "launcher missing",
+                age = "unknown",
+                tooltip = "Weather Widget: app files were removed — rebuild and restart " +
+                    "(scripts/buildStart-desktop.sh)",
+                clickCmd = "notify-send -u critical -a 'Weather Widget' 'Weather Widget' " +
+                    "'App files were removed. Rebuild and restart: scripts/buildStart-desktop.sh'",
                 tempFontSize = tempSize,
                 deltaFontSize = deltaSize,
             )
@@ -237,24 +414,16 @@ class PanelIpcServer(
             body: String,
             tempFontSize: Int? = null,
             deltaFontSize: Int? = null,
-        ): String {
-            val (tempSize, deltaSize) = if (tempFontSize != null && deltaFontSize != null) {
+        ): String = PanelOutputFormatter.renderGenmon(
+            missingLauncherInput(body = body, tempFontSize = tempFontSize, deltaFontSize = deltaFontSize),
+        )
+
+        private fun resolveFontPair(tempFontSize: Int?, deltaFontSize: Int?): Pair<Int, Int> =
+            if (tempFontSize != null && deltaFontSize != null) {
                 tempFontSize to deltaFontSize
             } else {
                 DisplayResolutionDetector.resolveGenmonFontSizes(DisplayResolutionDetector.currentScreenHeight())
             }
-            return buildPanelMarkup(
-                body = "$body ⚠",
-                color = WARN_COLOR,
-                deltaText = null,
-                tooltip = "Weather Widget: app files were removed — rebuild and restart " +
-                    "(scripts/buildStart-desktop.sh)",
-                clickCmd = "notify-send -u critical -a 'Weather Widget' 'Weather Widget' " +
-                    "'App files were removed. Rebuild and restart: scripts/buildStart-desktop.sh'",
-                tempFontSize = tempSize,
-                deltaFontSize = deltaSize,
-            )
-        }
 
         /**
          * Builds the genmon Pango markup. Pure (no I/O) so the delta logic is unit-testable.
@@ -295,7 +464,7 @@ class PanelIpcServer(
                         val cmdVal = valReader.readLine()?.trim() ?: ""
                         queryProcess.waitFor()
 
-                        if (cmdVal.contains("genmon-weather-bin")) {
+                        if (isWeatherPanelCommand(cmdVal)) {
                             val parts = trimmed.split("/")
                             if (parts.size >= 3) {
                                 val pluginPart = parts[2] // "plugin-XX"

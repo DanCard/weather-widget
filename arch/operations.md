@@ -446,9 +446,24 @@ console log shows `LinuxWmClass: Could not set WM_CLASS`; `WM_CLASS set to …` 
 `wmctrl -lx` or `xprop -id <win> WM_CLASS _NET_WM_ICON`.
 
 Desktop configuration is at `${XDG_CONFIG_HOME:-$HOME/.config}/weather-widget/config.json`; weather
-and trigger/socket data are under `${XDG_DATA_HOME:-$HOME/.local/share}/weather-widget/`. The genmon
-client is `genmon/genmon-weather-bin`, built with `make -C genmon`; it reads cached Pango markup from
-`weather.sock` rather than querying the database.
+and trigger/socket data are under `${XDG_DATA_HOME:-$HOME/.local/share}/weather-widget/`.
+
+The lightweight C panel helper (`genmon/genmon-weather.c`, compiled during Gradle packaging via
+`:desktop:compilePanelHelper` into `lib/app/resources/weather-widget-panel`, and built locally as both
+`genmon/genmon-weather-bin` and `genmon/weather-widget-panel` via `make -C genmon`) reads cached output
+from the daemon without starting a JVM:
+
+- Default / `--format genmon`: reads XFCE Genmon Pango XML from `weather.sock` (backward compatible).
+- `--format waybar|polybar|plain|json`: sends the format name to `weather-panel.sock` and prints the
+  daemon's cached `PanelOutputFormatter` output (or a format-valid offline fallback when the daemon is
+  stopped).
+- `--show`: touches `${XDG_DATA_HOME:-$HOME/.local/share}/weather-widget/.show` so bar click actions
+  open the popup.
+
+`:desktop:packageDeb` adds dpkg-owned `/usr/bin/weather-widget-desktop` and
+`/usr/bin/weather-widget-panel` symlinks into the `.deb`. End users can toggle login autostart
+(`${XDG_CONFIG_HOME:-$HOME/.config}/autostart/weather-widget-desktop.desktop`) directly in
+Settings → **Desktop & Startup** (`DesktopAutostart`).
 
 `config.json` is written whole by several windows, so each save is reconciled against the persisted
 config (`resolveDesktopConfigSave`): Settings owns `settings`, other windows may change only their own

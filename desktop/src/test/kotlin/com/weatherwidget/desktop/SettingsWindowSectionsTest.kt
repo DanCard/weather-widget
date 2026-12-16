@@ -1,10 +1,16 @@
 package com.weatherwidget.desktop
 
 import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.assertIsOff
+import androidx.compose.ui.test.assertIsOn
 import androidx.compose.ui.test.junit4.createComposeRule
 import androidx.compose.ui.test.onAllNodesWithText
+import androidx.compose.ui.test.onNodeWithTag
 import androidx.compose.ui.test.onNodeWithText
 import androidx.compose.ui.test.assertIsDisplayed
+import androidx.compose.ui.test.performClick
+import androidx.compose.ui.test.performScrollTo
+import java.nio.file.Files
 import com.weatherwidget.test.category.LongDuration
 import org.junit.Rule
 import com.weatherwidget.shared.settings.Platform
@@ -159,5 +165,47 @@ label = "Test Location",
         composeTestRule.onAllNodesWithText("Get key…").assertCountEquals(
             com.weatherwidget.shared.util.ApiKeySignupUrls.sourcesRequiringKeys.size,
         )
+    }
+
+    @Test
+    fun desktopStartupSectionTogglesAutostartAndDisplaysPanelCommand() {
+        val tmp = Files.createTempDirectory("settings-autostart-ui")
+        try {
+            val autostartFile = tmp.resolve("autostart").resolve(DesktopAutostart.ENTRY_FILENAME)
+            val autostart = DesktopAutostart(
+                autostartFile = autostartFile,
+                execPathProvider = { "/opt/weather-widget-desktop/bin/weather-widget-desktop" },
+            )
+            composeTestRule.setContent {
+                SettingsWindow(
+                    config = sampleConfig,
+                    onClose = {},
+                    onSave = {},
+                    onExit = {},
+                    autostart = autostart,
+                )
+            }
+            composeTestRule.waitForIdle()
+
+            composeTestRule.onNodeWithText("Start on login").assertExists()
+            composeTestRule.onNodeWithTag("panel_command_text").assertExists()
+            composeTestRule.onNodeWithTag("copy_panel_cmd_btn").assertExists()
+
+            val toggle = composeTestRule.onNodeWithTag("autostart_switch")
+            toggle.assertIsOff()
+            toggle.performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+
+            toggle.assertIsOn()
+            assertTrue("enabling toggle should write autostart file", Files.isRegularFile(autostartFile))
+
+            toggle.performClick()
+            composeTestRule.waitForIdle()
+
+            toggle.assertIsOff()
+            assertTrue("disabling toggle should remove autostart file", !Files.exists(autostartFile))
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
     }
 }

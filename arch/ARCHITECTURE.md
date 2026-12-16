@@ -640,7 +640,9 @@ modules:
 The packaged desktop app uses a long-lived daemon and an ephemeral UI process:
 
 - The daemon owns weather storage, fetch loops, configuration, power/network/presence monitoring, tray
-  integration, and the genmon/panel socket.
+  integration, and the panel IPC sockets (`weather.sock` for legacy XFCE genmon Pango XML and
+  `weather-panel.sock` for multi-format `genmon`/`waybar`/`polybar`/`plain`/`json` via
+  `PanelOutputFormatter` and `PanelIpcServer`).
 - The UI process hosts Compose windows and exits when its last window closes; the daemon can remain
   alive to serve background work and panel requests.
 - The UI process fetches nothing that stores data. Every refresh, viewing refresh, location change,
@@ -649,8 +651,11 @@ The packaged desktop app uses a long-lived daemon and an ephemeral UI process:
   mid-fetch costs nothing. The UI reloads from the database when the reply comes. Display-only network
   (radar, rain loop, location lookups) stays in the UI. `UserRefreshScopeGuardTest` pins this.
 - Last-launch-wins uses `.quit-<launchId>` trigger files, with file watching and a polling fallback.
-- Autostart launches the repo-local `createDistributable` output through
-  `scripts/desktop-app-launcher-and-autostart.sh`.
+- Settings → **Desktop & Startup** (`SettingsSection.DESKTOP_INTEGRATION`, desktop-only) exposes an
+  in-app XDG autostart toggle (`DesktopAutostart` managing
+  `${XDG_CONFIG_HOME:-$HOME/.config}/autostart/weather-widget-desktop.desktop`) and copy-ready
+  `weather-widget-panel` commands. Development autostart can also launch the repo-local
+  `createDistributable` output through `scripts/desktop-app-launcher-and-autostart.sh`.
 
 Operational commands and IPC details are in [operations](operations.md).
 

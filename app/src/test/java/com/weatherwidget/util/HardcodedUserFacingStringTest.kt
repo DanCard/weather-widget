@@ -102,6 +102,7 @@ class HardcodedUserFacingStringTest {
                 "Cloud cover measurement hour" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Daily View — Today Column" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Data Usage" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
+                "Desktop & Startup" to "SettingsSection canonical title (desktop-only; Android does not show it)",
                 "Location" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Feedback & Bug Reports" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "How to Use" to "SettingsSection canonical title (English, localized on Android via strings.xml)",

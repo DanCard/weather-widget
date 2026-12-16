@@ -86,6 +86,7 @@ __pycache__/
 # Claude session files
 .claude/
 genmon/genmon-weather-bin
+genmon/weather-widget-panel
 
 # Scratch screenshots in project root
 *.png
