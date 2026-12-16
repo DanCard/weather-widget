@@ -217,6 +217,12 @@ object DailyColumnBuilder {
          * plans/261203-cloud-cover-measurement-hour-setting.md).
          */
         cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
+        /**
+         * Live observations at the site (used on `isToday` only to damp unconfirmed forecast fog
+         * when a fresh clear station contradicts the current hour's fog forecast;
+         * plans/261216-hourly-fog-intensity-and-live-damping.md).
+         */
+        observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
     ): DailyColumn {
         // Radar yields to a gauge that filed the same shower across the 8pm split.
         val radar = radar?.yieldingToGauges(actual?.precipDayMm, actual?.precipNightMm)
@@ -770,7 +776,7 @@ object DailyColumnBuilder {
             nowHour = if (isToday) now.hour else null,
             lowSettled = lowSettled,
             futurePriorBarDrawn = futurePriorBarDrawn,
-            fog = resolveFog(date, actual, forecast, hourly, displaySourceId, now, centerLat, centerLon),
+            fog = resolveFog(date, isToday, actual, forecast, hourly, displaySourceId, now, centerLat, centerLon, observations),
             priorBarDiag = priorBarEntry.diag,
             priorBarSignature = priorBarEntry.signature,
         )
@@ -779,6 +785,7 @@ object DailyColumnBuilder {
     /** [com.weatherwidget.shared.fog.DailyMorningFog] for this column, logged per render (VERBOSE). */
     private fun resolveFog(
         date: LocalDate,
+        isToday: Boolean,
         actual: DailyHistory?,
         forecast: DailyForecast?,
         hourly: List<HourlyForecast>,
@@ -786,11 +793,27 @@ object DailyColumnBuilder {
         now: LocalDateTime,
         centerLat: Double,
         centerLon: Double,
+        observations: List<com.weatherwidget.data.model.ObservationReading>,
     ): com.weatherwidget.shared.fog.MorningFog? {
         val zone = ZoneId.systemDefault()
         val sunriseMs by lazy { com.weatherwidget.shared.fog.MorningFogWindow.sunriseMs(date, centerLat, centerLon) }
         // The display source's hours only — never another provider's fog.
         val sourceHours by lazy { hourly.filter { it.source == null || it.source == displaySourceId } }
+        val providerApi = com.weatherwidget.shared.observations.ActualsProviderResolver.providerIdAt(
+            WeatherSource.fromId(displaySourceId),
+            centerLat,
+            centerLon,
+        )
+        val observedIsWordOnlyLight = actual?.observedFog?.let {
+            it.level == com.weatherwidget.shared.fog.FogLevel.LIGHT &&
+                it.visibilityMi == com.weatherwidget.shared.fog.FogLevel.standInVisibility(com.weatherwidget.shared.fog.FogLevel.LIGHT)
+        } == true
+        val hasMetarObs = observations.any {
+            !it.rawMetar.isNullOrBlank() && com.weatherwidget.shared.fog.ObservedMorningFog.canSpeakToFog(it)
+        }
+        val vetoElapsedWhenLight = providerApi in com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS ||
+            hasMetarObs ||
+            !observedIsWordOnlyLight
         val resolved = com.weatherwidget.shared.fog.DailyMorningFog.forColumn(
             observed = actual?.observedFog,
             row = forecast?.hourlySummary?.fog,
@@ -808,15 +831,43 @@ object DailyColumnBuilder {
                 }
             },
             fromHourly = { com.weatherwidget.shared.fog.ForecastMorningFog.forDate(sourceHours, date, zone, sunriseMs) },
+            vetoElapsedWhenLight = vetoElapsedWhenLight,
         )
-        resolved.fog?.takeIf { it.isFoggy }?.let { fog ->
-            Log.v(TAG) {
-                "DAILY_FOG date=$date src=$displaySourceId level=${fog.level} top=${fog.topTempF} " +
-                    "vis=${fog.visibilityMi} alpha=${com.weatherwidget.shared.fog.FogOpacity.alpha(fog)} predawn=${fog.predawn} " +
-                    "from=${resolved.from}"
+        var finalFog = resolved.fog
+        // On Today only: if no real fog proper (>= FOG) has been observed yet and a fresh clear
+        // station contradicts the displayed source's current-hour fog forecast, tone down Today's
+        // forecast ellipse without dropping below what stations already observed.
+        val observed = actual?.observedFog
+        if (isToday &&
+            finalFog != null &&
+            finalFog.level >= com.weatherwidget.shared.fog.FogLevel.FOG &&
+            (observed == null || observed.level < com.weatherwidget.shared.fog.FogLevel.FOG) &&
+            observations.isNotEmpty()
+        ) {
+            val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+            val contradiction = com.weatherwidget.shared.fog.LiveFogContradiction.evaluate(
+                observations = observations,
+                hourly = sourceHours,
+                displaySourceId = displaySourceId,
+                nowMs = nowMs,
+                zone = zone,
+            )
+            if (contradiction.alphaScale < 1f) {
+                val baseAlpha = com.weatherwidget.shared.fog.FogOpacity.alpha(finalFog)
+                val obsAlpha = observed?.let(com.weatherwidget.shared.fog.FogOpacity::alpha) ?: 0f
+                val floorScale = if (baseAlpha > 0f) (obsAlpha / baseAlpha).coerceIn(0f, 1f) else 0f
+                finalFog = finalFog.copy(alphaScale = maxOf(contradiction.alphaScale, floorScale))
             }
         }
-        return resolved.fog
+        finalFog?.takeIf { it.isFoggy }?.let { fog ->
+            Log.v(TAG) {
+                val scaleNote = if (fog.alphaScale < 1f) " scale=${fog.alphaScale}" else ""
+                "DAILY_FOG date=$date src=$displaySourceId level=${fog.level} top=${fog.topTempF} " +
+                    "vis=${fog.visibilityMi} alpha=${com.weatherwidget.shared.fog.FogOpacity.alpha(fog)} predawn=${fog.predawn} " +
+                    "from=${resolved.from}$scaleNote"
+            }
+        }
+        return finalFog
     }
 
     private const val TAG = "DailyColumnBuilder"

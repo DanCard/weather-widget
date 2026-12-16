@@ -369,4 +369,41 @@ class HeaderContentTest {
             assertEquals("wet icon from $mode", expectedPrecip, HeaderTapRouting.target(HeaderTapRouting.Zone.ICON, mode, isRainingNow = true))
         }
     }
+
+    @Test
+    fun activeFogLiftFormatsLiftAndUpcomingStartDistinctly() {
+        val now = LocalDateTime.of(2026, 12, 16, 6, 16)
+        val at8a = now.withHour(8).withMinute(0).atZone(zone).toInstant().toEpochMilli()
+        val at11a = now.withHour(11).withMinute(0).atZone(zone).toInstant().toEpochMilli()
+
+        val upcoming = HeaderContent.build(
+            view = View.DAILY, hourly = emptyList(), displaySourceId = "NWS", dailyFallback = null,
+            fallbackDailyPrecip = null, currentTemp = 37.3f, isStaleEstimate = false, numColumns = 5,
+            deltaFromYesterday = -10.8f, now = now, centerTime = now, lat = lat, lon = lon,
+            useCelsius = false, widthDp = 400, rainNow = null, zone = zone,
+            activeFogLift = com.weatherwidget.shared.fog.ActiveFogLift.Lift(
+                timeMs = at8a, visibilityMi = 0.24f, stationId = null,
+                kind = com.weatherwidget.shared.fog.ActiveFogLift.Kind.START,
+            ),
+            fogWord = "Fog lift",
+            fogStartWord = "Fog",
+        )
+        assertEquals("Fog 8a", upcoming.fogLiftText)
+        assertTrue(HeaderContent.logLine("NWS", View.DAILY, upcoming).contains("fog=Fog 8a"))
+
+        val lift = HeaderContent.build(
+            view = View.DAILY, hourly = emptyList(), displaySourceId = "NWS", dailyFallback = null,
+            fallbackDailyPrecip = null, currentTemp = 45.0f, isStaleEstimate = false, numColumns = 5,
+            deltaFromYesterday = -2.0f, now = now, centerTime = now, lat = lat, lon = lon,
+            useCelsius = false, widthDp = 400, rainNow = null, zone = zone,
+            activeFogLift = com.weatherwidget.shared.fog.ActiveFogLift.Lift(
+                timeMs = at11a, visibilityMi = 0.125f, stationId = "KNUQ",
+                kind = com.weatherwidget.shared.fog.ActiveFogLift.Kind.LIFT,
+            ),
+            fogWord = "Fog lift",
+            fogStartWord = "Fog",
+        )
+        assertEquals("Fog lift 11a", lift.fogLiftText)
+        assertTrue(HeaderContent.logLine("NWS", View.DAILY, lift).contains("fog=Fog lift 11a"))
+    }
 }

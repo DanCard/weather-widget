@@ -165,6 +165,7 @@ object DesktopDailyForecastModel {
                 rainLookaheadHours = config.settings.headerRainLookaheadHours,
                 radar = radarByDate[date],
                 cloudCoverHour = config.settings.cloudCoverHour,
+                observations = forecast.raw.rawObservations,
             )
         }
         val showFuturePrior = config.settings.showFuturePriorForecast

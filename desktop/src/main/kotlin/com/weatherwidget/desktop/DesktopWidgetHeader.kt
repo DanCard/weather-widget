@@ -216,6 +216,7 @@ internal fun WidgetHeader(
     }
     val sourceGearGapDp = 12f * scale
     val gearWidthDp = 14f * scale
+    val fogLiftMarginDp = FOG_LIFT_MARGIN_DP * scale
     val headerMeasured = remember(content, scale, isHourly, buttonsWant, dateText, headerTextMeasurer, density, headerWidthDp, sourceWidthDp, nominalDateWidthDp) {
         fun widthDp(text: String, style: androidx.compose.ui.text.TextStyle) =
             with(density) { headerTextMeasurer.measure(text, style).size.width.toDp().value }
@@ -230,7 +231,7 @@ internal fun WidgetHeader(
             icon = if (content.iconName != null) 18 * scale else 0f,
             date = nominalDateWidthDp,
             caption = if (content.deltaText != null) CAPTION_MARGIN_DP + widthDp(DELTA_CAPTION, captionStyle) else 0f,
-            fogLift = content.fogLiftText?.let { DELTA_MARGIN_DP + widthDp(it, fogLiftStyle) } ?: 0f,
+            fogLift = content.fogLiftText?.let { fogLiftMarginDp + widthDp(it, fogLiftStyle) } ?: 0f,
             baseButtons = buttonsWant.baseButtons,
             wantHome = buttonsWant.wantHome,
             wantMonths = buttonsWant.wantMonths,
@@ -443,7 +444,7 @@ internal fun WidgetHeader(
                             modifier = Modifier
                                 .align(Alignment.CenterVertically)
                                 .offset(y = 2.dp)
-                                .padding(start = DELTA_MARGIN_DP.dp)
+                                .padding(start = fogLiftMarginDp.dp)
                                 .testTag("header_fog_lift")
                         )
                     }
@@ -578,6 +579,7 @@ internal const val HEADER_TEMP_BASE_SP = 12f
 private const val DELTA_MARGIN_DP = 2f
 private const val CAPTION_MARGIN_DP = 3f
 private const val PRECIP_MARGIN_DP = 6f
+private const val FOG_LIFT_MARGIN_DP = 10f
 private const val DELTA_CAPTION = "from yest"
 
 /**
@@ -744,6 +746,7 @@ internal fun desktopHeaderContent(
         rainLookaheadHours = rainLookaheadHours,
         activeFogLift = activeFogLift,
         fogWord = "Fog lift",
+        fogStartWord = "Fog",
     )
     HeaderContentLog.changed(displaySourceId, view, content)
     return content

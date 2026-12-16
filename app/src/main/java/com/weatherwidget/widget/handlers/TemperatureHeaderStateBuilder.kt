@@ -32,8 +32,10 @@ internal object TemperatureHeaderStateBuilder {
         appWidgetId: Int? = null,
         /** Active dense-fog lift ([com.weatherwidget.widget.AndroidActiveFogLift]). */
         activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
-        /** Localized prefix for the active fog lift tag (`R.string.header_fog_word`). */
+        /** Localized lift prefix for the active fog lift tag (`R.string.header_fog_word`). */
         fogWord: String? = null,
+        /** Localized upcoming-start prefix (`R.string.source_compare_col_fog`). */
+        fogStartWord: String? = null,
     ): Pair<TemperatureWidgetState.HeaderState, Int?> {
         // Icon, temp, rain % and delta: the shared header rule (desktop draws the same content).
         val content = HeaderContent.build(
@@ -59,6 +61,7 @@ internal object TemperatureHeaderStateBuilder {
             precipHourly = currentTempHourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
             activeFogLift = activeFogLift,
             fogWord = fogWord,
+            fogStartWord = fogStartWord,
         )
         // Same line as the daily header and desktop's, so every view's header is checkable from logcat.
         android.util.Log.d(

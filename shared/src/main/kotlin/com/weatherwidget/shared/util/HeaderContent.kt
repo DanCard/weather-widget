@@ -104,15 +104,23 @@ object HeaderContent {
          */
         precipHourly: List<HourlyForecast> = hourly,
         zone: ZoneId = ZoneId.systemDefault(),
-        /** Active dense-fog lift ([ActiveFogLift.resolve]); null when not in dense fog or source missed it. */
+        /** Active dense-fog lift or upcoming dense-fog start ([ActiveFogLift.resolve]); null otherwise. */
         activeFogLift: ActiveFogLift.Lift? = null,
-        /** Localized prefix for [fogLiftText] (Android passes `R.string.header_fog_word`, desktop passes `"Fog lift"`). */
+        /** Localized lift prefix for [fogLiftText] (Android passes `R.string.header_fog_word`, desktop passes `"Fog lift"`). */
         fogWord: String? = null,
+        /** Localized upcoming-start prefix for [fogLiftText] (Android passes `R.string.source_compare_col_fog`, desktop passes `"Fog"`). */
+        fogStartWord: String? = null,
     ): Content {
         val precip = precipitation(precipHourly, displaySourceId, fallbackDailyPrecip, now, rainLookaheadHours)
         val precipText = precip.probability?.let { "$it%" }
         val fogLiftText = activeFogLift?.let { lift ->
-            fogWord?.takeIf { it.isNotBlank() }?.let { ActiveFogLift.formatHeaderLabel(lift, fogWord = it, zone = zone) }
+            val prefix = when (lift.kind) {
+                ActiveFogLift.Kind.LIFT -> fogWord
+                ActiveFogLift.Kind.START -> fogStartWord
+            }
+            prefix?.takeIf { it.isNotBlank() }?.let {
+                ActiveFogLift.formatHeaderLabel(lift, fogWord = it, fogStartWord = it, zone = zone)
+            }
         }
         return Content(
             iconName = rainNowIcon(rainNow) ?: iconName(view, iconHourly, displaySourceId, dailyFallback, now, lat, lon, zone),

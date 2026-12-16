@@ -1048,6 +1048,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             precipHourly = sharedHourly,
             activeFogLift = activeFogLift,
             fogWord = getString(R.string.header_fog_word),
+            fogStartWord = getString(R.string.source_compare_col_fog),
         )
         isRainingNow = content.isRainingNow
 

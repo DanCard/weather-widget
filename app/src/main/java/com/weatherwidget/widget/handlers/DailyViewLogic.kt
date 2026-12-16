@@ -6,9 +6,11 @@ import com.weatherwidget.shared.util.PastDayForecastOverlay
 import android.util.Log
 import com.weatherwidget.data.local.ForecastEntity
 import com.weatherwidget.data.local.HourlyForecastEntity
+import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.data.local.toHourlyForecast
 import com.weatherwidget.data.local.toDailyForecast
 import com.weatherwidget.data.local.toDailyForecastSnapshot
+import com.weatherwidget.data.local.toReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.util.NavigationUtils
 import com.weatherwidget.shared.util.RainAnalyzer
@@ -135,6 +137,7 @@ object DailyViewLogic {
         rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
         cloudCoverHour: Int = com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
         radar: com.weatherwidget.shared.radar.RadarRain.DayNight? = null,
+        observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
     ): Pair<com.weatherwidget.shared.daily.DailyColumn, com.weatherwidget.data.model.DailyForecast?> {
         val shown = if (date.isBefore(today)) null else {
             shownRows[date]
@@ -176,6 +179,7 @@ object DailyViewLogic {
             rainLookaheadHours = rainLookaheadHours,
             radar = radar,
             cloudCoverHour = cloudCoverHour,
+            observations = observations,
         )
         Log.d(TAG, "$caller: date=$date shown=${shown != null} older=${olderRows.size} icon=${column.iconName} prior=${column.priorBarDiag}")
         return column to shown
@@ -430,6 +434,7 @@ object DailyViewLogic {
         centerLat: Double? = null,
         centerLon: Double? = null,
         radarByDate: Map<LocalDate, com.weatherwidget.shared.radar.RadarRain.DayNight> = emptyMap(),
+        recentObservations: List<ObservationEntity> = emptyList(),
     ): List<PreparedGraphDay> =
         prepareGraphDayInputs(
             GraphDayRequest(
@@ -458,6 +463,7 @@ object DailyViewLogic {
                 centerLat = centerLat,
                 centerLon = centerLon,
                 radarByDate = radarByDate,
+                recentObservations = recentObservations,
             )
         )
 
@@ -486,6 +492,9 @@ object DailyViewLogic {
         val dayOffsets = historyOffsets + baseOffsets
         val zone = java.time.ZoneId.systemDefault()
         val sharedHourly = hourlyForecasts.map { it.toHourlyForecast() }
+        val sharedObservations = (request.recentObservations.ifEmpty { request.currentTemps }).map {
+            it.toReading()
+        }
 
         val shownRows = shownDailyRows("prepareGraphDays", today, weatherByDate, forecastSnapshots, displaySource, request.climateNormals, sharedHourly)
 
@@ -515,6 +524,7 @@ object DailyViewLogic {
                 rainLookaheadHours = request.rainLookaheadHours,
                 cloudCoverHour = request.cloudCoverHour,
                 radar = request.radarByDate[date],
+                observations = if (isToday) sharedObservations else emptyList(),
             )
             // Permanent diagnostics, read by DailyCloudCoverSiteParityRoboTest.
             Log.v(

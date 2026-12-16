@@ -92,4 +92,68 @@ class DesktopHeaderIconTest {
     fun noHourlyFallsBackToTodaysDailyCondition() {
         assertEquals(IC_RAIN, content(snapshot(emptyList(), dailyCondition = "Rain")).iconName)
     }
+
+    @Test
+    fun upcomingDenseFogShowsFog8aAndStopsAt8amOnDesktopHeader() {
+        val zone = ZoneId.systemDefault()
+        val morning = LocalDateTime.of(2026, 12, 16, 6, 16)
+        fun nwsHour(h: Int, visMi: Float, cond: String) = HourlyForecast(
+            dateTime = morning.withHour(h).withMinute(0).atZone(zone).toInstant().toEpochMilli(),
+            temperature = 40f,
+            condition = cond,
+            cloudCover = 60,
+            source = "NWS",
+            fetchedAt = 1L,
+            locationLat = lat,
+            locationLon = lon,
+            visibilityMi = visMi,
+        )
+        val snap = ForecastSnapshot(
+            sourceId = "NWS",
+            raw = RawFetch(
+                hourly = listOf(
+                    nwsHour(6, 0.49f, "Partly Sunny"),
+                    nwsHour(7, 0.72f, "Patchy Fog"),
+                    nwsHour(8, 0.24f, "Partly Sunny"),
+                    nwsHour(9, 0.50f, "Partly Sunny"),
+                    nwsHour(10, 2.01f, "Partly Sunny"),
+                ),
+                daily = listOf(DailyForecast(date = morning.toLocalDate().toString(), highTemp = 61f, lowTemp = 39f, condition = "Patchy Fog then Mostly Sunny", source = "NWS")),
+            ),
+            resolved = ResolvedView(currentTemp = 37.3f, currentCondition = "Clear"),
+        )
+        fun headerAt(time: LocalDateTime): com.weatherwidget.shared.util.HeaderContent.Content {
+            val epochMs = time.atZone(zone).toInstant().toEpochMilli()
+            val fog = com.weatherwidget.shared.fog.ActiveFogLift.resolve(
+                observations = snap.raw.rawObservations,
+                hourly = snap.raw.hourly,
+                displaySourceId = "NWS",
+                nowMs = epochMs,
+                zone = zone,
+            )
+            return desktopHeaderContent(
+                forecast = snap,
+                displaySourceId = "NWS",
+                viewMode = ViewMode.DAILY,
+                currentTemp = 37.3f,
+                deltaFromYesterday = -10.8f,
+                now = time,
+                centerTime = time,
+                lat = lat,
+                lon = lon,
+                useCelsius = false,
+                widthDp = 900,
+                rainNow = null,
+                activeFogLift = fog,
+            )
+        }
+
+        val expected8a = "Fog " + com.weatherwidget.shared.fog.ActiveFogLift.formatCompactTime(
+            morning.withHour(8).withMinute(0).atZone(zone).toInstant().toEpochMilli(),
+            zone = zone,
+        )
+        assertEquals(expected8a, headerAt(morning).fogLiftText)
+        assertEquals(expected8a, headerAt(morning.withHour(7).withMinute(59)).fogLiftText)
+        assertNull(headerAt(morning.withHour(8).withMinute(0)).fogLiftText)
+    }
 }

@@ -529,10 +529,19 @@ under the labels (`plans/261111-daily-bar-morning-fog.md`). `DailyColumnBuilder`
   all-clear fetch clears an earlier fetch's fog
   (`plans/261117-today-fog-stale-forecast-and-nws-metar-history-fill.md`). A fetch made after the fog keeps it on today and
   past days (`plans/261111-today-fog-whole-morning.md`).
-- **Observed no fog** (level 0) **or only a saturation hint** (level 1, no fog or mist reported): the
+- **Observed no fog** (level 0), **only a saturation hint** (level 1, no fog or mist reported), **or
+  METAR-backed light mist** (level 2, `> 1 SM` `BR` when the actuals provider is `NWS`/`METAR`): the
   stations win for the hours already gone. Only forecast fog from the current hour to noon counts,
-  combined with the hint, so after noon and on past days at most the hint's faint haze draws
-  (`plans/261112-observed-no-fog-vetoes-forecast.md`).
+  combined with the observed mist/hint, so after noon and on past days elapsed false dense forecasts
+  are vetoed (`plans/261112-observed-no-fog-vetoes-forecast.md`,
+  `plans/261216-hourly-fog-intensity-and-live-damping.md`).
+- **Live clear-station damping (Today only, `LiveFogContradiction`):** when no real fog proper
+  (`>= FOG`) has been observed yet today and the nearest fresh station (`≤ 75 min`, spike-filtered)
+  reports clear skies (`> 1 SM`, no `FG`) while the displayed source's **current hour** already
+  forecasts fog, Today's forecast ellipse opacity is damped (`0.35×` when the current hour forecasts
+  `DENSE < ¼ SM`, `0.65×` when it forecasts `FOG ¼–1 SM`, never below observed mist's own opacity).
+  Models agreeing with clear skies now (fog only starting later), real observed fog, and future days
+  stay at `1.0×`, and damping lifts immediately once a station reports `≤ 1 SM` / `FG`.
 - **No observation** (future days): the forecast alone.
 
 `ObservedMorningFog` counts a foggy station report (above the hint) only while it is **active**, meaning
@@ -552,21 +561,30 @@ above 1 SM stays a faint 4–10 % band (1.10×), and a saturation-only hint draw
 (`MorningFog.predawn`) draws petite: ⅓ the height and ½ the width, opacity unchanged. Combined fog is
 pre-dawn only when both sides are. `DailyBarRenderer` and `DailyForecastGraph` only fill the ovals.
 
-Dense-fog lift time and hourly ground fog (`plans/261215-dense-fog-lift-and-hourly-fog-band.md`,
-gated to dense fog):
+Dense-fog lift/start time and hourly ground fog (`plans/261215-dense-fog-lift-and-hourly-fog-band.md`,
+`plans/261216-upcoming-dense-fog-header-tag.md`, gated to dense fog):
 - **Header (`ActiveFogLift` + `HeaderContent` + `HeaderFit`):** while the nearest fresh station
   reports dense fog (`≤ ¼ SM`, `≤ 75 min`, spike-filtered) — or remains in fog proper (`≤ 1 SM` /
   `FG`) within an uninterrupted dense-fog run (up to 6 h lookback; clears immediately once visibility
   rises above `1 SM`) — and the displayed source itself forecasts fog with a clear hour ahead
-  (`< MorningFog.heightLevel(strongest)`), daily and hourly headers show `Fog lift 11a` (localized
-  prefix on Android; smaller 9 dp / 8 sp font, suppresses `"from yest"`, may narrow buttons to
-  `minButtonWidth` on phone widths, drops when it still cannot fit). Sources that forecast no fog at
-  all show nothing.
+  (`< MorningFog.heightLevel(strongest)`), daily and hourly headers show `Fog lift 11a` (`Kind.LIFT`;
+  localized prefix on Android). When observed dense fog is **not** active, if the displayed source
+  itself forecasts dense fog (`< ¼ SM`) starting strictly after the current hour within 6 h — and
+  neither the current hour nor an uninterrupted `>= FOG` run leading into it already reached dense
+  fog — the same header slot shows `Fog 8a` (`Kind.START`), stopping as soon as the start hour
+  arrives (localized via `source_compare_col_fog` on Android). Both use the smaller 9 dp / 8 sp font,
+  suppress `"from yest"`, may narrow buttons to `minButtonWidth` on phone widths, and drop when they
+  still cannot fit. Sources that forecast no fog at all show nothing.
 - **Hourly ground-fog band (`HourlyFogBand`):** Temperature and Cloud Cover graphs draw a clipped
-  layered mist band along `graphBottom` for dense-fog hours (past hours from observed `≤ ¼ SM`
-  METARs; while observed dense fog is active, carried continuously through `now` and through the
-  displayed source's own fog-clearing hour; plus any future dense `< ¼ SM` forecast hours), scaled by
-  `FogOpacity.alpha`.
+  layered mist band along `graphBottom` for **fog proper and up (`≤ 1 SM` / `FG`)** — light mist
+  (`> 1 SM`) stays off — with **per-hour height and opacity** scaling via seamless progressive
+  level-set half-ellipses (`1 SM` → `10%` height / `24%` alpha, `200 m` → `22%` / `65%`, `100 m` →
+  `26%` / `78%`, `≤ 30 m` → `32%` / `90%`). Past hours read observed METARs; while observed dense fog
+  is active, it bridges continuously through `now` and through the displayed source's clearing hour;
+  when a fresh clear station contradicts the current hour's forecast fog, the busted current hour is
+  suppressed under the `now` dot and the contiguous forecast fog run immediately following it is
+  damped (`0.35×` / `0.65×`, height softened proportionally), leaving tomorrow's independent fog
+  untouched (`plans/261216-hourly-fog-intensity-and-live-damping.md`).
 - **Forecast Comparison (`DaySourceComparison`):** a conditional `Fog` column (`100m →11a`, `—`,
   sortable densest-first) appears only on days where at least one source forecasts dense fog, paired
   with a legend summary of observed dense fog (`Observed dense fog: 200m (active)` / `(cleared 10:35a)`)

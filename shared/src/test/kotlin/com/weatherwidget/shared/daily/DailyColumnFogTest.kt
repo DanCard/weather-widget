@@ -78,12 +78,19 @@ class DailyColumnFogTest {
     }
 
     @Test
-    fun `stations that saw fog still combine with the whole-morning row`() {
-        val mist = MorningFog(FogLevel.LIGHT, 53f, 3f, predawn = false)
-        val fog = fogAt(7, 30, observed(mist))!!
-        println("07:30 observed mist: fog=$fog")
-        assertEquals(FogLevel.DENSE, fog.level)
-        assertEquals(false, fog.predawn) // the mist is daylight fog
+    fun `stations that saw fog proper still combine with the whole-morning row while METAR light mist vetoes elapsed dense forecast`() {
+        val realFog = MorningFog(FogLevel.FOG, 53f, 0.5f, predawn = false)
+        val combined = fogAt(7, 30, observed(realFog))!!
+        println("07:30 observed realFog: fog=$combined")
+        assertEquals(FogLevel.DENSE, combined.level)
+        assertEquals(false, combined.predawn)
+
+        // METAR-backed light mist (> 1 SM) vetoes elapsed 03-05 dense forecast once those hours have passed.
+        val mist = MorningFog(FogLevel.LIGHT, 53f, 2.5f, predawn = true)
+        val vetoed = fogAt(7, 30, observed(mist))!!
+        println("07:30 observed METAR mist: fog=$vetoed")
+        assertEquals(FogLevel.LIGHT, vetoed.level)
+        assertEquals(2.5f, vetoed.visibilityMi!!, 0f)
     }
 
     @Test
@@ -100,5 +107,64 @@ class DailyColumnFogTest {
         val fog = fogAt(7, 30, observed(hint))
         println("07:30 observed hint: fog=$fog")
         assertEquals(hint, fog)
+    }
+
+    @Test
+    fun `live clear station damps contradicted Today forecast fog without damping tomorrow or observed fog`() {
+        val dec16 = LocalDate.of(2026, 12, 16)
+        fun decAt(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val clearObs = listOf(
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "KNUQ", stationName = "KNUQ", timestamp = decAt(dec16, 6, 15),
+                temperature = 37.4f, condition = "Clear", locationLat = lat, locationLon = lon,
+                distanceKm = 3.8f, api = "NWS", isMetar = true,
+                rawMetar = "KNUQ 161415Z AUTO 00000KT 8SM CLR 03/03 A3016 RMK AO2",
+            ),
+        )
+        val omHours = listOf(
+            HourlyForecast(decAt(dec16, 6), 39.3f, "Light Fog", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 0.0621f),
+            HourlyForecast(decAt(dec16, 7), 39.4f, "Light Fog", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 0.0621f),
+            HourlyForecast(decAt(dec16, 8), 40.1f, "Light Fog", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 0.0f),
+            HourlyForecast(decAt(dec16, 11), 48.3f, "Overcast", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.58f),
+        )
+        val omRowToday = DailyForecast(
+            date = dec16.toString(), highTemp = 56.8f, lowTemp = 38.4f, condition = "Light Fog", source = "OPEN_METEO",
+            fogLevel = FogLevel.DENSE, fogTopTemp = 46.25f, fogVisibilityMi = 0.0f, fogPredawn = false,
+        )
+        val overnightMist = DailyHistory(
+            date = dec16.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), source = "OPEN_METEO",
+            locationLat = lat, locationLon = lon, computedHighTemp = null, computedLowTemp = 37.3f,
+            condition = "Clear", updatedAt = decAt(dec16, 6, 15),
+        ).withObservedFog(MorningFog(FogLevel.LIGHT, 39.2f, 2.5f, predawn = true))
+
+        val dampedToday = DailyColumnBuilder.build(
+            date = dec16, label = "Today", today = dec16, now = dec16.atTime(6, 40), forecast = omRowToday,
+            actual = overnightMist, snapshots = emptyList(), hourly = omHours, currentTemp = 37.4f,
+            displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = clearObs,
+        ).fog!!
+        assertEquals(com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING, dampedToday.alphaScale, 0.001f)
+        assertEquals(0.90f * 0.35f, com.weatherwidget.shared.fog.FogOpacity.alpha(dampedToday), 0.005f)
+
+        // Tomorrow is never damped by today's clear station.
+        val dec17 = dec16.plusDays(1)
+        val omRowTomorrow = DailyForecast(
+            date = dec17.toString(), highTemp = 58f, lowTemp = 40f, condition = "Light Fog", source = "OPEN_METEO",
+            fogLevel = FogLevel.DENSE, fogTopTemp = 48f, fogVisibilityMi = 0.0621f, fogPredawn = false,
+        )
+        val tomorrowFog = DailyColumnBuilder.build(
+            date = dec17, label = "Thu", today = dec16, now = dec16.atTime(6, 40), forecast = omRowTomorrow,
+            actual = null, snapshots = emptyList(), hourly = emptyList(), currentTemp = 37.4f,
+            displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = clearObs,
+        ).fog!!
+        assertEquals(1f, tomorrowFog.alphaScale, 0f)
+
+        // Already-observed real FOG earlier today is never damped by a later clear report.
+        val observedDense = overnightMist.withObservedFog(MorningFog(FogLevel.DENSE, 44f, 0.125f, predawn = false))
+        val undampedObserved = DailyColumnBuilder.build(
+            date = dec16, label = "Today", today = dec16, now = dec16.atTime(6, 40), forecast = omRowToday,
+            actual = observedDense, snapshots = emptyList(), hourly = omHours, currentTemp = 37.4f,
+            displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = clearObs,
+        ).fog!!
+        assertEquals(1f, undampedObserved.alphaScale, 0f)
     }
 }

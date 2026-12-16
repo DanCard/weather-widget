@@ -57,9 +57,10 @@ class ActiveFogLiftTest {
         )
         val lift = ActiveFogLift.resolve(obs, hourly, "OPEN_METEO", nowMs = at(8, 33), zone = zone)
         assertNotNull(lift)
-        assertEquals(at(11, 0), lift!!.clearedAtMs)
-        assertEquals("Fog lift 11a", ActiveFogLift.formatHeaderLabel(lift, fogWord = "Fog lift", zone = zone, use24HourClock = false, locale = Locale.US))
-        assertEquals("Fog lift 11:00", ActiveFogLift.formatHeaderLabel(lift, fogWord = "Fog lift", zone = zone, use24HourClock = true, locale = Locale.GERMANY))
+        assertEquals(ActiveFogLift.Kind.LIFT, lift!!.kind)
+        assertEquals(at(11, 0), lift.timeMs)
+        assertEquals("Fog lift 11a", ActiveFogLift.formatHeaderLabel(lift, fogWord = "Fog lift", fogStartWord = "Fog", zone = zone, use24HourClock = false, locale = Locale.US))
+        assertEquals("Fog lift 11:00", ActiveFogLift.formatHeaderLabel(lift, fogWord = "Fog lift", fogStartWord = "Fog", zone = zone, use24HourClock = true, locale = Locale.GERMANY))
     }
 
     @Test
@@ -87,7 +88,8 @@ class ActiveFogLiftTest {
         )
         val nwsLift = ActiveFogLift.resolve(obs, nws, "NWS", nowMs = at(9, 4), zone = zone)
         assertNotNull(nwsLift)
-        assertEquals(at(11, 0), nwsLift!!.clearedAtMs)
+        assertEquals(ActiveFogLift.Kind.LIFT, nwsLift!!.kind)
+        assertEquals(at(11, 0), nwsLift.timeMs)
     }
 
     @Test
@@ -103,7 +105,7 @@ class ActiveFogLiftTest {
             metar(8, 15, "KNUQ 151615Z AUTO 00000KT M1/4SM FG OVC002 09/09 A3023 RMK AO2"),
             metar(8, 55, "KNUQ 151655Z AUTO VRB03KT 1/4SM FG OVC003 10/10 A3024 RMK AO2"),
         )
-        assertEquals(at(11, 0), ActiveFogLift.resolve(quarterSm, hourly, "TOMORROW_IO", nowMs = at(9, 4), zone = zone)?.clearedAtMs)
+        assertEquals(at(11, 0), ActiveFogLift.resolve(quarterSm, hourly, "TOMORROW_IO", nowMs = at(9, 4), zone = zone)?.timeMs)
 
         // 1/2SM BR (0.50 mi) is not dense (> 1/4 SM) -> null.
         val halfSm = listOf(
@@ -148,7 +150,7 @@ class ActiveFogLiftTest {
             metar(8, 55, "KNUQ 151655Z AUTO VRB03KT 1/4SM FG OVC003 10/10 A3024 RMK AO2"),
             metar(9, 15, "KNUQ 151715Z AUTO 00000KT 1/2SM FG OVC003 10/10 A3024 RMK AO2"),
         )
-        assertEquals(at(11, 0), ActiveFogLift.resolve(oscillatingDenseRun, nws, "NWS", nowMs = at(9, 25), zone = zone)?.clearedAtMs)
+        assertEquals(at(11, 0), ActiveFogLift.resolve(oscillatingDenseRun, nws, "NWS", nowMs = at(9, 25), zone = zone)?.timeMs)
 
         // Clears immediately once visibility rises above 1 SM (2SM BR mist).
         val liftedToMist = oscillatingDenseRun +
@@ -162,5 +164,96 @@ class ActiveFogLiftTest {
             metar(9, 15, "KNUQ 151715Z AUTO 00000KT 1/2SM FG OVC003 10/10 A3024 RMK AO2"),
         )
         assertNull(ActiveFogLift.resolve(brokenRun, nws, "NWS", nowMs = at(9, 25), zone = zone))
+    }
+
+    @Test
+    fun `upcoming dense fog shows Fog 8a before 8am and stops at 8am`() {
+        // Mirrors live Mountain View 2026-12-16: KNUQ 8SM CLR, NWS FOG 03-07 then DENSE (0.24 mi) at 08:00.
+        val clearObs = listOf(
+            metar(5, 55, "KNUQ 161355Z AUTO 00000KT 8SM CLR 03/03 A3016 RMK AO2"),
+        )
+        val nws = listOf(
+            hour("NWS", 3, "Mostly Clear", 0.54f),
+            hour("NWS", 4, "Mostly Clear", 0.29f),
+            hour("NWS", 5, "Mostly Clear", 0.48f),
+            hour("NWS", 6, "Partly Sunny", 0.49f),
+            hour("NWS", 7, "Patchy Fog", 0.72f),
+            hour("NWS", 8, "Partly Sunny", 0.24f),
+            hour("NWS", 9, "Partly Sunny", 0.50f),
+            hour("NWS", 10, "Partly Sunny", 2.01f),
+        )
+        val at616 = ActiveFogLift.resolve(clearObs, nws, "NWS", nowMs = at(6, 16), zone = zone)
+        assertNotNull(at616)
+        assertEquals(ActiveFogLift.Kind.START, at616!!.kind)
+        assertEquals(at(8, 0), at616.timeMs)
+        assertEquals("Fog 8a", ActiveFogLift.formatHeaderLabel(at616, fogWord = "Fog lift", fogStartWord = "Fog", zone = zone, use24HourClock = false, locale = Locale.US))
+        assertEquals("Fog 08:00", ActiveFogLift.formatHeaderLabel(at616, fogWord = "Fog lift", fogStartWord = "Fog", zone = zone, use24HourClock = true, locale = Locale.GERMANY))
+
+        // Still active at 7:59 AM, then stops right at 8:00 AM.
+        assertEquals(at(8, 0), ActiveFogLift.resolve(clearObs, nws, "NWS", nowMs = at(7, 59), zone = zone)?.timeMs)
+        assertNull(ActiveFogLift.resolve(clearObs, nws, "NWS", nowMs = at(8, 0), zone = zone))
+        assertNull(ActiveFogLift.resolve(clearObs, nws, "NWS", nowMs = at(8, 15), zone = zone))
+
+        // Strict displayed-source isolation: Google Weather sees nothing from NWS's 8 AM dense hour.
+        val googleAndNws = nws + listOf(
+            hour("GOOGLE_WEATHER", 6, "Mostly Cloudy", 8f),
+            hour("GOOGLE_WEATHER", 7, "Cloudy", 8f),
+            hour("GOOGLE_WEATHER", 8, "Mostly Cloudy", 9f),
+        )
+        assertNull(ActiveFogLift.resolve(clearObs, googleAndNws, "GOOGLE_WEATHER", nowMs = at(6, 16), zone = zone))
+    }
+
+    @Test
+    fun `upcoming dense fog stops at start of multi-hour block and respects 6h lookahead and dense-only gate`() {
+        val clearObs = listOf(
+            metar(5, 55, "KNUQ 161355Z AUTO 00000KT 8SM CLR 03/03 A3016 RMK AO2"),
+        )
+        // Multi-hour dense block (08:00 + 09:00): must stop at 08:00 rather than flipping to "Fog 9a".
+        val multiHourDense = listOf(
+            hour("NWS", 6, "Cloudy", 5f),
+            hour("NWS", 7, "Cloudy", 5f),
+            hour("NWS", 8, "Fog", 0.15f),
+            hour("NWS", 9, "Fog", 0.15f),
+            hour("NWS", 10, "Cloudy", 5f),
+        )
+        assertEquals(at(8, 0), ActiveFogLift.resolve(clearObs, multiHourDense, "NWS", nowMs = at(7, 30), zone = zone)?.timeMs)
+        assertNull(ActiveFogLift.resolve(clearObs, multiHourDense, "NWS", nowMs = at(8, 0), zone = zone))
+        assertNull(ActiveFogLift.resolve(clearObs, multiHourDense, "NWS", nowMs = at(8, 30), zone = zone))
+
+        // Beyond 6h lookahead (01:30 for 08:00 = 7h ahead from 01:00) -> null; at 02:00 (6h ahead) -> Fog 8a.
+        assertNull(ActiveFogLift.resolve(clearObs, multiHourDense, "NWS", nowMs = at(1, 30), zone = zone))
+        assertEquals(at(8, 0), ActiveFogLift.resolve(clearObs, multiHourDense, "NWS", nowMs = at(2, 0), zone = zone)?.timeMs)
+
+        // Mid-run momentary dip (07:00 DENSE -> 08:00 0.31 mi FOG -> 09:00 DENSE) must NOT emit "Fog 9a" at 08:20.
+        val dippedRun = listOf(
+            hour("OPEN_METEO", 7, "Light Fog", 0.12f),
+            hour("OPEN_METEO", 8, "Light Fog", 0.31f),
+            hour("OPEN_METEO", 9, "Light Fog", 0.12f),
+            hour("OPEN_METEO", 10, "Overcast", 7.5f),
+        )
+        assertNull(ActiveFogLift.resolve(clearObs, dippedRun, "OPEN_METEO", nowMs = at(8, 20), zone = zone))
+
+        // Non-dense fog (0.40 mi) never triggers upcoming header tag.
+        val moderateOnly = listOf(
+            hour("NWS", 6, "Cloudy", 5f),
+            hour("NWS", 8, "Fog", 0.40f),
+            hour("NWS", 9, "Cloudy", 5f),
+        )
+        assertNull(ActiveFogLift.resolve(clearObs, moderateOnly, "NWS", nowMs = at(6, 15), zone = zone))
+
+        // Observed dense fog active + displayed source missed current fog (only dense later at 11:00):
+        // must return null rather than falling through to START while dense fog is already outside.
+        val activeObs = listOf(
+            metar(7, 35, "KNUQ 151535Z AUTO 00000KT M1/4SM FG OVC002 09/09 A3023 RMK AO2"),
+            metar(7, 55, "KNUQ 151555Z AUTO 00000KT M1/4SM FG OVC002 09/09 A3023 RMK AO2"),
+        )
+        val lateOnly = listOf(
+            hour("NWS", 8, "Cloudy", 8f),
+            hour("NWS", 9, "Cloudy", 8f),
+            hour("NWS", 10, "Cloudy", 8f),
+            hour("NWS", 11, "Fog", 0.12f),
+            hour("NWS", 12, "Cloudy", 8f),
+        )
+        assertNull(ActiveFogLift.resolve(activeObs, lateOnly, "NWS", nowMs = at(8, 10), zone = zone))
     }
 }

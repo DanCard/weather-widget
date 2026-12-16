@@ -39,16 +39,18 @@ class HourlyFogBandTest {
         HourlyForecast(dateTime = at(h), temperature = 50f, condition = cond, source = source, visibilityMi = visMi)
 
     @Test
-    fun `combines past observed dense METARs with future displayed-source dense forecast and skips non-dense`() {
+    fun `combines past observed FOG and DENSE METARs with future displayed-source FOG and skips light mist`() {
         val obs = listOf(
-            // 06:35 is 1/2SM (FOG, not DENSE) -> excluded
+            // 05:35 is 2 1/2SM BR (LIGHT mist > 1 SM) -> excluded
+            metar(5, 35, "KNUQ 151335Z AUTO 00000KT 2 1/2SM BR CLR 07/07 A3013 RMK AO2"),
+            // 06:35 is 1/2SM (FOG <= 1 SM) -> included for 06:00
             metar(6, 35, "KNUQ 151435Z AUTO 00000KT 1/2SM BR OVC003 09/09 A3021 RMK AO2"),
             // 07:35 + 07:55 confirmed: 07:55 is M1/4SM (DENSE, 200 m) -> included for 07:00
             metar(7, 35, "KNUQ 151535Z AUTO 00000KT 1/4SM FG OVC003 10/09 A3021 RMK AO2"),
             metar(7, 55, "KNUQ 151555Z AUTO 36006KT M1/4SM FG OVC002 09/09 A3023 RMK AO2"),
         )
         val hourly = listOf(
-            // Current & future: 08:00 DENSE (0.12), 09:00 DENSE (0.06), 10:00 FOG (0.50 -> excluded), 11:00 clear
+            // Current & future: 08:00 DENSE (0.12), 09:00 DENSE (0.06), 10:00 FOG (0.50 -> included), 11:00 clear
             hour("OPEN_METEO", 8, "Light Fog", 0.12f),
             hour("OPEN_METEO", 9, "Light Fog", 0.0621f),
             hour("OPEN_METEO", 10, "Light Fog", 0.50f),
@@ -60,16 +62,17 @@ class HourlyFogBandTest {
             hourly = hourly,
             observations = obs,
             displaySourceId = "OPEN_METEO",
-            windowStartMs = at(5),
+            windowStartMs = at(4),
             windowEndMs = at(15),
             nowMs = at(8, 30),
             zone = zone,
         )
         assertEquals(1, spans.size)
         val span = spans.single()
-        assertEquals(at(7), span.startMs)
-        assertEquals(at(11), span.endMs) // active dense fog continues through 10:00 (0.50 mi) until clear at 11:00
+        assertEquals(at(6), span.startMs) // 05:00 light mist excluded; 06:00 1/2SM FOG included
+        assertEquals(at(11), span.endMs)
         assertEquals(0.0621f, span.minVisibilityMi, 0.0001f)
+        assertEquals(5, span.samples.size)
     }
 
     @Test
@@ -136,26 +139,110 @@ class HourlyFogBandTest {
     }
 
     @Test
-    fun `planned ovals sit on graphBottom, compound to FogOpacity, and scale across 200 m, 100 m, and 30 m`() {
+    fun `planned ovals scale both opacity and height across 1 SM, 200 m, 100 m, and 30 m`() {
         val xAt: (Long) -> Float = { ms -> ((ms - at(6)) / 3_600_000f) * 40f }
         fun combinedAlpha(ovals: List<HourlyFogBand.Oval>) =
             1f - ovals.fold(1f) { clear, o -> clear * (1f - (o.argb ushr 24) / 255f) }
 
+        val o1mi = HourlyFogBand.plan(listOf(HourlyFogBand.Span(at(7), at(10), FogOpacity.FOG_BOUNDARY_MI)), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
         val o200 = HourlyFogBand.plan(listOf(HourlyFogBand.Span(at(7), at(10), FogOpacity.FOG_200M_MI)), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
         val o100 = HourlyFogBand.plan(listOf(HourlyFogBand.Span(at(7), at(10), FogOpacity.FOG_100M_MI)), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
         val o30 = HourlyFogBand.plan(listOf(HourlyFogBand.Span(at(7), at(10), FogOpacity.PEASOUP_30M_MI)), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
 
+        assertEquals(0.24f, combinedAlpha(o1mi), 0.008f)
         assertEquals(0.65f, combinedAlpha(o200), 0.008f)
         assertEquals(0.78f, combinedAlpha(o100), 0.008f)
         assertEquals(0.90f, combinedAlpha(o30), 0.006f)
 
-        // Centered on graphBottom, rising by BAND_HEIGHT_FRACTION * graphHeight, nested inward.
+        // Height grows monotonically with optical density: 1 SM (10%) < 200 m (22%) < 100 m (26%) < 30 m (32%).
+        assertEquals(HourlyFogBand.FOG_MIN_HEIGHT_FRACTION, HourlyFogBand.bandHeightFraction(FogOpacity.FOG_BOUNDARY_MI), 0.001f)
+        assertEquals(HourlyFogBand.FOG_200M_HEIGHT_FRACTION, HourlyFogBand.bandHeightFraction(FogOpacity.FOG_200M_MI), 0.001f)
+        assertEquals(HourlyFogBand.BAND_HEIGHT_FRACTION, HourlyFogBand.bandHeightFraction(FogOpacity.FOG_100M_MI), 0.001f)
+        assertEquals(HourlyFogBand.PEASOUP_HEIGHT_FRACTION, HourlyFogBand.bandHeightFraction(FogOpacity.PEASOUP_30M_MI), 0.001f)
+        assertTrue(200f - o1mi.first().top < 200f - o200.first().top)
+        assertTrue(200f - o200.first().top < 200f - o100.first().top)
+        assertTrue(200f - o100.first().top < 200f - o30.first().top)
+        assertEquals(160f * HourlyFogBand.PEASOUP_HEIGHT_FRACTION, 200f - o30.first().top, 0.01f)
+
         val outer = o30.first()
         assertEquals(200f, (outer.top + outer.bottom) / 2f, 0.01f)
-        assertEquals(160f * HourlyFogBand.BAND_HEIGHT_FRACTION, 200f - outer.top, 0.01f)
         assertEquals(xAt(at(7)), outer.left, 0.01f)
         assertEquals(xAt(at(10)), outer.right, 0.01f)
         assertTrue(o30.last().top > outer.top)
         assertTrue(o30.last().left > outer.left && o30.last().right < outer.right)
+    }
+
+    @Test
+    fun `progressive tier stacking swells denser peak hour taller and richer without seams`() {
+        val xAt: (Long) -> Float = { ms -> ((ms - at(6)) / 3_600_000f) * 40f }
+        // 07:00 = 100 m, 08:00 = 0 m (pea-soup peak), 09:00 = 100 m.
+        val span = HourlyFogBand.Span(
+            startMs = at(7),
+            endMs = at(10),
+            minVisibilityMi = 0f,
+            samples = listOf(
+                HourlyFogBand.HourSample(at(7), at(8), FogOpacity.FOG_100M_MI),
+                HourlyFogBand.HourSample(at(8), at(9), 0f),
+                HourlyFogBand.HourSample(at(9), at(10), FogOpacity.FOG_100M_MI),
+            ),
+        )
+        val ovals = HourlyFogBand.plan(listOf(span), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
+        fun alphaAtX(x: Float): Float =
+            1f - ovals.filter { x in it.left..it.right }.fold(1f) { clear, o -> clear * (1f - (o.argb ushr 24) / 255f) }
+        fun maxHeightAtX(x: Float): Float =
+            ovals.filter { x in it.left..it.right }.maxOf { 200f - it.top }
+
+        val shoulderX = xAt(at(7, 30))
+        val peakX = xAt(at(8, 30))
+        assertEquals(0.78f, alphaAtX(shoulderX), 0.01f)
+        assertEquals(0.90f, alphaAtX(peakX), 0.01f)
+        assertEquals(160f * HourlyFogBand.BAND_HEIGHT_FRACTION, maxHeightAtX(shoulderX), 0.05f)
+        assertEquals(160f * HourlyFogBand.PEASOUP_HEIGHT_FRACTION, maxHeightAtX(peakX), 0.05f)
+    }
+
+    @Test
+    fun `fresh clear METAR suppresses busted current hour, damps contiguous run, and leaves tomorrow undamped`() {
+        val dec16 = LocalDate.of(2026, 12, 16)
+        val dec17 = dec16.plusDays(1)
+        fun t(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        val clearObs = listOf(
+            ObservationReading(
+                stationId = "KNUQ", stationName = "KNUQ", timestamp = t(dec16, 6, 15),
+                temperature = 37.4f, condition = "Clear", locationLat = 37.417, locationLon = -122.089,
+                distanceKm = 3.8f, api = "NWS", isMetar = true,
+                rawMetar = "KNUQ 161415Z AUTO 00000KT 8SM CLR 03/03 A3016 RMK AO2",
+            ),
+        )
+        val omHourly = listOf(
+            HourlyForecast(t(dec16, 6), 39.3f, "Light Fog", source = "OPEN_METEO", visibilityMi = 0.0621f),
+            HourlyForecast(t(dec16, 7), 39.4f, "Light Fog", source = "OPEN_METEO", visibilityMi = 0.0621f),
+            HourlyForecast(t(dec16, 8), 40.1f, "Light Fog", source = "OPEN_METEO", visibilityMi = 0.0f),
+            HourlyForecast(t(dec16, 9), 41.6f, "Light Fog", source = "OPEN_METEO", visibilityMi = 0.0621f),
+            HourlyForecast(t(dec16, 11), 48.3f, "Overcast", source = "OPEN_METEO", visibilityMi = 7.58f),
+            // Tomorrow's independent fog event must stay at full 1.0x!
+            HourlyForecast(t(dec17, 6), 40f, "Light Fog", source = "OPEN_METEO", visibilityMi = 0.0621f),
+            HourlyForecast(t(dec17, 7), 41f, "Light Fog", source = "OPEN_METEO", visibilityMi = 0.0621f),
+        )
+        val spans = HourlyFogBand.spans(
+            hourly = omHourly,
+            observations = clearObs,
+            displaySourceId = "OPEN_METEO",
+            windowStartMs = t(dec16, 4),
+            windowEndMs = t(dec17, 10),
+            nowMs = t(dec16, 6, 40),
+            zone = zone,
+        )
+        assertEquals(2, spans.size)
+        val todaySpan = spans[0]
+        // 06:00 suppressed under the pink now dot; damped contiguous run starts at 07:00.
+        assertEquals(t(dec16, 7), todaySpan.startMs)
+        assertEquals(t(dec16, 10), todaySpan.endMs)
+        assertEquals(LiveFogContradiction.DENSE_CONTRADICTION_DAMPING, todaySpan.alphaScale, 0.0001f)
+        assertTrue(todaySpan.samples.all { it.alphaScale == LiveFogContradiction.DENSE_CONTRADICTION_DAMPING })
+
+        val tomorrowSpan = spans[1]
+        assertEquals(t(dec17, 6), tomorrowSpan.startMs)
+        assertEquals(1f, tomorrowSpan.alphaScale, 0.0001f)
     }
 }

@@ -257,5 +257,28 @@ class FogPatchTest {
 
         // Hours ahead not covered (null): the stations' answer stands.
         assertEquals(MorningFog.NONE, DailyMorningFog.forColumn(MorningFog.NONE, nwsRow, aheadOfNow = { null }, fromHourly = rowNeverRead).fog)
+
+        // METAR light-mist elapsed-hour veto (Mountain View 2026-12-16 Tomorrow.io): overnight 2.5 SM BR
+        // mist vetoes elapsed 03-05 dense forecast when vetoElapsedWhenLight=true, while non-METAR
+        // word-only Light Fog (vetoElapsedWhenLight=false) keeps combining with the whole-morning row.
+        val overnightMist = MorningFog(FogLevel.LIGHT, 39.2f, 2.5f, predawn = true)
+        val vetoed = DailyMorningFog.forColumn(
+            observed = overnightMist,
+            row = nwsRow,
+            aheadOfNow = { MorningFog.NONE },
+            fromHourly = rowNeverRead,
+            vetoElapsedWhenLight = true,
+        )
+        assertEquals(overnightMist, vetoed.fog)
+        assertEquals("observed+ahead", vetoed.from)
+
+        val nonMetarCombined = DailyMorningFog.forColumn(
+            observed = overnightMist,
+            row = nwsRow,
+            aheadOfNow = { MorningFog.NONE },
+            fromHourly = rowNeverRead,
+            vetoElapsedWhenLight = false,
+        )
+        assertEquals(FogLevel.DENSE, nonMetarCombined.fog!!.level)
     }
 }

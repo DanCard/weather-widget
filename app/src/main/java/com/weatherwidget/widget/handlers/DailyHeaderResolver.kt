@@ -166,6 +166,7 @@ internal object DailyHeaderResolver {
             precipHourly = currentTempHourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
             activeFogLift = activeFogLift,
             fogWord = context.getString(R.string.header_fog_word),
+            fogStartWord = context.getString(R.string.source_compare_col_fog),
         )
         val iconRes = WeatherIconMapper.fromIconName(content.iconName ?: WeatherConditionResolver.IC_UNKNOWN)
         val formattedTemp = content.tempText

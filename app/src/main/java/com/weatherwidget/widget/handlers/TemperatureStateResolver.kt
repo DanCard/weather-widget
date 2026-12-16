@@ -357,9 +357,10 @@ internal object TemperatureStateResolver {
             appWidgetId = appWidgetId,
             activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
                 context, lat, lon, displaySource,
-                hourly = hourlyForecasts.map { it.toHourlyForecast() },
+                hourly = (currentTempHourlyForecasts + hourlyForecasts).map { it.toHourlyForecast() },
             ),
             fogWord = context.getString(com.weatherwidget.R.string.header_fog_word),
+            fogStartWord = context.getString(com.weatherwidget.R.string.source_compare_col_fog),
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {
                 HeaderContent.sourceLabel(it.id)
             },

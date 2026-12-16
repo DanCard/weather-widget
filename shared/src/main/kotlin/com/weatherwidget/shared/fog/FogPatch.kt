@@ -167,10 +167,21 @@ object DailyMorningFog {
         observed: MorningFog?,
         row: MorningFog?,
         aheadOfNow: () -> MorningFog?,
+        /**
+         * True when [observed] comes from METAR-capable stations (`NWS`/`METAR`): overnight light
+         * mist (`FogLevel.LIGHT`, e.g. `2.5 SM BR`) then also vetoes elapsed forecast fog so false
+         * past-hour dense forecasts do not survive once stations reported clear skies
+         * (plans/261216-hourly-fog-intensity-and-live-damping.md). False keeps non-METAR word-only
+         * `"Light Fog"` observations combined with the whole-morning forecast row.
+         */
+        vetoElapsedWhenLight: Boolean = false,
         fromHourly: () -> MorningFog?,
     ): Resolved {
-        // A saturation hint is not fog seen: like NONE, it never lets past-hour forecast fog through.
-        if (observed != null && observed.level <= FogLevel.HINT) {
+        // A saturation hint is not fog seen; with METAR-backed actuals, light mist (> 1 SM) also
+        // proves no fog proper occurred during elapsed hours, so only hours ahead of now count.
+        val vetoElapsed = observed != null &&
+            (observed.level <= FogLevel.HINT || (vetoElapsedWhenLight && observed.level == FogLevel.LIGHT))
+        if (vetoElapsed) {
             val ahead = aheadOfNow()
             val from = if (ahead != null) "observed+ahead" else "observed"
             return Resolved(MorningFog.combine(observed, ahead), from)

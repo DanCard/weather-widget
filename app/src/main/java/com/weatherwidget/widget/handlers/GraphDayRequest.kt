@@ -52,4 +52,6 @@ data class GraphDayRequest(
     val radarByDate: Map<LocalDate, com.weatherwidget.shared.radar.RadarRain.DayNight> = emptyMap(),
     /** Extra history days prepended on the left when zoomed out in full-screen daily mode. */
     val extraHistoryDays: Int = 0,
+    /** Recent site observations (including raw METARs) for live clear-station fog damping on Today. */
+    val recentObservations: List<ObservationEntity> = emptyList(),
 )

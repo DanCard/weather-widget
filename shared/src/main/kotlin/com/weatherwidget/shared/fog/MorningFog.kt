@@ -25,6 +25,12 @@ data class MorningFog(
     val predawn: Boolean = false,
     /** Epoch ms of the first clear hour/report below [heightLevel] after the fog; null when ongoing or none. */
     val clearedAtMs: Long? = null,
+    /**
+     * In-memory opacity multiplier (never persisted to SQLite): `1f` normally, or damped (`< 1f`)
+     * on Today when a fresh clear station contradicts the displayed source's current-hour forecast
+     * fog (`LiveFogContradiction`, plans/261216-hourly-fog-intensity-and-live-damping.md).
+     */
+    val alphaScale: Float = 1f,
 ) {
     val isFoggy: Boolean get() = level > FogLevel.NONE
 
@@ -188,8 +194,10 @@ object FogOpacity {
 
     fun alpha(fog: MorningFog): Float {
         if (!fog.isFoggy || fog.level == FogLevel.HINT) return 0f
+        val scale = fog.alphaScale.coerceIn(0f, 1f)
+        if (scale <= 0f) return 0f
         val v = effectiveVisibilityMi(fog)
-        return when {
+        val base = when {
             v > FOG_BOUNDARY_MI ->
                 MIST_MIN_ALPHA + logFraction(v, CLEAR_MI, FOG_BOUNDARY_MI) * (MIST_MAX_ALPHA - MIST_MIN_ALPHA)
             v >= FOG_200M_MI ->
@@ -199,6 +207,7 @@ object FogOpacity {
             else ->
                 FOG_100M_ALPHA + logFraction(v, FOG_100M_MI, PEASOUP_30M_MI) * (MAX_ALPHA - FOG_100M_ALPHA)
         }
+        return base * scale
     }
 
     /** 0 at [from] SM to 1 at [to] SM, on a log scale. */

@@ -114,6 +114,7 @@ internal object DailyGraphRenderer {
             centerLat = ctx.centerLat,
             centerLon = ctx.centerLon,
             radarByDate = radarByDate,
+            recentObservations = ctx.headerObservations.orEmpty(),
         )
         val days = preparedDays.map(DailyViewLogic.PreparedGraphDay::renderDay)
         val prepareMs = SystemClock.elapsedRealtime() - prepareStartMs
