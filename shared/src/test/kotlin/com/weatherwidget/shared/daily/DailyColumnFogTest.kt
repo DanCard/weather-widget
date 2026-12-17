@@ -142,8 +142,22 @@ class DailyColumnFogTest {
             actual = overnightMist, snapshots = emptyList(), hourly = omHours, currentTemp = 37.4f,
             displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = clearObs,
         ).fog!!
-        assertEquals(com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING, dampedToday.alphaScale, 0.001f)
-        assertEquals(0.90f * 0.35f, com.weatherwidget.shared.fog.FogOpacity.alpha(dampedToday), 0.005f)
+        // Never drops below observed 2.5 SM mist's own opacity, while damping contradicted 0.0 mi forecast.
+        val expectedObservedFloor = maxOf(
+            com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING,
+            com.weatherwidget.shared.fog.FogOpacity.alpha(overnightMist.observedFog!!) / com.weatherwidget.shared.fog.FogOpacity.MAX_ALPHA,
+        )
+        assertEquals(expectedObservedFloor, dampedToday.alphaScale, 0.001f)
+        assertEquals(0.90f * expectedObservedFloor, com.weatherwidget.shared.fog.FogOpacity.alpha(dampedToday), 0.005f)
+
+        // With no observed mist (NONE), contradicted dense forecast damps all the way to DENSE_CONTRADICTION_DAMPING.
+        val noObsToday = DailyColumnBuilder.build(
+            date = dec16, label = "Today", today = dec16, now = dec16.atTime(6, 40), forecast = omRowToday,
+            actual = overnightMist.withObservedFog(MorningFog.NONE), snapshots = emptyList(), hourly = omHours,
+            currentTemp = 37.4f, displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = clearObs,
+        ).fog!!
+        assertEquals(com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING, noObsToday.alphaScale, 0.001f)
+        assertEquals(0.90f * 0.35f, com.weatherwidget.shared.fog.FogOpacity.alpha(noObsToday), 0.005f)
 
         // Tomorrow is never damped by today's clear station.
         val dec17 = dec16.plusDays(1)
@@ -166,5 +180,58 @@ class DailyColumnFogTest {
             displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = clearObs,
         ).fog!!
         assertEquals(1f, undampedObserved.alphaScale, 0f)
+    }
+
+    @Test
+    fun `unmatched NWS METARs in observations do not veto Open-Meteo word-only Light Fog combining with its dense forecast row`() {
+        // Mountain View 2026-12-17 08:28: Open-Meteo actuals set to OPEN_METEO observed word-only
+        // "Light Fog" (3.0 mi stand-in) while KNUQ (NWS) METARs in rawObservations reported 7SM OVC007.
+        // The NWS METARs belong to a different providerApi and must not set vetoElapsedWhenLight=true.
+        val dec17 = LocalDate.of(2026, 12, 17)
+        fun decAt(h: Int, m: Int = 0) = dec17.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val mixedObs = listOf(
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "KNUQ", stationName = "KNUQ", timestamp = decAt(8, 15),
+                temperature = 44.6f, condition = "Overcast", locationLat = lat, locationLon = lon,
+                distanceKm = 3.8f, api = "NWS", isMetar = true,
+                rawMetar = "KNUQ 171615Z AUTO 00000KT 7SM OVC007 07/07 A3029 RMK AO2",
+            ),
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "OPEN_METEO_MAIN", stationName = "Open-Meteo", timestamp = decAt(8, 0),
+                temperature = 43.2f, condition = "Light Fog", locationLat = lat, locationLon = lon,
+                distanceKm = 0f, api = "OPEN_METEO", isMetar = false, rawMetar = null,
+            ),
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "OPEN_METEO_MAIN", stationName = "Open-Meteo", timestamp = decAt(8, 15),
+                temperature = 43.8f, condition = "Overcast", locationLat = lat, locationLon = lon,
+                distanceKm = 0f, api = "OPEN_METEO", isMetar = false, rawMetar = null,
+            ),
+        )
+        // Stitched pre-hour 08:00 fetch was clear and 09:00+ is clear, while the 08:21 daily row has DENSE 0.124 mi.
+        val stitchedHours = listOf(
+            HourlyForecast(decAt(8), 41.1f, "Clear", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 9.445f),
+            HourlyForecast(decAt(9), 46.0f, "Overcast", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.581f),
+            HourlyForecast(decAt(10), 49.7f, "Partly Cloudy", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.581f),
+            HourlyForecast(decAt(11), 52.9f, "Partly Cloudy", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.705f),
+        )
+        val omRowToday = DailyForecast(
+            date = dec17.toString(), highTemp = 57.5f, lowTemp = 39.7f, condition = "Light Fog", source = "OPEN_METEO",
+            fogLevel = FogLevel.DENSE, fogTopTemp = 44.6f, fogVisibilityMi = 0.124f, fogPredawn = false,
+        )
+        val wordOnlyObserved = DailyHistory(
+            date = dec17.atStartOfDay(ZoneOffset.UTC).toInstant().toEpochMilli(), source = "OPEN_METEO",
+            locationLat = lat, locationLon = lon, computedHighTemp = null, computedLowTemp = 40.0f,
+            condition = "Light Fog", updatedAt = decAt(8, 15),
+        ).withObservedFog(MorningFog(FogLevel.LIGHT, 43.5f, FogLevel.standInVisibility(FogLevel.LIGHT), predawn = false))
+
+        val resolvedFog = DailyColumnBuilder.build(
+            date = dec17, label = "Today", today = dec17, now = dec17.atTime(8, 28), forecast = omRowToday,
+            actual = wordOnlyObserved, snapshots = emptyList(), hourly = stitchedHours, currentTemp = 44.8f,
+            displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = mixedObs,
+        ).fog!!
+        println("08:28 Open-Meteo own-actuals with NWS METARs in pool: fog=$resolvedFog alpha=${com.weatherwidget.shared.fog.FogOpacity.alpha(resolvedFog)}")
+        assertEquals(FogLevel.DENSE, resolvedFog.level)
+        assertEquals(0.124f, resolvedFog.visibilityMi!!, 0.001f)
+        assertEquals(1f, resolvedFog.alphaScale, 0f)
     }
 }

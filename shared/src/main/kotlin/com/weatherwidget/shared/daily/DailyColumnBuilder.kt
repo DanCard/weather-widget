@@ -809,7 +809,9 @@ object DailyColumnBuilder {
                 it.visibilityMi == com.weatherwidget.shared.fog.FogLevel.standInVisibility(com.weatherwidget.shared.fog.FogLevel.LIGHT)
         } == true
         val hasMetarObs = observations.any {
-            !it.rawMetar.isNullOrBlank() && com.weatherwidget.shared.fog.ObservedMorningFog.canSpeakToFog(it)
+            it.api == providerApi &&
+                !it.rawMetar.isNullOrBlank() &&
+                com.weatherwidget.shared.fog.ObservedMorningFog.canSpeakToFog(it)
         }
         val vetoElapsedWhenLight = providerApi in com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS ||
             hasMetarObs ||

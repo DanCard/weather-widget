@@ -1772,4 +1772,70 @@ class DailyForecastGraphRendererRoboTest {
             hottestRain.topY >= ceiling - 0.5f,
         )
     }
+
+    @Test
+    @org.robolectric.annotation.GraphicsMode(org.robolectric.annotation.GraphicsMode.Mode.NATIVE)
+    fun renderGraph_omitsTodayHighlightPanelWhenTodayDrawsFog() {
+        val today = LocalDate.of(2026, 12, 17)
+        fun daysWith(fog: com.weatherwidget.shared.fog.MorningFog?) = listOf(
+            DailyForecastGraphRenderer.DayData(
+                date = today.minusDays(1), label = "Wed", isPast = true,
+                solidLineHigh = 60f, solidLineLow = 40f,
+            ),
+            DailyForecastGraphRenderer.DayData(
+                date = today, label = "Today", isToday = true,
+                solidLineHigh = 48f, solidLineLow = 41f,
+                dashedLineHigh = 61f, dashedLineLow = 42f,
+                snapshotHigh = 60f, snapshotLow = 41f,
+                fog = fog, fogLowTemp = 41f, fogHighTemp = 61f,
+            ),
+            DailyForecastGraphRenderer.DayData(
+                date = today.plusDays(1), label = "Fri",
+                solidLineHigh = 64f, solidLineLow = 43f,
+            ),
+        )
+        val clearDays = daysWith(null)
+        val lightFogDays = daysWith(
+            com.weatherwidget.shared.fog.MorningFog(
+                level = com.weatherwidget.shared.fog.FogLevel.LIGHT,
+                topTempF = 51f,
+                visibilityMi = 5.88f,
+            ),
+        )
+        val clearBitmap = runBlocking {
+            DailyForecastGraphRenderer.renderGraph(
+                context = context, days = clearDays, widthPx = 400, heightPx = 300, numColumns = 7, useCelsius = false,
+            ).bitmap
+        }
+        val foggyBitmap = runBlocking {
+            DailyForecastGraphRenderer.renderGraph(
+                context = context, days = lightFogDays, widthPx = 400, heightPx = 300, numColumns = 7, useCelsius = false,
+            ).bitmap
+        }
+        val layout = DailyGraphLayoutResolver.resolve(
+            days = clearDays, widthPx = 400, heightPx = 300, columns = 7, bitmapScale = 1f,
+            density = context.resources.displayMetrics.density, useCelsius = false,
+            todayColumnIndex = 1,
+        )
+        val centerX = layout.columnCenter(1)
+        val panel = com.weatherwidget.shared.graph.TodayColumnHighlight.panelBounds(
+            centerXPx = centerX,
+            tripleBarOffsetPx = layout.tripleBarOffset,
+            flankBarWidthPx = layout.barWidths.todayPx,
+            dayWidthPx = layout.columnWidth(1),
+            graphTopPx = layout.graphTop,
+            canvasHeightPx = 300f,
+            dayLabelBandPx = 300f - layout.bottomStack.dayLabelTop,
+            horizontalPaddingPx = com.weatherwidget.shared.graph.TodayColumnHighlight.PANEL_HORIZONTAL_PADDING_DP * layout.density,
+            topMarginPx = com.weatherwidget.shared.graph.TodayColumnHighlight.PANEL_TOP_MARGIN_DP * layout.density,
+        )
+        // Sample inside the panel's left margin, below its rounded top corner and well above the 51° fog top.
+        val sampleX = (panel.left + 3f).toInt().coerceIn(0, 399)
+        val sampleY = (panel.top + 16f).toInt().coerceIn(0, 299)
+        val clearAlpha = Color.alpha(clearBitmap.getPixel(sampleX, sampleY))
+        val foggyAlpha = Color.alpha(foggyBitmap.getPixel(sampleX, sampleY))
+        println("Today panel sample ($sampleX,$sampleY): clearAlpha=$clearAlpha foggyAlpha=$foggyAlpha")
+        assertEquals("clear Today should draw frosted highlight panel (0x1F)", 0x1F, clearAlpha)
+        assertEquals("foggy Today should omit frosted highlight panel", 0, foggyAlpha)
+    }
 }

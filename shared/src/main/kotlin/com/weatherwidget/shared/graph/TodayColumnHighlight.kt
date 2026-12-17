@@ -1,5 +1,8 @@
 package com.weatherwidget.shared.graph
 
+import com.weatherwidget.shared.fog.FogOpacity
+import com.weatherwidget.shared.fog.MorningFog
+
 /**
  * Shared geometry + styling for the "today" column emphasis in the daily forecast view. Pure math —
  * no platform graphics — so Android ([DailyForecastGraphRenderer]) and desktop ([DailyForecastGraph])
@@ -77,6 +80,15 @@ object TodayColumnHighlight {
             bottom = bottom,
         )
     }
+
+    /**
+     * Whether to draw the frosted-glass focal panel behind Today's bars. Omitted whenever Today
+     * draws a visible morning fog ellipse ([FogOpacity.alpha] > 0) so the panel's ~12% white fill
+     * and sharp vertical edges do not mask faint fog against the dark background. Missing fog,
+     * [MorningFog.NONE], and saturation-only hints (alpha 0) keep the panel.
+     */
+    fun shouldDrawPanel(fog: MorningFog?): Boolean =
+        fog == null || FogOpacity.alpha(fog) <= 0f
 
     /** `1.0` = flanking bars touch the thermostat edge-to-edge. */
     const val DEFAULT_SPACING_FACTOR = 1.0f

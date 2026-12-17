@@ -169,16 +169,16 @@ object FogLevel {
  * The current dense visual (90 % alpha, 1.30× width, power 2.0) is reserved for 30 m pea-soup fog
  * ([PEASOUP_30M_MI]); every less intense level scales downward by visual/optical density
  * (`-ln(1 - α)`, since nested ovals compound multiplicatively; plans/261215-tiered-dense-fog-indicators.md):
- * - Mist (> [FOG_BOUNDARY_MI]): faint [MIST_MIN_ALPHA] (4 %) at 6 SM to [MIST_MAX_ALPHA] (10 %) at 1 SM.
- * - Fog proper (1 SM → 200 m / ⅛ SM): [FOG_MIN_ALPHA] (24 %) to [FOG_200M_ALPHA] (65 %).
+ * - Mist (> [FOG_BOUNDARY_MI]): light [MIST_MIN_ALPHA] (28 %) at 6 SM to [MIST_MAX_ALPHA] (36 %) at 1 SM.
+ * - Fog proper (1 SM → 200 m / ⅛ SM): [FOG_MIN_ALPHA] (38 %) to [FOG_200M_ALPHA] (65 %).
  * - Dense fog (200 m → 100 m): [FOG_200M_ALPHA] (65 %) to [FOG_100M_ALPHA] (78 %).
  * - Pea-soup fog (100 m → ≤ 30 m): [FOG_100M_ALPHA] (78 %) to [MAX_ALPHA] (90 %).
  * A [FogLevel.HINT] (saturated air, nothing reported) draws nothing.
  */
 object FogOpacity {
-    const val MIST_MIN_ALPHA = 0.04f
-    const val MIST_MAX_ALPHA = 0.10f
-    const val FOG_MIN_ALPHA = 0.24f
+    const val MIST_MIN_ALPHA = 0.28f
+    const val MIST_MAX_ALPHA = 0.36f
+    const val FOG_MIN_ALPHA = 0.38f
     const val FOG_200M_ALPHA = 0.65f
     const val FOG_100M_ALPHA = 0.78f
     const val MAX_ALPHA = 0.90f

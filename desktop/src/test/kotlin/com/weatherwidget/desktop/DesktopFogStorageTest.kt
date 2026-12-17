@@ -425,13 +425,18 @@ class DesktopFogStorageTest {
         )
         assertEquals(FogLevel.LIGHT, tomCol.fog!!.level)
 
-        // 2. Open-Meteo Today ellipse is damped to 0.35x by KNUQ 06:15 8SM CLR contradicting 06:00 100 m.
+        // 2. Open-Meteo Today ellipse is damped by KNUQ 06:15 8SM CLR contradicting 06:00 100 m,
+        //    floored at observed 2.5 SM mist's own opacity so damping never undercuts observed mist.
         val omCol = com.weatherwidget.shared.daily.DailyColumnBuilder.build(
             date = day, label = "Today", today = day, now = nowLocal, forecast = loadedOmDaily,
             actual = histOm, snapshots = emptyList(), hourly = loadedOmHourly, currentTemp = 37.4f,
             displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = obs,
         )
-        assertEquals(com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING, omCol.fog!!.alphaScale, 0.001f)
+        val expectedOmScale = maxOf(
+            com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING,
+            com.weatherwidget.shared.fog.FogOpacity.alpha(observedFog) / com.weatherwidget.shared.fog.FogOpacity.MAX_ALPHA,
+        )
+        assertEquals(expectedOmScale, omCol.fog!!.alphaScale, 0.001f)
 
         // 3. HourlyFogBand suppresses busted 06:00, damps 07-09, and swells taller at 08:00 (0 m).
         val spans = com.weatherwidget.shared.fog.HourlyFogBand.spans(
@@ -442,5 +447,81 @@ class DesktopFogStorageTest {
         assertEquals(at(7), spans.single().startMs)
         assertEquals(at(10), spans.single().endMs)
         assertEquals(com.weatherwidget.shared.fog.LiveFogContradiction.DENSE_CONTRADICTION_DAMPING, spans.single().alphaScale, 0.001f)
+    }
+
+    @Test
+    fun `SQLite end-to-end Open-Meteo own actuals preserves dense morning fog when NWS METARs coexist in observations`() {
+        val dao = DesktopWeatherDao(DesktopWeatherDatabase(path).apply { initialize() })
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day = LocalDate.of(2026, 12, 17)
+        fun at(h: Int, m: Int = 0) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val nowLocal = day.atTime(8, 28)
+        val nowMs = at(8, 28)
+        val preHourFetchMs = at(5, 2)
+        val liveFetchMs = at(8, 21)
+
+        dao.upsertObservations(
+            listOf(
+                DesktopObservationEntity(
+                    stationId = "KNUQ", stationName = "KNUQ", timestamp = at(8, 15), temperature = 44.6f,
+                    condition = "Overcast", locationLat = lat, locationLon = lon, distanceKm = 3.8f,
+                    stationType = StationType.OFFICIAL, fetchedAt = nowMs,
+                    api = "NWS", isMetar = true,
+                    rawMetar = "KNUQ 171615Z AUTO 00000KT 7SM OVC007 07/07 A3029 RMK AO2",
+                ),
+                DesktopObservationEntity(
+                    stationId = "OPEN_METEO_MAIN", stationName = "Open-Meteo", timestamp = at(7, 30), temperature = 42.5f,
+                    condition = "Light Fog", locationLat = lat, locationLon = lon, distanceKm = 0f,
+                    stationType = StationType.OFFICIAL, fetchedAt = nowMs,
+                    api = "OPEN_METEO", isMetar = false, rawMetar = null,
+                ),
+                DesktopObservationEntity(
+                    stationId = "OPEN_METEO_MAIN", stationName = "Open-Meteo", timestamp = at(8, 0), temperature = 43.2f,
+                    condition = "Light Fog", locationLat = lat, locationLon = lon, distanceKm = 0f,
+                    stationType = StationType.OFFICIAL, fetchedAt = nowMs,
+                    api = "OPEN_METEO", isMetar = false, rawMetar = null,
+                ),
+                DesktopObservationEntity(
+                    stationId = "OPEN_METEO_MAIN", stationName = "Open-Meteo", timestamp = at(8, 15), temperature = 43.8f,
+                    condition = "Overcast", locationLat = lat, locationLon = lon, distanceKm = 0f,
+                    stationType = StationType.OFFICIAL, fetchedAt = nowMs,
+                    api = "OPEN_METEO", isMetar = false, rawMetar = null,
+                ),
+            ),
+        )
+        val allObs = dao.getObservationsInRange(at(0, 0), at(9, 0), lat, lon).map { it.toReading() }
+        val omObservedFog = ObservedMorningFog.forDate(allObs.filter { it.api == "OPEN_METEO" }, day, zone, nowMs)!!
+        assertEquals(FogLevel.LIGHT, omObservedFog.level)
+        assertEquals(FogLevel.standInVisibility(FogLevel.LIGHT), omObservedFog.visibilityMi)
+
+        // Pre-hour fetch had clear 08:00; 08:21 fetch updated 06-08 to dense fog and stored the daily fog summary.
+        dao.upsertHourlyForecasts(
+            lat, lon, "OPEN_METEO",
+            listOf(
+                com.weatherwidget.data.model.HourlyForecast(at(8), 41.1f, "Clear", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 9.445f, fetchedAt = preHourFetchMs),
+                com.weatherwidget.data.model.HourlyForecast(at(9), 46.0f, "Overcast", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.581f, fetchedAt = liveFetchMs),
+                com.weatherwidget.data.model.HourlyForecast(at(10), 49.7f, "Partly Cloudy", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.581f, fetchedAt = liveFetchMs),
+                com.weatherwidget.data.model.HourlyForecast(at(11), 52.9f, "Partly Cloudy", source = "OPEN_METEO", locationLat = lat, locationLon = lon, visibilityMi = 7.705f, fetchedAt = liveFetchMs),
+            ),
+        )
+        val omDaily = DailyForecast(day.toString(), 57.5f, 39.7f, "Light Fog", source = "OPEN_METEO")
+            .let { it.withHourlySummary(it.hourlySummary.copy(fog = MorningFog(FogLevel.DENSE, 44.6f, 0.124f, predawn = false, clearedAtMs = at(9)))) }
+        dao.upsertForecasts(lat, lon, "OPEN_METEO", listOf(omDaily), liveFetchMs)
+        val histOm = DailyHistory(day.toEpochDay() * 86_400_000L, "OPEN_METEO", lat, lon, 57.5f, 40.0f, "Light Fog", updatedAt = nowMs)
+            .withObservedFog(omObservedFog)
+        dao.upsertDailyHistory(listOf(histOm))
+
+        val loadedHourly = dao.getHourlyWithHistory(lat, lon, "OPEN_METEO", at(0), at(13), nowMs)
+        val loadedDaily = dao.getDailyForecasts(lat, lon, "OPEN_METEO").single()
+
+        val col = com.weatherwidget.shared.daily.DailyColumnBuilder.build(
+            date = day, label = "Today", today = day, now = nowLocal, forecast = loadedDaily,
+            actual = histOm, snapshots = emptyList(), hourly = loadedHourly, currentTemp = 44.8f,
+            displaySourceId = "OPEN_METEO", centerLat = lat, centerLon = lon, observations = allObs,
+        )
+        println("DesktopFogStorageTest Open-Meteo own actuals + KNUQ in pool: fog=${col.fog}")
+        assertEquals(FogLevel.DENSE, col.fog!!.level)
+        assertEquals(0.124f, col.fog!!.visibilityMi!!, 0.001f)
+        assertEquals(1f, col.fog!!.alphaScale, 0f)
     }
 }

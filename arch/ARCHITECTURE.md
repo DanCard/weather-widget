@@ -557,8 +557,12 @@ visibility and top. Today's fog is recomputed live, so no stored state is involv
 layers gathered toward the low so the top fades, opacity and width from the lowest visibility via
 `FogOpacity` / `FogPatch.style`; `plans/261215-tiered-dense-fog-indicators.md`): the full dense visual
 (90 % alpha, 1.30× width, power 2.0) is reserved for ≤ 30 m pea-soup fog, stepping down by optical
-density through 100 m (78 % / 1.24×) and 200 m / ⅛ SM (65 % / 1.18×) to 24 % at 1 SM (1.10×); mist
-above 1 SM stays a faint 4–10 % band (1.10×), and a saturation-only hint draws nothing. Fog whose every hour or report came before that day's sunrise at the site
+density through 100 m (78 % / 1.24×) and 200 m / ⅛ SM (65 % / 1.18×) to 38 % at 1 SM (1.10×); mist
+above 1 SM stays a soft 28–36 % band (1.10×) with a gentler outer falloff (power 1.45 at ≥ 1 SM,
+ramping smoothly to 2.0 by 200 m so light mist reads clearly past Today's bars), and a
+saturation-only hint draws nothing. Whenever Today draws visible fog, its frosted-glass column
+highlight panel is omitted (`TodayColumnHighlight.shouldDrawPanel`) so the panel's ~12 % white fill
+and vertical edges do not mask faint mist against the dark background. Fog whose every hour or report came before that day's sunrise at the site
 (`MorningFog.predawn`) draws petite: ⅓ the height and ½ the width, opacity unchanged. Combined fog is
 pre-dawn only when both sides are. `DailyBarRenderer` and `DailyForecastGraph` only fill the ovals.
 
@@ -579,7 +583,7 @@ Dense-fog lift/start time and hourly ground fog (`plans/261215-dense-fog-lift-an
 - **Hourly ground-fog band (`HourlyFogBand`):** Temperature and Cloud Cover graphs draw a clipped
   layered mist band along `graphBottom` for **fog proper and up (`≤ 1 SM` / `FG`)** — light mist
   (`> 1 SM`) stays off — with **per-hour height and opacity** scaling via seamless progressive
-  level-set half-ellipses (`1 SM` → `10%` height / `24%` alpha, `200 m` → `22%` / `65%`, `100 m` →
+  level-set half-ellipses (`1 SM` → `10%` height / `38%` alpha, `200 m` → `22%` / `65%`, `100 m` →
   `26%` / `78%`, `≤ 30 m` → `32%` / `90%`). Past hours read observed METARs; while observed dense fog
   is active, it bridges continuously through `now` and through the displayed source's clearing hour;
   when a fresh clear station contradicts the current hour's forecast fog, the busted current hour is

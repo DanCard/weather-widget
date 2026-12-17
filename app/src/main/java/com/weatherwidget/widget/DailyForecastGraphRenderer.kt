@@ -392,8 +392,9 @@ object DailyForecastGraphRenderer {
             val centerX = layout.columnCenter(columnIndex)
 
             // Frosted-glass focal panel BEHIND today's triple-bar column (drawn before the bars so it
-            // sits underneath them and their labels).
-            if (day.isToday) {
+            // sits underneath them and their labels); omitted when Today draws visible morning fog so
+            // the ~12% white panel doesn't mask faint mist against the dark background.
+            if (day.isToday && com.weatherwidget.shared.graph.TodayColumnHighlight.shouldDrawPanel(day.fog)) {
                 DailyBarRenderer.drawTodayHighlightPanel(canvas, centerX, layout, paints)
             }
 

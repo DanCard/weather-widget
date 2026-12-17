@@ -295,24 +295,27 @@ fun DailyForecastGraph(
 
             if (day.isToday) {
                 // Frosted-glass focal panel behind the three today bars (shared geometry + fill with
-                // Android). Drawn first so the bars, bulb, and labels sit on top of it.
-                val panel = TodayColumnHighlight.panelBounds(
-                    centerXPx = centerX,
-                    tripleBarOffsetPx = compactTodayTripleOffset,
-                    flankBarWidthPx = todayBarWidth,
-                    dayWidthPx = columnWidth,
-                    graphTopPx = top,
-                    canvasHeightPx = size.height,
-                    dayLabelBandPx = dayLabelBand,
-                    horizontalPaddingPx = TodayColumnHighlight.PANEL_HORIZONTAL_PADDING_DP.dp.toPx(),
-                    topMarginPx = TodayColumnHighlight.PANEL_TOP_MARGIN_DP.dp.toPx(),
-                )
-                drawRoundRect(
-                    color = Color(TodayColumnHighlight.PANEL_FILL_ARGB),
-                    topLeft = Offset(panel.left, panel.top),
-                    size = Size(panel.width, panel.height),
-                    cornerRadius = CornerRadius(TodayColumnHighlight.PANEL_CORNER_RADIUS_DP.dp.toPx()),
-                )
+                // Android). Drawn first so the bars, bulb, and labels sit on top of it; omitted when
+                // Today draws visible morning fog so the ~12% white panel doesn't mask faint mist.
+                if (TodayColumnHighlight.shouldDrawPanel(day.fog)) {
+                    val panel = TodayColumnHighlight.panelBounds(
+                        centerXPx = centerX,
+                        tripleBarOffsetPx = compactTodayTripleOffset,
+                        flankBarWidthPx = todayBarWidth,
+                        dayWidthPx = columnWidth,
+                        graphTopPx = top,
+                        canvasHeightPx = size.height,
+                        dayLabelBandPx = dayLabelBand,
+                        horizontalPaddingPx = TodayColumnHighlight.PANEL_HORIZONTAL_PADDING_DP.dp.toPx(),
+                        topMarginPx = TodayColumnHighlight.PANEL_TOP_MARGIN_DP.dp.toPx(),
+                    )
+                    drawRoundRect(
+                        color = Color(TodayColumnHighlight.PANEL_FILL_ARGB),
+                        topLeft = Offset(panel.left, panel.top),
+                        size = Size(panel.width, panel.height),
+                        cornerRadius = CornerRadius(TodayColumnHighlight.PANEL_CORNER_RADIUS_DP.dp.toPx()),
+                    )
+                }
 
                 // Its own icon only, as Android: no snapshot icon → yellow, never today's live icon.
                 val snapshotColor = Color(com.weatherwidget.shared.util.WeatherColors.snapshotBarArgb(day.snapshotIconName))

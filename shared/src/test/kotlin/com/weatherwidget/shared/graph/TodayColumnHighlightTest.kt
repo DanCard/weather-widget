@@ -1,7 +1,10 @@
 package com.weatherwidget.shared.graph
 
+import com.weatherwidget.shared.fog.FogLevel
+import com.weatherwidget.shared.fog.MorningFog
 import com.weatherwidget.test.category.ShortDuration
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Test
 import org.junit.experimental.categories.Category
@@ -99,5 +102,17 @@ class TodayColumnHighlightTest {
             topMarginPx = 4f,
         )
         assertEquals(dayWidth / 2f, (panel.right - panel.left) / 2f, 0.001f)
+    }
+
+    @Test
+    fun `panel is drawn without visible fog and omitted when Today draws fog`() {
+        assertTrue(TodayColumnHighlight.shouldDrawPanel(null))
+        assertTrue(TodayColumnHighlight.shouldDrawPanel(MorningFog.NONE))
+        assertTrue(TodayColumnHighlight.shouldDrawPanel(MorningFog(FogLevel.HINT, topTempF = 50f, visibilityMi = 7f)))
+        assertTrue(TodayColumnHighlight.shouldDrawPanel(MorningFog(FogLevel.LIGHT, topTempF = 50f, visibilityMi = 5.88f, alphaScale = 0f)))
+
+        assertFalse(TodayColumnHighlight.shouldDrawPanel(MorningFog(FogLevel.LIGHT, topTempF = 51f, visibilityMi = 5.88f)))
+        assertFalse(TodayColumnHighlight.shouldDrawPanel(MorningFog(FogLevel.FOG, topTempF = 53f, visibilityMi = 0.5f)))
+        assertFalse(TodayColumnHighlight.shouldDrawPanel(MorningFog(FogLevel.DENSE, topTempF = 55f, visibilityMi = 0.125f)))
     }
 }

@@ -46,6 +46,13 @@ object FogPatch {
     /** Layer alphas weight the inner layers by this power of their rank, so the outline is faint without collapsing the halo. */
     const val ALPHA_WEIGHT_POWER = 2.0
 
+    /**
+     * Gentler outer falloff for light mist (≥ 1 SM), ramping smoothly to [ALPHA_WEIGHT_POWER] at
+     * 200 m dense fog so faint mist remains visible outside Today's triple bars without darkening
+     * dense fog's core.
+     */
+    const val MIST_ALPHA_WEIGHT_POWER = 1.45
+
     /** The smallest patch: a circle this many times the ellipse's normal width. */
     const val MIN_PATCH_SCALE = 1.25f
 
@@ -81,7 +88,15 @@ object FogPatch {
                 FOG_100M_WIDTH_FRACTION + t * (WIDTH_FRACTION - FOG_100M_WIDTH_FRACTION)
             }
         }
-        return Style(widthFraction = widthFraction, alphaWeightPower = ALPHA_WEIGHT_POWER)
+        val alphaWeightPower = when {
+            v >= FogOpacity.FOG_BOUNDARY_MI -> MIST_ALPHA_WEIGHT_POWER
+            v >= FogOpacity.FOG_200M_MI -> {
+                val t = FogOpacity.logFraction(v, FogOpacity.FOG_BOUNDARY_MI, FogOpacity.FOG_200M_MI).toDouble()
+                MIST_ALPHA_WEIGHT_POWER + t * (ALPHA_WEIGHT_POWER - MIST_ALPHA_WEIGHT_POWER)
+            }
+            else -> ALPHA_WEIGHT_POWER
+        }
+        return Style(widthFraction = widthFraction, alphaWeightPower = alphaWeightPower)
     }
 
     /**

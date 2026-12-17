@@ -24,28 +24,60 @@ class FogPatchTest {
     @Test
     fun `fog proper scales across 200 m, 100 m and 30 m pea-soup, mist stays faint, hint draws nothing`() {
         fun alpha(v: Float, level: Int = FogLevel.FOG) = FogOpacity.alpha(MorningFog(level, 55f, v))
-        // Fog proper (≤ 1 SM): 24 % at 1 SM -> 65 % at 200 m (⅛ SM) -> 78 % at 100 m -> 90 % at ≤ 30 m pea-soup.
-        assertEquals(0.24f, alpha(1f), 0.002f)
-        assertEquals(0.377f, alpha(0.5f), 0.002f)
-        assertEquals(0.513f, alpha(0.25f), 0.002f)
+        // Fog proper (≤ 1 SM): 38 % at 1 SM -> 65 % at 200 m (⅛ SM) -> 78 % at 100 m -> 90 % at ≤ 30 m pea-soup.
+        assertEquals(0.38f, alpha(1f), 0.002f)
+        assertEquals(0.47f, alpha(0.5f), 0.002f)
+        assertEquals(0.56f, alpha(0.25f), 0.002f)
         assertEquals(0.65f, alpha(0.125f, FogLevel.DENSE), 0.002f)
         assertEquals(0.78f, alpha(FogOpacity.FOG_100M_MI, FogLevel.DENSE), 0.002f)
         assertEquals(0.90f, alpha(FogOpacity.PEASOUP_30M_MI, FogLevel.DENSE), 0.001f)
         assertEquals(0.90f, alpha(0f, FogLevel.DENSE), 0.001f)
-        // Mist above 1 SM: 4 % at 6 SM to 10 % at 1 SM (unchanged).
-        assertEquals(0.04f, alpha(6f, FogLevel.LIGHT), 0.001f)
-        assertEquals(0.04f, alpha(10f, FogLevel.LIGHT), 0.001f)
-        assertEquals(0.063f, alpha(3f, FogLevel.LIGHT), 0.002f)
-        assertEquals(0.081f, alpha(1.75f, FogLevel.LIGHT), 0.002f)
+        // Mist above 1 SM: 28 % at 6 SM to 36 % at 1 SM (softly visible, ramping cleanly into 38 % at 1 SM).
+        assertEquals(0.28f, alpha(6f, FogLevel.LIGHT), 0.001f)
+        assertEquals(0.28f, alpha(10f, FogLevel.LIGHT), 0.001f)
+        assertEquals(0.311f, alpha(3f, FogLevel.LIGHT), 0.002f)
+        assertEquals(0.335f, alpha(1.75f, FogLevel.LIGHT), 0.002f)
         assertTrue(alpha(1.01f, FogLevel.LIGHT) <= FogOpacity.MIST_MAX_ALPHA)
-        // Words only: NWS "Patchy fog" (LIGHT, stand-in 3 SM) stays faint; "Fog" (½ SM) and "Dense Fog" (⅛ SM / 200 m) scale cleanly.
-        assertEquals(0.063f, FogOpacity.alpha(MorningFog(FogLevel.LIGHT, 55f, null)), 0.002f)
-        assertEquals(0.377f, FogOpacity.alpha(MorningFog(FogLevel.FOG, 55f, null)), 0.002f)
+        // Words only: NWS "Patchy fog" (LIGHT, stand-in 3 SM) stays soft; "Fog" (½ SM) and "Dense Fog" (⅛ SM / 200 m) scale cleanly.
+        assertEquals(0.311f, FogOpacity.alpha(MorningFog(FogLevel.LIGHT, 55f, null)), 0.002f)
+        assertEquals(0.47f, FogOpacity.alpha(MorningFog(FogLevel.FOG, 55f, null)), 0.002f)
         assertEquals(0.65f, FogOpacity.alpha(MorningFog(FogLevel.DENSE, 55f, null)), 0.002f)
         // A saturation hint is not fog anyone saw.
         assertEquals(0f, FogOpacity.alpha(MorningFog(FogLevel.HINT, 55f, 7f)), 0f)
         assertEquals(0f, FogOpacity.alpha(MorningFog.NONE), 0f)
         assertTrue(FogPatch.plan(MorningFog(FogLevel.HINT, 56f, 7f), 52.8f, 70.9f, yAt, 100f, 60f, 4.5f).isEmpty())
+    }
+
+    @Test
+    fun `light mist uses gentler outer falloff and outer halo grows monotonically into dense fog`() {
+        val tiers = listOf(
+            MorningFog(FogLevel.LIGHT, topTempF = 60f, visibilityMi = 6f),
+            MorningFog(FogLevel.LIGHT, topTempF = 60f, visibilityMi = 3f),
+            MorningFog(FogLevel.LIGHT, topTempF = 60f, visibilityMi = 1.01f),
+            MorningFog(FogLevel.FOG, topTempF = 60f, visibilityMi = 1f),
+            MorningFog(FogLevel.FOG, topTempF = 60f, visibilityMi = 0.5f),
+            MorningFog(FogLevel.DENSE, topTempF = 60f, visibilityMi = FogOpacity.FOG_200M_MI),
+            MorningFog(FogLevel.DENSE, topTempF = 60f, visibilityMi = FogOpacity.FOG_100M_MI),
+            MorningFog(FogLevel.DENSE, topTempF = 60f, visibilityMi = FogOpacity.PEASOUP_30M_MI),
+        )
+        assertEquals(FogPatch.MIST_ALPHA_WEIGHT_POWER, FogPatch.style(tiers[0]).alphaWeightPower, 0.001)
+        assertEquals(FogPatch.MIST_ALPHA_WEIGHT_POWER, FogPatch.style(tiers[3]).alphaWeightPower, 0.001)
+        assertEquals(FogPatch.ALPHA_WEIGHT_POWER, FogPatch.style(tiers[5]).alphaWeightPower, 0.001)
+
+        // Outer-half cumulative opacity (layers covering the visible wings outside Today's triple bars)
+        // must be non-trivial at 6 SM (>= 7 %) and grow monotonically as visibility drops.
+        fun midHaloAlpha(fog: MorningFog): Float {
+            val ovals = FogPatch.plan(fog, lowTempF = 50f, highTempF = 70f, yAt = yAt, centerX = 100f, columnWidth = 60f, inkRadius = 4.5f)
+            // Layers whose left edge is at or outside the mid-ellipse (25% in from outer edge).
+            val outerHalf = ovals.take(FogPatch.LAYERS / 2)
+            return 1f - outerHalf.fold(1f) { clear, o -> clear * (1f - (o.argb ushr 24) / 255f) }
+        }
+        val halos = tiers.map { midHaloAlpha(it) }
+        println("mid-halo alphas across visibility tiers: $halos")
+        assertTrue("6 SM mist outer half should be >= 7 % (was ${halos.first()})", halos.first() >= 0.07f)
+        halos.zipWithNext().forEach { (lighter, denser) ->
+            assertTrue("outer halo must not drop when fog gets denser: $lighter -> $denser", denser >= lighter - 0.002f)
+        }
     }
 
     @Test
