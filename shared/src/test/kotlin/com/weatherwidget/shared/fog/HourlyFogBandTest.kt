@@ -149,7 +149,7 @@ class HourlyFogBandTest {
         val o100 = HourlyFogBand.plan(listOf(HourlyFogBand.Span(at(7), at(10), FogOpacity.FOG_100M_MI)), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
         val o30 = HourlyFogBand.plan(listOf(HourlyFogBand.Span(at(7), at(10), FogOpacity.PEASOUP_30M_MI)), xAt, graphBottom = 200f, graphHeight = 160f, hourWidthPx = 40f)
 
-        assertEquals(0.38f, combinedAlpha(o1mi), 0.008f)
+        assertEquals(0.42f, combinedAlpha(o1mi), 0.008f)
         assertEquals(0.65f, combinedAlpha(o200), 0.008f)
         assertEquals(0.78f, combinedAlpha(o100), 0.008f)
         assertEquals(0.90f, combinedAlpha(o30), 0.006f)

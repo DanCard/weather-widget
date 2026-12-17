@@ -51,7 +51,7 @@ object FogPatch {
      * 200 m dense fog so faint mist remains visible outside Today's triple bars without darkening
      * dense fog's core.
      */
-    const val MIST_ALPHA_WEIGHT_POWER = 1.45
+    const val MIST_ALPHA_WEIGHT_POWER = 1.15
 
     /** The smallest patch: a circle this many times the ellipse's normal width. */
     const val MIN_PATCH_SCALE = 1.25f
