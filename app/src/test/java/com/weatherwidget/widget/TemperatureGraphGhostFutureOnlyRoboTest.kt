@@ -69,16 +69,17 @@ class TemperatureGraphGhostFutureOnlyRoboTest {
         val dotX = requireNotNull(fetchDotX) { "ghost gate must pass in this narrow, now-visible view" }
 
         fun paintedRows(x: Int): Int = (0 until height).count { y -> Color.alpha(bitmap.getPixel(x, y)) > 0 }
-        // Rows painted in a column: the bottommost 60° ghost curve sits ~30 px above graphBottom
-        // under pixel-based headroom (TemperatureAxisScale), so the gradient fill paints a ~30-row
-        // run in the future column vs only thin strokes (~4 rows) in the past column.
+        // Rows painted in a column: the bottommost 60° ghost curve sits ~24 px above graphBottom
+        // under pixel-based headroom (TemperatureAxisScale with negative BOTTOM_EXTRA_BREATHING_DP),
+        // so the gradient fill paints a ~24-row run in the future column vs only thin strokes (~4 rows)
+        // in the past column.
         val pastX = (dotX * 0.25f).toInt()
         val futureX = (dotX + (width - dotX) * 0.6f).toInt()
         val pastPainted = paintedRows(pastX)
         val futurePainted = paintedRows(futureX)
         println("GhostFutureOnly: width=$width dotX=$dotX pastX=$pastX pastPainted=$pastPainted futureX=$futureX futurePainted=$futurePainted")
 
-        assertTrue("future column carries the ghost fill (painted run=$futurePainted)", futurePainted >= 25)
+        assertTrue("future column carries the ghost fill (painted run=$futurePainted)", futurePainted >= 20)
         assertTrue(
             "past column has no ghost fill: only the thin forecast/actual strokes paint (rows=$pastPainted)",
             pastPainted <= 12,

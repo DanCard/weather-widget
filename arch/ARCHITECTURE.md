@@ -312,12 +312,16 @@ compact/medium home-screen widgets and desktop windows (`< HourlyGraphDefaults.S
 weather icon centered above its time/date label on very tall widgets (e.g. tablet 482 dp),
 fullscreen, and tall desktop canvases (`>= 450 dp` via `logicalHeightDp`), keeping the rightmost
 tick's icon and trimming per-slot horizontal width to `max(textWidth, iconSize)`
-(`plans/261207-stacked-hourly-footer-tall-widgets.md`).
+(`plans/261207-stacked-hourly-footer-tall-widgets.md`). Desktop's hourly plot bottom (`HourlyFooter.graphBottom`,
+shared across temperature fill, cloud-cover/precip overlays, cloud-cover graph, and precipitation graph)
+reserves `HourlyGraphDefaults.FOOTER_STACKED_TOP_GAP_DP` (2 dp scaled) above the footer band, matching
+Android instead of leaving oversized bottom gaps on tall windows.
 The hourly temperature Y-axis uses shared pixel-based label headroom (`:shared` `TemperatureAxisScale`:
 mapping the visible span — forecast, in-window actuals via `visibleSeriesTemps`, and painted future
-ghost curve, expanded to `MIN_SPAN_DEGREES` = 4 °F only when nearly flat — so peak and trough labels
-keep exact clearance above/below the curve while tall canvases and zoomed-in windows stretch vertically
-instead of losing space to fixed degree buffers; `plans/261207-hourly-temp-vertical-stretch.md`).
+ghost curve, expanded to `MIN_SPAN_DEGREES` = 4 °F only when nearly flat — with `BOTTOM_EXTRA_BREATHING_DP`
+= `-6 dp` trimming blank font-metric whitespace below digit labels so troughs and low labels sit tight
+above the footer while tall canvases and zoomed-in windows stretch vertically instead of losing space to
+fixed degree buffers; `plans/261207-hourly-temp-vertical-stretch.md`).
 On Android home-screen widgets (`hasHeaderOverlay = true`), `TemperatureAxisScale.topHeadroomPx` reserves
 `minLabelTopPx = headerBandBottomPx` above the peak label (still capped at `MAX_HEADROOM_FRACTION` on
 short widgets) so top value labels clear the overlaying header row, while Desktop and Android Fullscreen

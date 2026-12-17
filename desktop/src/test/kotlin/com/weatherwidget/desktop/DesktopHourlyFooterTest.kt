@@ -28,7 +28,9 @@ class DesktopHourlyFooterTest {
 
         assertFalse("Compact desktop canvas (<450dp) should stay inline", footer.stacked)
         assertEquals(32f, footer.bandHeight, 0.01f)
-        assertEquals(530f - (32f + 8f), footer.graphBottom(530f, 1f), 0.01f)
+        val expectedTopGap = HourlyGraphDefaults.FOOTER_STACKED_TOP_GAP_DP * 2f * 1f
+        assertEquals(expectedTopGap, footer.topGapPx, 0.01f)
+        assertEquals(530f - (32f + expectedTopGap), footer.graphBottom(530f), 0.01f)
 
         // Medium ~380dp canvas (760px @ 2x density) also stays inline to preserve graph height.
         val mediumFooter = computeHourlyFooter(
@@ -63,12 +65,14 @@ class DesktopHourlyFooterTest {
         )
 
         val expectedGap = HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * density * scale
+        val expectedTopGap = HourlyGraphDefaults.FOOTER_STACKED_TOP_GAP_DP * density * scale
         val expectedBand = iconPx + expectedGap + (labelHeightPx - blankAboveInkPx)
         assertTrue("Tall desktop canvas (>=450dp) should stack", footer.stacked)
         assertEquals(expectedGap, footer.stackedIconGapPx, 0.01f)
+        assertEquals(expectedTopGap, footer.topGapPx, 0.01f)
         assertEquals(blankAboveInkPx, footer.textBlankAboveInkPx, 0.01f)
         assertEquals(expectedBand, footer.bandHeight, 0.01f)
-        assertEquals(canvasHeightPx - (expectedBand + 8f * scale), footer.graphBottom(canvasHeightPx, scale), 0.01f)
+        assertEquals(canvasHeightPx - (expectedBand + expectedTopGap), footer.graphBottom(canvasHeightPx), 0.01f)
 
         // Verify stacked vertical band + right-edge slot keeps the rightmost icon inside canvas
         // and places iconBottom exactly expectedGap above the trimmed text ink top.

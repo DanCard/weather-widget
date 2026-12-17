@@ -400,7 +400,8 @@ fun TemperatureGraph(
         // sits tight against the canvas bottom (shared with the precip/cloud graphs via hourlyFooter).
         val footer = hourlyFooter(textMeasurer, scale)
         val top = com.weatherwidget.shared.graph.TemperatureAxisScale.HEADER_ABOVE_TOP_PADDING_DP * scale
-        val graphHeight = (footer.graphBottom(h, scale) - top).coerceAtLeast(1f)
+        val graphBottom = footer.graphBottom(h)
+        val graphHeight = (graphBottom - top).coerceAtLeast(1f)
 
         // Map by the actual data span (first..last point) rather than the window, so the rightmost
         // hourly point lands on the right edge and the curve fills the full width (matches Android's
@@ -475,19 +476,19 @@ fun TemperatureGraph(
             return before.y + (after.y - before.y) * t
         }
 
-        drawCloudAndPrecipOverlays(points, scale, ::xAt)
+        drawCloudAndPrecipOverlays(points, scale, graphBottom, ::xAt)
 
         // The ghost projects forward from the latest observation: fill only right of the fetch dot,
         // so the past shows just the forecast and actual lines (same clip as the stroke and Android).
         if (transitionX != null && ghostLineDrawn) {
-            clipRect(left = transitionX, top = 0f, right = w, bottom = footer.graphBottom(h, scale)) {
-                drawFill(expectedCoords, scale)
+            clipRect(left = transitionX, top = 0f, right = w, bottom = graphBottom) {
+                drawFill(expectedCoords, graphBottom)
             }
         }
 
         // Dense ground-fog band along graphBottom (shared HourlyFogBand, same ovals as Android).
         if (fogSpans.isNotEmpty()) {
-            val fogBottom = footer.graphBottom(h, scale)
+            val fogBottom = graphBottom
             val fogHourWidthPx = (xAtTime(start + 3_600_000L) - xAtTime(start)).coerceAtLeast(1f)
             val fogOvals = com.weatherwidget.shared.fog.HourlyFogBand.plan(
                 fogSpans, ::xAtTime, fogBottom, graphHeight, fogHourWidthPx,
@@ -539,7 +540,7 @@ fun TemperatureGraph(
 
         // 2. Ghost Line (Shifted forecast curve representing expected path; gate computed above)
         if (transitionX != null && ghostLineDrawn) {
-            clipRect(left = transitionX, top = 0f, right = w, bottom = footer.graphBottom(h, scale)) {
+            clipRect(left = transitionX, top = 0f, right = w, bottom = graphBottom) {
                 val expectedPath = buildCurve(expectedCoords)
                 drawPath(
                     path = expectedPath,
@@ -597,7 +598,7 @@ fun TemperatureGraph(
         // The nav arrows are overlaid on this plot but drawn by a sibling composable, so nothing here
         // reveals them; without this the dominant-station label lands on the left chevron.
         val labelVeto =
-            nowLineVeto + navArrowVetoBounds(GraphRect(0f, top, w, footer.graphBottom(h, scale)), scale)
+            nowLineVeto + navArrowVetoBounds(GraphRect(0f, top, w, graphBottom), scale)
 
         // Peak labels (Hi / Lo / Now) anchored to forecast extremes
         val highIdx = forecastTemps.indexOf(fMax)
@@ -882,7 +883,7 @@ fun TemperatureGraph(
                 occupied = drawnLabels,
                 scale = scale,
                 dayLabelFontSp = 14f,
-                extraObstacles = navArrowVetoBounds(GraphRect(0f, top, w, footer.graphBottom(h, scale)), scale),
+                extraObstacles = navArrowVetoBounds(GraphRect(0f, top, w, graphBottom), scale),
                 curveSeries = dayCurves,
             )
         }
@@ -916,7 +917,7 @@ fun TemperatureGraph(
                     labelWidth = ageWidth,
                     ascent = -ageHeight,
                     descent = 0f,
-                    bottomLimit = footer.graphBottom(h, scale),
+                    bottomLimit = graphBottom,
                     existingBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
                     topLimit = GraphLabelArea.TOP,
                     actualCurve = actualVisiblePointsList,
@@ -989,7 +990,7 @@ fun TemperatureGraph(
                     delta = appliedDelta,
                     currentTemp = deltaCurrentTemp,
                     spanHours = deltaSpanHours,
-                    plot = GraphLabelArea.rect(w, footer.graphBottom(h, scale)),
+                    plot = GraphLabelArea.rect(w, graphBottom),
                     drawnBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
                     curveYsAt = ::visibleCurveYsAt,
                     metricsForScale = { fontScale ->
@@ -1111,7 +1112,7 @@ fun TemperatureGraph(
                 }
                 return textMeasurer.measure(annotated, dominantStyle)
             }
-            val dominantPlot = GraphLabelArea.rect(w, footer.graphBottom(h, scale))
+            val dominantPlot = GraphLabelArea.rect(w, graphBottom)
             val dominantPadPx = 2f * scale
             val scaled =
                 DominantStationLabel.placeWithFontFallback(
@@ -1191,7 +1192,7 @@ fun TemperatureGraph(
                     "reason=${dominantReason ?: "unknown"} spanH=$dominantSpanHours maxSpanH=${DominantStationLabel.MAX_HOURS_SPAN} " +
                         "contribution=${dominantContribution?.let { "${it.stationId} raw=${it.rawTemp} synthetic=${it.isSynthetic}" } ?: "null"} " +
                         "text=${dominantText ?: "null"} fontScale=$dominantFontScale drawnBounds=${drawnLabels.size} " +
-                        "plotW=${w.roundToInt()} plotH=${(footer.graphBottom(h, scale) - top).roundToInt()}" +
+                        "plotW=${w.roundToInt()} plotH=${(graphBottom - top).roundToInt()}" +
                         (dominantPlacedBox?.let {
                             " boxLeft=${it.left.roundToInt()} boxRight=${it.right.roundToInt()} " +
                                 "boxW=${it.width.roundToInt()} boxTop=${it.top.roundToInt()} boxBottom=${it.bottom.roundToInt()}"
@@ -1243,7 +1244,7 @@ fun TemperatureGraph(
                 val placements = GhostLineLabel.placeAll(
                     candidates = ghostCandidates,
                     spanHours = ghostSpanHours,
-                    plot = GraphLabelArea.rect(w, footer.graphBottom(h, scale)),
+                    plot = GraphLabelArea.rect(w, graphBottom),
                     ghostLineStartX = transitionX,
                     drawnBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
                     curveYAt = { x -> getCurveYAtX(x) },
@@ -1317,7 +1318,7 @@ fun TemperatureGraph(
                     )
                 // Desktop's header is a row above the canvas, so the label may use the canvas top;
                 // it shrinks, then wraps onto two lines, else it is omitted (shared placeWrapped).
-                val actualsSourcePlot = GraphLabelArea.rect(w, footer.graphBottom(h, scale))
+                val actualsSourcePlot = GraphLabelArea.rect(w, graphBottom)
                 val actualsSourcePlaced =
                     DominantStationLabel.placeWrapped(
                         label = actualsSourceLabel,
@@ -1450,9 +1451,13 @@ private fun formatHourLabel(hour: Int): String = DesktopGraphUtils.formatHourLab
 
 private const val MIN_PRECIP_TICK_SIGNAL = 0.5f
 
-private fun DrawScope.drawCloudAndPrecipOverlays(points: List<HourlyForecast>, scale: Float, xAt: (Int) -> Float) {
+private fun DrawScope.drawCloudAndPrecipOverlays(
+    points: List<HourlyForecast>,
+    scale: Float,
+    bandBottom: Float,
+    xAt: (Int) -> Float,
+) {
     if (points.isEmpty()) return
-    val bandBottom = size.height - 44f * scale
     val cloudHeight = bandBottom.coerceAtLeast(0f)
     val stepWidth = if (points.size > 1) size.width / (points.size - 1) else size.width
     points.forEachIndexed { i, p ->
@@ -1490,9 +1495,7 @@ private fun computeTangents(coords: List<Offset>): List<Offset> = DesktopGraphUt
 private fun buildCurve(coords: List<Offset>): Path = DesktopGraphUtils.buildCurve(coords)
 
 /** Fill under the expected curve: the neutral forecast colour fading out downward (was a temperature gradient). */
-private fun DrawScope.drawFill(coords: List<Offset>, scale: Float) {
-    val h = size.height
-    val graphBottom = h - 44f * scale
+private fun DrawScope.drawFill(coords: List<Offset>, graphBottom: Float) {
     val fill = Path().apply {
         if (coords.isNotEmpty()) {
             addPath(buildCurve(coords))

@@ -1774,9 +1774,11 @@ class TemperatureGraphLabelPlacementRobolectricTest {
         assertTrue("Expected at least one temperature label to be placed", labels.isNotEmpty())
         for (lbl in labels) {
             val top = lbl.y + ascent
-            val bottom = lbl.y + descent
+            // Temperature digits have no descenders, so the visible ink bottom sits at the baseline
+            // (`lbl.y`); negative `TemperatureAxisScale.BOTTOM_EXTRA_BREATHING_DP` intentionally
+            // trims the blank `descent` band below digits rather than reserving space for it.
             assertTrue("Label ${lbl.role} (${lbl.temperature}) top ($top) clipped above canvas", top >= 0f)
-            assertTrue("Label ${lbl.role} (${lbl.temperature}) bottom ($bottom) overlapped footerTop (${layout.footerTop})", bottom <= layout.footerTop)
+            assertTrue("Label ${lbl.role} (${lbl.temperature}) baseline (${lbl.y}) overlapped footerTop (${layout.footerTop})", lbl.y <= layout.footerTop)
         }
     }
 

@@ -299,9 +299,10 @@ internal class HourlyFooter(
     val stacked: Boolean = false,
     val stackedIconGapPx: Float = 0f,
     val textBlankAboveInkPx: Float = 0f,
+    val topGapPx: Float = 0f,
 ) {
-    /** Bottom y of the plot area: canvas height minus the footer band (plus a small gap above it). */
-    fun graphBottom(heightPx: Float, scale: Float): Float = heightPx - (margin + bandHeight + 8f * scale)
+    /** Bottom y of the plot area: canvas height minus the footer band and its top clearance. */
+    fun graphBottom(heightPx: Float): Float = heightPx - (margin + bandHeight + topGapPx)
 
     /** Vertical center of the footer band, where inline labels and icons are anchored. */
     fun bandCenterY(heightPx: Float): Float = heightPx - margin - bandHeight / 2f
@@ -321,6 +322,7 @@ internal fun computeHourlyFooter(
         HourlyFooterLayoutPlanner.logicalHeightDp(canvasHeightPx, density),
     )
     val stackedIconGapPx = HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * density * scale
+    val topGapPx = HourlyGraphDefaults.FOOTER_STACKED_TOP_GAP_DP * density * scale
     val bandHeight = HourlyFooterLayoutPlanner.bandHeightPx(
         stacked = stacked,
         drawsIcons = true,
@@ -338,6 +340,7 @@ internal fun computeHourlyFooter(
         stacked = stacked,
         stackedIconGapPx = stackedIconGapPx,
         textBlankAboveInkPx = textBlankAboveInkPx,
+        topGapPx = topGapPx,
     )
 }
 
@@ -415,7 +418,7 @@ internal fun DrawScope.hourlyGraphCanvasGeometry(
     val h = size.height
     val graphTop = 38.dp.toPx() * scale
     val footer = hourlyFooter(textMeasurer, scale)
-    val graphBottom = footer.graphBottom(h, scale)
+    val graphBottom = footer.graphBottom(h)
     val graphHeight = (graphBottom - graphTop).coerceAtLeast(1f)
 
     val dataStart = points.first().dateTime

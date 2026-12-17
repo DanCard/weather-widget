@@ -161,8 +161,9 @@ class DominantStationNavArrowRoboTest {
     }
 
     /**
-     * Guards the gate itself: with no arrows on screen there is nothing to avoid, so the label is
-     * free to take its first-choice anchor hard against the left edge.
+     * Guards the gate itself: with no arrows on screen no arrow veto bounds are reserved, and the
+     * label still places cleanly at a left-edge anchor (`0.08` or `0.22`, depending on whether the
+     * left day label claims the `0.08` top-left corner once the arrow veto is gone).
      */
     @Test
     fun `with no arrows the label may sit against the very edge`() {
@@ -172,12 +173,13 @@ class DominantStationNavArrowRoboTest {
         assertEquals("drawn", withArrows.reason)
         assertEquals("drawn", withoutArrows.reason)
         assertNotNull(withoutArrows.box)
-        // Not asserting they differ — the label may legitimately find the same clear band either way.
-        // What must hold is that removing an obstacle never makes placement worse.
         assertTrue(
-            "removing the arrows must not push the label rightwards. " +
-                "withArrows=${withArrows.centerX} withoutArrows=${withoutArrows.centerX}",
-            requireNotNull(withoutArrows.centerX) <= requireNotNull(withArrows.centerX) + 1f,
+            "visibility=NONE must not reserve any nav-arrow veto bounds: ${withoutArrows.navArrowBounds}",
+            withoutArrows.navArrowBounds.isEmpty(),
+        )
+        assertTrue(
+            "expected label at a left-edge anchor without arrows, got centerX=${withoutArrows.centerX}",
+            requireNotNull(withoutArrows.centerX) <= 900f * 0.25f,
         )
     }
 }

@@ -35,7 +35,12 @@ object TemperatureAxisScale {
 
     /** Extra vertical breathing room (dp) added beyond label height + above/below curve gap. */
     const val TOP_EXTRA_BREATHING_DP = 4f
-    const val BOTTOM_EXTRA_BREATHING_DP = 4f
+    /**
+     * Negative extra padding trims the invisible font ascent/descent whitespace baked into
+     * `labelHeightPx` so the hourly temperature trough and its low label sit tighter above the
+     * footer icons without overlapping them.
+     */
+    const val BOTTOM_EXTRA_BREATHING_DP = -6f
 
     /** Top padding (dp) when the header sits above the graph canvas (Android fullscreen, Desktop). */
     const val HEADER_ABOVE_TOP_PADDING_DP = 2f

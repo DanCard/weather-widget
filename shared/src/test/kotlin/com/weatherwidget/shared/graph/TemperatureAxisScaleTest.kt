@@ -153,4 +153,15 @@ class TemperatureAxisScaleTest {
         )
         assertTrue("Peak label top ($labelTop) must clear headerBottom ($headerBottom)", labelTop > headerBottom)
     }
+
+    @Test
+    fun `negative BOTTOM_EXTRA_BREATHING_DP trims font-metric whitespace without going negative`() {
+        val labelHeight = 25.1f
+        val unitScale = 0.855f
+        val headroom = TemperatureAxisScale.bottomHeadroomPx(labelHeight, unitScale)
+        assertTrue("Negative extra breathing must reduce headroom below raw font-metric labelHeight", headroom < labelHeight)
+        assertTrue("Headroom stays positive on standard label metrics", headroom > 0f)
+        // Tiny/degenerate label height clamps safely at 0f.
+        assertEquals(0f, TemperatureAxisScale.bottomHeadroomPx(labelHeightPx = 2f, unitScalePx = 1f), 0.001f)
+    }
 }

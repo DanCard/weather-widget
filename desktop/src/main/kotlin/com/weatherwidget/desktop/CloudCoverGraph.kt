@@ -527,7 +527,7 @@ fun CloudCoverGraph(
                 }
                 return textMeasurer.measure(annotated, dominantStyle)
             }
-            val dominantPlot = GraphRect(0f, graphTop, w, footer.graphBottom(h, scale))
+            val dominantPlot = GraphRect(0f, graphTop, w, graphBottom)
             val dominantPadPx = 2f * scale
             val actualFlatCoords = actualCoordSegments.flatten()
             val scaled =
