@@ -17,6 +17,7 @@ import androidx.compose.ui.unit.dp
 import com.weatherwidget.data.model.StationType
 import com.weatherwidget.shared.actuals.BlendTable
 import com.weatherwidget.shared.actuals.BlendTableRow
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.test.category.LongDuration
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -125,5 +126,33 @@ class BlendTableViewTest {
         println("500dp: station header width=${station.width} KSJC cell width=${cell.width}")
         assertEquals(station.width, cell.width, 0.5f)
         org.junit.Assert.assertTrue("station column collapsed", cell.width > 40f)
+    }
+
+    @Test
+    fun `outlier weight marker fits without clipping at 690dp and legend explains it`() {
+        val outlierTable = BlendTable(
+            timeLabel = "11:15", blendedLabel = "52.05°", stationCount = 5,
+            rows = listOf(
+                row("AW020", "P", "2.21", "0m", "53.00 R", "12.1%"),
+                row("KNUQ", "O", "3.80", "0m", "51.80 R", "82.3%"),
+                row("KPAO", "O", "6.08", "0m", "66.20 R", "0.0% !").copy(
+                    raw = "66.2",
+                    outlierStatus = SpatialOutlierWeight.Status.IGNORED,
+                ),
+                row("LOAC1", "F", "8.31", "5m", "54.00 E", "0.8%"),
+                row("KSJC", "O", "15.89", "0m", "53.60 R", "4.8%"),
+            ),
+        )
+        compose.setContent {
+            MaterialTheme(typography = WeatherTypography) {
+                Box(Modifier.width(690.dp)) { BlendTableView(listOf(outlierTable)) }
+            }
+        }
+        val markerLayout = compose.onNodeWithText("0.0% !", useUnmergedTree = true).layout()
+        assertFalse("'0.0% !' is clipped", markerLayout.hasVisualOverflow)
+        compose.onNodeWithText(
+            com.weatherwidget.shared.actuals.BlendTableFormatter.LEGEND.last(),
+            useUnmergedTree = true,
+        ).fetchSemanticsNode()
     }
 }

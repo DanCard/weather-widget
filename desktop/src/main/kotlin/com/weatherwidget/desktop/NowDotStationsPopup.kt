@@ -43,6 +43,7 @@ import androidx.compose.ui.unit.sp
 import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.observations.ActualsProviderResolver
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.actuals.BlendContribution
 import com.weatherwidget.shared.graph.FetchDotLabel
@@ -459,6 +460,7 @@ fun NowDotStationsPopup(
                         showRawMetar = false,
                         clickable = false,
                         compact = true,
+                        outlierStatus = cards.outlierStatuses[obs.stationId] ?: SpatialOutlierWeight.Status.NORMAL,
                     )
                 }
                 // Rows beyond the cap are not footnoted; the Current Observations window lists them.

@@ -351,6 +351,8 @@
     <string name="station_origin_api">API</string>
     <string name="station_origin_qc_failed">Failed QC check</string>
     <string name="station_origin_stale">Stale</string>
+    <string name="station_origin_outlier">Outlier</string>
+    <string name="station_origin_suspect">Suspect</string>
     <string name="fetch_logs">Fetch Logs</string>
     <string name="blend_tab">Blend</string>
     <string name="observations_tab">Observations</string>

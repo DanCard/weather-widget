@@ -9,6 +9,7 @@ import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.observations.ObservationTimelineNormalizer
 import com.weatherwidget.shared.observations.ObservationOrigin
 import com.weatherwidget.shared.observations.ObservationSourceMatcher
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.util.Log
 import com.weatherwidget.shared.util.WeatherTimeUtils
 import java.time.Instant
@@ -82,6 +83,12 @@ data class BlendContribution(
      * station's provenance (its web history link) must read this.
      */
     val api: String = "",
+    /**
+     * Blend-time spatial peer-consensus outlier multiplier in `[0.0, 1.0]`
+     * ([SpatialOutlierWeight.multipliers]). `1.0` = normal, `(0, 1)` = suspect (downgraded),
+     * `0.0` = ignored outlier.
+     */
+    val outlierFactor: Double = 1.0,
 )
 
 /**
@@ -399,6 +406,7 @@ object ActualTemperatureSeriesBuilder {
             .values
             .sortedBy { it.dateTime }
         val byStation = filtered.groupBy { it.stationId }.mapValues { it.value.sortedBy { obs -> obs.timestamp } }
+        val ignoredOutlierAnchors = findIgnoredOutlierAnchors(byStation, displaySourceId, personalStationWeight)
         val anchorByStation = byStation.mapValues { it.value.minByOrNull { obs -> obs.distanceKm } }
         val candidateTimes = filtered.asSequence()
             .map { it.timestamp }
@@ -447,7 +455,12 @@ object ActualTemperatureSeriesBuilder {
             var soleContributorId: String? = null
 
             for ((stationId, stationObs) in byStation) {
-                val resolved = resolveStationValueAt(stationObs, targetTs, forecastSeries)
+                val resolved = resolveStationValueAt(
+                    stationObs = stationObs,
+                    targetTs = targetTs,
+                    forecastSeries = forecastSeries,
+                    ignoredAnchorTimestamps = ignoredOutlierAnchors[stationId],
+                )
                 if (resolved != null) {
                     val ageMs = maxOf(0L, targetTs - resolved.anchorTs)
                     // RAWS shares the personal discount; see StationType.isDiscounted.
@@ -572,6 +585,7 @@ object ActualTemperatureSeriesBuilder {
                                         weightShare = if (weightSum > 0.0) dominantWeight / weightSum else 0.0,
                                         isSynthetic = meta.isSynthetic,
                                         api = meta.api,
+                                        outlierFactor = weighted.outlierFactors[dominantIndex],
                                     ),
                             )
                         latestDominantContribution = dominant
@@ -601,6 +615,7 @@ object ActualTemperatureSeriesBuilder {
                                     weightShare = if (weightSum > 0.0) weight / weightSum else 0.0,
                                     isSynthetic = meta.isSynthetic,
                                     api = meta.api,
+                                    outlierFactor = weighted.outlierFactors[index],
                                 )
                             },
                         ),
@@ -707,10 +722,15 @@ object ActualTemperatureSeriesBuilder {
      * column cannot drift from the arithmetic that actually moves the graph — a second, independent
      * implementation of this blend is precisely the defect class this diagnostic exists to surface.
      */
-    private class WeightedBlend(val temperature: Float, val weights: DoubleArray)
+    private class WeightedBlend(
+        val temperature: Float,
+        val weights: DoubleArray,
+        val outlierFactors: DoubleArray,
+    )
 
     private fun computeWeightedBlend(candidates: List<DecayBlendInput>, personalStationWeight: Double): WeightedBlend? {
         val weights = DoubleArray(candidates.size)
+        val outlierFactors = DoubleArray(candidates.size) { 1.0 }
         // A fully-discounted PWS (weight 0) contributes nothing, so drop it entirely. This also keeps it
         // from winning the near-zero-distance tiebreak below when an official station exists elsewhere.
         val eligible = candidates.indices.filter { personalStationWeight > 0.0 || !candidates[it].isPersonal }
@@ -727,9 +747,19 @@ object ActualTemperatureSeriesBuilder {
         // still render an actual line.
         val realCandidates = eligible.filter { !candidates[it].isSynthetic && ObservationOrigin.timeDecayFactor(candidates[it].ageMs) > 0.0 }
         val ranked = if (realCandidates.isNotEmpty()) realCandidates else eligible
+        val activeRanked = ranked.filter { ObservationOrigin.timeDecayFactor(candidates[it].ageMs) > 0.0 }
+        if (activeRanked.isEmpty()) return null
 
-        val veryClose = ranked.filter {
-            candidates[it].distanceKm <= NEAR_ZERO_KM && ObservationOrigin.timeDecayFactor(candidates[it].ageMs) > 0.0
+        // Spatial peer-consensus outlier taper across active candidates (no-op below 3 stations).
+        val activeOutliers = SpatialOutlierWeight.multipliers(activeRanked.map { candidates[it].temperature })
+        for (i in activeRanked.indices) {
+            outlierFactors[activeRanked[i]] = activeOutliers[i]
+        }
+
+        // Only non-outlier stations may snap to 100% at NEAR_ZERO_KM; a suspect or ignored station
+        // right next door falls through to the peer-weighted blend so agreeing neighbors override it.
+        val veryClose = activeRanked.filter {
+            candidates[it].distanceKm <= NEAR_ZERO_KM && outlierFactors[it] >= 1.0
         }
         if (veryClose.isNotEmpty()) {
             // A station essentially at the user's location wins outright (IDW would divide by ~0). Prefer
@@ -738,28 +768,101 @@ object ActualTemperatureSeriesBuilder {
                 ?: veryClose.minBy { candidates[it].distanceKm }
             // Sole contributor: the tab should read 100%, not an IDW share this branch never computed.
             weights[pick] = 1.0
-            return WeightedBlend(candidates[pick].temperature, weights)
+            return WeightedBlend(candidates[pick].temperature, weights, outlierFactors)
         }
 
         var wSum = 0.0
         var tSum = 0.0
-        for (index in ranked) {
+        for (index in activeRanked) {
             val candidate = candidates[index]
             val decay = ObservationOrigin.timeDecayFactor(candidate.ageMs)
-            if (decay <= 0.0) continue
+            val outlierFactor = outlierFactors[index]
+            if (decay <= 0.0 || outlierFactor <= 0.0) continue
             val typeWeight = if (candidate.isPersonal) personalStationWeight else 1.0
-            val w = typeWeight * decay / (candidate.distanceKm.toDouble() * candidate.distanceKm.toDouble())
+            val d = maxOf(candidate.distanceKm.toDouble(), NEAR_ZERO_KM.toDouble())
+            val w = typeWeight * decay * outlierFactor / (d * d)
             weights[index] = w
             tSum += w * candidate.temperature
             wSum += w
         }
-        return if (wSum > 0.0) WeightedBlend((tSum / wSum).toFloat(), weights) else null
+        return if (wSum > 0.0) WeightedBlend((tSum / wSum).toFloat(), weights, outlierFactors) else null
+    }
+
+    /**
+     * Identifies raw station readings that fail the hard spatial-outlier cutoff (`0.0` multiplier)
+     * against concurrent eligible stations (within [SpatialOutlierWeight.LATEST_COHORT_SPREAD_MS]).
+     *
+     * These timestamps are still emitted at their own exact [targetTs] so [computeWeightedBlend]
+     * zeroes them transparently in [BlendBreakdown], but they are skipped as `before`/`after`
+     * interpolation or extrapolation anchors for *other* timestamps — otherwise linear interpolation
+     * across `10:47 (51.8°F) -> 11:15 (66.2°F typo) -> 11:47 (53.6°F)` produces intermediate values
+     * (~60–63°F) below the 12°F cutoff and creates false twin humps on both sides of the spike.
+     */
+    private fun findIgnoredOutlierAnchors(
+        byStation: Map<String, List<ObservationReading>>,
+        displaySourceId: String,
+        personalStationWeight: Double,
+    ): Map<String, Set<Long>> {
+        val eligibleStations = byStation.entries.filter { (stationId, obsList) ->
+            obsList.isNotEmpty() &&
+                !ObservationSourceMatcher.isSyntheticBackfillStation(stationId, displaySourceId) &&
+                (personalStationWeight > 0.0 || !obsList.first().stationType.isDiscounted)
+        }
+        if (eligibleStations.size < SpatialOutlierWeight.MIN_STATIONS) return emptyMap()
+
+        val ignoredByStation = HashMap<String, MutableSet<Long>>()
+        val cohort = ArrayList<Float>(eligibleStations.size)
+
+        for (sIdx in eligibleStations.indices) {
+            val (stationId, stationObs) = eligibleStations[sIdx]
+            for (obs in stationObs) {
+                cohort.clear()
+                cohort.add(obs.temperature)
+                val ts = obs.timestamp
+                for (oIdx in eligibleStations.indices) {
+                    if (oIdx == sIdx) continue
+                    val peer = nearestReadingWithin(
+                        eligibleStations[oIdx].value,
+                        ts,
+                        SpatialOutlierWeight.LATEST_COHORT_SPREAD_MS,
+                    )
+                    if (peer != null) cohort.add(peer.temperature)
+                }
+                if (cohort.size >= SpatialOutlierWeight.MIN_STATIONS &&
+                    SpatialOutlierWeight.multipliers(cohort)[0] <= 0.0
+                ) {
+                    ignoredByStation.getOrPut(stationId) { HashSet() }.add(ts)
+                }
+            }
+        }
+        return ignoredByStation
+    }
+
+    private fun nearestReadingWithin(
+        sortedObs: List<ObservationReading>,
+        targetTs: Long,
+        maxDeltaMs: Long,
+    ): ObservationReading? {
+        if (sortedObs.isEmpty()) return null
+        val idx = sortedObs.binarySearch { it.timestamp.compareTo(targetTs) }
+        if (idx >= 0) return sortedObs[idx]
+        val insertIdx = -(idx + 1)
+        val before = if (insertIdx > 0) sortedObs[insertIdx - 1] else null
+        val after = if (insertIdx < sortedObs.size) sortedObs[insertIdx] else null
+        val beforeDt = before?.let { targetTs - it.timestamp } ?: Long.MAX_VALUE
+        val afterDt = after?.let { it.timestamp - targetTs } ?: Long.MAX_VALUE
+        return when {
+            beforeDt <= afterDt && beforeDt <= maxDeltaMs -> before
+            afterDt <= maxDeltaMs -> after
+            else -> null
+        }
     }
 
     private fun resolveStationValueAt(
         stationObs: List<ObservationReading>,
         targetTs: Long,
         forecastSeries: List<HourlyForecast>,
+        ignoredAnchorTimestamps: Set<Long>? = null,
     ): ResolvedStationValue? {
         if (stationObs.isEmpty()) return null
         // stationType is a property of the station (constant across its readings), so capture it once.
@@ -785,8 +888,17 @@ object ActualTemperatureSeriesBuilder {
             -(it + 1)
         }
 
-        val before = if (insertIdx > 0) stationObs[insertIdx - 1] else null
-        val after = if (insertIdx < stationObs.size) stationObs[insertIdx] else null
+        var beforeIdx = insertIdx - 1
+        while (beforeIdx >= 0 && ignoredAnchorTimestamps != null && stationObs[beforeIdx].timestamp in ignoredAnchorTimestamps) {
+            beforeIdx--
+        }
+        var afterIdx = insertIdx
+        while (afterIdx < stationObs.size && ignoredAnchorTimestamps != null && stationObs[afterIdx].timestamp in ignoredAnchorTimestamps) {
+            afterIdx++
+        }
+
+        val before = if (beforeIdx >= 0) stationObs[beforeIdx] else null
+        val after = if (afterIdx < stationObs.size) stationObs[afterIdx] else null
 
         return when {
             before != null && after != null -> {

@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.actuals
 
 import com.weatherwidget.data.model.StationType
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.util.TempUtils
 import com.weatherwidget.util.StationHistoryUrl
 import java.time.Instant
@@ -41,6 +42,8 @@ data class BlendTableRow(
      * official stations lost their tint; an enum makes that a compile error.
      */
     val stationType: StationType = StationType.UNKNOWN,
+    /** Spatial peer-consensus outlier status for this station at this blended point. */
+    val outlierStatus: SpatialOutlierWeight.Status = SpatialOutlierWeight.Status.NORMAL,
 )
 
 data class BlendTable(
@@ -117,6 +120,7 @@ object BlendTableFormatter {
         "type:  O = official station   P = personal (backyard) station",
         "       F = fire-weather (RAWS) station, weighted like personal",
         "value: R = real reading   E = extrapolated from forecast",
+        "weight: ! = spatial outlier (downgraded; 0.0% = ignored)",
     )
 
     fun format(
@@ -133,6 +137,8 @@ object BlendTableFormatter {
         val rows = breakdown.contributions
             .sortedBy { it.distanceKm }
             .map { c ->
+                val outlierStatus = SpatialOutlierWeight.statusOf(c.outlierFactor)
+                val baseWeight = String.format(Locale.US, "%.1f%%", c.weightShare * 100.0)
                 BlendTableRow(
                     station = c.stationId,
                     type = typeLabel(c.stationType),
@@ -149,9 +155,10 @@ object BlendTableFormatter {
                         temp(c.resolvedTemp),
                         kindLabel(c.sourceKind),
                     ),
-                    weightShare = String.format(Locale.US, "%.1f%%", c.weightShare * 100.0),
+                    weightShare = if (outlierStatus != SpatialOutlierWeight.Status.NORMAL) "$baseWeight !" else baseWeight,
                     isExtrapolated = c.sourceKind == "forecast_extrapolated",
                     historyUrl = StationHistoryUrl.forStation(c.api, c.stationId),
+                    outlierStatus = outlierStatus,
                 )
             }
 

@@ -47,6 +47,7 @@ import com.weatherwidget.shared.actuals.BlendTable
 import com.weatherwidget.shared.actuals.BlendTableFormatter
 import com.weatherwidget.shared.observations.ObservationOrigin
 import com.weatherwidget.shared.observations.ObservationsTabs
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.observations.ObservationSourceMatcher
 import com.weatherwidget.shared.observations.StaleObservationFallback
 import com.weatherwidget.shared.observations.StationsList
@@ -689,7 +690,21 @@ class CurrentObservationsActivity : AppCompatActivity() {
 
         table.rows.forEach { row ->
             val historyUrl = row.historyUrl
-            val valueColor = if (row.isExtrapolated) BLEND_COLOR_DERIVED else BLEND_COLOR_PRIMARY
+            val rawColor = when (row.outlierStatus) {
+                SpatialOutlierWeight.Status.IGNORED -> BLEND_COLOR_ERROR
+                SpatialOutlierWeight.Status.SUSPECT -> BLEND_COLOR_DERIVED
+                SpatialOutlierWeight.Status.NORMAL -> BLEND_COLOR_PRIMARY
+            }
+            val valueColor = when {
+                row.outlierStatus == SpatialOutlierWeight.Status.IGNORED -> BLEND_COLOR_ERROR
+                row.outlierStatus == SpatialOutlierWeight.Status.SUSPECT || row.isExtrapolated -> BLEND_COLOR_DERIVED
+                else -> BLEND_COLOR_PRIMARY
+            }
+            val weightColor = when (row.outlierStatus) {
+                SpatialOutlierWeight.Status.IGNORED -> BLEND_COLOR_ERROR
+                SpatialOutlierWeight.Status.SUSPECT -> BLEND_COLOR_DERIVED
+                SpatialOutlierWeight.Status.NORMAL -> BLEND_COLOR_SECONDARY
+            }
             val view = blendRowView(
                 cells = listOf(
                     row.station,
@@ -707,9 +722,9 @@ class CurrentObservationsActivity : AppCompatActivity() {
                     BLEND_COLOR_SECONDARY,
                     BLEND_COLOR_DERIVED,
                     BLEND_COLOR_SECONDARY,
-                    BLEND_COLOR_PRIMARY,
+                    rawColor,
                     valueColor,
-                    BLEND_COLOR_SECONDARY,
+                    weightColor,
                 ),
                 textSizeSp = BLEND_DATA_SP,
                 bold = false,
@@ -807,7 +822,7 @@ class CurrentObservationsActivity : AppCompatActivity() {
 
                 withContext(Dispatchers.Main) {
                     Log.d(TAG, StationsList.line(host, source, result))
-                    adapter.submitList(observations)
+                    adapter.submitList(observations, widgetStateManager.getPersonalStationWeight())
                     val subtitleView = findViewById<TextView>(R.id.subtitle)
                     val actualsName = StationsList.actualsDisplayName(source) { widgetStateManager.getActualsProvider(it) }
                     val subtitleText = when (result.subtitle) {
@@ -976,8 +991,11 @@ class CurrentObservationsActivity : AppCompatActivity() {
         private val BLEND_COLOR_OFFICIAL = Color.parseColor("#2BFF88")
         private val BLEND_COLOR_PERSONAL = Color.parseColor("#B0B0B8")
 
-        /** Amber: this number was derived from the forecast, not measured. */
+        /** Amber: this number was derived from the forecast, not measured (or suspect outlier). */
         private val BLEND_COLOR_DERIVED = Color.parseColor("#E8A24E")
+
+        /** Red: reading ignored as a spatial outlier (0% blend weight). */
+        private val BLEND_COLOR_ERROR = Color.parseColor("#FF3366")
         @VisibleForTesting
         internal var autoRefreshDebounceMs: Long = 500L
     }

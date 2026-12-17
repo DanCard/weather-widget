@@ -17,6 +17,7 @@ import com.weatherwidget.R
 import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.shared.actuals.TomorrowIoActuals
 import com.weatherwidget.shared.observations.ObservationOrigin
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import java.time.Instant
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
@@ -26,10 +27,25 @@ internal class ObservationAdapter(
     @get:VisibleForTesting internal val onItemClick: (ObservationEntity) -> Unit,
 ) : RecyclerView.Adapter<ObservationAdapter.ViewHolder>() {
     internal var items: List<ObservationEntity> = emptyList()
+    private var outlierStatuses: Map<String, SpatialOutlierWeight.Status> = emptyMap()
     private val timeFormatter = DateTimeFormatter.ofPattern("h:mm a").withZone(ZoneId.systemDefault())
 
-    fun submitList(newList: List<ObservationEntity>) {
+    fun submitList(
+        newList: List<ObservationEntity>,
+        personalStationWeight: Double = 1.0,
+        nowMs: Long = System.currentTimeMillis(),
+    ) {
         items = newList
+        outlierStatuses = SpatialOutlierWeight.classifyLatestRows(
+            rows = newList,
+            nowMs = nowMs,
+            personalStationWeight = personalStationWeight,
+            stationIdOf = { it.stationId },
+            temperatureOf = { it.temperature },
+            timestampOf = { it.timestamp },
+            qcFailedOf = { it.qcFailed },
+            stationTypeOf = { it.stationType },
+        )
         notifyDataSetChanged()
     }
 
@@ -51,11 +67,14 @@ internal class ObservationAdapter(
             qcFailed = item.qcFailed,
             isWebFallback = item.isWebFallback,
             nowMs = System.currentTimeMillis(),
+            outlierStatus = outlierStatuses[item.stationId] ?: SpatialOutlierWeight.Status.NORMAL,
         )
         val originStr = context.getString(
             when (origin) {
                 ObservationOrigin.Kind.QC_FAILED -> R.string.station_origin_qc_failed
                 ObservationOrigin.Kind.STALE -> R.string.station_origin_stale
+                ObservationOrigin.Kind.OUTLIER -> R.string.station_origin_outlier
+                ObservationOrigin.Kind.SUSPECT -> R.string.station_origin_suspect
                 ObservationOrigin.Kind.WEB -> R.string.station_origin_web
                 ObservationOrigin.Kind.API -> R.string.station_origin_api
             }
@@ -63,8 +82,11 @@ internal class ObservationAdapter(
         holder.stationTypeBadge.text = context.getString(R.string.station_type_origin_format, item.stationType.name, originStr)
         holder.stationTypeBadge.setTextColor(
             when {
-                // Both error states mean "this reading is not in the blend" — say so in red.
-                origin == ObservationOrigin.Kind.QC_FAILED || origin == ObservationOrigin.Kind.STALE -> COLOR_ERROR
+                // QC-failed, stale, and ignored outlier readings carry 0% blend weight — say so in red.
+                origin == ObservationOrigin.Kind.QC_FAILED ||
+                    origin == ObservationOrigin.Kind.STALE ||
+                    origin == ObservationOrigin.Kind.OUTLIER -> COLOR_ERROR
+                origin == ObservationOrigin.Kind.SUSPECT -> COLOR_TIME_REPORTED
                 item.stationType == StationType.OFFICIAL -> COLOR_TYPE_OFFICIAL
                 else -> COLOR_TYPE_PERSONAL
             }
@@ -84,7 +106,13 @@ internal class ObservationAdapter(
         } else {
             val displayTemp = if (useCelsius) com.weatherwidget.shared.util.TempUtils.fahrenheitToCelsius(item.temperature) else item.temperature
             holder.temperature.text = String.format("%.1f°", displayTemp)
-            holder.temperature.setTextColor(obsTempToColor(item.temperature))
+            holder.temperature.setTextColor(
+                when (origin) {
+                    ObservationOrigin.Kind.OUTLIER -> COLOR_ERROR
+                    ObservationOrigin.Kind.SUSPECT -> COLOR_TIME_REPORTED
+                    else -> obsTempToColor(item.temperature)
+                }
+            )
         }
         holder.condition.text = item.condition
 

@@ -5,6 +5,7 @@ import com.weatherwidget.data.model.StationType
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.actuals.BlendBreakdown
 import com.weatherwidget.shared.observations.ObservationSourceMatcher
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.observations.StationsList
 import kotlin.math.sqrt
 
@@ -76,6 +77,7 @@ object TemperatureOverlayLogic {
         val officialOnly: Boolean,
         val shown: List<ObservationReading>,
         val remaining: Int,
+        val outlierStatuses: Map<String, SpatialOutlierWeight.Status> = emptyMap(),
     )
 
     fun hitNowDot(dot: DotGeometry?, x: Float, y: Float, slopPx: Float): Boolean {
@@ -233,10 +235,14 @@ object TemperatureOverlayLogic {
         val official = all.filter { it.stationType == StationType.OFFICIAL }
         val officialOnly = official.isNotEmpty()
         val rows = if (officialOnly) official else all
+        val outlierStatuses = newest.contributions
+            .associate { it.stationId to SpatialOutlierWeight.statusOf(it.outlierFactor) }
+            .filterValues { it != SpatialOutlierWeight.Status.NORMAL }
         return NowDotStationSelection(
             officialOnly = officialOnly,
             shown = rows.take(maxRows),
             remaining = (rows.size - maxRows).coerceAtLeast(0),
+            outlierStatuses = outlierStatuses,
         )
     }
 }

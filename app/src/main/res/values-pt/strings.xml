@@ -327,6 +327,8 @@
     <string name="station_origin_api">API</string>
     <string name="station_origin_qc_failed">Falha no controle de qualidade</string>
     <string name="station_origin_stale">Desatualizado</string>
+    <string name="station_origin_outlier">Atípico</string>
+    <string name="station_origin_suspect">Suspeito</string>
     <string name="fetch_logs">Registros de busca</string>
     <string name="loading_logs">Carregando registros...</string>
     <string name="close">Fechar</string>

@@ -86,6 +86,8 @@ class HardcodedUserFacingStringTest {
                     "BlendTableFormatter legend",
                 "value: R = real reading   E = extrapolated from forecast" to
                     "BlendTableFormatter legend",
+                "weight: ! = spatial outlier (downgraded; 0.0% = ignored)" to
+                    "BlendTableFormatter legend",
                 "No blended points in range." to "BlendTableFormatter.renderText empty state",
                 " from forecast" to "ForecastDeltaLabel default suffix (desktop); Android passes a localized suffix",
                 "retrying in" to "RefreshOutcome.RETRYING_IN_EN (desktop); Android resolves R.string.refresh_retrying_in (ForecastComparisonRefreshTextTest)",

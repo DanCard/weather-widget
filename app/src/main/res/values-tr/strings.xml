@@ -327,6 +327,8 @@
     <string name="station_origin_api">API</string>
     <string name="station_origin_qc_failed">Kalite kontrolünden geçemedi</string>
     <string name="station_origin_stale">Eski</string>
+    <string name="station_origin_outlier">Aykırı</string>
+    <string name="station_origin_suspect">Şüpheli</string>
     <string name="fetch_logs">İndirme günlükleri</string>
     <string name="loading_logs">Günlükler yükleniyor...</string>
     <string name="close">Kapat</string>

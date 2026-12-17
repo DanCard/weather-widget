@@ -28,7 +28,16 @@ gap handling all affect the result. Both temperature blend estimators
 factor in `ObservationOrigin.timeDecayFactor` (`σ = 45 min`, hard cutoff at `BLEND_MAX_AGE_MS = 3 h`;
 `plans/261216-gaussian-temperature-blend-time-decay.md`): flat near zero so normal METAR reporting
 cadences keep nearby official stations dominant, and steep past an hour so stalled stations yield
-cleanly to fresh observations.
+cleanly to fresh observations. For active cohorts of at least 3 stations, both estimators also apply
+the shared blend-time spatial peer-consensus outlier taper (`SpatialOutlierWeight.multipliers`;
+`plans/261217-spatial-outlier-blend-downweight.md`): using leave-in cohort `median` and `2 × MAD`,
+stations stay at full weight up to `max(8 °F, 1.5 × 2×MAD)`, taper smoothly via Tukey biweight
+between there and `max(12 °F, 2.5 × 2×MAD)` (`SUSPECT`), and drop to `0.0` at or beyond the upper
+cutoff (`IGNORED`, also blocked from winning the `NEAR_ZERO_KM` snap and skipped as a
+`before`/`after` interpolation or extrapolation anchor for other timestamps so a single bad report
+cannot create twin humps on either side of its timestamp). Stored rows are never
+mutated, so the blend self-heals if peers confirm a genuine front, and the Blend tab and station
+cards mark suspect/ignored stations on both platforms.
 Hourly forecasts can provide change-over-gap context; this is why the blend is not automatically the
 same thing as an independent thermometer measurement. The stored recompute takes that hourly by one
 shared rule on both platforms (`ActualsAggregator.aggregateStored`): every source at the site over the

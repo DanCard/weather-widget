@@ -942,6 +942,40 @@ class CurrentObservationsActivityRobolectricTest {
         assertEquals(1, resampleTriggers.count { it == CurrentObservationsActivity.TRIGGER_SOURCE })
     }
 
+    @Test
+    fun `station list badges spatial outlier while keeping its reported temperature visible`() {
+        runBlocking {
+            database.observationDao().deleteOldObservations(now + 60_000L)
+            database.observationDao().insertAll(
+                listOf(
+                    observation("AW020", "AE6EO", now - 60_000L, 53.0f, 2.21f, stationType = StationType.PERSONAL),
+                    observation("KNUQ", "Moffett Field", now - 60_000L, 51.8f, 3.80f, stationType = StationType.OFFICIAL),
+                    observation("KPAO", "Palo Alto", now - 60_000L, 66.2f, 6.08f, stationType = StationType.OFFICIAL),
+                    observation("KSJC", "San Jose", now - 60_000L, 53.6f, 15.89f, stationType = StationType.OFFICIAL),
+                ),
+            )
+        }
+        val scenario = launchActivity()
+        shadowOf(Looper.getMainLooper()).idle()
+
+        scenario.onActivity { activity ->
+            val recycler = activity.findViewById<RecyclerView>(R.id.observations_list)
+            val adapter = adapterOf(activity)
+            val kpaoIdx = adapter.items.indexOfFirst { it.stationId == "KPAO" }
+            assertTrue("KPAO should be listed", kpaoIdx >= 0)
+            val holder = adapter.onCreateViewHolder(recycler, 0)
+            adapter.onBindViewHolder(holder, kpaoIdx)
+            assertEquals("OFFICIAL (Outlier)", holder.stationTypeBadge.text.toString())
+            assertEquals("66.2°", holder.temperature.text.toString())
+
+            val knuqIdx = adapter.items.indexOfFirst { it.stationId == "KNUQ" }
+            adapter.onBindViewHolder(holder, knuqIdx)
+            assertEquals("OFFICIAL (API)", holder.stationTypeBadge.text.toString())
+            assertEquals("51.8°", holder.temperature.text.toString())
+        }
+        scenario.close()
+    }
+
     private fun adapterOf(activity: CurrentObservationsActivity) =
         activity.findViewById<RecyclerView>(R.id.observations_list).adapter
             as ObservationAdapter

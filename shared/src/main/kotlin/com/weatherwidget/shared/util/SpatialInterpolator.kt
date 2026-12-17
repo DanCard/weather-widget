@@ -1,30 +1,28 @@
 package com.weatherwidget.shared.util
 
 import com.weatherwidget.data.model.ObservationReading
-import com.weatherwidget.data.model.StationType
 import com.weatherwidget.shared.observations.ObservationOrigin
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 
 object SpatialInterpolator {
     private const val NEAR_ZERO_KM = 0.1f        // treat as "at station" to avoid division by near-zero
     // The stations list badges a station "Stale" at exactly this age, so the two must not drift apart.
     private const val MAX_STALENESS_MS = ObservationOrigin.BLEND_MAX_AGE_MS
-    private const val MAX_SPREAD_MS = 60 * 60 * 1000L          // observations must be within 1 hour of each other
+    private const val MAX_SPREAD_MS = SpatialOutlierWeight.LATEST_COHORT_SPREAD_MS
 
     private fun timeDecayFactor(ageMs: Long): Double = ObservationOrigin.timeDecayFactor(ageMs)
 
     /**
      * Blends temperatures from multiple station observations using Inverse Distance Weighting.
      *
-     * Personal stations are discounted by [personalStationWeight] (the user's "personal station
-     * discount"), by the same three rules as the actual line's blend
-     * (`ActualTemperatureSeriesBuilder.computeWeightedBlend`): at weight 0 they are dropped; within
-     * [NEAR_ZERO_KM] an official station wins over a personal one; otherwise their IDW weight is
-     * multiplied by it. Before 2026-10-13 this blend — the NWS current value on both platforms —
-     * had no discount, so a backyard station next door could set it (user, 2026-10-13).
+     * Personal and RAWS stations are discounted by [personalStationWeight] (the user's "personal
+     * station discount"), by the same rules as the actual line's blend
+     * (`ActualTemperatureSeriesBuilder.computeWeightedBlend`), and active cohorts of 3+ stations
+     * apply the same spatial peer-consensus outlier taper ([SpatialOutlierWeight.multipliers]).
      *
      * Returns null if [observations] is empty or all are stale.
-     * Returns the observation temperature directly if only one valid observation or a station
-     * is within [NEAR_ZERO_KM] of the user.
+     * Returns the observation temperature directly if only one valid observation or a non-outlier
+     * station is within [NEAR_ZERO_KM] of the user.
      */
     fun interpolateIDW(
         userLat: Double,
@@ -34,40 +32,48 @@ object SpatialInterpolator {
         nowMs: Long = System.currentTimeMillis(),
     ): Float? {
         // QC-failed readings are stored for the stations UI but are never blend inputs; a fully
-        // discounted personal station contributes nothing, so it is not an input either.
+        // discounted personal/RAWS station contributes nothing, so it is not an input either.
         val fresh = observations.filter {
             !it.qcFailed && nowMs - it.timestamp <= MAX_STALENESS_MS &&
-                (personalStationWeight > 0.0 || it.stationType != StationType.PERSONAL)
+                (personalStationWeight > 0.0 || !it.stationType.isDiscounted)
         }
         if (fresh.isEmpty()) return null
 
         // Discard outliers in time — keep only those within MAX_SPREAD_MS of the most recent
         val newestMs = fresh.maxOf { it.timestamp }
-        val cohort = fresh.filter { newestMs - it.timestamp <= MAX_SPREAD_MS }
-        if (cohort.isEmpty()) return null
+        val activeCohort = fresh.filter {
+            newestMs - it.timestamp <= MAX_SPREAD_MS && timeDecayFactor(nowMs - it.timestamp) > 0.0
+        }
+        if (activeCohort.isEmpty()) return null
 
-        // If any station is within NEAR_ZERO_KM, snap to it (closest wins)
-        val veryClose = cohort.filter { it.distanceKm <= NEAR_ZERO_KM && timeDecayFactor(nowMs - it.timestamp) > 0.0 }
-        if (veryClose.isNotEmpty()) {
-            return (veryClose.filter { it.stationType != StationType.PERSONAL }.minByOrNull { it.distanceKm }
-                ?: veryClose.minBy { it.distanceKm }).temperature
+        // Single observation — no blending needed (decay already verified > 0)
+        if (activeCohort.size == 1) {
+            return activeCohort[0].temperature
         }
 
-        // Single observation — no blending needed, but still check decay
-        if (cohort.size == 1) {
-            val decay = timeDecayFactor(nowMs - cohort[0].timestamp)
-            return if (decay > 0.0) cohort[0].temperature else null
+        val outlierFactors = SpatialOutlierWeight.multipliers(activeCohort.map { it.temperature })
+
+        // If any non-outlier station is within NEAR_ZERO_KM, snap to it (closest official wins)
+        val veryClose = activeCohort.indices.filter {
+            activeCohort[it].distanceKm <= NEAR_ZERO_KM && outlierFactors[it] >= 1.0
+        }
+        if (veryClose.isNotEmpty()) {
+            val pick = veryClose.filter { !activeCohort[it].stationType.isDiscounted }
+                .minByOrNull { activeCohort[it].distanceKm }
+                ?: veryClose.minBy { activeCohort[it].distanceKm }
+            return activeCohort[pick].temperature
         }
 
         var weightedTempSum = 0.0
         var weightSum = 0.0
-        for (obs in cohort) {
-            val ageMs = nowMs - obs.timestamp
-            val decay = timeDecayFactor(ageMs)
-            if (decay <= 0.0) continue
-            val d = obs.distanceKm.toDouble()
-            val typeWeight = if (obs.stationType == StationType.PERSONAL) personalStationWeight else 1.0
-            val w = typeWeight * decay / (d * d)
+        for (i in activeCohort.indices) {
+            val obs = activeCohort[i]
+            val decay = timeDecayFactor(nowMs - obs.timestamp)
+            val outlierFactor = outlierFactors[i]
+            if (decay <= 0.0 || outlierFactor <= 0.0) continue
+            val d = maxOf(obs.distanceKm.toDouble(), NEAR_ZERO_KM.toDouble())
+            val typeWeight = if (obs.stationType.isDiscounted) personalStationWeight else 1.0
+            val w = typeWeight * decay * outlierFactor / (d * d)
             weightedTempSum += w * obs.temperature
             weightSum += w
         }

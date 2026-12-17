@@ -59,6 +59,12 @@ object ObservationOrigin {
         /** Station has not reported recently enough to carry any weight in the blend. */
         STALE,
 
+        /** Spatial consensus rejected the reading (0% blend weight; e.g. manual METAR typo). */
+        OUTLIER,
+
+        /** Spatial consensus downgraded the reading (tapered blend weight). */
+        SUSPECT,
+
         /** Fetched from the Synoptic web source after the API's value was missing or stale. */
         WEB,
 
@@ -70,17 +76,20 @@ object ObservationOrigin {
     fun isStale(timestampMs: Long, nowMs: Long): Boolean = nowMs - timestampMs >= BLEND_MAX_AGE_MS
 
     /**
-     * QC failure outranks staleness: a rejected reading is the more specific explanation, and it was
-     * never a blend input at any age.
+     * Precedence: upstream QC failure > staleness > spatial outlier/suspect > transport origin.
+     * Passing [outlierStatus] = [SpatialOutlierWeight.Status.NORMAL] preserves single-row behavior.
      */
     fun of(
         timestampMs: Long,
         qcFailed: Boolean,
         isWebFallback: Boolean,
         nowMs: Long,
+        outlierStatus: SpatialOutlierWeight.Status = SpatialOutlierWeight.Status.NORMAL,
     ): Kind = when {
         qcFailed -> Kind.QC_FAILED
         isStale(timestampMs, nowMs) -> Kind.STALE
+        outlierStatus == SpatialOutlierWeight.Status.IGNORED -> Kind.OUTLIER
+        outlierStatus == SpatialOutlierWeight.Status.SUSPECT -> Kind.SUSPECT
         isWebFallback -> Kind.WEB
         else -> Kind.API
     }

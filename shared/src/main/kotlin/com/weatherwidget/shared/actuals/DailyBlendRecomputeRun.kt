@@ -64,9 +64,11 @@ object DailyBlendRecomputeRun {
      * `σ = 45 min` time decay in `ObservationOrigin.timeDecayFactor`
      * (plans/261216-gaussian-temperature-blend-time-decay.md). `12` (2026-12-17): low-overcast
      * + nearby-station `LIGHT`-capped observed fog corroboration
-     * (plans/261217-low-overcast-fog-corroboration-and-lift.md).
+     * (plans/261217-low-overcast-fog-corroboration-and-lift.md). `13` (2026-12-17): spatial
+     * peer-consensus outlier downweighting in `ActualTemperatureSeriesBuilder`
+     * (plans/261217-spatial-outlier-blend-downweight.md).
      */
-    const val WRITE_RULES_VERSION = 12
+    const val WRITE_RULES_VERSION = 13
 
     private const val DAY_MS = 86_400_000L
 

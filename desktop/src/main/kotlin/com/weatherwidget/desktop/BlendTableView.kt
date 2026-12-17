@@ -38,6 +38,7 @@ import com.weatherwidget.shared.actuals.BlendTable
 import kotlin.math.ceil
 import com.weatherwidget.shared.actuals.BlendTableFormatter
 import com.weatherwidget.shared.actuals.BlendTableRow
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 
 /**
  * The "Blend" tab: for each blended point, the per-station table showing what each station actually
@@ -237,7 +238,21 @@ private fun columnAlign(column: Int): TextAlign = when (column) {
 
 @Composable
 private fun BlendRow(row: BlendTableRow, widths: List<Dp>, styles: BlendStyles) {
-    val valueColor = if (row.isExtrapolated) EXTRAPOLATED_TINT else Color.White
+    val rawColor = when (row.outlierStatus) {
+        SpatialOutlierWeight.Status.IGNORED -> ObsStyle.error
+        SpatialOutlierWeight.Status.SUSPECT -> EXTRAPOLATED_TINT
+        SpatialOutlierWeight.Status.NORMAL -> Color.White
+    }
+    val valueColor = when {
+        row.outlierStatus == SpatialOutlierWeight.Status.IGNORED -> ObsStyle.error
+        row.outlierStatus == SpatialOutlierWeight.Status.SUSPECT || row.isExtrapolated -> EXTRAPOLATED_TINT
+        else -> Color.White
+    }
+    val weightColor = when (row.outlierStatus) {
+        SpatialOutlierWeight.Status.IGNORED -> ObsStyle.error
+        SpatialOutlierWeight.Status.SUSPECT -> EXTRAPOLATED_TINT
+        SpatialOutlierWeight.Status.NORMAL -> ObsStyle.textSecondary
+    }
     // Same affordance as the Observations tab: NWS stations link to their public time-series page.
     // Decided in :shared from the row's own provider, so Android and desktop link the same rows.
     val historyUrl = row.historyUrl
@@ -247,9 +262,9 @@ private fun BlendRow(row: BlendTableRow, widths: List<Dp>, styles: BlendStyles) 
         ObsStyle.textSecondary,
         ObsStyle.timeReported,
         ObsStyle.textSecondary,
-        Color.White,
+        rawColor,
         valueColor,
-        ObsStyle.textSecondary,
+        weightColor,
     )
     Row(
         modifier = Modifier.fillMaxWidth()

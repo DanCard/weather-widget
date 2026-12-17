@@ -54,6 +54,7 @@ import com.weatherwidget.shared.observations.ActualsPickerLabels
 import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.observations.ObservationOrigin
 import com.weatherwidget.shared.observations.ObservationsTabs
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.observations.ObservationSourceMatcher
 import com.weatherwidget.util.StationHistoryUrl
 import kotlinx.coroutines.Dispatchers
@@ -551,7 +552,13 @@ internal fun CurrentObservationsContent(
                                         .testTag("stations_subtitle"),
                                 )
                             }
-                            ObservationList(observations, stationsSubtitle, config.settings.useCelsius, nowMs)
+                            ObservationList(
+                                observations = observations,
+                                subtitle = stationsSubtitle,
+                                useCelsius = config.settings.useCelsius,
+                                nowMs = nowMs,
+                                personalStationWeight = config.personalStationWeight(),
+                            )
                         }
                         else -> LogList(logs)
                     }
@@ -703,10 +710,28 @@ private fun ObservationList(
     subtitle: String?,
     useCelsius: Boolean,
     nowMs: Long,
+    personalStationWeight: Double = 1.0,
 ) {
+    val outlierStatuses = remember(observations, nowMs, personalStationWeight) {
+        SpatialOutlierWeight.classifyLatestRows(
+            rows = observations,
+            nowMs = nowMs,
+            personalStationWeight = personalStationWeight,
+            stationIdOf = { it.stationId },
+            temperatureOf = { it.temperature },
+            timestampOf = { it.timestamp },
+            qcFailedOf = { it.qcFailed },
+            stationTypeOf = { it.stationType },
+        )
+    }
     LazyColumn(modifier = Modifier.fillMaxSize().padding(6.dp)) {
         items(observations) { obs ->
-            ObservationCard(obs, useCelsius, nowMs)
+            ObservationCard(
+                obs = obs,
+                useCelsius = useCelsius,
+                nowMs = nowMs,
+                outlierStatus = outlierStatuses[obs.stationId] ?: SpatialOutlierWeight.Status.NORMAL,
+            )
         }
 
         if (observations.isEmpty()) {
@@ -744,6 +769,7 @@ internal fun ObservationCard(
     showRawMetar: Boolean = true,
     clickable: Boolean = true,
     compact: Boolean = false,
+    outlierStatus: SpatialOutlierWeight.Status = SpatialOutlierWeight.Status.NORMAL,
 ) {
     val timeFormatter = remember { DateTimeFormatter.ofPattern("h:mm a").withZone(ZoneId.systemDefault()) }
     // NWS stations link to their public time-series history page; other sources have none.
@@ -753,6 +779,7 @@ internal fun ObservationCard(
         qcFailed = obs.qcFailed,
         isWebFallback = obs.isWebFallback,
         nowMs = nowMs,
+        outlierStatus = outlierStatus,
     )
     // QC-rejected and stale readings are both absent from the blend, so neither shows a value.
     val excludedFromBlend = origin == ObservationOrigin.Kind.QC_FAILED ||
@@ -799,11 +826,16 @@ internal fun ObservationCard(
                     )
                 } else {
                     val displayTemp = if (useCelsius) com.weatherwidget.shared.util.TempUtils.fahrenheitToCelsius(obs.temperature) else obs.temperature
+                    val tempColor = when (origin) {
+                        ObservationOrigin.Kind.OUTLIER -> ObsStyle.error
+                        ObservationOrigin.Kind.SUSPECT -> ObsStyle.timeReported
+                        else -> trayTempToColor(obs.temperature)
+                    }
                     Text(
                         String.format("%.1f°", displayTemp),
                         fontSize = (32f * fontScale).sp,
                         fontWeight = FontWeight.Bold,
-                        color = trayTempToColor(obs.temperature),
+                        color = tempColor,
                         modifier = tempModifier,
                     )
                 }
@@ -813,6 +845,8 @@ internal fun ObservationCard(
                 val originStr = when (origin) {
                     ObservationOrigin.Kind.QC_FAILED -> "failed QC check"
                     ObservationOrigin.Kind.STALE -> "Stale"
+                    ObservationOrigin.Kind.OUTLIER -> "Outlier"
+                    ObservationOrigin.Kind.SUSPECT -> "Suspect"
                     ObservationOrigin.Kind.WEB -> "Web"
                     ObservationOrigin.Kind.API -> "API"
                 }
@@ -822,7 +856,8 @@ internal fun ObservationCard(
                     fontSize = (16f * fontScale).sp,
                     fontWeight = FontWeight.Bold,
                     color = when {
-                        excludedFromBlend -> ObsStyle.error
+                        excludedFromBlend || origin == ObservationOrigin.Kind.OUTLIER -> ObsStyle.error
+                        origin == ObservationOrigin.Kind.SUSPECT -> ObsStyle.timeReported
                         obs.stationType == StationType.OFFICIAL -> ObsStyle.typeOfficial
                         else -> ObsStyle.typePersonal
                     }

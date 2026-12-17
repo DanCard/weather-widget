@@ -327,6 +327,8 @@
     <string name="station_origin_api">API</string>
     <string name="station_origin_qc_failed">ไม่ผ่านการตรวจสอบคุณภาพ</string>
     <string name="station_origin_stale">ล้าสมัย</string>
+    <string name="station_origin_outlier">ค่าผิดปกติ</string>
+    <string name="station_origin_suspect">น่าสงสัย</string>
     <string name="fetch_logs">บันทึกการดึงข้อมูล</string>
     <string name="loading_logs">กำลังโหลดบันทึก...</string>
     <string name="close">ปิด</string>

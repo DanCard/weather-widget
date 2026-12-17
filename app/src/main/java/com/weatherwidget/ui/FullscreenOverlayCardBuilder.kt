@@ -19,6 +19,7 @@ import com.weatherwidget.shared.graph.ForecastDeltaLabel
 import com.weatherwidget.shared.graph.GraphPopupPositioner
 import com.weatherwidget.shared.graph.TemperatureOverlayLogic
 import com.weatherwidget.shared.observations.ObservationOrigin
+import com.weatherwidget.shared.observations.SpatialOutlierWeight
 import com.weatherwidget.shared.util.FetchScheduleFormatter
 import com.weatherwidget.shared.util.FetchScheduleSnapshot
 import com.weatherwidget.shared.util.TempUtils
@@ -57,7 +58,8 @@ internal object FullscreenOverlayCardBuilder {
             if (idx > 0) {
                 card.addView(divider(context, density))
             }
-            card.addView(buildStationRow(context, obs, useCelsius, nowMs, density))
+            val outlierStatus = selection.outlierStatuses[obs.stationId] ?: SpatialOutlierWeight.Status.NORMAL
+            card.addView(buildStationRow(context, obs, useCelsius, nowMs, density, outlierStatus))
         }
         positionBesideAnchor(card, container, anchor, (PREFERRED_STATION_WIDTH_DP * density).toInt(), density)
     }
@@ -304,6 +306,7 @@ internal object FullscreenOverlayCardBuilder {
         useCelsius: Boolean,
         nowMs: Long,
         density: Float,
+        outlierStatus: SpatialOutlierWeight.Status = SpatialOutlierWeight.Status.NORMAL,
     ): View {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -317,16 +320,32 @@ internal object FullscreenOverlayCardBuilder {
         leftCol.addView(lineText(context, name, 12.5f, Color.WHITE, bold = true))
 
         val dist = if (obs.distanceKm > 0.0) String.format(Locale.getDefault(), " \u2022 %.1f mi", obs.distanceKm * 0.621371) else ""
-        val origin = ObservationOrigin.of(obs.timestamp, obs.qcFailed, obs.isWebFallback, nowMs)
+        val origin = ObservationOrigin.of(obs.timestamp, obs.qcFailed, obs.isWebFallback, nowMs, outlierStatus)
         val badgeColor = when {
-            origin == ObservationOrigin.Kind.QC_FAILED || origin == ObservationOrigin.Kind.STALE -> Color.parseColor("#FFFF6B6B")
+            origin == ObservationOrigin.Kind.QC_FAILED ||
+                origin == ObservationOrigin.Kind.STALE ||
+                origin == ObservationOrigin.Kind.OUTLIER -> Color.parseColor("#FFFF6B6B")
+            origin == ObservationOrigin.Kind.SUSPECT -> Color.parseColor("#FFE8A24E")
             obs.stationType == StationType.OFFICIAL -> Color.parseColor("#FF4FC3F7")
             else -> Color.parseColor("#FFA5D6A7")
+        }
+        val typeText = when (origin) {
+            ObservationOrigin.Kind.OUTLIER -> context.getString(
+                R.string.station_type_origin_format,
+                obs.stationType.name,
+                context.getString(R.string.station_origin_outlier),
+            )
+            ObservationOrigin.Kind.SUSPECT -> context.getString(
+                R.string.station_type_origin_format,
+                obs.stationType.name,
+                context.getString(R.string.station_origin_suspect),
+            )
+            else -> obs.stationType.name
         }
         leftCol.addView(
             lineText(
                 context,
-                "${obs.stationId}$dist \u2022 ${obs.stationType.name}",
+                "${obs.stationId}$dist \u2022 $typeText",
                 10.5f,
                 badgeColor,
                 topMarginDp = 2f,
@@ -355,11 +374,16 @@ internal object FullscreenOverlayCardBuilder {
             val v = if (useCelsius) TempUtils.fahrenheitToCelsius(obs.temperature) else obs.temperature
             String.format(Locale.getDefault(), "%.1f\u00B0", v)
         }
+        val tempColor = when (origin) {
+            ObservationOrigin.Kind.OUTLIER -> Color.parseColor("#FFFF6B6B")
+            ObservationOrigin.Kind.SUSPECT -> Color.parseColor("#FFE8A24E")
+            else -> ObservationAdapter.obsTempToColor(obs.temperature)
+        }
         val tempView = TextView(context).apply {
             text = tempText
             setTextSize(TypedValue.COMPLEX_UNIT_SP, 18f)
             setTypeface(typeface, Typeface.BOLD)
-            setTextColor(ObservationAdapter.obsTempToColor(obs.temperature))
+            setTextColor(tempColor)
             setPadding((10 * density).toInt(), 0, 0, 0)
         }
 
