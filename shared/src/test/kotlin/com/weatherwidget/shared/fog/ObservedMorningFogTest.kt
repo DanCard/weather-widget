@@ -385,4 +385,142 @@ class ObservedMorningFogTest {
         val zeroSm = MetarDecoder.decode("KPAO 151530Z 00000KT 0SM FG VV000 09/09 A3022")!!
         assertEquals(0f, ObservedMorningFog.metarFog(zeroSm)!!.second!!, 0f)
     }
+
+    // --- low-overcast + nearby-station corroboration (plans/261217-low-overcast-fog-corroboration-and-lift.md) ---
+
+    @Test
+    fun `dec 17 KNUQ low overcast corroborated by KPAO 5SM BR keeps light fog active and clears on break`() {
+        val day = LocalDate.of(2026, 12, 17)
+        val ongoing = listOf(
+            metar("KNUQ", day, 7, 55, "KNUQ 171555Z AUTO 00000KT 7SM BKN007 OVC013 07/06 A3030 RMK AO2"),
+            metar("KPAO", day, 7, 47, "KPAO 171547Z 00000KT 5SM BR BKN007 07/06 A3030", km = 6.1f),
+            metar("KNUQ", day, 8, 15, "KNUQ 171615Z AUTO 00000KT 7SM OVC007 07/07 A3029 RMK AO2"),
+            metar("KNUQ", day, 8, 35, "KNUQ 171635Z AUTO 00000KT 8SM OVC006 08/07 A3029 RMK AO2"),
+            metar("KPAO", day, 8, 47, "KPAO 171647Z 00000KT 5SM BR OVC006 08/07 A3030", km = 6.1f),
+            metar("KNUQ", day, 8, 55, "KNUQ 171655Z AUTO 00000KT 9SM OVC005 08/07 A3030 RMK AO2"),
+            metar("KNUQ", day, 9, 35, "KNUQ 171735Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2"),
+            metar("KPAO", day, 9, 47, "KPAO 171747Z 00000KT 5SM BR BKN008 09/08 A3030", km = 6.1f),
+            metar("KNUQ", day, 9, 55, "KNUQ 171755Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2"),
+        )
+        val live = ObservedMorningFog.forDate(ongoing, day, zone, at(day, 10, 5))!!
+        println("dec17 ongoing fog=$live")
+        assertEquals(FogLevel.LIGHT, live.level)
+        assertEquals(5f, live.visibilityMi!!, 0.01f)
+        assertEquals(50f, live.topTempF!!, 0.01f)
+        assertFalse(live.predawn)
+        assertNull(live.clearedAtMs)
+
+        // Once KNUQ breaks out to SCT020 at 12:15 (13 C = 55.4 F), fog records burn-off temp and clear time.
+        val withClear = ongoing + metar("KNUQ", day, 12, 15, "KNUQ 172015Z AUTO 00000KT 10SM SCT020 13/08 A3026 RMK AO2")
+        val cleared = ObservedMorningFog.forDate(withClear, day, zone, at(day, 12, 20))!!
+        println("dec17 cleared fog=$cleared")
+        assertEquals(FogLevel.LIGHT, cleared.level)
+        assertEquals(at(day, 12, 15), cleared.clearedAtMs)
+        assertEquals(52.7f, cleared.topTempF!!, 0.01f) // midway 50.0 F (09:55) and 55.4 F (12:15)
+    }
+
+    @Test
+    fun `nearby dense fog under local low overcast is strictly capped at LIGHT mist`() {
+        val day = LocalDate.of(2026, 12, 17)
+        val readings = listOf(
+            metar("KNUQ", day, 7, 55, "KNUQ 171555Z AUTO 00000KT 8SM OVC006 07/06 A3029 RMK AO2"),
+            metar("KNUQ", day, 8, 15, "KNUQ 171615Z AUTO 00000KT 8SM OVC006 08/07 A3029 RMK AO2"),
+            metar("KNUQ", day, 8, 35, "KNUQ 171635Z AUTO 00000KT 8SM OVC006 08/07 A3029 RMK AO2"),
+            metar("KPAO", day, 7, 47, "KPAO 171547Z 00000KT 1/4SM FG OVC001 07/07 A3030", km = 6.1f),
+            metar("KPAO", day, 8, 47, "KPAO 171647Z 00000KT 1/8SM FG OVC001 08/08 A3030", km = 6.1f),
+        )
+        val fog = ObservedMorningFog.forDate(readings, day, zone, settled(day))!!
+        println("capped corroborated fog=$fog alpha=${FogOpacity.alpha(fog)}")
+        assertEquals(FogLevel.LIGHT, fog.level)
+        assertEquals(ObservedMorningFog.CORROBORATED_MIN_VIS_MI, fog.visibilityMi!!, 0f)
+        assertTrue("must stay in soft mist opacity tier (< 0.40)", FogOpacity.alpha(fog) < FogOpacity.FOG_MIN_ALPHA)
+    }
+
+    @Test
+    fun `dec 16 clear KNUQ does not corroborate KPAO dense fog, and distant or spike or rainy stations are ignored`() {
+        val dec16 = LocalDate.of(2026, 12, 16)
+        // Dec 16 real scenario: KNUQ CLR/FEW004/SCT004 while KPAO had 1/8SM FG -> no corroboration.
+        val dec16Obs = listOf(
+            metar("KNUQ", dec16, 8, 35, "KNUQ 161635Z AUTO 00000KT 8SM CLR 06/05 A3021 RMK AO2"),
+            metar("KPAO", dec16, 8, 24, "KPAO 161624Z 23004KT 1SM FG BKN002 04/04 A3021", km = 6.1f),
+            metar("KNUQ", dec16, 8, 55, "KNUQ 161655Z AUTO 00000KT 9SM SCT004 07/06 A3021 RMK AO2"),
+            metar("KNUQ", dec16, 9, 35, "KNUQ 161735Z AUTO 00000KT 7SM FEW005 09/07 A3022 RMK AO2"),
+            metar("KPAO", dec16, 9, 47, "KPAO 161747Z 23004KT 1/8SM FG BKN002 06/06 A3021", km = 6.1f),
+            metar("KNUQ", dec16, 9, 55, "KNUQ 161755Z AUTO 00000KT 8SM CLR 10/07 A3022 RMK AO2"),
+        )
+        assertEquals(MorningFog.NONE, ObservedMorningFog.forDate(dec16Obs, dec16, zone, settled(dec16)))
+
+        // Distant station (> 10 km, KSJC at 15.9 km) does not corroborate KNUQ OVC006.
+        val distant = listOf(
+            metar("KNUQ", dec16, 7, 55, "KNUQ 161555Z AUTO 00000KT 8SM OVC006 07/06 A3029 RMK AO2"),
+            metar("KNUQ", dec16, 8, 35, "KNUQ 161635Z AUTO 00000KT 8SM OVC006 08/07 A3029 RMK AO2"),
+            metar("KSJC", dec16, 7, 53, "KSJC 161553Z 00000KT 1/2SM FG OVC002 08/08 A3029", km = 15.9f),
+            metar("KSJC", dec16, 8, 53, "KSJC 161653Z 00000KT 1/2SM FG OVC002 08/08 A3029", km = 15.9f),
+        )
+        assertEquals(MorningFog.NONE, ObservedMorningFog.forDate(distant, dec16, zone, settled(dec16)))
+
+        // Expired isolated KPAO spike between clear KPAO reports does not corroborate KNUQ OVC006.
+        val spikeNearby = listOf(
+            metar("KNUQ", dec16, 7, 55, "KNUQ 161555Z AUTO 00000KT 8SM OVC006 07/06 A3029 RMK AO2"),
+            metar("KNUQ", dec16, 8, 35, "KNUQ 161635Z AUTO 00000KT 8SM OVC006 08/07 A3029 RMK AO2"),
+            metar("KNUQ", dec16, 9, 35, "KNUQ 161735Z AUTO 00000KT 8SM OVC006 09/07 A3029 RMK AO2"),
+            metar("KPAO", dec16, 7, 47, "KPAO 161547Z 00000KT 10SM SKC 07/06 A3029", km = 6.1f),
+            metar("KPAO", dec16, 8, 47, "KPAO 161647Z 00000KT 5SM BR OVC006 08/07 A3029", km = 6.1f),
+            metar("KPAO", dec16, 9, 47, "KPAO 161747Z 00000KT 10SM SKC 09/07 A3029", km = 6.1f),
+        )
+        assertEquals(MorningFog.NONE, ObservedMorningFog.forDate(spikeNearby, dec16, zone, settled(dec16)))
+
+        // Precipitating local low ceiling (-RA OVC004) never triggers fog fallback.
+        val rainy = listOf(
+            metar("KNUQ", dec16, 8, 15, "KNUQ 161615Z AUTO 18008KT 5SM -RA OVC004 10/09 A2995 RMK AO2"),
+            metar("KNUQ", dec16, 8, 35, "KNUQ 161635Z AUTO 18008KT 5SM -RA OVC004 10/09 A2995 RMK AO2"),
+            metar("KPAO", dec16, 8, 47, "KPAO 161647Z 18008KT 3SM -RA BR OVC004 10/09 A2995", km = 6.1f),
+        )
+        assertEquals(MorningFog.NONE, ObservedMorningFog.forDate(rainy, dec16, zone, settled(dec16)))
+    }
+
+    @Test
+    fun `single-station very-low ceiling fallback requires confirmed OVC005 or lower with reduced visibility`() {
+        val day = LocalDate.of(2026, 12, 17)
+        // Confirmed 7-8SM OVC005/OVC004 with no KPAO present -> LIGHT mist (3..6 SM).
+        val confirmed = listOf(
+            metar("KNUQ", day, 9, 15, "KNUQ 171715Z AUTO 00000KT 8SM OVC005 09/07 A3030 RMK AO2"),
+            metar("KNUQ", day, 9, 35, "KNUQ 171735Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2"),
+        )
+        val fog = ObservedMorningFog.forDate(confirmed, day, zone, settled(day))!!
+        assertEquals(FogLevel.LIGHT, fog.level)
+        assertTrue("vis should be in 3..6 SM mist tier: ${fog.visibilityMi}", fog.visibilityMi!! in 3f..6f)
+
+        // Lone unconfirmed 20-min blip between CLR reports is dropped once settled.
+        val loneBlip = listOf(
+            metar("KNUQ", day, 8, 55, "KNUQ 171655Z AUTO 00000KT 10SM CLR 08/06 A3030 RMK AO2"),
+            metar("KNUQ", day, 9, 15, "KNUQ 171715Z AUTO 00000KT 8SM OVC005 09/07 A3030 RMK AO2"),
+            metar("KNUQ", day, 9, 35, "KNUQ 171735Z AUTO 00000KT 10SM CLR 10/06 A3029 RMK AO2"),
+        )
+        assertEquals(MorningFog.NONE, ObservedMorningFog.forDate(loneBlip, day, zone, settled(day)))
+
+        // 10SM OVC005 (full 10 SM visibility, no nearby BR) does not trigger Path B.
+        val fullVis = listOf(
+            metar("KNUQ", day, 9, 15, "KNUQ 171715Z AUTO 00000KT 10SM OVC005 09/07 A3030 RMK AO2"),
+            metar("KNUQ", day, 9, 35, "KNUQ 171735Z AUTO 00000KT 10SM OVC005 10/07 A3029 RMK AO2"),
+        )
+        assertEquals(MorningFog.NONE, ObservedMorningFog.forDate(fullVis, day, zone, settled(day)))
+    }
+
+    @Test
+    fun `trailing corroborated light mist does not raise earlier direct fog proper burn-off height`() {
+        val day = LocalDate.of(2026, 12, 17)
+        val readings = listOf(
+            metar("KNUQ", day, 6, 35, "KNUQ 171435Z AUTO 00000KT 1/2SM FG OVC002 06/06 A3029 RMK AO2"),
+            metar("KNUQ", day, 6, 55, "KNUQ 171455Z AUTO 00000KT 1/2SM FG OVC002 06/06 A3029 RMK AO2"),
+            // Lifted to 8SM OVC005 at 10 C (50 F) while KPAO still has 5SM BR.
+            metar("KNUQ", day, 8, 55, "KNUQ 171655Z AUTO 00000KT 8SM OVC005 10/08 A3030 RMK AO2"),
+            metar("KPAO", day, 8, 47, "KPAO 171647Z 00000KT 5SM BR OVC006 09/08 A3030", km = 6.1f),
+            metar("KNUQ", day, 10, 55, "KNUQ 171855Z AUTO 00000KT 10SM CLR 14/08 A3029 RMK AO2"),
+        )
+        val fog = ObservedMorningFog.forDate(readings, day, zone, settled(day))!!
+        assertEquals(FogLevel.FOG, fog.level)
+        // Midway 06:55 FG (6 C = 42.8 F) and 08:55 corroborated LIGHT (10 C = 50.0 F) = 46.4 F.
+        assertEquals(46.4f, fog.topTempF!!, 0.01f)
+    }
 }

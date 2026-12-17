@@ -35,6 +35,17 @@ import kotlin.math.abs
  * the same station. Otherwise it is a [spikes] report and reads as no fog: KNUQ 2026-11-16 10:55
  * `M1/4SM HZ VV000 15/12` between 8 SM and 10 SM CLR drew dense fog to 58.1° (user: "Only while the
  * station report is active?"). plans/261116-isolated-fog-report-counts-only-while-active.md
+ *
+ * **Low-overcast + nearby-station corroboration (`plans/261217-low-overcast-fog-corroboration-and-lift.md`):**
+ * When the nearest station itself reports no fog/mist (`null` or [FogLevel.HINT]) and is not
+ * precipitating, two combined low-ceiling signals qualify as **at most [FogLevel.LIGHT]**:
+ *  - **Path A (local low ceiling + nearby `FG`/`BR`):** nearest station reports a `BKN`/`OVC`/`VV`
+ *    ceiling ≤ [CORROBORATION_CEILING_MAX_M] (1,000 ft) and another non-spike station within
+ *    [NEARBY_CORROBORATION_MAX_KM] (10 km) reports real fog/mist (`> HINT`) within
+ *    ±[CORROBORATION_WINDOW_MS] (45 min). Visibility is clamped to ≥ [CORROBORATED_MIN_VIS_MI] (1.5 SM).
+ *  - **Path B (single-station very-low lifted-fog ceiling):** nearest station reports a confirmed or
+ *    active `BKN`/`OVC`/`VV` ceiling ≤ [VERY_LOW_CEILING_MAX_M] (500 ft) with visibility
+ *    < [SATURATION_VISIBILITY_MI] (10 SM).
  */
 object ObservedMorningFog {
 
@@ -47,8 +58,26 @@ object ObservedMorningFog {
     /** A cloud base at or below this (500 ft) counts as condensation at the ground. */
     const val SATURATION_CLOUD_BASE_M = 152.4
 
+    /** Max local `BKN`/`OVC`/`VV` ceiling (1,000 ft) allowing nearby-station `FG`/`BR` corroboration. */
+    const val CORROBORATION_CEILING_MAX_M = 305.0
+
+    /** Max local `BKN`/`OVC`/`VV` ceiling (500 ft) for single-station lifted-fog light-mist fallback. */
+    const val VERY_LOW_CEILING_MAX_M = SATURATION_CLOUD_BASE_M
+
+    /** Max distance (km) for a nearby station to corroborate fog under a local low ceiling. */
+    const val NEARBY_CORROBORATION_MAX_KM = 10.0f
+
     /** How long an unconfirmed foggy report stays active as its station's latest (user: 45 minutes). */
     const val ACTIVE_MS = 45 * 60_000L
+
+    /** Max time gap between a local low-ceiling report and a corroborating nearby `FG`/`BR` report. */
+    const val CORROBORATION_WINDOW_MS = ACTIVE_MS
+
+    /** Minimum visibility (SM) assigned to corroborated/local-unflagged light fog (strictly in mist tier). */
+    const val CORROBORATED_MIN_VIS_MI = 1.5f
+
+    private const val VERY_LOW_CEILING_MIN_VIS_MI = 3f
+    private const val VERY_LOW_CEILING_MAX_VIS_MI = 6f
 
     /** Automated ASOS visibility floor (`M1/4SM`, decoded as ⅛ SM ≈ 200 m). */
     private const val AUTO_FLOOR_VISIBILITY_MI = 0.125f
@@ -74,8 +103,11 @@ object ObservedMorningFog {
         val inWindow = sequence.filter { it.timestamp < endMs }
         if (inWindow.isEmpty()) return null
 
-        val spikes = spikes(readings, nowMs).mapTo(HashSet()) { it.stationId to it.timestamp }
-        val raw = sequence.map { it to if ((it.stationId to it.timestamp) in spikes) null else reportFog(it) }
+        val directSpikes = spikes(readings, nowMs).mapTo(HashSet()) { it.stationId to it.timestamp }
+        val lowCeilingSpikes = lowCeilingSpikes(readings, nowMs).mapTo(HashSet()) { it.stationId to it.timestamp }
+        val raw = sequence.map {
+            it to effectiveLocalFog(it, readings, directSpikes, lowCeilingSpikes)
+        }
         // On a morning with real (flagged) fog, saturation hints do not prolong it: KNUQ 2026-11-09 read
         // `8SM FEW004 15/15` at 10:15, 20 minutes after its last mist, and the hint carried the fog to
         // 10:35 at 62.6° (user: "Fog only lasted till around 10 am").
@@ -198,6 +230,117 @@ object ObservedMorningFog {
     }
 
     private val PRECIP_CODES = listOf("RA", "SN", "DZ", "PL", "GR", "GS", "SG", "IC", "UP")
+
+    private val CEILING_AMOUNTS = setOf("BKN", "OVC", "VV")
+
+    internal fun isPrecipitating(report: MetarDecoder.MetarReport): Boolean =
+        report.presentWeather
+            .filterNot { it.startsWith("VC") }
+            .any { w -> PRECIP_CODES.any { it in w } }
+
+    /**
+     * Lowest `BKN`/`OVC`/`VV` ceiling base in meters on a non-precipitating METAR, or `null` when
+     * precipitating or no ceiling layer is present.
+     */
+    internal fun lowCeilingMeters(report: MetarDecoder.MetarReport): Double? {
+        if (isPrecipitating(report)) return null
+        return report.skyLayers
+            .asSequence()
+            .filter { it.amount in CEILING_AMOUNTS }
+            .mapNotNull { it.baseMeters }
+            .minOrNull()
+    }
+
+    /** Path B: single-station very-low lifted-fog ceiling (≤ 500 ft, vis < 10 SM, non-precipitating). */
+    internal fun veryLowCeilingFog(report: MetarDecoder.MetarReport): Pair<Int, Float?>? {
+        val ceilingM = lowCeilingMeters(report) ?: return null
+        if (ceilingM > VERY_LOW_CEILING_MAX_M) return null
+        val vis = report.visibilityStatuteMiles ?: return null
+        if (vis >= SATURATION_VISIBILITY_MI) return null
+        return FogLevel.LIGHT to vis.coerceIn(VERY_LOW_CEILING_MIN_VIS_MI, VERY_LOW_CEILING_MAX_VIS_MI)
+    }
+
+    /**
+     * Isolated Path B very-low-ceiling reports that are neither confirmed by a neighboring fog or
+     * very-low-ceiling report from the same station nor active (latest and under [ACTIVE_MS] old).
+     */
+    internal fun lowCeilingSpikes(readings: List<ObservationReading>, nowMs: Long): List<ObservationReading> =
+        readings.filter { canSpeakToFog(it) }
+            .groupBy { it.stationId }
+            .values
+            .flatMap { station ->
+                val reports = station.groupBy { it.timestamp }.toSortedMap().values.map { it.first() }
+                val decoded = reports.map { r -> r.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode) }
+                val veryLow = decoded.map { it?.let(::veryLowCeilingFog) != null }
+                val fogOrVeryLow = reports.indices.map { i ->
+                    veryLow[i] || (reportFog(reports[i])?.let { it.first > FogLevel.HINT } == true)
+                }
+                reports.indices.filter { i ->
+                    veryLow[i] &&
+                        !(i > 0 && fogOrVeryLow[i - 1]) &&
+                        !(i < reports.lastIndex && fogOrVeryLow[i + 1]) &&
+                        !(i == reports.lastIndex && nowMs - reports[i].timestamp < ACTIVE_MS)
+                }.map { reports[it] }
+            }
+
+    /**
+     * Path A: when [local] has a non-precipitating low ceiling (≤ 1,000 ft) without reporting fog
+     * itself, check whether a nearby non-spike station (≤ [NEARBY_CORROBORATION_MAX_KM]) reported
+     * real non-precipitating `FG`/`BR` within ±[CORROBORATION_WINDOW_MS]. Strictly capped at
+     * [FogLevel.LIGHT] with visibility ≥ [CORROBORATED_MIN_VIS_MI].
+     */
+    internal fun corroboratedLowCeilingFog(
+        local: ObservationReading,
+        allReadings: List<ObservationReading>,
+        directSpikes: Set<Pair<String, Long>>,
+    ): Pair<Int, Float?>? {
+        val localReport = local.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode) ?: return null
+        val ceilingM = lowCeilingMeters(localReport) ?: return null
+        if (ceilingM > CORROBORATION_CEILING_MAX_M) return null
+
+        var minNearbyVis: Float? = null
+        var corroborated = false
+        for (other in allReadings) {
+            if (!canSpeakToFog(other)) continue
+            if (other.stationId == local.stationId) continue
+            if (other.distanceKm > NEARBY_CORROBORATION_MAX_KM) continue
+            if (abs(other.timestamp - local.timestamp) > CORROBORATION_WINDOW_MS) continue
+            if ((other.stationId to other.timestamp) in directSpikes) continue
+            val otherReport = other.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
+            if (otherReport != null && isPrecipitating(otherReport)) continue
+            val otherFog = if (otherReport != null) metarFog(otherReport) else reportFog(other)
+            if (otherFog == null || otherFog.first <= FogLevel.HINT) continue
+            corroborated = true
+            otherFog.second?.let { v ->
+                minNearbyVis = minNearbyVis?.let { minOf(it, v) } ?: v
+            }
+        }
+        if (!corroborated) return null
+        val fallbackVis = FogLevel.standInVisibility(FogLevel.LIGHT) ?: 3f
+        return FogLevel.LIGHT to maxOf(minNearbyVis ?: fallbackVis, CORROBORATED_MIN_VIS_MI)
+    }
+
+    /**
+     * Resolves a local station reading's effective fog, keeping direct station fog unchanged and
+     * applying Path A (low ceiling + nearby corroboration) and Path B (very-low ceiling + < 10 SM)
+     * strictly capped at [FogLevel.LIGHT] whenever the local station itself does not report fog.
+     */
+    internal fun effectiveLocalFog(
+        local: ObservationReading,
+        allReadings: List<ObservationReading>,
+        directSpikes: Set<Pair<String, Long>>,
+        lowCeilingSpikes: Set<Pair<String, Long>>,
+    ): Pair<Int, Float?>? {
+        val direct = if ((local.stationId to local.timestamp) in directSpikes) null else reportFog(local)
+        if (direct != null && direct.first > FogLevel.HINT) return direct
+
+        corroboratedLowCeilingFog(local, allReadings, directSpikes)?.let { return it }
+
+        if ((local.stationId to local.timestamp) !in lowCeilingSpikes) {
+            local.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)?.let(::veryLowCeilingFog)?.let { return it }
+        }
+        return direct
+    }
 
     internal fun saturatedWithCondensation(report: MetarDecoder.MetarReport): Boolean {
         val temp = report.bestTemperatureCelsius ?: return false

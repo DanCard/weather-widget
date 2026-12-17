@@ -549,8 +549,13 @@ under the labels (`plans/261111-daily-bar-morning-fog.md`). `DailyColumnBuilder`
 it is its station's latest report and less than 45 minutes old, or once the same station's previous or
 next report **confirms** it by being foggy too. A lone report between clear ones (KNUQ 2026-11-16
 `M1/4SM HZ` between 8 SM and 10 SM CLR) shows while it is current and then drops out of the level,
-visibility and top. Today's fog is recomputed live, so no stored state is involved; `FOG_SPIKE_DROPPED`
-(VERBOSE) logs each one the daily recompute drops
+visibility and top. When the nearest station itself reports no fog/mist and is not precipitating, two
+combined low-ceiling signals still qualify as **at most `FogLevel.LIGHT`** (soft mist tier, never
+`FOG`/`DENSE`): (1) a local `BKN`/`OVC`/`VV` ceiling `≤ 1,000 ft` (`305 m`) corroborated by another
+non-spike station within `10 km` reporting non-precipitating `FG`/`BR` within `±45 min` (`vis ≥ 1.5 SM`),
+or (2) a confirmed/active local very-low ceiling `≤ 500 ft` (`152.4 m`) with visibility `< 10 SM`
+(`vis 3–6 SM`; `plans/261217-low-overcast-fog-corroboration-and-lift.md`). Today's fog is recomputed live,
+so no stored state is involved; `FOG_SPIKE_DROPPED` (VERBOSE) logs each one the daily recompute drops
 (`plans/261116-isolated-fog-report-counts-only-while-active.md`).
 
 `FogPatch` plans the nested ovals (height from the low to the burn-off temperature of the fog proper,
@@ -567,20 +572,29 @@ and vertical edges do not mask faint mist against the dark background. Fog whose
 (`MorningFog.predawn`) draws petite: ⅓ the height and ½ the width, opacity unchanged. Combined fog is
 pre-dawn only when both sides are. `DailyBarRenderer` and `DailyForecastGraph` only fill the ovals.
 
-Dense-fog lift/start time and hourly ground fog (`plans/261215-dense-fog-lift-and-hourly-fog-band.md`,
-`plans/261216-upcoming-dense-fog-header-tag.md`, gated to dense fog):
-- **Header (`ActiveFogLift` + `HeaderContent` + `HeaderFit`):** while the nearest fresh station
-  reports dense fog (`≤ ¼ SM`, `≤ 75 min`, spike-filtered) — or remains in fog proper (`≤ 1 SM` /
-  `FG`) within an uninterrupted dense-fog run (up to 6 h lookback; clears immediately once visibility
-  rises above `1 SM`) — and the displayed source itself forecasts fog with a clear hour ahead
-  (`< MorningFog.heightLevel(strongest)`), daily and hourly headers show `Fog lift 11a` (`Kind.LIFT`;
-  localized prefix on Android). When observed dense fog is **not** active, if the displayed source
-  itself forecasts dense fog (`< ¼ SM`) starting strictly after the current hour within 6 h — and
-  neither the current hour nor an uninterrupted `>= FOG` run leading into it already reached dense
-  fog — the same header slot shows `Fog 8a` (`Kind.START`), stopping as soon as the start hour
-  arrives (localized via `source_compare_col_fog` on Android). Both use the smaller 9 dp / 8 sp font,
-  suppress `"from yest"`, may narrow buttons to `minButtonWidth` on phone widths, and drop when they
-  still cannot fit. Sources that forecast no fog at all show nothing.
+Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-lift-and-hourly-fog-band.md`,
+`plans/261216-upcoming-dense-fog-header-tag.md`, `plans/261217-low-overcast-fog-corroboration-and-lift.md`):
+- **Header (`ActiveFogLift` + `HeaderContent` + `HeaderFit`):** three priorities sharing the same
+  compact header slot (9 dp / 8 sp, `#D0DAE2`, suppresses `"from yest"`, narrows buttons to
+  `minButtonWidth` on phone widths, drops when it still cannot fit, strictly isolated to the
+  displayed source):
+  1. **Active dense-fog lift (`Kind.LIFT`, `"Fog lift 11a"`):** while the nearest fresh station
+     reports dense fog (`≤ ¼ SM`, `≤ 75 min`, spike-filtered) — or remains in fog proper (`≤ 1 SM` /
+     `FG`) within an uninterrupted dense-fog run (up to 6 h lookback; clears immediately once
+     visibility rises above `1 SM`) — and the displayed source itself forecasts fog with a clear hour
+     ahead (`< MorningFog.heightLevel(strongest)`).
+  2. **Upcoming dense-fog start (`Kind.START`, `"Fog 8a"`):** when observed dense fog is **not**
+     active, if the displayed source itself forecasts dense fog (`< ¼ SM`) starting strictly after the
+     current hour within 6 h — and neither the current hour nor an uninterrupted `>= FOG` run leading
+     into it already reached dense fog — stopping as soon as the start hour arrives (localized via
+     `source_compare_col_fog` on Android).
+  3. **Active low-stratus / corroborated light-fog lift (`Kind.LIFT`, `"Fog lift 1p"`):** when neither
+     Priority 1 nor Priority 2 fired and the nearest fresh station reports non-precipitating fog
+     proper (`>= FOG`), local low ceiling (`≤ 1,000 ft`) + local or nearby (`≤ 10 km`) `FG`/`BR`, or
+     confirmed very-low ceiling (`≤ 500 ft`) + `< 10 SM`, scans the displayed source's daytime hourly
+     forecast (`sunrise − 2 h` to `sunset`, within 10 h) for fog clearing first, else
+     `cloudCoverLow ?: cloudCover` dropping from `≥ 60%` now to `< 50%` before sunset. Sources that
+     forecast neither fog nor overcast clearing now show nothing.
 - **Hourly ground-fog band (`HourlyFogBand`):** Temperature and Cloud Cover graphs draw a clipped
   layered mist band along `graphBottom` for **fog proper and up (`≤ 1 SM` / `FG`)** — light mist
   (`> 1 SM`) stays off — with **per-hour height and opacity** scaling via seamless progressive

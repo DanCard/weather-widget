@@ -38,8 +38,23 @@ class ActiveFogLiftTest {
         )
     }
 
-    private fun hour(source: String, h: Int, cond: String, visMi: Float?): HourlyForecast =
-        HourlyForecast(dateTime = at(h), temperature = 50f, condition = cond, source = source, visibilityMi = visMi)
+    private fun hour(
+        source: String,
+        h: Int,
+        cond: String,
+        visMi: Float?,
+        cloudCover: Int? = null,
+        cloudCoverLow: Int? = null,
+    ): HourlyForecast =
+        HourlyForecast(
+            dateTime = at(h),
+            temperature = 50f,
+            condition = cond,
+            source = source,
+            cloudCover = cloudCover,
+            cloudCoverLow = cloudCoverLow,
+            visibilityMi = visMi,
+        )
 
     @Test
     fun `active KNUQ M1_4SM plus Open-Meteo dense forecast returns 11a lift label`() {
@@ -107,12 +122,14 @@ class ActiveFogLiftTest {
         )
         assertEquals(at(11, 0), ActiveFogLift.resolve(quarterSm, hourly, "TOMORROW_IO", nowMs = at(9, 4), zone = zone)?.timeMs)
 
-        // 1/2SM BR (0.50 mi) is not dense (> 1/4 SM) -> null.
+        // 1/2SM BR (0.50 mi) is not dense (> 1/4 SM) -> activeObservedDenseRun stays null (HourlyFogBand gate),
+        // while Priority 3 still surfaces the daytime fog lift time in the header.
         val halfSm = listOf(
             metar(7, 35, "KNUQ 151535Z AUTO 00000KT 1/2SM BR OVC003 10/09 A3021 RMK AO2"),
             metar(7, 55, "KNUQ 151555Z AUTO 00000KT 1/2SM BR OVC003 10/09 A3021 RMK AO2"),
         )
-        assertNull(ActiveFogLift.resolve(halfSm, hourly, "TOMORROW_IO", nowMs = at(8, 10), zone = zone))
+        assertNull(ActiveFogLift.activeObservedDenseRun(halfSm, "TOMORROW_IO", nowMs = at(8, 10)))
+        assertEquals(at(11, 0), ActiveFogLift.resolve(halfSm, hourly, "TOMORROW_IO", nowMs = at(8, 10), zone = zone)?.timeMs)
 
         // Cleared by a newer 10SM CLR report -> null immediately.
         val cleared = listOf(
@@ -152,18 +169,25 @@ class ActiveFogLiftTest {
         )
         assertEquals(at(11, 0), ActiveFogLift.resolve(oscillatingDenseRun, nws, "NWS", nowMs = at(9, 25), zone = zone)?.timeMs)
 
-        // Clears immediately once visibility rises above 1 SM (2SM BR mist).
+        // Dense-fog run clears immediately once visibility rises above 1 SM (2SM BR mist), while
+        // Priority 3 keeps showing the lift time while OVC004 low stratus + mist remains active.
         val liftedToMist = oscillatingDenseRun +
             metar(9, 35, "KNUQ 151735Z AUTO 00000KT 2SM BR OVC004 11/10 A3024 RMK AO2")
-        assertNull(ActiveFogLift.resolve(liftedToMist, nws, "NWS", nowMs = at(9, 45), zone = zone))
+        assertNull(ActiveFogLift.activeObservedDenseRun(liftedToMist, "NWS", nowMs = at(9, 45)))
+        assertEquals(at(11, 0), ActiveFogLift.resolve(liftedToMist, nws, "NWS", nowMs = at(9, 45), zone = zone)?.timeMs)
 
-        // Earlier dense fog separated by a clear break does NOT activate a later 1/2SM FG patch.
+        // Mist under clear skies (no low ceiling) returns null.
+        val clearSkyMist = oscillatingDenseRun +
+            metar(9, 35, "KNUQ 151735Z AUTO 00000KT 5SM BR CLR 11/10 A3024 RMK AO2")
+        assertNull(ActiveFogLift.resolve(clearSkyMist, nws, "NWS", nowMs = at(9, 45), zone = zone))
+
+        // Earlier dense fog separated by a clear break does NOT keep dense-run hysteresis active.
         val brokenRun = listOf(
             metar(6, 55, "KNUQ 151455Z AUTO 00000KT M1/4SM FG OVC002 09/09 A3021 RMK AO2"),
             metar(7, 55, "KNUQ 151555Z AUTO 00000KT 5SM BR OVC005 10/09 A3022 RMK AO2"),
             metar(9, 15, "KNUQ 151715Z AUTO 00000KT 1/2SM FG OVC003 10/10 A3024 RMK AO2"),
         )
-        assertNull(ActiveFogLift.resolve(brokenRun, nws, "NWS", nowMs = at(9, 25), zone = zone))
+        assertNull(ActiveFogLift.activeObservedDenseRun(brokenRun, "NWS", nowMs = at(9, 25)))
     }
 
     @Test
@@ -255,5 +279,83 @@ class ActiveFogLiftTest {
             hour("NWS", 12, "Cloudy", 8f),
         )
         assertNull(ActiveFogLift.resolve(activeObs, lateOnly, "NWS", nowMs = at(8, 10), zone = zone))
+    }
+
+    @Test
+    fun `dec 17 active low stratus plus KPAO BR shows low-cloud lift time per source`() {
+        val obs = listOf(
+            metar(9, 35, "KNUQ 151735Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2", station = "KNUQ", km = 3.8f),
+            metar(9, 47, "KPAO 151747Z 00000KT 5SM BR BKN008 09/08 A3030", station = "KPAO", km = 6.1f),
+            metar(9, 55, "KNUQ 151755Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2", station = "KNUQ", km = 3.8f),
+        )
+        val openMeteo = listOf(
+            hour("OPEN_METEO", 10, "Partly Cloudy", 7.6f, cloudCover = 60, cloudCoverLow = 60),
+            hour("OPEN_METEO", 11, "Partly Cloudy", 7.7f, cloudCover = 77, cloudCoverLow = 77),
+            hour("OPEN_METEO", 12, "Partly Cloudy", 9.3f, cloudCover = 60, cloudCoverLow = 60),
+            hour("OPEN_METEO", 13, "Clear", 11.6f, cloudCover = 16, cloudCoverLow = 16),
+        )
+        val omLift = ActiveFogLift.resolve(obs, openMeteo, "OPEN_METEO", nowMs = at(10, 5), zone = zone)
+        assertNotNull(omLift)
+        assertEquals(ActiveFogLift.Kind.LIFT, omLift!!.kind)
+        assertEquals(at(13, 0), omLift.timeMs)
+        assertEquals("Fog lift 1p", ActiveFogLift.formatHeaderLabel(omLift, fogWord = "Fog lift", fogStartWord = "Fog", zone = zone, use24HourClock = false, locale = Locale.US))
+
+        val tomorrowIo = listOf(
+            hour("TOMORROW_IO", 10, "Mostly Cloudy", 7.6f, cloudCover = 67),
+            hour("TOMORROW_IO", 11, "Cloudy", 7.8f, cloudCover = 85),
+            hour("TOMORROW_IO", 12, "Partly Cloudy", 9.4f, cloudCover = 61),
+            hour("TOMORROW_IO", 13, "Mostly Clear", 9.9f, cloudCover = 15),
+        )
+        assertEquals(at(13, 0), ActiveFogLift.resolve(obs, tomorrowIo, "TOMORROW_IO", nowMs = at(10, 5), zone = zone)?.timeMs)
+
+        // Strict source isolation: NWS says Sunny (15% cloud) at 10 AM -> returns null.
+        val nwsClear = listOf(
+            hour("NWS", 10, "Sunny", 7.9f, cloudCover = 15),
+            hour("NWS", 11, "Sunny", 10f, cloudCover = 22),
+            hour("NWS", 12, "Sunny", 10f, cloudCover = 19),
+        )
+        assertNull(ActiveFogLift.resolve(obs, nwsClear + openMeteo, "NWS", nowMs = at(10, 5), zone = zone))
+    }
+
+    @Test
+    fun `low-stratus lift guards reject nighttime, all-day overcast, rain, and clear-local dec 16`() {
+        val stratusObs = listOf(
+            metar(9, 35, "KNUQ 151735Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2"),
+            metar(9, 55, "KNUQ 151755Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2"),
+        )
+        // All-day overcast through sunset -> null.
+        val allDayOvercast = (10..18).map { h ->
+            hour("OPEN_METEO", h, "Overcast", 8f, cloudCover = 95, cloudCoverLow = 95)
+        }
+        assertNull(ActiveFogLift.resolve(stratusObs, allDayOvercast, "OPEN_METEO", nowMs = at(10, 5), zone = zone))
+
+        // Nighttime (22:00) stratus does not announce a lift time.
+        val nightObs = listOf(
+            metar(21, 35, "KNUQ 160535Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2"),
+            metar(21, 55, "KNUQ 160555Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2"),
+        )
+        val nightHourly = listOf(
+            hour("OPEN_METEO", 22, "Overcast", 8f, cloudCover = 90, cloudCoverLow = 90),
+            hour("OPEN_METEO", 23, "Clear", 10f, cloudCover = 10, cloudCoverLow = 10),
+        )
+        assertNull(ActiveFogLift.resolve(nightObs, nightHourly, "OPEN_METEO", nowMs = at(22, 5), zone = zone))
+
+        // Rainy low ceiling (-RA OVC004) -> null.
+        val rainyObs = listOf(
+            metar(9, 35, "KNUQ 151735Z AUTO 18008KT 5SM -RA OVC004 10/09 A2995 RMK AO2"),
+            metar(9, 55, "KNUQ 151755Z AUTO 18008KT 5SM -RA OVC004 10/09 A2995 RMK AO2"),
+        )
+        val clearingHourly = listOf(
+            hour("OPEN_METEO", 10, "Overcast", 8f, cloudCover = 85, cloudCoverLow = 85),
+            hour("OPEN_METEO", 12, "Clear", 10f, cloudCover = 20, cloudCoverLow = 20),
+        )
+        assertNull(ActiveFogLift.resolve(rainyObs, clearingHourly, "OPEN_METEO", nowMs = at(10, 5), zone = zone))
+
+        // Dec 16 clear local KNUQ + foggy KPAO -> null.
+        val dec16Obs = listOf(
+            metar(9, 47, "KPAO 151747Z 23004KT 1/8SM FG BKN002 06/06 A3021", station = "KPAO", km = 6.1f),
+            metar(9, 55, "KNUQ 151755Z AUTO 00000KT 8SM CLR 10/07 A3022 RMK AO2", station = "KNUQ", km = 3.8f),
+        )
+        assertNull(ActiveFogLift.resolve(dec16Obs, clearingHourly, "OPEN_METEO", nowMs = at(10, 5), zone = zone))
     }
 }

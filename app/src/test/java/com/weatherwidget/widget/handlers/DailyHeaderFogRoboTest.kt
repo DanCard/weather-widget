@@ -112,4 +112,101 @@ class DailyHeaderFogRoboTest {
         val at800 = resolveAt(at616.withHour(8).withMinute(0))
         assertNull(at800.state.fogLiftText)
     }
+
+    @Test
+    fun dailyHeaderShowsLowStratusFogLift1pForOpenMeteoAndNullForClearNws() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day = LocalDateTime.of(2026, 12, 17, 10, 5)
+        fun at(h: Int, m: Int = 0) = day.withHour(h).withMinute(m).atZone(zone).toInstant().toEpochMilli()
+
+        val obs = listOf(
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "KNUQ", stationName = "KNUQ", timestamp = at(9, 35), temperature = 50f,
+                condition = "Overcast", locationLat = lat, locationLon = lon, distanceKm = 3.8f,
+                api = WeatherSource.NWS.id, isMetar = true,
+                rawMetar = "KNUQ 171735Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2",
+            ),
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "KPAO", stationName = "KPAO", timestamp = at(9, 47), temperature = 48.2f,
+                condition = "Mist", locationLat = lat, locationLon = lon, distanceKm = 6.1f,
+                api = WeatherSource.NWS.id, isMetar = true,
+                rawMetar = "KPAO 171747Z 00000KT 5SM BR BKN008 09/08 A3030",
+            ),
+            com.weatherwidget.data.model.ObservationReading(
+                stationId = "KNUQ", stationName = "KNUQ", timestamp = at(9, 55), temperature = 50f,
+                condition = "Overcast", locationLat = lat, locationLon = lon, distanceKm = 3.8f,
+                api = WeatherSource.NWS.id, isMetar = true,
+                rawMetar = "KNUQ 171755Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2",
+            ),
+        )
+        fun row(source: WeatherSource, h: Int, cond: String, cloud: Int, cloudLow: Int? = null) = HourlyForecastEntity(
+            dateTime = at(h),
+            locationLat = lat,
+            locationLon = lon,
+            temperature = 52f,
+            condition = cond,
+            source = source.id,
+            precipProbability = 0,
+            cloudCover = cloud,
+            cloudCoverLow = cloudLow,
+            visibilityMi = 8f,
+            fetchedAt = at(9, 26),
+        )
+
+        val omRows = listOf(
+            row(WeatherSource.OPEN_METEO, 10, "Partly Cloudy", 60, 60),
+            row(WeatherSource.OPEN_METEO, 11, "Partly Cloudy", 77, 77),
+            row(WeatherSource.OPEN_METEO, 12, "Partly Cloudy", 60, 60),
+            row(WeatherSource.OPEN_METEO, 13, "Clear", 16, 16),
+        )
+        val omLift = ActiveFogLift.resolve(
+            observations = obs,
+            hourly = omRows.map(HourlyForecastEntity::toHourlyForecast),
+            displaySourceId = WeatherSource.OPEN_METEO.id,
+            nowMs = at(10, 5),
+            zone = zone,
+        )
+        val omHeader = DailyHeaderResolver.resolveState(
+            context = context,
+            displaySource = WeatherSource.OPEN_METEO,
+            now = day,
+            lat = lat,
+            lon = lon,
+            weatherByDate = emptyMap(),
+            hourlyForecasts = omRows,
+            currentTempHourlyForecasts = omRows,
+            lastObservedTemp = 49.3f,
+            observedAt = at(10, 0),
+            dimensions = WidgetDimensions(cols = 5, rows = 2, widthDp = 400, heightDp = 180, isIconWidth = false),
+            stateManager = stateManager,
+            appWidgetId = appWidgetId,
+            numColumns = 5,
+            numRows = 2,
+            useGraph = true,
+            sunInfo = SunPositionUtils.getSunInfoOrUnknown(day, lat, lon),
+            deltaFromYesterday = -2.0f,
+            dateOffset = 0,
+            skipYesterday = false,
+            rainNow = null,
+            activeFogLift = omLift,
+        )
+        val expected = "Fog lift " + ActiveFogLift.formatCompactTime(at(13, 0), zone = ZoneId.systemDefault())
+        assertEquals(expected, omHeader.state.fogLiftText)
+        assertTrue("400dp daily header should fit low-stratus fog lift tag", omHeader.state.fit.showFogLift)
+
+        // NWS says Sunny (15% cloud) at 10 AM -> strict source isolation returns null.
+        val nwsRows = listOf(
+            row(WeatherSource.NWS, 10, "Sunny", 15),
+            row(WeatherSource.NWS, 11, "Sunny", 22),
+            row(WeatherSource.NWS, 12, "Sunny", 19),
+        )
+        val nwsLift = ActiveFogLift.resolve(
+            observations = obs,
+            hourly = nwsRows.map(HourlyForecastEntity::toHourlyForecast),
+            displaySourceId = WeatherSource.NWS.id,
+            nowMs = at(10, 5),
+            zone = zone,
+        )
+        assertNull(nwsLift)
+    }
 }

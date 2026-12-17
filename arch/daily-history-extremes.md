@@ -258,4 +258,4 @@ fog (`MorningFog.heightLevel`; `plans/261111-fog-height-dense-top-bottom-weighte
 the same rows (`DailyActualsAssembler`), like today's blend, on every Android paint path including
 widget taps. Bumping
 `DailyBlendRecomputeRun.WRITE_RULES_VERSION` to 3 backfilled the days still in reach; 5 rewrote them
-under the height-level rule; 6 added the pre-dawn flag; 9 added the `M1/4SM` + `VV` refinement; 10 added `observedFogClearedAt`.
+under the height-level rule; 6 added the pre-dawn flag; 9 added the `M1/4SM` + `VV` refinement; 10 added `observedFogClearedAt`; 12 added low-overcast + nearby-station `LIGHT`-capped corroboration (details in [ARCHITECTURE.md](ARCHITECTURE.md)).

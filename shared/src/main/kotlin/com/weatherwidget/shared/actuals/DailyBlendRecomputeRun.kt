@@ -62,9 +62,11 @@ object DailyBlendRecomputeRun {
      * `observedFogClearedAt` for Forecast Comparison fog lift history
      * (plans/261215-dense-fog-lift-and-hourly-fog-band.md). `11` (2026-12-16): Gaussian
      * `σ = 45 min` time decay in `ObservationOrigin.timeDecayFactor`
-     * (plans/261216-gaussian-temperature-blend-time-decay.md).
+     * (plans/261216-gaussian-temperature-blend-time-decay.md). `12` (2026-12-17): low-overcast
+     * + nearby-station `LIGHT`-capped observed fog corroboration
+     * (plans/261217-low-overcast-fog-corroboration-and-lift.md).
      */
-    const val WRITE_RULES_VERSION = 11
+    const val WRITE_RULES_VERSION = 12
 
     private const val DAY_MS = 86_400_000L
 

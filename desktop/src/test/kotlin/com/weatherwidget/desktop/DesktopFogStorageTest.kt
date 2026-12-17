@@ -524,4 +524,99 @@ class DesktopFogStorageTest {
         assertEquals(0.124f, col.fog!!.visibilityMi!!, 0.001f)
         assertEquals(1f, col.fog!!.alphaScale, 0f)
     }
+
+    /**
+     * End-to-end real SQLite + DailyBlendRecomputeRun + DailyColumnBuilder + HourlyFogBand for the
+     * 2026-12-17 10:05 AM scenario: KNUQ low overcast (OVC005/OVC004) + KPAO 5SM BR keeps Today's
+     * NWS daily bar light-fog ellipse visible past 10 AM while HourlyFogBand stays empty
+     * (plans/261217-low-overcast-fog-corroboration-and-lift.md).
+     */
+    @Test
+    fun `dec 17 low overcast plus KPAO BR persists light observed fog and keeps Today bar ellipse after 10am`() = runBlocking {
+        val dao = DesktopWeatherDao(DesktopWeatherDatabase(path).apply { initialize() })
+        val zone = ZoneId.of("America/Los_Angeles")
+        val day = LocalDate.of(2026, 12, 17)
+        fun at(h: Int, m: Int = 0) = day.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        val nowLocal = day.atTime(10, 5)
+        val nowMs = at(10, 5)
+
+        fun obs(station: String, km: Float, h: Int, m: Int, tempF: Float, raw: String) = DesktopObservationEntity(
+            stationId = station,
+            stationName = station,
+            timestamp = at(h, m),
+            temperature = tempF,
+            condition = "",
+            locationLat = lat,
+            locationLon = lon,
+            distanceKm = km,
+            stationType = StationType.OFFICIAL,
+            fetchedAt = nowMs,
+            api = "NWS",
+            isMetar = true,
+            rawMetar = raw,
+        )
+
+        dao.upsertObservations(
+            listOf(
+                obs("KPAO", 6.1f, 7, 47, 44.6f, "KPAO 171547Z 00000KT 5SM BR BKN007 07/06 A3030"),
+                obs("KNUQ", 3.8f, 7, 55, 44.6f, "KNUQ 171555Z AUTO 00000KT 7SM BKN007 OVC013 07/06 A3030 RMK AO2"),
+                obs("KNUQ", 3.8f, 8, 35, 46.4f, "KNUQ 171635Z AUTO 00000KT 8SM OVC006 08/07 A3029 RMK AO2"),
+                obs("KPAO", 6.1f, 8, 47, 46.4f, "KPAO 171647Z 00000KT 5SM BR OVC006 08/07 A3030"),
+                obs("KNUQ", 3.8f, 9, 35, 50.0f, "KNUQ 171735Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2"),
+                obs("KPAO", 6.1f, 9, 47, 48.2f, "KPAO 171747Z 00000KT 5SM BR BKN008 09/08 A3030"),
+                obs("KNUQ", 3.8f, 9, 55, 50.0f, "KNUQ 171755Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2"),
+            ),
+        )
+        dao.upsertHourlyForecasts(
+            lat, lon, "NWS",
+            listOf(
+                com.weatherwidget.data.model.HourlyForecast(at(9), 48f, "Patchy Fog", source = "NWS", locationLat = lat, locationLon = lon, cloudCover = 13, visibilityMi = 5.88f, fetchedAt = at(9, 26)),
+                com.weatherwidget.data.model.HourlyForecast(at(10), 54f, "Sunny", source = "NWS", locationLat = lat, locationLon = lon, cloudCover = 15, visibilityMi = 7.92f, fetchedAt = at(9, 26)),
+                com.weatherwidget.data.model.HourlyForecast(at(11), 56f, "Sunny", source = "NWS", locationLat = lat, locationLon = lon, cloudCover = 22, visibilityMi = 10f, fetchedAt = at(9, 26)),
+            ),
+        )
+        val nwsDaily = DailyForecast(day.toString(), 61f, 42f, "Patchy Fog then Sunny", source = "NWS")
+            .let { it.withHourlySummary(it.hourlySummary.copy(fog = MorningFog(FogLevel.LIGHT, 51f, 5.88f, predawn = false, clearedAtMs = at(10)))) }
+        dao.upsertForecasts(lat, lon, "NWS", listOf(nwsDaily), at(9, 26))
+
+        val host = DesktopDailyBlendRecomputeHost(
+            weatherDao = dao,
+            lat = lat,
+            lon = lon,
+            personalStationWeight = 0.35,
+            signatures = InMemoryReducedSignatureStore(),
+        )
+        DailyBlendRecomputeRun.range(host, day, day, nowMs, zone, force = true)
+
+        val dateKey = day.toEpochDay() * 86_400_000L
+        val histNws = dao.getExtremesInRange(dateKey, dateKey, lat, lon).single { it.source == "NWS" }
+        val obsFog = histNws.observedFog!!
+        println("dec17 persisted NWS observedFog=$obsFog")
+        assertEquals(FogLevel.LIGHT, obsFog.level)
+        assertEquals(5f, obsFog.visibilityMi!!, 0.01f)
+        assertEquals(false, obsFog.predawn)
+
+        val loadedObs = dao.getObservationsInRange(at(0), at(11), lat, lon).map { it.toReading() }
+        val loadedHourly = dao.getHourlyWithHistory(lat, lon, "NWS", at(0), at(13), nowMs)
+        val loadedDaily = dao.getDailyForecasts(lat, lon, "NWS").single()
+        val col = com.weatherwidget.shared.daily.DailyColumnBuilder.build(
+            date = day, label = "Today", today = day, now = nowLocal, forecast = loadedDaily,
+            actual = histNws, snapshots = emptyList(), hourly = loadedHourly, currentTemp = 50f,
+            displaySourceId = "NWS", centerLat = lat, centerLon = lon, observations = loadedObs,
+        )
+        println("dec17 Today column fog at 10:05=${col.fog} alpha=${col.fog?.let(FogOpacity::alpha)}")
+        assertEquals(FogLevel.LIGHT, col.fog!!.level)
+        assertTrue("Today bar mist ellipse must stay visible at 10:05", FogOpacity.alpha(col.fog!!) >= FogOpacity.MIST_MIN_ALPHA)
+
+        val hourlySpans = com.weatherwidget.shared.fog.HourlyFogBand.spans(
+            hourly = loadedHourly,
+            observations = loadedObs,
+            displaySourceId = "NWS",
+            windowStartMs = at(6),
+            windowEndMs = at(14),
+            nowMs = nowMs,
+            zone = zone,
+        )
+        assertTrue("HourlyFogBand stays off for light mist / low stratus (> 1 SM)", hourlySpans.isEmpty())
+    }
 }
