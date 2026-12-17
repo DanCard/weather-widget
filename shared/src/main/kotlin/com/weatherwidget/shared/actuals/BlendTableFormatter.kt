@@ -58,13 +58,18 @@ data class DominantTempAgeRows(
 object BlendTableFormatter {
 
     // Kept short on purpose: at the tab's ~2x font these headers, not the cells, set the column
-    // widths, and the spelled-out versions pushed the last column off a phone-width screen.
+    // widths, and the spelled-out versions pushed the last column off a phone-width screen or forced
+    // 5-char station IDs (AW020, LOAC1) to ellipsize. The type column holds single letters (O/P/F),
+    // keyed in LEGEND right below the table, so "t" lets the column hug its 1-letter cells.
     val COLUMN_HEADERS = listOf(
-        "station", "type", "km", "last read", "age", "raw", "fed to blend", "weight",
+        "station", "t", "km", "last read", "age", "raw", "fed to blend", "weight",
     )
 
     /** Indices of [COLUMN_HEADERS] that hold numbers and therefore right-align. */
     val NUMERIC_COLUMNS = setOf(2, 4, 5, 7)
+
+    /** Indices of [COLUMN_HEADERS] that hold single-letter codes and therefore center-align. */
+    val CENTERED_COLUMNS = setOf(1)
 
     private val TIME = DateTimeFormatter.ofPattern("HH:mm")
 

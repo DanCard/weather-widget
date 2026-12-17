@@ -739,7 +739,11 @@ class CurrentObservationsActivity : AppCompatActivity() {
             cell.textSize = textSizeSp
             cell.maxLines = 1
             if (bold) cell.setTypeface(cell.typeface, android.graphics.Typeface.BOLD)
-            cell.gravity = if (index in BLEND_NUMERIC_COLUMNS) Gravity.END else Gravity.START
+            cell.gravity = when (index) {
+                in BLEND_NUMERIC_COLUMNS -> Gravity.END
+                in BlendTableFormatter.CENTERED_COLUMNS -> Gravity.CENTER_HORIZONTAL
+                else -> Gravity.START
+            }
             // Generous vertical padding: the rows are the thing being compared line-for-line against
             // the Observations tab, and tightly packed large text is hard to track across seven columns.
             cell.setPadding(0, BLEND_ROW_PAD_PX, BLEND_CELL_GAP_PX, BLEND_ROW_PAD_PX)

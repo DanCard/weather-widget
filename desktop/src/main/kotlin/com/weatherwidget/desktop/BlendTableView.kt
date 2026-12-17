@@ -229,8 +229,11 @@ private fun BlendTableCard(table: BlendTable) {
     }
 }
 
-private fun columnAlign(column: Int): TextAlign =
-    if (column in BlendTableFormatter.NUMERIC_COLUMNS) TextAlign.End else TextAlign.Start
+private fun columnAlign(column: Int): TextAlign = when (column) {
+    in BlendTableFormatter.NUMERIC_COLUMNS -> TextAlign.End
+    in BlendTableFormatter.CENTERED_COLUMNS -> TextAlign.Center
+    else -> TextAlign.Start
+}
 
 @Composable
 private fun BlendRow(row: BlendTableRow, widths: List<Dp>, styles: BlendStyles) {

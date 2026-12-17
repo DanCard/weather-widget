@@ -80,11 +80,37 @@ class BlendTableViewTest {
                 assertFalse("'$text' is clipped", layout.hasVisualOverflow)
             }
         }
-        val typeHeader = compose.onNodeWithText("type").layout()
+        val typeHeader = compose.onNodeWithText("t").layout()
         println("type header lines=${typeHeader.lineCount}")
         assertEquals("the type header wraps", 1, typeHeader.lineCount)
-        val semantics = compose.onNodeWithText("type").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
+        val semantics = compose.onNodeWithText("t").fetchSemanticsNode().config.getOrNull(SemanticsProperties.Text)
         println("type header semantics=$semantics")
+    }
+
+    @Test
+    fun `at a 644dp window with three-digit ages all station IDs including LOAC1 and AW020 fit without truncation`() {
+        // 2026-12-16 screenshot: 644px window with 140m/148m ages truncated AW020, KNUQ, and LOAC1
+        // when the 1-letter type column carried a 4-letter "type" header.
+        val staleTable = BlendTable(
+            timeLabel = "16:15", blendedLabel = "58.07°", stationCount = 5,
+            rows = listOf(
+                row("AW020", "P", "2.21", "5m", "58.75 E", "65.5%"),
+                row("KNUQ", "O", "3.80", "140m", "55.45 E", "3.5%"),
+                row("KPAO", "O", "6.08", "148m", "55.45 E", "0.8%"),
+                row("LOAC1", "F", "8.31", "5m", "55.75 E", "4.6%"),
+                row("KSJC", "O", "15.89", "0m", "57.20 R", "25.5%"),
+            ),
+        )
+        compose.setContent {
+            MaterialTheme(typography = WeatherTypography) {
+                Box(Modifier.width(644.dp)) { BlendTableView(listOf(staleTable)) }
+            }
+        }
+        for (station in staleTable.rows.map { it.station }) {
+            val layout = compose.onNodeWithText(station, useUnmergedTree = true).layout()
+            println("644dp station '$station' width=${layout.size.width} lineRight=${layout.getLineRight(0)} overflow=${layout.hasVisualOverflow}")
+            assertFalse("'$station' must not be truncated at 644dp", layout.hasVisualOverflow)
+        }
     }
 
     @Test
