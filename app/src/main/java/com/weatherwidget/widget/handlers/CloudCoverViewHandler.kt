@@ -58,6 +58,23 @@ object CloudCoverViewHandler {
     }
 
     /**
+     * Resolves the borrowed-actuals cloud cover annotation for both the home-screen widget and
+     * `FullscreenWidgetActivity`, keyed on whether the observed curve is actually drawn.
+     */
+    internal fun resolveActualsSourceLabel(
+        context: Context,
+        displaySource: WeatherSource,
+        drawsActuals: Boolean,
+    ): DominantStationLabel.LabelText? {
+        if (!com.weatherwidget.shared.observations.ActualsProviderResolver.showsBorrowedLabel(displaySource, drawsActuals = drawsActuals)) {
+            return null
+        }
+        val actualsProviderId = com.weatherwidget.shared.observations.ActualsProviderResolver.providerIdFor(displaySource)
+        val provider = WeatherSource.fromId(actualsProviderId)
+        return localizedActualsSourceLabel(context, provider.displayName)
+    }
+
+    /**
      * Look up the most likely upstream reason for missing cloud cover data by checking
      * recent app_logs entries written by NwsForecastMapper. Returns a short human phrase
      * suitable for display in the graph diagnostic, or null if no recent matching event.
@@ -636,15 +653,13 @@ object CloudCoverViewHandler {
             endMs = windowEnd,
             nowMs = now.atZone(ZoneId.systemDefault()).toInstant().toEpochMilli(),
         )
-        val actualsProviderId = com.weatherwidget.shared.observations.ActualsProviderResolver.providerIdFor(effectiveDisplaySource)
         // Named only when the curve is drawn — the hourly vertices' snapped actuals could say
         // otherwise at a window edge (desktop already keyed on the drawn points).
-        val dominantStationLabel = if (com.weatherwidget.shared.observations.ActualsProviderResolver.showsBorrowedLabel(effectiveDisplaySource, drawsActuals = actualSeries.isNotEmpty())) {
-            val provider = WeatherSource.fromId(actualsProviderId)
-            localizedActualsSourceLabel(context, provider.displayName)
-        } else {
-            null
-        }
+        val dominantStationLabel = resolveActualsSourceLabel(
+            context = context,
+            displaySource = effectiveDisplaySource,
+            drawsActuals = actualSeries.isNotEmpty(),
+        )
 
         // A view of future hours the source has no data for: one notice on the graph
         // (HourlyEmptyNoticeRenderer) in place of the "Cloud data missing" diagnostic.

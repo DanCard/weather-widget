@@ -97,6 +97,7 @@ import com.weatherwidget.util.NavigationUtils
 import com.weatherwidget.util.StationHistoryUrl
 import com.weatherwidget.util.WeatherIconMapper
 import com.weatherwidget.widget.ActiveLocationResolver
+import com.weatherwidget.widget.ActualsSourceDebug
 import com.weatherwidget.widget.AndroidActiveFogLift
 import com.weatherwidget.widget.AndroidFetchScheduleReader
 import com.weatherwidget.widget.AndroidRainNow
@@ -126,6 +127,7 @@ import com.weatherwidget.widget.handlers.DailyViewLogic
 import com.weatherwidget.widget.handlers.DayClickHelper
 import com.weatherwidget.widget.handlers.GraphDayRequest
 import com.weatherwidget.widget.handlers.PrecipViewHandler
+import com.weatherwidget.widget.handlers.TemperatureStateResolver
 import com.weatherwidget.widget.handlers.WidgetIntentActionHandler
 import com.weatherwidget.widget.handlers.buildHourDataResult
 import com.weatherwidget.widget.handlers.computeSmoothedForecasts
@@ -296,6 +298,10 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private var fetchDotAgeTarget: TemperatureOverlayLogic.AgeLabelGeometry? = null
     private var forecastDeltaTarget: TemperatureOverlayLogic.DeltaLabelGeometry? = null
     private var dominantStationTarget: TemperatureOverlayLogic.DominantStationLabelGeometry? = null
+    @androidx.annotation.VisibleForTesting
+    internal var lastTempActualsSourceDebug: ActualsSourceDebug? = null
+    @androidx.annotation.VisibleForTesting
+    internal var lastCloudActualsSourcePlacement: DominantStationLabel.Placement? = null
     private var forecastDeltaColorArgb: Int? = null
     private var tempCurrent: CurrentTempRun.Result? = null
     private var tempBreakdowns: List<BlendBreakdown> = emptyList()
@@ -1491,6 +1497,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             val fetchDot: FetchDotDebug?,
             val forecastDelta: ForecastDeltaDebug?,
             val dominantStation: DominantStationDebug?,
+            val actualsSource: ActualsSourceDebug?,
             val breakdowns: List<BlendBreakdown>,
             val dominant: DominantBlend?,
         )
@@ -1516,6 +1523,11 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     zoneId = zone,
                 )
             }
+            val actualsSourceLabel = TemperatureStateResolver.resolveActualsSourceLabel(
+                context = this@FullscreenWidgetActivity,
+                displaySource = data.source,
+                drawsActuals = built.hours.any { it.isActual },
+            )
             val tempFogSpans = if (built.hours.size >= 2) {
                 HourlyFogBandRenderer.loadSpans(
                     context = this@FullscreenWidgetActivity,
@@ -1534,6 +1546,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             var dotDebug: FetchDotDebug? = null
             var deltaDebug: ForecastDeltaDebug? = null
             var domDebug: DominantStationDebug? = null
+            var actualsSourceDebug: ActualsSourceDebug? = null
             val bmp = TemperatureGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
                 hours = built.hours,
@@ -1547,6 +1560,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 numColumns = dailyColumnsCount(),
                 onFetchDotResolved = { dotDebug = it },
                 onDominantStationPlaced = { domDebug = it },
+                onActualsSourcePlaced = { actualsSourceDebug = it },
                 onForecastDeltaPlaced = { deltaDebug = it },
                 showErrorWatermark = watermark != null,
                 errorSourceLabel = watermark?.sourceLabel,
@@ -1556,16 +1570,18 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 errorBannerSinceMs = watermark?.bannerSinceMs,
                 useCelsius = widgetStateManager.useCelsius(),
                 dominantStationLabel = domLabel,
+                actualsSourceLabel = actualsSourceLabel,
                 headerBandBottomPx = 0f,
                 hasHeaderOverlay = false,
                 fogSpans = tempFogSpans,
             )
-            TempRenderOut(bmp, dotDebug, deltaDebug, domDebug, built.breakdowns, built.dominantStation)
+            TempRenderOut(bmp, dotDebug, deltaDebug, domDebug, actualsSourceDebug, built.breakdowns, built.dominantStation)
         }
         if (state != s) return
         tempCurrent = current
         tempBreakdowns = out.breakdowns
         tempDominant = out.dominant
+        lastTempActualsSourceDebug = out.actualsSource
         val dbg = out.fetchDot
         nowDotTarget = if (dbg != null && dbg.withinWindow && dbg.fetchDotX != null && dbg.fetchY != null) {
             TemperatureOverlayLogic.DotGeometry(dbg.fetchDotX, dbg.fetchY, dbg.dotRadius ?: (6f * resources.displayMetrics.density))
@@ -1660,7 +1676,13 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             } else {
                 emptyList()
             }
+            val cloudActualsSourceLabel = CloudCoverViewHandler.resolveActualsSourceLabel(
+                context = this@FullscreenWidgetActivity,
+                displaySource = data.source,
+                drawsActuals = actualSeries.isNotEmpty(),
+            )
             var scrubGeom: CloudCoverGraphRenderer.CloudScrubGeometry? = null
+            var cloudActualsPlacement: DominantStationLabel.Placement? = null
             val bmp = CloudCoverGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
                 hours = hours,
@@ -1677,12 +1699,15 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 errorFailureTimeMs = watermark?.failureTimeMs,
                 errorRetryAtMs = watermark?.retryAtMs,
                 errorBannerSinceMs = watermark?.bannerSinceMs,
+                dominantStationLabel = cloudActualsSourceLabel,
+                onDominantStationPlaced = { cloudActualsPlacement = it },
                 onScrubGeometryResolved = { scrubGeom = it },
                 fogSpans = cloudFogSpans,
             )
-            bmp to scrubGeom
+            Triple(bmp, scrubGeom, cloudActualsPlacement)
         }
         if (state != s) return
+        lastCloudActualsSourcePlacement = out.third
         graphView.setCloudScrubGeometry(out.second)
         errorPillRect = computeErrorPillRect(watermark, w, h)
         graphView.showBitmap(out.first)

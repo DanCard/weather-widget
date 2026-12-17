@@ -84,6 +84,31 @@ internal object TemperatureStateResolver {
     }
 
     /**
+     * Resolves the borrowed-actuals annotation for both the home-screen widget and
+     * `FullscreenWidgetActivity` so both surfaces apply the exact same [ActualsProviderResolver]
+     * gate and diagnostic logging.
+     */
+    internal fun resolveActualsSourceLabel(
+        context: Context,
+        displaySource: WeatherSource,
+        drawsActuals: Boolean,
+    ): DominantStationLabel.LabelText? {
+        val actualsProviderId = ActualsProviderResolver.providerIdFor(displaySource)
+        val label = if (ActualsProviderResolver.showsBorrowedLabel(displaySource, drawsActuals = drawsActuals)) {
+            val provider = WeatherSource.fromId(actualsProviderId)
+            temperatureActualsSourceLabel(context, provider.displayName)
+        } else {
+            null
+        }
+        Log.v(
+            TAG,
+            "ActualsSourceDiag: source=${displaySource.id} provider=$actualsProviderId " +
+                "text=${label?.fullText ?: "null"}",
+        )
+        return label
+    }
+
+    /**
      * Runs the graph render, turning a failed render into `null` for the binder.
      *
      * Cancellation is not a failure and is rethrown. `renderGraph`'s first statement is
@@ -583,17 +608,10 @@ internal object TemperatureStateResolver {
         // (e.g. Silurian borrowing METAR, or Open-Meteo configured to METAR/NWS/Synoptic).
         // Only shown when the visible window actually contains observed data; future-only
         // views (no actuals in graphHours) suppress the annotation.
-        val actualsProviderId = ActualsProviderResolver.providerIdFor(displaySource)
-        val actualsSourceLabel = if (ActualsProviderResolver.showsBorrowedLabel(displaySource, drawsActuals = graphHours.any { it.isActual })) {
-            val provider = WeatherSource.fromId(actualsProviderId)
-            temperatureActualsSourceLabel(context, provider.displayName)
-        } else {
-            null
-        }
-        Log.v(
-            TAG,
-            "ActualsSourceDiag: source=${displaySource.id} provider=$actualsProviderId " +
-                "text=${actualsSourceLabel?.fullText ?: "null"}",
+        val actualsSourceLabel = resolveActualsSourceLabel(
+            context = context,
+            displaySource = displaySource,
+            drawsActuals = graphHours.any { it.isActual },
         )
 
         val fogZone = java.time.ZoneId.systemDefault()

@@ -1152,6 +1152,176 @@ class FullscreenWidgetRoboTest {
         assertEquals("Getting weather for Scottsdale…", banner.text.toString())
     }
 
+    @Test
+    fun `Fullscreen temperature graph renders borrowed actuals source label and omits it for own actuals`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.now().withMinute(30).withSecond(0).withNano(0)
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.OPEN_METEO, WeatherSource.NWS))
+        stateManager.setActualsProvider(WeatherSource.OPEN_METEO, WeatherSource.NWS)
+
+        try {
+            val baseHour = now.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+            for (src in listOf(WeatherSource.OPEN_METEO, WeatherSource.NWS)) {
+                db.hourlyForecastDao().insertAll(
+                    (-12L..12L).map { h ->
+                        com.weatherwidget.data.local.HourlyForecastEntity(
+                            dateTime = baseHour.plusHours(h).atZone(zone).toInstant().toEpochMilli(),
+                            source = src.id,
+                            locationLat = lat,
+                            locationLon = lon,
+                            temperature = 58f + (h % 4).toFloat(),
+                            precipProbability = 10,
+                            cloudCover = 25,
+                            condition = "Clear",
+                            fetchedAt = nowMs - 600_000L,
+                        )
+                    },
+                )
+            }
+            db.observationDao().insertAll(
+                (-6L..0L).map { h ->
+                    val ts = nowMs + h * 3_600_000L - 10 * 60_000L
+                    com.weatherwidget.data.local.ObservationEntity(
+                        stationId = "KNUQ",
+                        stationName = "Moffett Field",
+                        temperature = 60f,
+                        timestamp = ts,
+                        fetchedAt = nowMs - 3 * 60_000L,
+                        distanceKm = 3.5f,
+                        locationLat = lat,
+                        locationLon = lon,
+                        stationType = StationType.OFFICIAL,
+                        api = WeatherSource.NWS.id,
+                        condition = "Clear",
+                        cloudCover = 20,
+                    )
+                },
+            )
+
+            // 1. Open-Meteo configured to borrow NWS actuals -> must draw "Actual temperature data from NWS"
+            val borrowedController = buildFullscreenActivity(
+                FullscreenWidgetActivity.intent(
+                    context = app,
+                    appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                    viewMode = ViewMode.TEMPERATURE,
+                    source = WeatherSource.OPEN_METEO,
+                ),
+            )
+            val borrowedActivity = borrowedController.get()
+            borrowedActivity.appLogDao = db.appLogDao()
+            borrowedController.create().start().resume().visible()
+            val borrowedRoot = borrowedActivity.findViewById<View>(android.R.id.content)
+            borrowedRoot.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+            )
+            borrowedRoot.layout(0, 0, 1080, 1400)
+            awaitCondition(5_000L) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                borrowedActivity.lastTempActualsSourceDebug != null
+            }
+            val borrowedDebug = requireNotNull(borrowedActivity.lastTempActualsSourceDebug)
+            assertEquals("Actual temperature data from NWS", borrowedDebug.text)
+            assertEquals("drawn", borrowedDebug.reason)
+            assertNotNull("Expected non-null bounding box for drawn borrowed-actuals label", borrowedDebug.box)
+
+            // 2. Switching to NWS (using its own actuals) -> must suppress the borrowed-actuals label
+            borrowedActivity.lastTempActualsSourceDebug = null
+            borrowedActivity.findViewById<View>(R.id.fullscreen_source_pill).performClick()
+            awaitCondition(5_000L) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                borrowedActivity.displaySource == WeatherSource.NWS && borrowedActivity.lastTempActualsSourceDebug != null
+            }
+            val ownDebug = requireNotNull(borrowedActivity.lastTempActualsSourceDebug)
+            assertNull(ownDebug.text)
+            assertEquals("no_text", ownDebug.reason)
+        } finally {
+            stateManager.setActualsProvider(WeatherSource.OPEN_METEO, null)
+        }
+    }
+
+    @Test
+    fun `Fullscreen cloud cover graph renders borrowed actuals source label when borrowing actuals`() = runBlocking {
+        val lat = 37.417
+        val lon = -122.089
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.now().withMinute(30).withSecond(0).withNano(0)
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val stateManager = WidgetStateManager(app)
+        com.weatherwidget.widget.ActiveLocationResolver.persist(app, lat, lon)
+        stateManager.setVisibleSourcesOrder(listOf(WeatherSource.OPEN_METEO, WeatherSource.NWS))
+        stateManager.setActualsProvider(WeatherSource.OPEN_METEO, WeatherSource.NWS)
+
+        try {
+            val baseHour = now.truncatedTo(java.time.temporal.ChronoUnit.HOURS)
+            db.hourlyForecastDao().insertAll(
+                (-12L..12L).map { h ->
+                    com.weatherwidget.data.local.HourlyForecastEntity(
+                        dateTime = baseHour.plusHours(h).atZone(zone).toInstant().toEpochMilli(),
+                        source = WeatherSource.OPEN_METEO.id,
+                        locationLat = lat,
+                        locationLon = lon,
+                        temperature = 58f,
+                        precipProbability = 10,
+                        cloudCover = 20,
+                        condition = "Clear",
+                        fetchedAt = nowMs - 600_000L,
+                    )
+                },
+            )
+            db.observationDao().insertAll(
+                (-6L..0L).map { h ->
+                    val ts = nowMs + h * 3_600_000L - 10 * 60_000L
+                    com.weatherwidget.data.local.ObservationEntity(
+                        stationId = "KNUQ",
+                        stationName = "Moffett Field",
+                        temperature = 60f,
+                        timestamp = ts,
+                        fetchedAt = nowMs - 3 * 60_000L,
+                        distanceKm = 3.5f,
+                        locationLat = lat,
+                        locationLon = lon,
+                        stationType = StationType.OFFICIAL,
+                        api = WeatherSource.NWS.id,
+                        condition = "Clear",
+                        cloudCover = 25,
+                    )
+                },
+            )
+
+            val controller = buildFullscreenActivity(
+                FullscreenWidgetActivity.intent(
+                    context = app,
+                    appWidgetId = AppWidgetManager.INVALID_APPWIDGET_ID,
+                    viewMode = ViewMode.CLOUD_COVER,
+                    source = WeatherSource.OPEN_METEO,
+                ),
+            )
+            val activity = controller.get()
+            activity.appLogDao = db.appLogDao()
+            controller.create().start().resume().visible()
+            val root = activity.findViewById<View>(android.R.id.content)
+            root.measure(
+                View.MeasureSpec.makeMeasureSpec(1080, View.MeasureSpec.EXACTLY),
+                View.MeasureSpec.makeMeasureSpec(1400, View.MeasureSpec.EXACTLY),
+            )
+            root.layout(0, 0, 1080, 1400)
+            awaitCondition(5_000L) {
+                shadowOf(android.os.Looper.getMainLooper()).idle()
+                activity.lastCloudActualsSourcePlacement != null
+            }
+            val placement = requireNotNull(activity.lastCloudActualsSourcePlacement)
+            assertEquals("Actual cloud cover data from NWS", placement.text)
+        } finally {
+            stateManager.setActualsProvider(WeatherSource.OPEN_METEO, null)
+        }
+    }
+
     private fun awaitCondition(timeoutMs: Long, condition: () -> Boolean) {
         val deadline = System.currentTimeMillis() + timeoutMs
         while (System.currentTimeMillis() < deadline) {
