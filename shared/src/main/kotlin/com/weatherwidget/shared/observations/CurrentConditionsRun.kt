@@ -1,8 +1,10 @@
 package com.weatherwidget.shared.observations
 
 import com.weatherwidget.data.local.desktop.CurrentTempStatusLog
+import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.ApiAccessException
+import com.weatherwidget.shared.fog.TafRefreshRunner
 import com.weatherwidget.shared.util.ActualsFeedPolicy
 import com.weatherwidget.shared.util.StoredDataVersion
 import kotlinx.coroutines.CancellationException
@@ -29,6 +31,10 @@ class CurrentConditionsRun(
      */
     private val radarNow: RadarNowSampler?,
     private val version: StoredDataVersion = StoredDataVersion.process,
+    /** Aviation TAF refresher for NWS fog/stratus lift fallback (plans/261217-aviation-taf-fog-lift.md). */
+    private val tafRefresh: TafRefreshRunner? = null,
+    /** Recent station observations around the site for [tafRefresh]'s active-fog cadence check. */
+    private val recentObservations: (suspend (Double, Double, Long) -> List<ObservationReading>)? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     interface Host {
@@ -115,6 +121,9 @@ class CurrentConditionsRun(
         val lastRun = host.lastRunMs(latitude, longitude)
         val sinceLast = nowMs() - lastRun
         if (!force && sinceLast < FRESHNESS_MS) {
+            if (tafRefresh != null && tafRefresh.isMissingAtSite(latitude, longitude)) {
+                refreshTaf(latitude, longitude, reason)
+            }
             host.log(
                 "CURR_FETCH_FRESH_SKIP",
                 "reason=$reason ageMs=$sinceLast freshnessMs=$FRESHNESS_MS lastFetchMs=$lastRun",
@@ -141,6 +150,7 @@ class CurrentConditionsRun(
         val successCount = fetchFeeds(plan, latitude, longitude, reason)
 
         sampleRadar(latitude, longitude, reason)
+        refreshTaf(latitude, longitude, reason)
         host.setLastRunMs(latitude, longitude, nowMs())
         host.log(
             "CURR_FETCH_COMPLETE",
@@ -206,6 +216,20 @@ class CurrentConditionsRun(
         if (history.noteworthy) {
             host.log(RadarNowSampler.HISTORY_TAG, history.describe(reason), "DEBUG")
             if (history.wet > 0 || history.corroborated > 0) version.bump("radar_history wet=${history.wet} corroborated=${history.corroborated}")
+        }
+    }
+
+    /** Refreshes cached Aviation TAFs when due (45 min while fog/low stratus active, else 3 h). */
+    private suspend fun refreshTaf(latitude: Double, longitude: Double, reason: String) {
+        val runner = tafRefresh ?: return
+        val obs = runCatching { recentObservations?.invoke(latitude, longitude, nowMs()) ?: emptyList() }
+            .getOrElse { emptyList() }
+        val result = runner.refreshIfDue(latitude, longitude, obs)
+        if (result.updated) {
+            val count = result.snapshot?.reports?.size ?: 0
+            val ids = result.snapshot?.reports?.joinToString(",") { it.icaoId }.orEmpty()
+            version.bump("taf_fetch count=$count")
+            host.log(TafRefreshRunner.LOG_TAG, "reason=$reason count=$count ids=$ids", "INFO")
         }
     }
 

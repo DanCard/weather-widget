@@ -324,6 +324,7 @@ object AppModule {
         openWeatherMapApi: OpenWeatherMapApi,
         googleWeatherApi: GoogleWeatherApi,
         httpClient: HttpClient,
+        aviationWeatherApi: AviationWeatherApi,
     ): CurrentTempRepository = CurrentTempRepository(
         context, observationDao, appLogDao,
         nwsApi, openMeteoApi, weatherApi, widgetStateManager, dailyHistoryDao, observationRepository, tomorrowIoApi, openWeatherMapApi,
@@ -335,6 +336,10 @@ object AppModule {
                 com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).radarFrameDao(),
                 observationDao,
             ),
+        ),
+        tafRefreshRunner = com.weatherwidget.shared.fog.TafRefreshRunner(
+            aviationWeatherApi,
+            com.weatherwidget.data.repository.AndroidTafStore(context),
         ),
     )
 

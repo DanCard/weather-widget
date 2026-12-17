@@ -14,6 +14,7 @@ import com.weatherwidget.data.model.isOfflineException
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.local.desktop.DesktopWeatherDatabase
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
+import com.weatherwidget.data.local.desktop.toReading
 import com.weatherwidget.data.local.desktop.DesktopDbPaths
 import com.weatherwidget.data.local.desktop.CurrentTempStatusLog
 import com.weatherwidget.data.local.desktop.WakeEventLog
@@ -139,6 +140,7 @@ internal class DaemonRuntime(
             val service = DesktopWeatherService(
                 request.lat, request.lon, sourceId, cfg.settings.apiKeys, weatherDao,
                 isForeground = true, nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
+                tafStore = DesktopTaf.store,
                 personalStationWeight = cfg.personalStationWeight(),
             )
             return service to DesktopWeatherRepository(
@@ -340,6 +342,7 @@ internal class DaemonRuntime(
                         val retryService = DesktopWeatherService(
                             config.lat, config.lon, retrySource, config.settings.apiKeys, weatherDao,
                             nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
+                            tafStore = DesktopTaf.store,
                             personalStationWeight = config.personalStationWeight(),
                         )
                         try {
@@ -1514,6 +1517,7 @@ internal class DaemonRuntime(
         val svc = DesktopWeatherService(
             config.lat, config.lon, config.displaySource, config.settings.apiKeys, weatherDao,
             nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
+            tafStore = DesktopTaf.store,
             personalStationWeight = config.personalStationWeight(),
         )
         val newRepo = DesktopWeatherRepository(
@@ -1554,6 +1558,27 @@ internal class DaemonRuntime(
             }
             userRadarRefresh = svc.radarNowSampler?.let { sampler ->
                 com.weatherwidget.shared.observations.UserRadarRefresh(sampler, log = { tag, message, level -> DesktopAppLogQueue.log(tag, message, level) })
+            }
+            launch(Dispatchers.IO) {
+                val tafRunner = svc.tafRefreshRunner
+                if (tafRunner != null && tafRunner.isMissingAtSite(config.lat, config.lon)) {
+                    val now = System.currentTimeMillis()
+                    val obs = runCatching {
+                        weatherDao.getObservationsInRange(
+                            now - com.weatherwidget.shared.fog.ActiveFogLift.OBS_LOOKBACK_MS,
+                            now + com.weatherwidget.shared.observations.RainNow.FUTURE_SKEW_MS,
+                            config.lat,
+                            config.lon,
+                        ).filter { it.api in com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS }
+                            .map { it.toReading() }
+                    }.getOrElse { emptyList() }
+                    val res = tafRunner.refreshIfDue(config.lat, config.lon, obs)
+                    if (res.updated) {
+                        val ids = res.snapshot?.reports?.joinToString(",") { it.icaoId }.orEmpty()
+                        DesktopAppLogQueue.log(com.weatherwidget.shared.fog.TafRefreshRunner.LOG_TAG, "reason=startup count=${res.snapshot?.reports?.size ?: 0} ids=$ids", "INFO")
+                        notifyDataUpdated()
+                    }
+                }
             }
             launch(Dispatchers.IO) {
                 while (true) {
@@ -1871,6 +1896,7 @@ internal class DaemonRuntime(
                                 config.settings.apiKeys,
                                 weatherDao,
                                 nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
+                                tafStore = DesktopTaf.store,
                                 personalStationWeight = config.personalStationWeight(),
                             )
                             val otherRepo = DesktopWeatherRepository(
@@ -1969,6 +1995,7 @@ internal class DaemonRuntime(
                                 config.settings.apiKeys,
                                 weatherDao,
                                 nowcastStore = DesktopNowcast.store, radarNowStore = DesktopRadarNow.store,
+                                tafStore = DesktopTaf.store,
                                 personalStationWeight = config.personalStationWeight(),
                             )
                             val otherRepo = DesktopWeatherRepository(

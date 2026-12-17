@@ -95,33 +95,100 @@ object ActiveFogLift {
         displaySourceId: String,
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
+        tafSnapshot: TafSnapshot? = null,
     ): Lift? {
-        val active = activeObservedDense(observations, displaySourceId, nowMs)
-        if (active != null) {
-            val clearedAtMs = forecastLiftTimeMs(hourly, displaySourceId, nowMs, zone) ?: return null
+        val activeRun = activeObservedDenseRun(observations, displaySourceId, nowMs)
+        if (activeRun != null) {
+            val hourlyLift = forecastLiftTimeMs(hourly, displaySourceId, nowMs, zone)
+            if (hourlyLift != null) {
+                return Lift(
+                    timeMs = hourlyLift,
+                    visibilityMi = activeRun.visibilityMi,
+                    stationId = activeRun.stationId,
+                    kind = Kind.LIFT,
+                )
+            }
+            val tafLift = nwsTafLift(
+                tafSnapshot = tafSnapshot,
+                displaySourceId = displaySourceId,
+                lat = activeRun.lat,
+                lon = activeRun.lon,
+                nowMs = nowMs,
+                zone = zone,
+                lookaheadHours = LOOKAHEAD_HOURS,
+                requireDaylight = false,
+            ) ?: return null
             return Lift(
-                timeMs = clearedAtMs,
-                visibilityMi = active.second,
-                stationId = active.first,
+                timeMs = tafLift.timeMs,
+                visibilityMi = activeRun.visibilityMi,
+                stationId = tafLift.icaoId,
                 kind = Kind.LIFT,
             )
         }
         upcomingDenseStart(hourly, displaySourceId, nowMs, zone)?.let { return it }
 
         val activeStratus = activeObservedLowStratusOrFog(observations, displaySourceId, nowMs) ?: return null
-        val clearedAtMs = forecastLowStratusLiftTimeMs(
+        val hourlyStratusLift = forecastLowStratusLiftTimeMs(
             hourly = hourly,
             displaySourceId = displaySourceId,
             nowMs = nowMs,
             zone = zone,
             lat = activeStratus.lat,
             lon = activeStratus.lon,
+        )
+        if (hourlyStratusLift != null) {
+            return Lift(
+                timeMs = hourlyStratusLift,
+                visibilityMi = activeStratus.visibilityMi,
+                stationId = activeStratus.stationId,
+                kind = Kind.LIFT,
+            )
+        }
+        val tafLift = nwsTafLift(
+            tafSnapshot = tafSnapshot,
+            displaySourceId = displaySourceId,
+            lat = activeStratus.lat,
+            lon = activeStratus.lon,
+            nowMs = nowMs,
+            zone = zone,
+            lookaheadHours = STRATUS_LOOKAHEAD_HOURS,
+            requireDaylight = true,
         ) ?: return null
         return Lift(
-            timeMs = clearedAtMs,
+            timeMs = tafLift.timeMs,
             visibilityMi = activeStratus.visibilityMi,
-            stationId = activeStratus.stationId,
+            stationId = tafLift.icaoId,
             kind = Kind.LIFT,
+        )
+    }
+
+    /** True when the nearest fresh station currently reports active dense fog or low stratus/light fog. */
+    fun hasActiveFogOrLowStratus(
+        observations: List<ObservationReading>,
+        nowMs: Long,
+    ): Boolean =
+        activeObservedDenseRun(observations, WeatherSource.NWS.id, nowMs) != null ||
+            activeObservedLowStratusOrFog(observations, WeatherSource.NWS.id, nowMs) != null
+
+    private fun nwsTafLift(
+        tafSnapshot: TafSnapshot?,
+        displaySourceId: String,
+        lat: Double,
+        lon: Double,
+        nowMs: Long,
+        zone: ZoneId,
+        lookaheadHours: Long,
+        requireDaylight: Boolean,
+    ): TafLiftResolver.Result? {
+        if (displaySourceId != WeatherSource.NWS.id || tafSnapshot == null) return null
+        return TafLiftResolver.resolveLift(
+            snapshot = tafSnapshot,
+            lat = lat,
+            lon = lon,
+            nowMs = nowMs,
+            zone = zone,
+            lookaheadHours = lookaheadHours,
+            requireDaylight = requireDaylight,
         )
     }
 
@@ -133,6 +200,8 @@ object ActiveFogLift {
         val visibilityMi: Float?,
         /** Earliest `<= ¼ SM` report timestamp in the current uninterrupted `>= FOG` run. */
         val firstDenseMs: Long,
+        val lat: Double = Double.NaN,
+        val lon: Double = Double.NaN,
     )
 
     internal data class ActiveLowStratus(
@@ -221,6 +290,8 @@ object ActiveFogLift {
             stationId = latest.stationId,
             visibilityMi = latestFog.second ?: minDenseVis,
             firstDenseMs = denseStart,
+            lat = latest.locationLat,
+            lon = latest.locationLon,
         )
     }
 

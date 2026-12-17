@@ -194,19 +194,74 @@ class DailyHeaderFogRoboTest {
         assertEquals(expected, omHeader.state.fogLiftText)
         assertTrue("400dp daily header should fit low-stratus fog lift tag", omHeader.state.fit.showFogLift)
 
-        // NWS says Sunny (15% cloud) at 10 AM -> strict source isolation returns null.
+        // NWS says Sunny (15% cloud) at 10 AM -> without TAF returns null, with cached KSJC TAF shows "Fog lift 12p".
         val nwsRows = listOf(
             row(WeatherSource.NWS, 10, "Sunny", 15),
             row(WeatherSource.NWS, 11, "Sunny", 22),
             row(WeatherSource.NWS, 12, "Sunny", 19),
         )
-        val nwsLift = ActiveFogLift.resolve(
+        val nwsLiftNoTaf = ActiveFogLift.resolve(
             observations = obs,
             hourly = nwsRows.map(HourlyForecastEntity::toHourlyForecast),
             displaySourceId = WeatherSource.NWS.id,
             nowMs = at(10, 5),
             zone = zone,
         )
-        assertNull(nwsLift)
+        assertNull(nwsLiftNoTaf)
+
+        val ksjcTaf = com.weatherwidget.shared.fog.TafSnapshot(
+            latitude = lat,
+            longitude = lon,
+            fetchedAtMs = at(10, 0),
+            reports = listOf(
+                com.weatherwidget.shared.fog.TafReport(
+                    icaoId = "KSJC",
+                    latitude = 37.35938,
+                    longitude = -121.92444,
+                    issuedAtMs = at(9, 50),
+                    validFromMs = at(10, 0),
+                    validToMs = at(10, 0) + 86_400_000L,
+                    periods = listOf(
+                        com.weatherwidget.shared.fog.TafPeriod(at(10, 0), at(12, 0), null, 10f, null, 600),
+                        com.weatherwidget.shared.fog.TafPeriod(at(12, 0), at(22, 0), "FM", 10f, null, null),
+                    ),
+                ),
+            ),
+        )
+        val nwsTafLift = ActiveFogLift.resolve(
+            observations = obs,
+            hourly = nwsRows.map(HourlyForecastEntity::toHourlyForecast),
+            displaySourceId = WeatherSource.NWS.id,
+            nowMs = at(10, 5),
+            zone = zone,
+            tafSnapshot = ksjcTaf,
+        )
+        val nwsHeader = DailyHeaderResolver.resolveState(
+            context = context,
+            displaySource = WeatherSource.NWS,
+            now = day,
+            lat = lat,
+            lon = lon,
+            weatherByDate = emptyMap(),
+            hourlyForecasts = nwsRows,
+            currentTempHourlyForecasts = nwsRows,
+            lastObservedTemp = 50.0f,
+            observedAt = at(9, 55),
+            dimensions = WidgetDimensions(cols = 5, rows = 2, widthDp = 400, heightDp = 180, isIconWidth = false),
+            stateManager = stateManager,
+            appWidgetId = appWidgetId,
+            numColumns = 5,
+            numRows = 2,
+            useGraph = true,
+            sunInfo = SunPositionUtils.getSunInfoOrUnknown(day, lat, lon),
+            deltaFromYesterday = 1.6f,
+            dateOffset = 0,
+            skipYesterday = false,
+            rainNow = null,
+            activeFogLift = nwsTafLift,
+        )
+        val expectedNws = "Fog lift " + ActiveFogLift.formatCompactTime(at(12, 0), zone = ZoneId.systemDefault())
+        assertEquals(expectedNws, nwsHeader.state.fogLiftText)
+        assertTrue("400dp daily header should fit NWS TAF fog lift tag", nwsHeader.state.fit.showFogLift)
     }
 }

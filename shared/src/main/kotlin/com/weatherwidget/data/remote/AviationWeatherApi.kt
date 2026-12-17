@@ -1,10 +1,13 @@
 package com.weatherwidget.data.remote
 
+import com.weatherwidget.shared.fog.TafPeriod
+import com.weatherwidget.shared.fog.TafReport
 import com.weatherwidget.shared.util.Log
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
 import kotlinx.serialization.json.*
+import java.time.Instant
 import javax.inject.Inject
 
 /**
@@ -56,6 +59,25 @@ class AviationWeatherApi @Inject constructor(
             FetchOutcome.failed(e)
         }
     }
+
+    /**
+     * Fetches active Terminal Aerodrome Forecasts (TAFs) inside [bbox] (`lat0,lon0,lat1,lon1`),
+     * pre-parsed by `aviationweather.gov/api/data/taf` into structured `fcsts` periods
+     * (`plans/261217-aviation-taf-fog-lift.md`).
+     */
+    suspend fun fetchTafs(bbox: String): FetchOutcome<List<TafReport>> =
+        try {
+            val body: String = httpClient.get("$BASE_URL/taf") {
+                parameter("bbox", bbox)
+                parameter("format", "json")
+            }.body()
+            parseTafs(json, body)
+        } catch (e: kotlinx.coroutines.CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "taf failed for bbox=$bbox", e)
+            FetchOutcome.failed(e)
+        }
 
     /**
      * One decoded METAR. Field types mirror what the API actually emits, not what it documents —
@@ -184,6 +206,109 @@ class AviationWeatherApi @Inject constructor(
                     baseMeters = baseFeet?.let { it * METERS_PER_FOOT },
                 )
             }
+        }
+
+        private val CEILING_COVERS = setOf("BKN", "OVC", "VV")
+
+        /**
+         * Pure TAF-array parse (`aviationweather.gov/api/data/taf?bbox=...&format=json`).
+         * An empty body (HTTP 204 when no airports in the box issue TAFs) or empty array returns
+         * [FetchOutcome.NoData].
+         */
+        internal fun parseTafs(json: Json, body: String): FetchOutcome<List<TafReport>> {
+            val trimmed = body.trim()
+            if (trimmed.isEmpty() || trimmed == "[]") return FetchOutcome.NoData
+            return try {
+                val rows = json.parseToJsonElement(trimmed).jsonArray
+                val parsed = rows.mapNotNull { element ->
+                    val o = element as? JsonObject ?: return@mapNotNull null
+                    val id = o["icaoId"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+                        ?: return@mapNotNull null
+                    val lat = o["lat"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                    val lon = o["lon"]?.jsonPrimitive?.doubleOrNull ?: return@mapNotNull null
+                    val validFromSec = o["validTimeFrom"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+                    val validToSec = o["validTimeTo"]?.jsonPrimitive?.longOrNull ?: return@mapNotNull null
+                    val issuedAtMs = parseTimeMs(o["issueTime"]) ?: (validFromSec * 1000L)
+                    val periods = (o["fcsts"] as? JsonArray)?.mapNotNull { parseTafPeriod(it) }.orEmpty()
+                    if (periods.isEmpty()) return@mapNotNull null
+                    TafReport(
+                        icaoId = id.uppercase(),
+                        latitude = lat,
+                        longitude = lon,
+                        issuedAtMs = issuedAtMs,
+                        validFromMs = validFromSec * 1000L,
+                        validToMs = validToSec * 1000L,
+                        periods = periods,
+                        rawTaf = o["rawTAF"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() },
+                    )
+                }
+                if (parsed.isEmpty()) FetchOutcome.NoData else FetchOutcome.Success(parsed)
+            } catch (e: Exception) {
+                FetchOutcome.failed(e)
+            }
+        }
+
+        private fun parseTafPeriod(element: JsonElement): TafPeriod? {
+            val o = element as? JsonObject ?: return null
+            val fromSec = o["timeFrom"]?.jsonPrimitive?.longOrNull ?: return null
+            val toSec = o["timeTo"]?.jsonPrimitive?.longOrNull ?: return null
+            val change = o["fcstChange"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }?.uppercase()
+            val visMi = parseTafVisibilityMi(o["visib"])
+            val wx = o["wxString"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
+            val vertVisFt = o["vertVis"]?.jsonPrimitive?.doubleOrNull?.toInt()
+            val cloudCeilingFt = (o["clouds"] as? JsonArray)
+                ?.mapNotNull { entry ->
+                    val c = entry as? JsonObject ?: return@mapNotNull null
+                    val cover = c["cover"]?.jsonPrimitive?.contentOrNull?.uppercase() ?: return@mapNotNull null
+                    if (cover !in CEILING_COVERS) return@mapNotNull null
+                    c["base"]?.jsonPrimitive?.doubleOrNull?.toInt()
+                }
+                ?.minOrNull()
+            val ceilingFt = listOfNotNull(vertVisFt, cloudCeilingFt).minOrNull()
+            return TafPeriod(
+                timeFromMs = fromSec * 1000L,
+                timeToMs = toSec * 1000L,
+                changeType = change,
+                visibilityMi = visMi,
+                wxString = wx,
+                ceilingFeet = ceilingFt,
+            )
+        }
+
+        internal fun parseTafVisibilityMi(element: JsonElement?): Float? {
+            val prim = element as? JsonPrimitive ?: return null
+            if (prim is JsonNull) return null
+            prim.doubleOrNull?.let { return it.toFloat() }
+            val raw = prim.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            if (raw.endsWith("+")) {
+                val base = raw.dropLast(1).toFloatOrNull()
+                return if (base != null) maxOf(base + 1f, 10f) else 10f
+            }
+            val cleaned = raw.removePrefix("P").removePrefix("M").removeSuffix("SM").trim()
+            cleaned.toFloatOrNull()?.let { return it }
+            val parts = cleaned.split(Regex("\\s+"))
+            if (parts.size == 2) {
+                val whole = parts[0].toFloatOrNull() ?: return null
+                val frac = parseFraction(parts[1]) ?: return null
+                return whole + frac
+            }
+            return parseFraction(cleaned)
+        }
+
+        private fun parseFraction(text: String): Float? {
+            val slash = text.indexOf('/')
+            if (slash <= 0 || slash >= text.lastIndex) return null
+            val num = text.substring(0, slash).toFloatOrNull() ?: return null
+            val den = text.substring(slash + 1).toFloatOrNull()?.takeIf { it > 0f } ?: return null
+            return num / den
+        }
+
+        private fun parseTimeMs(element: JsonElement?): Long? {
+            val prim = element as? JsonPrimitive ?: return null
+            if (prim is JsonNull) return null
+            prim.longOrNull?.let { return if (it > 10_000_000_000L) it else it * 1000L }
+            val raw = prim.contentOrNull?.trim()?.takeIf { it.isNotEmpty() } ?: return null
+            return runCatching { Instant.parse(raw).toEpochMilli() }.getOrNull()
         }
     }
 }

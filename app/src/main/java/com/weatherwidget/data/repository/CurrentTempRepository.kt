@@ -7,6 +7,7 @@ import android.util.Log
 import com.weatherwidget.data.local.AppLogDao
 import com.weatherwidget.data.local.DailyHistoryDao
 import com.weatherwidget.data.local.ObservationDao
+import com.weatherwidget.data.local.toReading
 import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.data.local.toEntity
 import com.weatherwidget.data.local.log
@@ -55,6 +56,8 @@ class CurrentTempRepository
         private val openWeatherMapApi: OpenWeatherMapApi? = null,
         /** The header's rain-now radar input, sampled once per run (plans/261115-header-rain-now-dots.md). */
         private val radarNowSampler: com.weatherwidget.shared.observations.RadarNowSampler? = null,
+        /** Aviation TAF refresher for NWS fog/stratus lift fallback (plans/261217-aviation-taf-fog-lift.md). */
+        private val tafRefreshRunner: com.weatherwidget.shared.fog.TafRefreshRunner? = null,
     ) {
         /** Radar every 5 min while an echo is about, from the screen-on UI tick (shared RadarWatch). */
         private val radarWatch by lazy {
@@ -96,7 +99,28 @@ class CurrentTempRepository
             val location = com.weatherwidget.widget.ActiveLocationResolver.resolve(
                 context, widgetStateManager, com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).forecastDao(),
             ) ?: return null
-            return runner.run(location.first, location.second, reason, onChanged)
+            val outcome = runner.run(location.first, location.second, reason, onChanged)
+            val taf = tafRefreshRunner
+            if (taf != null) {
+                val nowMs = System.currentTimeMillis()
+                val obs = runCatching {
+                    observationDao.getObservationsInRange(
+                        nowMs - com.weatherwidget.shared.fog.ActiveFogLift.OBS_LOOKBACK_MS,
+                        nowMs + com.weatherwidget.shared.observations.RainNow.FUTURE_SKEW_MS,
+                        location.first,
+                        location.second,
+                        apis = com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS,
+                    ).map { it.toReading() }
+                }.getOrElse { emptyList() }
+                val res = taf.refreshIfDue(location.first, location.second, obs)
+                if (res.updated) {
+                    val ids = res.snapshot?.reports?.joinToString(",") { it.icaoId }.orEmpty()
+                    appLogDao.log(com.weatherwidget.shared.fog.TafRefreshRunner.LOG_TAG, "reason=$reason count=${res.snapshot?.reports?.size ?: 0} ids=$ids", "INFO")
+                    com.weatherwidget.widget.WidgetRenderer.invalidateDailyPaintCache()
+                    onChanged()
+                }
+            }
+            return outcome
         }
 
         /** The model feeds' current conditions, shared with desktop (plans/261013-shared-current-conditions-fetch.md). */
@@ -124,6 +148,16 @@ class CurrentTempRepository
                 errorCode = ::extractCurrentErrorCode,
             ),
             radarNow = radarNowSampler,
+            tafRefresh = tafRefreshRunner,
+            recentObservations = { lat, lon, nowMs ->
+                observationDao.getObservationsInRange(
+                    nowMs - com.weatherwidget.shared.fog.ActiveFogLift.OBS_LOOKBACK_MS,
+                    nowMs + com.weatherwidget.shared.observations.RainNow.FUTURE_SKEW_MS,
+                    lat,
+                    lon,
+                    apis = com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS,
+                ).map { it.toReading() }
+            },
         )
 
         suspend fun refreshCurrentTemperature(

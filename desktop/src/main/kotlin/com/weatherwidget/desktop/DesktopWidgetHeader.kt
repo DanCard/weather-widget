@@ -108,6 +108,7 @@ internal fun WidgetHeader(
             hourly = forecast.raw.hourly,
             displaySourceId = forecast.sourceId,
             nowMs = nowEpoch,
+            tafSnapshot = DesktopTaf.store.read(),
         )
     }
     val content = remember(forecast.raw, forecast.sourceId, displaySource, displayTemp, deltaVal, nowLocal, targetHour, config.viewMode, config.lat, config.lon, config.settings.useCelsius, config.settings.headerRainLookaheadHours, headerWidthDp, rainNow, activeFogLift) {

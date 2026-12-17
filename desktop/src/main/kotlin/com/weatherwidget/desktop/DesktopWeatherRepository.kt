@@ -107,6 +107,9 @@ class DesktopWeatherRepository(
      */
     private val radarNowSampler: com.weatherwidget.shared.observations.RadarNowSampler? =
         (weatherService as? DesktopWeatherService)?.radarNowSampler,
+    /** Aviation TAF refresher for NWS fog/stratus lift fallback (plans/261217-aviation-taf-fog-lift.md). */
+    private val tafRefreshRunner: com.weatherwidget.shared.fog.TafRefreshRunner? =
+        (weatherService as? DesktopWeatherService)?.tafRefreshRunner,
     /** Which boot last reconciled NWS rows with METARs, beside the database (plans/261117-metar-reconcile-once-per-device-boot.md). */
     private val metarReconcileBootStore: com.weatherwidget.shared.observations.MetarReconcileBootStore =
         DesktopMetarReconcileBootStore({ DesktopMetarReconcileBootStore.markerFor(weatherDao.databasePath) }),
@@ -1055,6 +1058,16 @@ class DesktopWeatherRepository(
                 ),
                 radarNow = radarNowSampler,
                 nowMs = currentTimeMillis,
+                tafRefresh = tafRefreshRunner,
+                recentObservations = { lat, lon, now ->
+                    weatherDao.getObservationsInRange(
+                        now - com.weatherwidget.shared.fog.ActiveFogLift.OBS_LOOKBACK_MS,
+                        now + com.weatherwidget.shared.observations.RainNow.FUTURE_SKEW_MS,
+                        lat,
+                        lon,
+                    ).filter { it.api in com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS }
+                        .map { it.toReading() }
+                },
             )
             run.run(
                 latitude, longitude,

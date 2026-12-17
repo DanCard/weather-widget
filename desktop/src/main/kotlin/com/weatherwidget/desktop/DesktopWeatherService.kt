@@ -70,6 +70,8 @@ class DesktopWeatherService(
     private val nowcastStore: com.weatherwidget.shared.nowcast.NowcastStore? = null,
     /** Where the header's rain-now radar sample goes; production passes [DesktopRadarNow.store], tests none. */
     private val radarNowStore: com.weatherwidget.shared.observations.RadarNowSampler.Store? = null,
+    /** Where Aviation TAF snapshots go for NWS fog/stratus lift fallback; production passes [DesktopTaf.store]. */
+    private val tafStore: com.weatherwidget.shared.fog.TafStore? = null,
 ) : WeatherApiClient {
     private val json = Json {
         ignoreUnknownKeys = true
@@ -86,6 +88,11 @@ class DesktopWeatherService(
                 httpClient, it, weatherDao?.let { dao -> com.weatherwidget.data.local.desktop.DesktopRadarFrameStore(dao) },
             )
         }
+    }
+
+    /** Aviation TAF refresher on this service's client (plans/261217-aviation-taf-fog-lift.md). */
+    val tafRefreshRunner: com.weatherwidget.shared.fog.TafRefreshRunner? by lazy {
+        tafStore?.let { com.weatherwidget.shared.fog.TafRefreshRunner(aviationWeatherApi, it) }
     }
 
     private val httpClient: HttpClient = injectedHttpClient

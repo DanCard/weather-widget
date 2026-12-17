@@ -358,4 +358,62 @@ class ActiveFogLiftTest {
         )
         assertNull(ActiveFogLift.resolve(dec16Obs, clearingHourly, "OPEN_METEO", nowMs = at(10, 5), zone = zone))
     }
+
+    @Test
+    fun `NWS falls back to nearby TAF when hourly misses stratus while non-NWS sources stay strictly isolated`() {
+        val obs = listOf(
+            metar(9, 35, "KNUQ 151735Z AUTO 00000KT 8SM OVC005 10/08 A3029 RMK AO2", station = "KNUQ", km = 3.8f),
+            metar(9, 47, "KPAO 151747Z 00000KT 5SM BR BKN008 09/08 A3030", station = "KPAO", km = 6.1f),
+            metar(9, 55, "KNUQ 151755Z AUTO 00000KT 7SM OVC004 10/08 A3029 RMK AO2", station = "KNUQ", km = 3.8f),
+        )
+        val ksjcTaf = TafSnapshot(
+            latitude = 37.417,
+            longitude = -122.089,
+            fetchedAtMs = at(10, 0),
+            reports = listOf(
+                TafReport(
+                    icaoId = "KSJC",
+                    latitude = 37.35938,
+                    longitude = -121.92444,
+                    issuedAtMs = at(9, 50),
+                    validFromMs = at(10, 0),
+                    validToMs = at(10, 0) + 86_400_000L,
+                    periods = listOf(
+                        TafPeriod(at(10, 0), at(12, 0), null, 10f, null, 600),
+                        TafPeriod(at(12, 0), at(22, 0), "FM", 10f, null, null),
+                    ),
+                ),
+            ),
+        )
+        val nwsClear = listOf(
+            hour("NWS", 10, "Sunny", 8f, cloudCover = 15),
+            hour("NWS", 11, "Sunny", 10f, cloudCover = 20),
+        )
+        val nwsLift = ActiveFogLift.resolve(obs, nwsClear, "NWS", nowMs = at(10, 5), zone = zone, tafSnapshot = ksjcTaf)
+        assertNotNull(nwsLift)
+        assertEquals(at(12, 0), nwsLift!!.timeMs)
+        assertEquals("KSJC", nwsLift.stationId)
+
+        // When NWS's own hourly forecast already tracks the clearing (11a), hourly wins over TAF (12p).
+        val nwsOvercast = listOf(
+            hour("NWS", 10, "Overcast", 8f, cloudCover = 85),
+            hour("NWS", 11, "Mostly Sunny", 10f, cloudCover = 20),
+        )
+        assertEquals(at(11, 0), ActiveFogLift.resolve(obs, nwsOvercast, "NWS", nowMs = at(10, 5), zone = zone, tafSnapshot = ksjcTaf)?.timeMs)
+
+        // Non-NWS sources stay strictly isolated from NWS TAFs.
+        val googleClear = listOf(
+            hour("GOOGLE_WEATHER", 10, "Partly Cloudy", 10f, cloudCover = 47),
+            hour("GOOGLE_WEATHER", 11, "Partly Cloudy", 10f, cloudCover = 47),
+        )
+        assertNull(ActiveFogLift.resolve(obs, googleClear, "GOOGLE_WEATHER", nowMs = at(10, 5), zone = zone, tafSnapshot = ksjcTaf))
+
+        val openMeteo = listOf(
+            hour("OPEN_METEO", 10, "Partly Cloudy", 7.6f, cloudCover = 60, cloudCoverLow = 60),
+            hour("OPEN_METEO", 11, "Partly Cloudy", 7.7f, cloudCover = 77, cloudCoverLow = 77),
+            hour("OPEN_METEO", 12, "Partly Cloudy", 9.3f, cloudCover = 60, cloudCoverLow = 60),
+            hour("OPEN_METEO", 13, "Clear", 11.6f, cloudCover = 16, cloudCoverLow = 16),
+        )
+        assertEquals(at(13, 0), ActiveFogLift.resolve(obs, openMeteo, "OPEN_METEO", nowMs = at(10, 5), zone = zone, tafSnapshot = ksjcTaf)?.timeMs)
+    }
 }

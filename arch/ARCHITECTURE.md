@@ -594,7 +594,14 @@ Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-l
      confirmed very-low ceiling (`≤ 500 ft`) + `< 10 SM`, scans the displayed source's daytime hourly
      forecast (`sunrise − 2 h` to `sunset`, within 10 h) for fog clearing first, else
      `cloudCoverLow ?: cloudCover` dropping from `≥ 60%` now to `< 50%` before sunset. Sources that
-     forecast neither fog nor overcast clearing now show nothing.
+     forecast neither fog nor overcast clearing now show nothing — except **NWS**, which falls back to
+     the nearest corroborating NWS Aviation TAF (`TafLiftResolver` over cached `TafSnapshot`, within
+     `35 km`, `≤ 6 h` old; `plans/261217-aviation-taf-fog-lift.md`) when NWS's gridded hourly forecast
+     missed active dense fog (Priority 1) or daytime low stratus (Priority 3), ignoring transient
+     `TEMPO`/`PROB` groups and returning the first prevailing `FM` (`timeFromMs`) or `BECMG`
+     (`timeToMs`) clearing period (no `FG`/`BR`, vis `> 3 SM`, ceiling `> 1,500 ft`). TAF refresh
+     cadence and cache stores (`AndroidTafStore`, `FileTafStore`) live in
+     [forecast-and-observation-cadence.md](forecast-and-observation-cadence.md).
 - **Hourly ground-fog band (`HourlyFogBand`):** Temperature and Cloud Cover graphs draw a clipped
   layered mist band along `graphBottom` for **fog proper and up (`≤ 1 SM` / `FG`)** — light mist
   (`> 1 SM`) stays off — with **per-hour height and opacity** scaling via seamless progressive

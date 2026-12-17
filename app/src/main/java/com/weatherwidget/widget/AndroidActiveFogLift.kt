@@ -5,14 +5,16 @@ import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.data.local.toReading
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.data.repository.AndroidTafStore
 import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.fog.ActiveFogLift
 import com.weatherwidget.shared.observations.RainNow
 import java.time.ZoneId
 
 /**
- * Android's inputs to the shared [ActiveFogLift] rule for the header's active dense-fog lift tag
- * (plans/261215-dense-fog-lift-and-hourly-fog-band.md).
+ * Android's inputs to the shared [ActiveFogLift] rule for the header's active fog/low-stratus lift
+ * and upcoming dense-fog start tags (plans/261215-dense-fog-lift-and-hourly-fog-band.md,
+ * plans/261217-aviation-taf-fog-lift.md).
  */
 object AndroidActiveFogLift {
 
@@ -39,6 +41,7 @@ object AndroidActiveFogLift {
             displaySourceId = displaySource.id,
             nowMs = nowMs,
             zone = zone,
+            tafSnapshot = AndroidTafStore(context).read(),
         )
     }
 }

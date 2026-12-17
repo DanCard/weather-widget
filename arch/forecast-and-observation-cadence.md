@@ -184,6 +184,15 @@ Each `CurrentConditionsRun` that passes its freshness gate also reads the NWS ra
 around the site for the header's rain-now teardrops (`RadarNowSampler.refresh`; one WMS `GetMap` PNG to
 `opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). The image is 21×21 px
 over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by `RadarArea`:
+
+In the same `CurrentConditionsRun` pass (and once on first launch if no snapshot exists for the site),
+`TafRefreshRunner` refreshes nearby Aviation TAFs (`AviationWeatherApi.fetchTafs` over the `~39 km`
+`AviationWeatherBbox.forLocation` box, pre-parsed JSON) into a per-site `TafSnapshot` (`AndroidTafStore`
+in SharedPreferences `aviation_taf`, desktop `FileTafStore` at `~/.cache/weather-widget/taf-cache.json`;
+contract `TafStoreContract`; `plans/261217-aviation-taf-fog-lift.md`). Cadence: **45 min** while active
+fog or low overcast is observed (`ActiveFogLift.hasActiveFogOrLowStratus`), **3 h** when clear/idle, and
+**15 min** backoff on transient failures while keeping the stored snapshot. Used as an NWS-only fallback
+in `ActiveFogLift` (`TafLiftResolver`, see [ARCHITECTURE.md](ARCHITECTURE.md)).
 the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
 image. `radar_frames` stores the same site value, so the header icon and the daily radar labels agree.
 Because both reads query the same ±2 km quantized `RadarArea`, a successful live read is stored directly
