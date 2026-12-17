@@ -148,8 +148,6 @@ data class ActualTemperatureSeriesResult(
 
 object ActualTemperatureSeriesBuilder {
     private const val TAG = "ActualTempSeries"
-    // The stations list badges a station "Stale" at exactly this age, so the two must not drift apart.
-    private const val TIME_DECAY_MAX_AGE_MS = ObservationOrigin.BLEND_MAX_AGE_MS
     private const val NEAR_ZERO_KM = 0.1f
     private const val MAX_INTERPOLATION_GAP_MS = 3 * 60 * 60 * 1000L
     private const val MAX_EXTRAPOLATION_GAP_MS = 3 * 60 * 60 * 1000L
@@ -727,11 +725,11 @@ object ActualTemperatureSeriesBuilder {
         // Rank the backfill strictly below real readings, but keep it as a LAST resort so
         // forecast-only sources (Open-Meteo, Silurian, ...) — and NWS during a total station outage —
         // still render an actual line.
-        val realCandidates = eligible.filter { !candidates[it].isSynthetic && timeDecayFactor(candidates[it].ageMs) > 0f }
+        val realCandidates = eligible.filter { !candidates[it].isSynthetic && ObservationOrigin.timeDecayFactor(candidates[it].ageMs) > 0.0 }
         val ranked = if (realCandidates.isNotEmpty()) realCandidates else eligible
 
         val veryClose = ranked.filter {
-            candidates[it].distanceKm <= NEAR_ZERO_KM && timeDecayFactor(candidates[it].ageMs) > 0f
+            candidates[it].distanceKm <= NEAR_ZERO_KM && ObservationOrigin.timeDecayFactor(candidates[it].ageMs) > 0.0
         }
         if (veryClose.isNotEmpty()) {
             // A station essentially at the user's location wins outright (IDW would divide by ~0). Prefer
@@ -747,10 +745,10 @@ object ActualTemperatureSeriesBuilder {
         var tSum = 0.0
         for (index in ranked) {
             val candidate = candidates[index]
-            val decay = timeDecayFactor(candidate.ageMs)
-            if (decay <= 0f) continue
+            val decay = ObservationOrigin.timeDecayFactor(candidate.ageMs)
+            if (decay <= 0.0) continue
             val typeWeight = if (candidate.isPersonal) personalStationWeight else 1.0
-            val w = typeWeight * decay.toDouble() / (candidate.distanceKm.toDouble() * candidate.distanceKm.toDouble())
+            val w = typeWeight * decay / (candidate.distanceKm.toDouble() * candidate.distanceKm.toDouble())
             weights[index] = w
             tSum += w * candidate.temperature
             wSum += w
@@ -888,12 +886,6 @@ object ActualTemperatureSeriesBuilder {
         val elapsedMs = targetTs - before.dateTime
         val fraction = elapsedMs.toFloat() / totalMs.toFloat()
         return before.temperature + (after.temperature - before.temperature) * fraction
-    }
-
-    private fun timeDecayFactor(ageMs: Long): Float {
-        if (ageMs <= 0L) return 1.0f
-        if (ageMs >= TIME_DECAY_MAX_AGE_MS) return 0.0f
-        return 1.0f - (ageMs.toFloat() / TIME_DECAY_MAX_AGE_MS.toFloat())
     }
 
     /**

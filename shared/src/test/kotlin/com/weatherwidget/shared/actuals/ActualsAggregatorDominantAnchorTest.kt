@@ -114,7 +114,7 @@ class ActualsAggregatorDominantAnchorTest {
 
     @Test
     fun `failover moves anchor to next station once stalled primary decays below it`() {
-        // KNUQ (3.8 km) stopped at 10:35; by 12:35 (2h later) its 3h linear decay reduces its weight
+        // KNUQ (3.8 km) stopped at 10:35; by 12:35 (2h later) its Gaussian decay reduces its weight
         // below fresh KPAO (6.08 km @ 12:30), so KPAO becomes dominant and anchors the dot.
         val rows = listOf(
             obs("KNUQ", 10, 35, 53.6f, distanceKm = 3.80f),

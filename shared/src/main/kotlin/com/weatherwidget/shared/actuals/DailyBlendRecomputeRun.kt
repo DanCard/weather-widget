@@ -60,9 +60,11 @@ object DailyBlendRecomputeRun {
      * `9` (2026-12-15): `M1/4SM` with `VV001`/`VV000` refines observed fog visibility into the 100 m /
      * 30 m pea-soup tiers (plans/261215-tiered-dense-fog-indicators.md). `10` (same day): persist
      * `observedFogClearedAt` for Forecast Comparison fog lift history
-     * (plans/261215-dense-fog-lift-and-hourly-fog-band.md).
+     * (plans/261215-dense-fog-lift-and-hourly-fog-band.md). `11` (2026-12-16): Gaussian
+     * `σ = 45 min` time decay in `ObservationOrigin.timeDecayFactor`
+     * (plans/261216-gaussian-temperature-blend-time-decay.md).
      */
-    const val WRITE_RULES_VERSION = 10
+    const val WRITE_RULES_VERSION = 11
 
     private const val DAY_MS = 86_400_000L
 

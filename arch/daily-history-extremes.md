@@ -22,7 +22,13 @@ Display fallbacks and accuracy-baseline fallback are separate decisions with the
 
 The blend combines retained observation/analysis rows with hourly context through shared actuals
 code, including `ActualTemperatureSeriesBuilder` and `ActualsAggregator`. Station selection,
-quality control, personal-station weighting, coverage, and gap handling all affect the result.
+quality control, inverse-square distance (`1/d²`), personal/RAWS station weighting, coverage, and
+gap handling all affect the result. Both temperature blend estimators
+(`ActualTemperatureSeriesBuilder` and `SpatialInterpolator`) apply the shared Gaussian time-decay
+factor in `ObservationOrigin.timeDecayFactor` (`σ = 45 min`, hard cutoff at `BLEND_MAX_AGE_MS = 3 h`;
+`plans/261216-gaussian-temperature-blend-time-decay.md`): flat near zero so normal METAR reporting
+cadences keep nearby official stations dominant, and steep past an hour so stalled stations yield
+cleanly to fresh observations.
 Hourly forecasts can provide change-over-gap context; this is why the blend is not automatically the
 same thing as an independent thermometer measurement. The stored recompute takes that hourly by one
 shared rule on both platforms (`ActualsAggregator.aggregateStored`): every source at the site over the

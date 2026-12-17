@@ -262,7 +262,8 @@ The current observation (`ActualsAggregator.resolveCurrentObservation` on both A
 anchors to the dominant station's latest reading timestamp rather than a farther, low-weight station
 that happened to report more recently, keeping the header extrapolation, daily overlay, observed line
 end, fetch dot, and staleness age label aligned (failing over automatically when a stalled station's
-decayed IDW weight is overtaken; `plans/261206-anchor-current-observation-to-dominant-station.md`).
+decayed IDW weight is overtaken — see [Location blend](daily-history-extremes.md#location-blend);
+`plans/261206-anchor-current-observation-to-dominant-station.md`).
 Both platforms reserve only the fixed fetch-dot ring and value label before primary temperature/day
 labels, then place the staleness age label through shared `FetchDotLabel.placeAgeLabel` (and
 `valueSideGapPx`): curve-aware **above-on-tie**, choosing between above and below by avoiding

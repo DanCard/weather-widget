@@ -140,13 +140,13 @@ class BlendBreakdownCaptureTest {
         val byStation = breakdownAt0820().contributions.associateBy { it.stationId }
         assertEquals(setOf("AW020", "KNUQ", "KPAO", "KSJC", "LOAC1"), byStation.keys)
 
-        // station to (raw, resolved, kind, weight share)
+        // station to (raw, resolved, kind, weight share) under Gaussian σ=45m decay
         val expected = mapOf(
-            "AW020" to Quad(65.0f, 65.00f, "observed", 0.0984),
-            "KNUQ" to Quad(64.4f, 64.90f, "forecast_extrapolated", 0.6464),
-            "KPAO" to Quad(64.4f, 67.05f, "forecast_extrapolated", 0.2158),
-            "KSJC" to Quad(64.4f, 65.90f, "forecast_extrapolated", 0.0351),
-            "LOAC1" to Quad(55.0f, 59.50f, "forecast_extrapolated", 0.0043),
+            "AW020" to Quad(65.0f, 65.00f, "observed", 0.0985),
+            "KNUQ" to Quad(64.4f, 64.90f, "forecast_extrapolated", 0.6611),
+            "KPAO" to Quad(64.4f, 67.05f, "forecast_extrapolated", 0.2020),
+            "KSJC" to Quad(64.4f, 65.90f, "forecast_extrapolated", 0.0363),
+            "LOAC1" to Quad(55.0f, 59.50f, "forecast_extrapolated", 0.0021),
         )
 
         expected.forEach { (stationId, want) ->
@@ -215,7 +215,7 @@ class BlendBreakdownCaptureTest {
         assertEquals(cutoff, dominant.targetMs)
         assertEquals("KNUQ", dominant.contribution.stationId)
         assertEquals(5L, dominant.contribution.ageMs / 60_000L)
-        assertEquals(0.6464, dominant.contribution.weightShare, 0.001)
+        assertEquals(0.6611, dominant.contribution.weightShare, 0.001)
         assertEquals(64.4f, dominant.contribution.rawTemp, 0.01f)
         assertEquals(64.9f, dominant.contribution.resolvedTemp, 0.01f)
         assertEquals("forecast_extrapolated", dominant.contribution.sourceKind)
@@ -259,7 +259,7 @@ class BlendBreakdownCaptureTest {
         val table = BlendTableFormatter.format(breakdownAt0820(), useCelsius = false, zoneId = zone)
 
         assertEquals("08:20", table.timeLabel)
-        assertEquals("65.39°", table.blendedLabel)
+        assertEquals("65.37°", table.blendedLabel)
         assertEquals(5, table.stationCount)
 
         // Nearest first, matching the Observations tab's ordering.
@@ -286,7 +286,7 @@ class BlendBreakdownCaptureTest {
         assertEquals("5m", knuq.age)
         assertEquals("64.4", knuq.raw)
         assertEquals("64.90 E", knuq.valueFedToBlend)
-        assertEquals("64.6%", knuq.weightShare)
+        assertEquals("66.1%", knuq.weightShare)
         assertTrue(knuq.isExtrapolated)
     }
 
@@ -332,7 +332,7 @@ class BlendBreakdownCaptureTest {
         )
         val lines = text.lines()
 
-        assertTrue(lines[0], lines[0].startsWith("08:20  ->  65.39\u00B0   5 stations"))
+        assertTrue(lines[0], lines[0].startsWith("08:20  ->  65.37\u00B0   5 stations"))
         assertEquals(BlendTableFormatter.COLUMN_HEADERS[0], lines[1].substringBefore("  "))
 
         // Station ids start their line — the Android tab relies on this to place its link spans.

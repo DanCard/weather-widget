@@ -10,11 +10,7 @@ object SpatialInterpolator {
     private const val MAX_STALENESS_MS = ObservationOrigin.BLEND_MAX_AGE_MS
     private const val MAX_SPREAD_MS = 60 * 60 * 1000L          // observations must be within 1 hour of each other
 
-    private fun timeDecayFactor(ageMs: Long): Double {
-        if (ageMs <= 0L) return 1.0
-        if (ageMs >= MAX_STALENESS_MS) return 0.0
-        return 1.0 - (ageMs.toDouble() / MAX_STALENESS_MS.toDouble())
-    }
+    private fun timeDecayFactor(ageMs: Long): Double = ObservationOrigin.timeDecayFactor(ageMs)
 
     /**
      * Blends temperatures from multiple station observations using Inverse Distance Weighting.

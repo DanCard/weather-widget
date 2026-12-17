@@ -97,8 +97,8 @@ class BlendWindowIndependenceTest {
             "fetch dot and hourly graph disagree at the dot's own timestamp",
             graph.getValue(ts2050).toDouble(), dot.getValue(ts2050).toDouble(), 1e-6,
         )
-        // Sanity-check against the value observed on the device (CURR_STALE_DEBUG temp=61.6).
-        assertEquals(61.58, dot.getValue(ts2050).toDouble(), 0.02)
+        // Sanity-check against the Gaussian σ=45m blend value at ts2050 (was 61.58 under linear 3h decay).
+        assertEquals(61.79, dot.getValue(ts2050).toDouble(), 0.02)
     }
 
     /**
