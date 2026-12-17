@@ -318,10 +318,11 @@ reserves `HourlyGraphDefaults.FOOTER_STACKED_TOP_GAP_DP` (2 dp scaled) above the
 Android instead of leaving oversized bottom gaps on tall windows.
 The hourly temperature Y-axis uses shared pixel-based label headroom (`:shared` `TemperatureAxisScale`:
 mapping the visible span — forecast, in-window actuals via `visibleSeriesTemps`, and painted future
-ghost curve, expanded to `MIN_SPAN_DEGREES` = 4 °F only when nearly flat — with `BOTTOM_EXTRA_BREATHING_DP`
-= `-6 dp` trimming blank font-metric whitespace below digit labels so troughs and low labels sit tight
-above the footer while tall canvases and zoomed-in windows stretch vertically instead of losing space to
-fixed degree buffers; `plans/261207-hourly-temp-vertical-stretch.md`).
+ghost curve, expanded to `MIN_SPAN_DEGREES` = 4 °F only when nearly flat — with negative bottom padding
+(`BOTTOM_EXTRA_BREATHING_INLINE_DP` = `-6 dp` for inline footers, `BOTTOM_EXTRA_BREATHING_STACKED_DP` =
+`-12 dp` for stacked footers) trimming blank font-metric whitespace below digit labels so troughs and low
+labels sit tight above the footer while tall canvases and zoomed-in windows stretch vertically instead of
+losing space to fixed degree buffers; `plans/261207-hourly-temp-vertical-stretch.md`).
 On Android home-screen widgets (`hasHeaderOverlay = true`), `TemperatureAxisScale.topHeadroomPx` reserves
 `minLabelTopPx = headerBandBottomPx` above the peak label (still capped at `MAX_HEADROOM_FRACTION` on
 short widgets) so top value labels clear the overlaying header row, while Desktop and Android Fullscreen

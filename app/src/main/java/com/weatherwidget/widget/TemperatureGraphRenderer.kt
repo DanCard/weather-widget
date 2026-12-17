@@ -233,7 +233,11 @@ object TemperatureGraphRenderer {
                 graphTopPx = layout.graphTop,
                 minLabelTopPx = if (hasHeaderOverlay) headerBandBottomPx else 0f,
             ),
-            bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(tempLabelHeightPx, unitScalePx),
+            bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(
+                labelHeightPx = tempLabelHeightPx,
+                unitScalePx = unitScalePx,
+                stackedFooter = layout.stackedFooter,
+            ),
             appliedDelta = appliedDelta,
             includeGhost = includeGhost,
             ghostFrom = fetchTime,

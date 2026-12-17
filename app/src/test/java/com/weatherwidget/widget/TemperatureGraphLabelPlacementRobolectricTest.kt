@@ -1772,13 +1772,15 @@ class TemperatureGraphLabelPlacementRobolectricTest {
         assertTrue("Ghost curve top ($highestY) must stay below graphTop (${layout.graphTop})", highestY > layout.graphTop)
         assertTrue("Curve bottom ($lowestY) must stay above footerTop (${layout.footerTop})", lowestY < layout.footerTop)
         assertTrue("Expected at least one temperature label to be placed", labels.isNotEmpty())
+        val footerTextTop = heightPx - HourlyFooterRenderer.textHeight(paints.hourLabelTextPaint)
         for (lbl in labels) {
             val top = lbl.y + ascent
             // Temperature digits have no descenders, so the visible ink bottom sits at the baseline
-            // (`lbl.y`); negative `TemperatureAxisScale.BOTTOM_EXTRA_BREATHING_DP` intentionally
-            // trims the blank `descent` band below digits rather than reserving space for it.
+            // (`lbl.y`). Stacked footers intentionally apply negative `BOTTOM_EXTRA_BREATHING_STACKED_DP`
+            // so troughs and low labels can sit tight against the stacked icon band while staying well
+            // above the bottom time-label text row.
             assertTrue("Label ${lbl.role} (${lbl.temperature}) top ($top) clipped above canvas", top >= 0f)
-            assertTrue("Label ${lbl.role} (${lbl.temperature}) baseline (${lbl.y}) overlapped footerTop (${layout.footerTop})", lbl.y <= layout.footerTop)
+            assertTrue("Label ${lbl.role} (${lbl.temperature}) baseline (${lbl.y}) reached footer text row ($footerTextTop)", lbl.y < footerTextTop)
         }
     }
 

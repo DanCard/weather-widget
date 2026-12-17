@@ -36,11 +36,15 @@ object TemperatureAxisScale {
     /** Extra vertical breathing room (dp) added beyond label height + above/below curve gap. */
     const val TOP_EXTRA_BREATHING_DP = 4f
     /**
-     * Negative extra padding trims the invisible font ascent/descent whitespace baked into
-     * `labelHeightPx` so the hourly temperature trough and its low label sit tighter above the
-     * footer icons without overlapping them.
+     * Negative extra bottom padding (dp) trimming invisible font ascent/descent whitespace baked
+     * into `labelHeightPx` so the hourly temperature trough and its low label sit tighter above
+     * the footer icons without overlapping them.
+     *
+     * Stacked footers (tall canvases >= `STACKED_FOOTER_MIN_HEIGHT_DP`) have more vertical/horizontal
+     * breathing room around their icons than compact inline rows, so they use a larger negative trim.
      */
-    const val BOTTOM_EXTRA_BREATHING_DP = -6f
+    const val BOTTOM_EXTRA_BREATHING_INLINE_DP = -6f
+    const val BOTTOM_EXTRA_BREATHING_STACKED_DP = -12f
 
     /** Top padding (dp) when the header sits above the graph canvas (Android fullscreen, Desktop). */
     const val HEADER_ABOVE_TOP_PADDING_DP = 2f
@@ -76,9 +80,15 @@ object TemperatureAxisScale {
     }
 
     /** Bottom headroom (px) below the coldest point so the trough label stays cleanly above the footer. */
-    fun bottomHeadroomPx(labelHeightPx: Float, unitScalePx: Float): Float =
-        (labelHeightPx + (GraphLabelPlacementUtils.PREFERRED_BELOW_GAP_DP + BOTTOM_EXTRA_BREATHING_DP) * unitScalePx)
+    fun bottomHeadroomPx(
+        labelHeightPx: Float,
+        unitScalePx: Float,
+        stackedFooter: Boolean = false,
+    ): Float {
+        val extraDp = if (stackedFooter) BOTTOM_EXTRA_BREATHING_STACKED_DP else BOTTOM_EXTRA_BREATHING_INLINE_DP
+        return (labelHeightPx + (GraphLabelPlacementUtils.PREFERRED_BELOW_GAP_DP + extraDp) * unitScalePx)
             .coerceAtLeast(0f)
+    }
 
     /**
      * Computes `(minTemp, maxTemp, tempRange)` so that `spanMax` maps to `graphTop + effectiveTop`

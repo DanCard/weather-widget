@@ -155,13 +155,16 @@ class TemperatureAxisScaleTest {
     }
 
     @Test
-    fun `negative BOTTOM_EXTRA_BREATHING_DP trims font-metric whitespace without going negative`() {
+    fun `stacked footer uses larger negative bottom padding than inline footer without going negative`() {
         val labelHeight = 25.1f
         val unitScale = 0.855f
-        val headroom = TemperatureAxisScale.bottomHeadroomPx(labelHeight, unitScale)
-        assertTrue("Negative extra breathing must reduce headroom below raw font-metric labelHeight", headroom < labelHeight)
-        assertTrue("Headroom stays positive on standard label metrics", headroom > 0f)
-        // Tiny/degenerate label height clamps safely at 0f.
-        assertEquals(0f, TemperatureAxisScale.bottomHeadroomPx(labelHeightPx = 2f, unitScalePx = 1f), 0.001f)
+        val inlineHeadroom = TemperatureAxisScale.bottomHeadroomPx(labelHeight, unitScale, stackedFooter = false)
+        val stackedHeadroom = TemperatureAxisScale.bottomHeadroomPx(labelHeight, unitScale, stackedFooter = true)
+        assertTrue("Inline negative padding trims headroom below raw labelHeight", inlineHeadroom < labelHeight)
+        assertTrue("Stacked negative padding trims headroom further than inline ($stackedHeadroom < $inlineHeadroom)", stackedHeadroom < inlineHeadroom)
+        assertTrue("Stacked headroom stays positive on standard label metrics", stackedHeadroom > 0f)
+        // Tiny/degenerate label height clamps safely at 0f in both modes.
+        assertEquals(0f, TemperatureAxisScale.bottomHeadroomPx(labelHeightPx = 2f, unitScalePx = 1f, stackedFooter = false), 0.001f)
+        assertEquals(0f, TemperatureAxisScale.bottomHeadroomPx(labelHeightPx = 2f, unitScalePx = 1f, stackedFooter = true), 0.001f)
     }
 }

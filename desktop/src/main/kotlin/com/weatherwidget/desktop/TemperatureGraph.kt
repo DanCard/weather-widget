@@ -453,7 +453,11 @@ fun TemperatureGraph(
             temps = forecastTemps + visibleActualTemps + visibleExpectedTemps,
             graphHeightPx = graphHeight,
             topHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.topHeadroomPx(tempLabelHeight, scale, top),
-            bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(tempLabelHeight, scale),
+            bottomHeadroomPx = com.weatherwidget.shared.graph.TemperatureAxisScale.bottomHeadroomPx(
+                labelHeightPx = tempLabelHeight,
+                unitScalePx = scale,
+                stackedFooter = footer.stacked,
+            ),
         )
         val minTemp = axisRange.minTemp
         val maxTemp = axisRange.maxTemp
