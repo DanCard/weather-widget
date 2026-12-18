@@ -1878,4 +1878,92 @@ class TemperatureGraphLabelPlacementRobolectricTest {
             }
         }
     }
+
+    @Test
+    fun `Pixel 7 Pro widget 88 places 60_9 actual high side by side with 61 forecast high below header`() {
+        // Reproduces Pixel 7 Pro widget 88 (373x310dp, Thu 12p..Fri 4a, WIDE past window):
+        // forecast HIGH (61°) and ACTUAL_HIGH (60.9°) share the Thu ~3p peak while Thu sits on the left.
+        // Previously 60.9° stacked vertically above 61° into the header row over "46.2° -0.6".
+        val start = LocalDateTime.of(2026, 12, 17, 12, 0)
+        val hours = (0..64).map { step ->
+            val dt = start.plusMinutes(step * 15L)
+            val hrsFromPeak = (step * 15L - 180L) / 60f
+            val forecastTemp = when {
+                hrsFromPeak < 0f -> (61f - kotlin.math.abs(hrsFromPeak) * 1.1f).coerceAtLeast(43f)
+                else -> (61f - hrsFromPeak * 1.6f).coerceAtLeast(43f)
+            }
+            val actualTemp = when {
+                hrsFromPeak < 0f -> (60.9f - kotlin.math.abs(hrsFromPeak) * 1.5f).coerceAtLeast(40.8f)
+                else -> (60.9f - hrsFromPeak * 1.7f).coerceAtLeast(40.8f)
+            }
+            HourData(
+                dateTime = dt,
+                temperature = forecastTemp,
+                actualTemperature = actualTemp,
+                isActual = true,
+                isObservedActual = true,
+                label = if (dt.minute == 0 && dt.hour % 4 == 0) "${dt.hour}" else "",
+                showLabel = dt.minute == 0 && dt.hour % 4 == 0,
+            )
+        }
+        val bitmapScale = 0.56f
+        val density = context.resources.displayMetrics.density
+        val widthPx = (373f * density * bitmapScale).toInt()
+        val heightPx = (310f * density * bitmapScale).toInt()
+        val headerBandBottomPx =
+            com.weatherwidget.shared.graph.GraphLabelArea.headerBandBottomPx(
+                rowCenterDp = 15f,
+                tallestItemDp = 24f,
+                unitScalePx = density * bitmapScale,
+            )
+        val observedAtMs = hours.last().dateTime
+            .atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+        val labels = mutableListOf<LabelPlacementDebug>()
+        val dayLabels = mutableListOf<DayLabelPlacementDebug>()
+
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = widthPx,
+            heightPx = heightPx,
+            currentTime = start.plusHours(20),
+            bitmapScale = bitmapScale,
+            observedAt = observedAtMs,
+            lastObservedTemp = hours.last().actualTemperature,
+            headerBandBottomPx = headerBandBottomPx,
+            hasHeaderOverlay = true,
+            onLabelPlaced = { labels.add(it) },
+            onDayLabelPlaced = { dayLabels.add(it) },
+            useCelsius = false,
+        )
+
+        val paints = TemperatureGraphStyle.ensurePaints(context, bitmapScale)
+        val tempAscent = TemperatureGraphStyle.fontAscent(paints.actualTempLabelTextPaint)
+        val forecastHigh = labels.firstOrNull { it.role == TemperatureRole.HIGH }
+        val actualHigh = labels.firstOrNull { it.role == TemperatureRole.ACTUAL_HIGH }
+        assertNotNull("Expected forecast HIGH (61°), got $labels", forecastHigh)
+        assertNotNull("Expected ACTUAL_HIGH (60.9°), got $labels", actualHigh)
+
+        val fHalfW = paints.forecastTempLabelTextPaint.measureText("61°") / 2f
+        val aHalfW = paints.actualTempLabelTextPaint.measureText("60.9°") / 2f
+        val fTop = forecastHigh!!.y + tempAscent
+        val aTop = actualHigh!!.y + tempAscent
+        val expectedPeakX = (3f / 16f) * widthPx
+        val gapCenterX = ((forecastHigh.x + fHalfW) + (actualHigh.x - aHalfW)) / 2f
+        println("P7P w88: headerBandBottomPx=$headerBandBottomPx peakX=$expectedPeakX gapCenterX=$gapCenterX f=(x=${forecastHigh.x}, top=$fTop) a=(x=${actualHigh.x}, top=$aTop, reason=${actualHigh.reason}) dayLabels=$dayLabels")
+
+        assertTrue("Forecast HIGH top ($fTop) must clear header ($headerBandBottomPx)", fTop >= headerBandBottomPx - 0.5f)
+        assertTrue("ACTUAL_HIGH top ($aTop) must clear header ($headerBandBottomPx)", aTop >= headerBandBottomPx - 0.5f)
+        assertEquals("60.9° and 61° should align horizontally side by side", forecastHigh.y, actualHigh.y, 1f)
+        assertTrue(
+            "60.9° left (${actualHigh.x - aHalfW}) should sit cleanly right of 61° right (${forecastHigh.x + fHalfW})",
+            actualHigh.x - aHalfW >= forecastHigh.x + fHalfW + 1f,
+        )
+        assertTrue("Forecast HIGH (${forecastHigh.x}) and ACTUAL_HIGH (${actualHigh.x}) should straddle peak ($expectedPeakX)", forecastHigh.x < expectedPeakX && actualHigh.x > expectedPeakX)
+        assertEquals("Gap between 61° and 60.9° should center on the peak", expectedPeakX, gapCenterX, 2f)
+        assertEquals("sideBySideAbove", actualHigh.reason)
+        val leftDay = dayLabels.firstOrNull { it.side == "LEFT" }
+        assertNotNull("Left day label (Thu) should still be placed", leftDay)
+        assertTrue("Left day label top must clear header", leftDay!!.y + TemperatureGraphStyle.fontAscent(paints.dayLabelTextPaint) >= headerBandBottomPx - 0.5f)
+    }
 }

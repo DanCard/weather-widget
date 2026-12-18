@@ -290,8 +290,18 @@ without cycling hourly zoom — showing a hand pointer cursor on desktop hover a
 `ACTION_VIEW` on Android fullscreen (`plans/261214-dominant-station-tap-opens-nws-page.md`).
 
 Hourly-graph labels share one top limit, `GraphLabelArea.TOP` (the canvas edge, not the plot top), so
-no placer carries its own exception. Value and ghost labels do not check for collision with the header
-row. `LabelCandidateCollector` adds a `CENTER` temperature label at the window's temporal midpoint
+no placer carries its own exception. Unstepped lone value and ghost labels do not check for horizontal
+collision with individual header items; displaced/stacked temperature labels (and upward `CurveFitPlacer`
+lifts) respect `minTopPx` (`headerBandBottomPx` on Android overlay widgets, `0f` on Desktop and Android
+Fullscreen) so they never climb into the header bar. When an `ACTUAL_HIGH` collides with a forecast high
+(or vertical stacking would cross `minTopPx`), `ActualExtremePlacers.tryHighSideBySide` places the pair
+side by side on the same row (`HIGH_SIDE_BY_SIDE_GAP_DP = 5 dp`, no vertical leader), first shifting
+both labels symmetrically so the gap between them centers on the peak midpoint `(blockerX + sx) / 2`
+(falling back to keeping the blocker fixed on the chronological/inward side clear of obstacles and both
+curves when shifting the blocker is blocked; likewise a `FORECAST_HIGH` blocked above by a warmer
+`ACTUAL_HIGH` whose below-peak slot is curve-blocked falls back side by side instead of stepping into
+the header; `plans/261218-actual-high-side-by-side-forecast-high.md`).
+`LabelCandidateCollector` adds a `CENTER` temperature label at the window's temporal midpoint
 only when no extremum, `LOCAL` peak/valley, or NOW dot sits within `CENTER_EXCLUSION_WIDTH_FRACTION`
 (±25% of graph width, the middle half; `plans/261210-center-label-yields-to-middle-half-extrema.md`).
 The free-floating annotations — the forecast delta (`+0.8 from forecast`), dominant station

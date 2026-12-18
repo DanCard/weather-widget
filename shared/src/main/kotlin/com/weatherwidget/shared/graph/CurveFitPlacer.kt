@@ -44,6 +44,7 @@ internal object CurveFitPlacer {
         temps: List<Float>,
         resultPlacements: MutableList<PlacedLabel>,
         allActualVisiblePoints: List<Pair<Float, Float>>,
+        minTopPx: Float = GraphLabelArea.TOP,
     ): Boolean {
         for (placeAbove in directions) {
             val allowedDipPx = CollisionTester.allowedDipPxFor(candidate.role, density, labelDescent - labelAscent, placeAbove)
@@ -65,6 +66,7 @@ internal object CurveFitPlacer {
                 temps = temps,
                 allowedDipPx = allowedDipPx,
                 resultPlacements = resultPlacements,
+                minTopPx = minTopPx,
             )
             Log.v(TAG, "ExactFitOutcome: role=${candidate.role} idx=$idx placeAbove=$placeAbove outcome=$outcome")
             when (outcome) {
@@ -90,6 +92,8 @@ internal object CurveFitPlacer {
                             idx = idx,
                             temps = temps,
                             resultPlacements = resultPlacements,
+                            forecastPoints = forecastPoints,
+                            minTopPx = minTopPx,
                         )
                         return true
                     }
@@ -177,6 +181,7 @@ internal object CurveFitPlacer {
         temps: List<Float>,
         allowedDipPx: Float,
         resultPlacements: MutableList<PlacedLabel>,
+        minTopPx: Float = GraphLabelArea.TOP,
     ): Outcome {
         val blockerResult = checkBlockers(
             density = density,
@@ -234,7 +239,8 @@ internal object CurveFitPlacer {
                     geometry.clampedX - geometry.textWidth / 2f, newV.top,
                     geometry.clampedX + geometry.textWidth / 2f, newV.bottom
                 )
-                if (newBounds.top < GraphLabelArea.TOP || newBounds.bottom > heightPx) {
+                val minAllowedTop = if (placeAbove) maxOf(GraphLabelArea.TOP, minTopPx) else GraphLabelArea.TOP
+                if (newBounds.top < minAllowedTop || newBounds.bottom > heightPx) {
                     Log.v(TAG, "CurveAdjust: role=${candidate.role} idx=$idx FAILED offscreen newBounds=(${newBounds.left},${newBounds.top},${newBounds.right},${newBounds.bottom})")
                     return Outcome.GAVE_UP
                 }

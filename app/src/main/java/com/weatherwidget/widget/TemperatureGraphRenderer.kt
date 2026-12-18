@@ -368,6 +368,7 @@ object TemperatureGraphRenderer {
                 onActualsSourcePlaced = onActualsSourcePlaced,
                 onForecastDeltaPlaced = onForecastDeltaPlaced,
                 headerBandBottomPx = headerBandBottomPx,
+                hasHeaderOverlay = hasHeaderOverlay,
             )
         val ghostVisible =
             TemperatureGraphSeriesRenderer.shouldRenderGhostLine(

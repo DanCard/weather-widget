@@ -232,6 +232,7 @@ object TemperatureLabelEngine {
         // curve instead of drawing on top of it. See plans/samsung-clash-of-labels-*.md.
         reservedHardBounds: List<GraphRect> = emptyList(),
         useCelsius: Boolean,
+        minTopPx: Float = GraphLabelArea.TOP,
     ): List<PlacedLabel> {
         // A window with no hours (a tapped day whose hourly is still being fetched) has nothing to
         // label; the extrema pass would anchor START/END at index 0 of an empty list.
@@ -338,6 +339,8 @@ object TemperatureLabelEngine {
                     idx = idx,
                     temps = temps,
                     resultPlacements = resultPlacements,
+                    forecastPoints = forecastPoints,
+                    minTopPx = minTopPx,
                 )
                 continue
             }
@@ -368,6 +371,8 @@ object TemperatureLabelEngine {
                     idx = idx,
                     temps = temps,
                     resultPlacements = resultPlacements,
+                    forecastPoints = forecastPoints,
+                    minTopPx = minTopPx,
                 )
                 if (resultPlacements.size > before) continue
             }
@@ -414,6 +419,7 @@ object TemperatureLabelEngine {
                     temps = temps,
                     resultPlacements = resultPlacements,
                     allActualVisiblePoints = actualVisiblePoints,
+                    minTopPx = minTopPx,
                 )
                 if (placed) continue
             }
@@ -424,6 +430,7 @@ object TemperatureLabelEngine {
                 CollisionTester.allowedDipPxFor(candidate.role, density, labelDescent - labelAscent, placeAbove)
             }
 
+            var step0AboveActualHighBlocker: PlacedLabelMeta? = null
             outer@ for (step in 0..MAX_LEADER_DISPLACEMENT_STEPS) {
                 for (placeAbove in directions) {
                     if (flipDecided && !placeAbove) continue
@@ -447,10 +454,12 @@ object TemperatureLabelEngine {
                         verticalPlacement.bottom
                     )
 
-                    // A high placed above may run off the top of the graph (clipped) while part of it
-                    // stays visible, rather than flipping below its own peak.
-                    val mayRunOffTop = placeAbove && candidate.role in TemperatureLabelResolver.FORECAST_HIGH_ROLES
-                    val onScreen = (bounds.top >= 0f || (mayRunOffTop && bounds.bottom > 0f)) && bounds.bottom <= heightPx
+                    // A high placed above at its natural peak slot (step == 0) may run off the top
+                    // of a compact graph while part stays visible, rather than flipping below its
+                    // own peak. Displaced steps (step >= 1) never climb into the header band.
+                    val mayRunOffTop = step == 0 && placeAbove && candidate.role in TemperatureLabelResolver.FORECAST_HIGH_ROLES
+                    val minAllowedTop = if (step > 0 && placeAbove) maxOf(GraphLabelArea.TOP, minTopPx) else GraphLabelArea.TOP
+                    val onScreen = (bounds.top >= minAllowedTop || (mayRunOffTop && bounds.bottom > 0f)) && bounds.bottom <= heightPx
                     if (!onScreen) continue
 
                     val obstacles = CollisionTester.obstacles(
@@ -475,6 +484,13 @@ object TemperatureLabelEngine {
                     )
 
                     val hasCollision = obstacles.anyBlocked || curveResult.curveBlocked
+                    if (hasCollision && step == 0 && placeAbove &&
+                        candidate.role in TemperatureLabelResolver.FORECAST_HIGH_ROLES &&
+                        obstacles.overlapsLabel
+                    ) {
+                        step0AboveActualHighBlocker = drawnLabelMetas
+                            .firstOrNull { it.role == TemperatureRole.ACTUAL_HIGH && it.bounds.intersects(bounds) }
+                    }
 
                     if (hasCollision && shouldLogPlacement(candidate.role)) {
                         val curveDepth = if (curveResult.curveBlocked) curveResult.curveDipDepth else 0f
@@ -643,6 +659,59 @@ object TemperatureLabelEngine {
                             )
                         )
                         drawnLabelMetas.add(PlacedLabelMeta(bounds, isValleyBelow = !placeAbove && geometry.isValley, role = candidate.role, temperature = temps[idx]))
+                        placed = true
+                        break@outer
+                    }
+                }
+                // Symmetric fallback for the reverse peak case: a forecast high blocked above by a
+                // warmer ACTUAL_HIGH whose step-0 below slot was also blocked (e.g. sharp peak
+                // shoulders) sits side by side with ACTUAL_HIGH instead of stepping up into the
+                // header band or dropping far below with a leader line.
+                val actualBlocker = step0AboveActualHighBlocker
+                if (step == 0 && !placed && actualBlocker != null) {
+                    val sideResult = ActualExtremePlacers.tryHighSideBySide(
+                        role = candidate.role,
+                        widthPx = widthPx,
+                        heightPx = heightPx,
+                        density = density,
+                        sx = geometry.sx,
+                        halfWidth = geometry.textWidth / 2f,
+                        labelHeight = labelHeight,
+                        labelAscent = labelAscent,
+                        baseTop = actualBlocker.bounds.top,
+                        blocker = actualBlocker.bounds,
+                        minTopPx = minTopPx,
+                        actualVisiblePoints = actualVisiblePoints,
+                        forecastPoints = forecastPoints,
+                        drawnLabelMetas = drawnLabelMetas,
+                        drawnIconBounds = drawnIconBounds,
+                        reservedHardBounds = reservedHardBounds,
+                        checkActualCurve = false,
+                        blockerMeta = actualBlocker,
+                        resultPlacements = resultPlacements,
+                    )
+                    if (sideResult != null) {
+                        ActualExtremePlacers.applyShiftedBlocker(sideResult.shiftedBlocker, drawnLabelMetas, resultPlacements)
+                        Log.d(TAG, "PlaceAccept: role=${candidate.role} idx=$idx sideBySide=true centered=${sideResult.shiftedBlocker != null} dx=${String.format("%.1f", sideResult.x - geometry.clampedX)}")
+                        resultPlacements.add(
+                            PlacedLabel(
+                                index = idx,
+                                role = candidate.role,
+                                text = geometry.label,
+                                x = sideResult.x,
+                                baselineY = sideResult.baselineY,
+                                placedAbove = true,
+                                drawLeaderLine = false,
+                                leaderFromY = geometry.sy,
+                                leaderToY = sideResult.bounds.bottom,
+                                isFuture = geometry.isFuture,
+                                rawTemperature = candidate.rawTemperature,
+                                displayTemperature = temps[idx],
+                                reason = "sideBySideAbove",
+                                displacementSteps = 0,
+                            )
+                        )
+                        drawnLabelMetas.add(PlacedLabelMeta(sideResult.bounds, isValleyBelow = false, role = candidate.role, temperature = temps[idx]))
                         placed = true
                         break@outer
                     }

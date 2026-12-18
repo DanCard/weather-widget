@@ -85,11 +85,12 @@ internal object TemperatureGraphAnnotationRenderer {
         val onActualsSourcePlaced: ((ActualsSourceDebug) -> Unit)? = null,
         val onForecastDeltaPlaced: ((ForecastDeltaDebug) -> Unit)? = null,
         /**
-         * Bitmap px from the top that the RemoteViews header row covers. The context annotations
-         * (dominant station, actuals source) keep below it; value and ghost labels may use the strip
-         * (`da576280`). See [contextLabelArea].
+         * Bitmap px from the top that the RemoteViews header row covers. Context annotations,
+         * day-of-week labels, and displaced/stacked temperature labels stay below it when
+         * [hasHeaderOverlay] is true.
          */
         val headerBandBottomPx: Float = 0f,
+        val hasHeaderOverlay: Boolean = true,
     ) {
         /** Bitmap pixels per logical dp, matching the scaled paints and [TemperatureAxisScale]. */
         val unitScalePx: Float get() = density * labelScale
@@ -159,6 +160,7 @@ internal object TemperatureGraphAnnotationRenderer {
                 drawnIconBounds = neutralIconBounds,
                 reservedHardBounds = hardBounds,
                 useCelsius = input.useCelsius,
+                minTopPx = if (input.hasHeaderOverlay) maxOf(GraphLabelArea.TOP, input.headerBandBottomPx) else GraphLabelArea.TOP,
             )
 
         placements.forEach { placement ->
