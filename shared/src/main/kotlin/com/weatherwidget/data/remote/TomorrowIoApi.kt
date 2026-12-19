@@ -5,6 +5,8 @@ import com.weatherwidget.data.model.ForecastParts
 import com.weatherwidget.data.model.RawFetch
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.util.DailyHourlySummaries
+import com.weatherwidget.shared.util.Log
 import io.ktor.client.*
 import io.ktor.client.call.*
 import io.ktor.client.request.*
@@ -12,7 +14,9 @@ import io.ktor.client.statement.bodyAsText
 import kotlinx.serialization.json.*
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
 import java.time.OffsetDateTime
+import java.time.ZoneId
 import java.time.temporal.ChronoUnit
 import kotlin.math.roundToInt
 
@@ -22,6 +26,7 @@ class TomorrowIoApi(
     private val httpClient: HttpClient,
     private val json: Json,
     private val clock: Clock = Clock.systemUTC(),
+    private val zoneId: () -> ZoneId = ZoneId::systemDefault,
     private val apiKeyProvider: () -> String?,
 ) {
     companion object {
@@ -81,6 +86,7 @@ class TomorrowIoApi(
             throw IllegalStateException("TOMORROW_IO_API_KEY is missing.")
         }
 
+        val zone = zoneId()
         val timelineHttpResponse = httpClient.get(TIMELINES_URL) {
             parameter("location", "$lat,$lon")
             parameter(
@@ -91,6 +97,7 @@ class TomorrowIoApi(
             if (parts.hourly) url.parameters.append("timesteps", "1h")
             if (parts.daily) url.parameters.append("timesteps", "1d")
             parameter("units", "imperial")
+            parameter("timezone", zone.id)
             parameter("apikey", apiKey)
             // Reaches back far enough to cover the elapsed part of the local day, so a site being
             // fetched for the FIRST time still receives a complete provider forecast timeline
@@ -161,7 +168,7 @@ class TomorrowIoApi(
             )
         }
 
-        val dailyForecasts = dailyIntervals.mapIndexedNotNull { _, element ->
+        val rawDailyForecasts = dailyIntervals.mapIndexedNotNull { _, element ->
             val obj = element.jsonObject
             val startTime = obj["startTime"]?.jsonPrimitive?.content ?: return@mapIndexedNotNull null
             val values = obj["values"]?.jsonObject ?: return@mapIndexedNotNull null
@@ -183,11 +190,45 @@ class TomorrowIoApi(
                 precipAmountMm = precipAccumIn?.let { it * 25.4f }
             )
         }
+        val dailyForecasts = alignDailyLowsToMorning(rawDailyForecasts, hourlyForecasts, zone)
 
         return RawFetch(
             daily = dailyForecasts,
             hourly = hourlyForecasts
         )
+    }
+
+    /**
+     * Tomorrow.io's `1d` interval spans `06:00` local day D to `06:00` day D+1 (verified live
+     * 2026-12-19 with and without `timezone`). On a cooling trend, day D's `temperatureMin` is
+     * therefore day D+1's pre-dawn low (e.g. Fold 7 2026-12-19: Dec 20 daily low 42.1° = Dec 21
+     * 03:00 while Dec 20's morning low was 45.3°). Because `1h` arrives in the same response
+     * (`nowMinus23h` through +120 h), replace each covered day's low with its own `00:00..09:00`
+     * hourly minimum; fall back to the provider's `temperatureMin` when that window is uncovered
+     * (e.g. daily-only fetches).
+     */
+    internal fun alignDailyLowsToMorning(
+        days: List<DailyForecast>,
+        hourly: List<HourlyForecast>,
+        zoneId: ZoneId = this.zoneId(),
+    ): List<DailyForecast> {
+        var fromHourly = 0
+        var fallback = 0
+        val result = days.map { day ->
+            val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
+            val morningLow = date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
+            if (morningLow != null) {
+                fromHourly++
+                day.copy(lowTemp = morningLow)
+            } else {
+                fallback++
+                day
+            }
+        }
+        if (days.isNotEmpty()) {
+            Log.d(TAG, "TOMORROW_IO_DAILY_LOW from_hourly=$fromHourly fallback=$fallback")
+        }
+        return result
     }
 
     /**

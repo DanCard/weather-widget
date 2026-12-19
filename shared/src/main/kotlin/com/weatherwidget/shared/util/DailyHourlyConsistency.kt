@@ -20,7 +20,7 @@ import kotlin.math.abs
 object DailyHourlyConsistency {
     const val LOG_TAG = "DAILY_HOURLY_MISMATCH"
     const val TOLERANCE_F = 3f
-    private const val MORNING_END_HOUR = 9
+    private const val MORNING_END_HOUR = DailyHourlySummaries.MORNING_LOW_END_HOUR
 
     data class Day(val date: LocalDate, val high: Float?, val low: Float?)
 

@@ -107,7 +107,8 @@ class CurrentConditionsRun(
             val waitStart = nowMs()
             mutex.withLock { runLocked(latitude, longitude, source, reason, force, startMs, waitStart, onEnrichmentsReady) }
         } catch (e: CancellationException) {
-            host.log("CURR_FETCH_ERROR", "Current temp fetch orchestrator failed (reason=$reason, totalMs=${nowMs() - startMs}): ${e.message}", "ERROR")
+            // Preserve coroutine cancellation cleanly without logging an ERROR; callers (such as
+            // WeatherWidgetWorker) record cancellation context (e.g. CURR_FETCH_CANCELLED at INFO).
             throw e
         } catch (e: Exception) {
             host.log("CURR_FETCH_ERROR", "Current temp fetch orchestrator failed (reason=$reason, totalMs=${nowMs() - startMs}): ${e.message}", "ERROR")

@@ -76,9 +76,6 @@ class GoogleWeatherApi(
 
         private const val INCHES_TO_MM = 25.4f
 
-        /** A day's own morning, for its low from hourly: 00:00 until this hour. */
-        private const val MORNING_LOW_END_HOUR = 9
-
         /** The elapsed part of the last 24 h — what one `history/hours` call can fill. */
         fun historyWindow(nowMs: Long): LongRange = (nowMs - HISTORY_HOURS * 3_600_000L) until (nowMs - 3_600_000L)
 
@@ -485,7 +482,7 @@ class GoogleWeatherApi(
         var shifted = 0
         val result = days.map { day ->
             val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
-            val morningLow = date?.let { morningLow(it, hourly, zoneId) }
+            val morningLow = date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
             val previousLow = date?.minusDays(1)?.toString()?.let { byDate[it]?.lowTemp }
             when {
                 morningLow != null -> fromHourly++
@@ -495,13 +492,6 @@ class GoogleWeatherApi(
         }
         if (days.isNotEmpty()) Log.d(TAG, "GOOGLE_DAILY_LOW from_hourly=$fromHourly shifted=$shifted")
         return result
-    }
-
-    private fun morningLow(date: LocalDate, hourly: List<HourlyForecast>, zoneId: ZoneId): Float? {
-        val startMs = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
-        val endMs = date.atTime(MORNING_LOW_END_HOUR, 0).atZone(zoneId).toInstant().toEpochMilli()
-        if (!DailyHourlySummaries.windowCovered(hourly, startMs, endMs)) return null
-        return hourly.filter { it.dateTime in startMs until endMs }.minOfOrNull { it.temperature }
     }
 
     private fun parseDay(obj: JsonObject): DailyForecast? {

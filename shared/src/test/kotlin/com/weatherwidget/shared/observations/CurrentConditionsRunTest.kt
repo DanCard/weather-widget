@@ -10,9 +10,11 @@ import com.weatherwidget.data.model.WeatherSource.TOMORROW_IO
 import com.weatherwidget.data.model.WeatherSource.WEATHER_API
 import com.weatherwidget.data.remote.ApiAccessException
 import com.weatherwidget.test.category.ShortDuration
+import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
+import org.junit.Assert.fail
 import org.junit.Test
 import org.junit.experimental.categories.Category
 
@@ -36,11 +38,14 @@ class CurrentConditionsRunTest {
         val fetched = mutableListOf<WeatherSource>()
         val failures = mutableListOf<WeatherSource>()
         val logs = mutableListOf<String>()
+        val logEntries = mutableListOf<Triple<String, String, String>>()
         var lastRun = 0L
         val attempts = mutableMapOf<String, Long>()
         var clock: () -> Long = { 0L }
+        var onFetch: (suspend (WeatherSource) -> CurrentConditionsRun.Reading?)? = null
+        var visibleOverride: (() -> List<WeatherSource>)? = null
 
-        override fun visibleSources() = visible
+        override fun visibleSources() = visibleOverride?.invoke() ?: visible
         override fun displayedSourceIds() = displayed
         override fun lastRunMs(latitude: Double, longitude: Double) = lastRun
         override fun setLastRunMs(latitude: Double, longitude: Double, ms: Long) { lastRun = ms }
@@ -48,13 +53,17 @@ class CurrentConditionsRunTest {
         override fun markAttempt(feedId: String, ms: Long) { attempts[feedId] = ms }
         override suspend fun fetch(feed: WeatherSource, latitude: Double, longitude: Double): CurrentConditionsRun.Reading? {
             fetched += feed
+            onFetch?.let { return it(feed) }
             if (feed in failing) throw ApiAccessException(feed, 429, "quota", "${feed.id} 429")
             if (feed in emptyReading) return null
             return CurrentConditionsRun.Reading(feed, 70f, "Clear", 0L)
         }
         override fun recordSuccess(feed: WeatherSource) = Unit
         override fun recordFailure(feed: WeatherSource, error: Exception) { failures += feed }
-        override suspend fun log(tag: String, message: String, level: String) { logs += "$tag $message" }
+        override suspend fun log(tag: String, message: String, level: String) {
+            logs += "$tag $message"
+            logEntries += Triple(level, tag, message)
+        }
         override fun actualsPreference(source: WeatherSource): WeatherSource? = providers[source]
     }
 
@@ -183,6 +192,40 @@ class CurrentConditionsRunTest {
         assertTrue(
             "OPEN_METEO threw, so its CURRENT_TEMP_STATUS failure must be logged: ${host.logs}",
             host.logs.any { it.startsWith("CURRENT_TEMP_STATUS source=OPEN_METEO ok=false class=ApiAccessException") },
+        )
+    }
+
+    @Test
+    fun `cancellation during fetch is rethrown without logging CURR_FETCH_ERROR`() = runBlocking {
+        val host = FakeHost(listOf(NWS), displayed = setOf(NWS.id))
+        host.onFetch = { throw CancellationException("Job was cancelled") }
+
+        try {
+            run(host).run(lat, lon, source = null, reason = "charging_loop", force = true)
+            fail("Expected CancellationException to propagate")
+        } catch (_: CancellationException) {
+            // Expected
+        }
+
+        assertTrue(
+            "Cancellation must not be logged as CURR_FETCH_ERROR: ${host.logEntries}",
+            host.logEntries.none { (_, tag, _) -> tag == "CURR_FETCH_ERROR" },
+        )
+    }
+
+    @Test
+    fun `unexpected non-cancellation orchestrator error still logs CURR_FETCH_ERROR at ERROR`() = runBlocking {
+        val host = FakeHost(listOf(NWS), displayed = setOf(NWS.id))
+        host.visibleOverride = { throw IllegalStateException("prefs corrupt") }
+
+        val result = run(host).run(lat, lon, source = null, reason = "charging_loop", force = true)
+
+        assertTrue(result.isFailure)
+        assertTrue(
+            "Non-cancellation failure must still log CURR_FETCH_ERROR at ERROR: ${host.logEntries}",
+            host.logEntries.any { (level, tag, msg) ->
+                level == "ERROR" && tag == "CURR_FETCH_ERROR" && "prefs corrupt" in msg
+            },
         )
     }
 }

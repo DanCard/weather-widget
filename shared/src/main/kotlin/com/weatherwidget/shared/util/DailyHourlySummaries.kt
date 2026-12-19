@@ -19,6 +19,9 @@ object DailyHourlySummaries {
     private const val TAG = "DailyHourlySummaries"
     private const val HOUR_MS = 3_600_000L
 
+    /** A day's own morning, for deriving its daily low from hourly: 00:00 until this hour. */
+    const val MORNING_LOW_END_HOUR = 9
+
     data class Summary(
         val noonCloudPercent: Int? = null,
         val dayPrecipMax: Int? = null,
@@ -210,6 +213,24 @@ object DailyHourlySummaries {
             dayCombined = if (storedDayMax != null) storedDayCombined else maxima?.dayCombined,
             nightCombined = if (storedNightMax != null) storedNightCombined else maxima?.nightCombined,
         )
+    }
+
+    /**
+     * Minimum hourly temperature in [date] `00:00..09:00` local time when [hourly] covers that entire
+     * window ([windowCovered]); null otherwise. Shared by providers whose daily interval spans two
+     * mornings (Google `07:00→07:00`, Tomorrow.io `06:00→06:00`).
+     */
+    fun morningLow(
+        date: LocalDate,
+        hourly: List<HourlyForecast>,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): Float? {
+        val startMs = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val endMs = date.atTime(MORNING_LOW_END_HOUR, 0).atZone(zoneId).toInstant().toEpochMilli()
+        if (!windowCovered(hourly, startMs, endMs)) return null
+        return hourly.asSequence()
+            .filter { it.dateTime in startMs until endMs && it.temperature.isFinite() }
+            .minOfOrNull { it.temperature }
     }
 
     /** Hours to keep in live and snapshot storage from a fetch made at [nowMs]: up to its horizon. */

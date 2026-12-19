@@ -11,6 +11,9 @@ import kotlinx.coroutines.runBlocking
 import kotlinx.serialization.json.*
 import java.time.Clock
 import java.time.Instant
+import java.time.LocalDate
+import java.time.LocalDateTime
+import java.time.ZoneId
 import java.time.ZoneOffset
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNotNull
@@ -381,6 +384,109 @@ class TomorrowIoApiTest {
         assertEquals(1_609, result.subHourly[1].cloudEnvelopeBaseMeters)
         assertEquals(4_828, result.subHourly[1].cloudEnvelopeTopMeters)
         assertEquals(null, result.subHourly[1].precipAmountMm)
+    }
+
+    @Test
+    fun `getForecast aligns daily lows to each day's own 00-09 hourly minimum and sends timezone`() = runBlocking {
+        // Recorded Fold 7 shape (2026-12-19): Tomorrow.io's 1d interval runs 06:00 D -> 06:00 D+1,
+        // so day D's temperatureMin was day D+1's pre-dawn low (Dec 20: 42.1 from Dec 21 03:00;
+        // Dec 21: 38.4 from Dec 22 05:00) instead of day D's own morning low (45.3 and 42.0).
+        val zone = ZoneId.of("America/Los_Angeles")
+        var capturedTimezone: String? = null
+
+        fun hourlyInterval(localIso: String, temp: Float): String {
+            val zdt = LocalDateTime.parse(localIso).atZone(zone)
+            return """{"startTime":"${zdt.toOffsetDateTime()}","values":{"temperature":$temp,"weatherCode":1000}}"""
+        }
+
+        val dec20Hours = (0..23).map { h ->
+            val temp = when (h) {
+                2 -> 45.3f
+                14 -> 59.4f
+                else -> 48.0f
+            }
+            hourlyInterval("2026-12-20T${"%02d".format(h)}:00:00", temp)
+        }
+        val dec21Hours = (0..23).map { h ->
+            val temp = when (h) {
+                3 -> 42.1f
+                8 -> 42.0f
+                14 -> 51.2f
+                else -> 46.0f
+            }
+            hourlyInterval("2026-12-21T${"%02d".format(h)}:00:00", temp)
+        }
+        val dec22Hours = (0..12).map { h ->
+            val temp = when (h) {
+                5 -> 38.4f
+                7 -> 37.0f
+                else -> 41.0f
+            }
+            hourlyInterval("2026-12-22T${"%02d".format(h)}:00:00", temp)
+        }
+        val body = """
+            {
+              "data": {
+                "timelines": [
+                  {
+                    "timestep": "1d",
+                    "intervals": [
+                      {"startTime":"2026-12-20T06:00:00-08:00","values":{"temperatureMax":59.4,"temperatureMin":42.1,"weatherCode":1000}},
+                      {"startTime":"2026-12-21T06:00:00-08:00","values":{"temperatureMax":51.2,"temperatureMin":38.4,"weatherCode":1000}},
+                      {"startTime":"2026-12-22T06:00:00-08:00","values":{"temperatureMax":50.5,"temperatureMin":37.0,"weatherCode":1000}},
+                      {"startTime":"2026-12-23T06:00:00-08:00","values":{"temperatureMax":51.7,"temperatureMin":35.9,"weatherCode":1000}}
+                    ]
+                  },
+                  {
+                    "timestep": "1h",
+                    "intervals": [${(dec20Hours + dec21Hours + dec22Hours).joinToString(",")}]
+                  }
+                ]
+              }
+            }
+        """.trimIndent()
+
+        val engine = MockEngine { request ->
+            capturedTimezone = request.url.parameters["timezone"]
+            respond(
+                content = body,
+                status = HttpStatusCode.OK,
+                headers = headersOf(HttpHeaders.ContentType, "application/json"),
+            )
+        }
+        val api = TomorrowIoApi(
+            httpClient = HttpClient(engine) { install(ContentNegotiation) { json(json) } },
+            json = json,
+            zoneId = { zone },
+        ) { "test-key" }
+
+        val result = api.getForecast(37.4168, -122.0889)
+
+        assertEquals("America/Los_Angeles", capturedTimezone)
+        val byDate = result.daily.associateBy { it.date }
+        assertEquals(45.3f, byDate["2026-12-20"]!!.lowTemp!!, 0.01f)
+        assertEquals(42.0f, byDate["2026-12-21"]!!.lowTemp!!, 0.01f)
+        assertEquals(37.0f, byDate["2026-12-22"]!!.lowTemp!!, 0.01f)
+        // Dec 23 has no hourly coverage -> keeps provider temperatureMin fallback.
+        assertEquals(35.9f, byDate["2026-12-23"]!!.lowTemp!!, 0.01f)
+    }
+
+    @Test
+    fun `alignDailyLowsToMorning falls back to provider low when morning window is incomplete`() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val api = TomorrowIoApi(HttpClient(MockEngine { respond("") }), json, zoneId = { zone }) { "test-key" }
+        val day = com.weatherwidget.data.model.DailyForecast("2026-12-20", highTemp = 59.4f, lowTemp = 42.1f, condition = "Clear")
+        // Starts at 05:00 -> misses 00:00..04:00, so window is not covered.
+        val partialHourly = (5..12).map { h ->
+            com.weatherwidget.data.model.HourlyForecast(
+                dateTime = LocalDate.of(2026, 12, 20).atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                temperature = 49.0f,
+                condition = "Clear",
+            )
+        }
+
+        val aligned = api.alignDailyLowsToMorning(listOf(day), partialHourly, zone)
+        assertEquals(42.1f, aligned.single().lowTemp!!, 0.01f)
     }
 
     @Test
