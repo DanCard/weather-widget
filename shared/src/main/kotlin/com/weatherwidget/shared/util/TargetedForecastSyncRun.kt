@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.util
 
 import com.weatherwidget.data.model.DailyHistory
+import com.weatherwidget.data.remote.SourceFetchTable
 import com.weatherwidget.shared.actuals.DailyBlendRecomputeRun
 import com.weatherwidget.shared.observations.NwsGapFillRun
 import com.weatherwidget.shared.observations.ObservationBackfillRetryPolicy
@@ -62,11 +63,23 @@ class TargetedForecastSyncRun(
 
         suspend fun tailState(): TailState
 
-        /** Arm the platform timer. [sourceIds] is everything requested so far for this tail. */
-        suspend fun scheduleTail(enqueue: Enqueue, delayMs: Long, sourceIds: Set<String>)
+        /** Arm the platform timer. [sourceIds] and [followUps] are everything requested so far for this tail. */
+        suspend fun scheduleTail(
+            enqueue: Enqueue,
+            delayMs: Long,
+            sourceIds: Set<String>,
+            followUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+        )
 
         /** The sources on screen now; the tail serves these plus the requested ones. */
         suspend fun visibleSourceIds(): Set<String>
+
+        /**
+         * Runs actuals follow-ups (`WEATHER_API_HISTORY`, `NWS_STATION_ACTUALS`) deferred from the
+         * `PAINT_FIRST` forecast fetch so they never sit between the fetch and the paint. Runs in
+         * the tail before [DailyBlendRecomputeRun.range].
+         */
+        suspend fun runDeferredFollowUps(followUps: Set<SourceFetchTable.FollowUp>) {}
 
         /** The need-gated NWS history fill (`NwsGapFillRun.dailyForSources`) for [sourceIds]. */
         suspend fun fillObservationHistory(sourceIds: Set<String>): NwsGapFillRun.Result?
@@ -100,34 +113,52 @@ class TargetedForecastSyncRun(
     private var firstYieldMs: Long? = null
     private var unreachableRetryAttempt: Int = 0
     private val requested = linkedSetOf<String>()
+    private val pendingFollowUps = linkedSetOf<SourceFetchTable.FollowUp>()
 
     /** The fast path after a fetch for [sourceId]; [stored] is whether the fetch answered and was persisted. */
-    suspend fun onFetched(host: Host, sourceId: String, stored: Boolean) =
-        onFetched(host, setOf(sourceId), stored)
+    suspend fun onFetched(
+        host: Host,
+        sourceId: String,
+        stored: Boolean,
+        deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+    ) = onFetched(host, setOf(sourceId), stored, deferredFollowUps)
 
     /**
      * The fast path after a fetch that served [sourceIds]: one for a targeted sync, the visible ones for
      * a location change or catch-up ([ForecastSyncOrder.Order.PAINT_FIRST]).
      */
-    suspend fun onFetched(host: Host, sourceIds: Set<String>, stored: Boolean) {
+    suspend fun onFetched(
+        host: Host,
+        sourceIds: Set<String>,
+        stored: Boolean,
+        deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+    ) {
         if (stored) {
             step(host, "after_fetch") { host.afterFetch() }
         }
         host.paint()
         host.log(TAG_SYNC, "stage=painted source=${sourceIds.joinToString("|")} stored=$stored")
-        if (stored) requestTail(host, sourceIds)
+        if (stored || deferredFollowUps.isNotEmpty()) requestTail(host, sourceIds, deferredFollowUps)
     }
 
-    /** Debounced request for a tail serving [sourceIds]. */
-    suspend fun requestTail(host: Host, sourceIds: Set<String>) {
+    /** Debounced request for a tail serving [sourceIds] and any [deferredFollowUps]. */
+    suspend fun requestTail(
+        host: Host,
+        sourceIds: Set<String>,
+        deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+    ) {
         val state = host.tailState()
-        val (enqueue, ids) = synchronized(lock) {
+        val (enqueue, ids, followUps) = synchronized(lock) {
             requested += sourceIds
+            pendingFollowUps += deferredFollowUps
             unreachableRetryAttempt = 0
-            decide(state, clock()) to requested.toSet()
+            Triple(decide(state, clock()), requested.toSet(), pendingFollowUps.toSet())
         }
-        host.scheduleTail(enqueue, TAIL_DELAY_MS, ids)
-        host.log(TAG_SYNC, "stage=tail_scheduled enqueue=$enqueue delayMs=$TAIL_DELAY_MS sources=${ids.joinToString("|")}")
+        host.scheduleTail(enqueue, TAIL_DELAY_MS, ids, followUps)
+        val followUpsSuffix = followUps.takeIf { it.isNotEmpty() }
+            ?.let { " followUps=${SourceFetchTable.encodeFollowUps(it)}" }
+            .orEmpty()
+        host.log(TAG_SYNC, "stage=tail_scheduled enqueue=$enqueue delayMs=$TAIL_DELAY_MS sources=${ids.joinToString("|")}$followUpsSuffix")
     }
 
     /** Debounce decision; callers hold [lock]. */
@@ -161,15 +192,22 @@ class TargetedForecastSyncRun(
     }
 
     /**
-     * The tail. [sourceIds] are the ones the scheduled work carried (Android keeps them in WorkManager
-     * input, which outlives this process); the in-memory requests are added to them.
+     * The tail. [sourceIds] and [deferredFollowUps] are what the scheduled work carried (Android
+     * keeps them in WorkManager input, which outlives this process); the in-memory requests are
+     * added to them.
      */
-    suspend fun runTail(host: Host, sourceIds: Set<String>): TailOutcome {
+    suspend fun runTail(
+        host: Host,
+        sourceIds: Set<String>,
+        deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+    ): TailOutcome {
         val now = clock()
         val settleMs = synchronized(lock) { settleRemainingMs(now) }
         if (settleMs > 0L) {
-            val ids = synchronized(lock) { (requested + sourceIds).toSet() }
-            host.scheduleTail(Enqueue.APPEND_AFTER_RUNNING, settleMs, ids)
+            val (ids, followUps) = synchronized(lock) {
+                (requested + sourceIds).toSet() to (pendingFollowUps + deferredFollowUps).toSet()
+            }
+            host.scheduleTail(Enqueue.APPEND_AFTER_RUNNING, settleMs, ids, followUps)
             host.log(TAG_DEFERRED, "reason=settling delayMs=$settleMs")
             return TailOutcome.YIELDED
         }
@@ -191,8 +229,10 @@ class TargetedForecastSyncRun(
             }
         }
         if (yieldNow) {
-            val ids = synchronized(lock) { (requested + sourceIds).toSet() }
-            host.scheduleTail(Enqueue.APPEND_AFTER_RUNNING, YIELD_DELAY_MS, ids)
+            val (ids, followUps) = synchronized(lock) {
+                (requested + sourceIds).toSet() to (pendingFollowUps + deferredFollowUps).toSet()
+            }
+            host.scheduleTail(Enqueue.APPEND_AFTER_RUNNING, YIELD_DELAY_MS, ids, followUps)
             host.log(
                 TAG_DEFERRED,
                 "reason=busy userSync=${host.userSyncActive()} recentInteraction=$recentInteraction " +
@@ -201,13 +241,16 @@ class TargetedForecastSyncRun(
             return TailOutcome.YIELDED
         }
 
-        val served = synchronized(lock) {
+        val (requestedIds, followUps) = synchronized(lock) {
             val ids = (requested + sourceIds).toSet()
+            val fups = (pendingFollowUps + deferredFollowUps).toSet()
             requested.clear()
+            pendingFollowUps.clear()
             firstRequestMs = null
             lastRequestMs = null
-            ids
-        } + host.visibleSourceIds()
+            ids to fups
+        }
+        val served = requestedIds + host.visibleSourceIds()
         val startMs = clock()
         val nowWallMs = wallClock()
         val localZone = zone()
@@ -216,8 +259,14 @@ class TargetedForecastSyncRun(
         val startKey = startDate.toEpochDay() * DAY_MS
         val endKey = today.toEpochDay() * DAY_MS
 
-        host.log(TAG_RUN, "sources=${served.joinToString("|")}")
+        val followUpsSuffix = followUps.takeIf { it.isNotEmpty() }
+            ?.let { " followUps=${SourceFetchTable.encodeFollowUps(it)}" }
+            .orEmpty()
+        host.log(TAG_RUN, "sources=${served.joinToString("|")}$followUpsSuffix")
         val before = step(host, "signature_before") { host.dailyHistoryRows(startKey, endKey) }
+        if (followUps.isNotEmpty()) {
+            step(host, "deferred_follow_ups") { host.runDeferredFollowUps(followUps) }
+        }
         val fillResult = step(host, "observation_history") { host.fillObservationHistory(served) }
         scheduleUnreachableRetryIfNeeded(host, fillResult, served)
         step(host, "observation_feeds") {
@@ -299,6 +348,7 @@ class TargetedForecastSyncRun(
         firstYieldMs = null
         unreachableRetryAttempt = 0
         requested.clear()
+        pendingFollowUps.clear()
     }
 
     companion object {

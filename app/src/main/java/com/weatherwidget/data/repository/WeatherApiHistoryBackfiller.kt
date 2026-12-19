@@ -30,7 +30,6 @@ internal class WeatherApiHistoryBackfiller(
     private val weatherApi: WeatherApi,
     private val observationDao: ObservationDao,
     private val hourlyStore: HourlyForecastStore,
-    private val observationRepository: ObservationRepository,
     private val appLogDao: AppLogDao,
     private val nowProvider: () -> Long = System::currentTimeMillis,
     private val zoneIdProvider: () -> ZoneId = ZoneId::systemDefault,
@@ -46,16 +45,6 @@ internal class WeatherApiHistoryBackfiller(
             appLogDao = appLogDao,
             hourlyStore = hourlyStore,
             fetch = { date -> weatherApi.getHistory(latitude, longitude, date).let { WeatherApiHistoryRun.History(it.hourly, it.daily.size) } },
-            recompute = { date ->
-                observationRepository.recomputeDailyExtremesFromStoredObservations(
-                    latitude = latitude,
-                    longitude = longitude,
-                    startDate = date,
-                    endDateInclusive = date,
-                    // Repair path: it distrusts what is stored, which is the whole reason it ran.
-                    force = true,
-                )
-            },
         ),
         nowMs = nowProvider(),
         zoneId = zoneIdProvider(),
@@ -63,9 +52,11 @@ internal class WeatherApiHistoryBackfiller(
 }
 
 /**
- * Room side of [WeatherApiHistoryRun] at one site; the fetch and the day's extremes recompute are
- * passed in. Its stored read and the store are pinned to desktop's by `WeatherApiHistoryHostContract`
- * (`:shared` testFixtures).
+ * Room side of [WeatherApiHistoryRun] at one site; the fetch is passed in. The day's extremes are
+ * recomputed by the post-fetch pass (`DailyBlendRecomputeRun` via `FullSyncPipeline.recomputeActuals`
+ * on inline syncs or `TargetedForecastSyncRun.runTail` on paint-first syncs), never synchronously
+ * here — matching desktop's `DesktopWeatherApiHistoryHost`. Pinned to desktop by
+ * `WeatherApiHistoryHostContract` (`:shared` testFixtures).
  */
 internal class RoomWeatherApiHistoryHost(
     override val lat: Double,
@@ -74,7 +65,6 @@ internal class RoomWeatherApiHistoryHost(
     private val appLogDao: AppLogDao,
     private val hourlyStore: HourlyForecastStore,
     private val fetch: suspend (java.time.LocalDate) -> WeatherApiHistoryRun.History,
-    private val recompute: suspend (java.time.LocalDate) -> Unit,
 ) : WeatherApiHistoryRun.Host {
     override suspend fun storedObservations(startMs: Long, endMs: Long) =
         // Scoped to exactly what the run keeps.
@@ -87,14 +77,14 @@ internal class RoomWeatherApiHistoryHost(
     override suspend fun fetchHistory(date: java.time.LocalDate) = fetch(date)
 
     override suspend fun store(targetHours: List<com.weatherwidget.data.model.HourlyForecast>, date: java.time.LocalDate) {
-        // The elapsed hours are filed as observations by saveHistoricalActuals.
+        // The elapsed hours are filed as observations by saveHistoricalActuals; the changed
+        // observation signature causes the post-fetch DailyBlendRecomputeRun to recompute `date` once.
         hourlyStore.saveHourlyEntitiesFromShared(
             hourlyData = targetHours,
             latitude = lat,
             longitude = lon,
             sourceId = WeatherSource.WEATHER_API.id,
         )
-        recompute(date)
     }
 
     override suspend fun log(tag: String, message: String, level: String) = appLogDao.log(tag, message, level)

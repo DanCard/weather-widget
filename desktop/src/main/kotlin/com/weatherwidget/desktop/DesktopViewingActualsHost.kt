@@ -20,6 +20,9 @@ internal class DesktopViewingActualsHost(
     override fun viewedSourceIds(): List<String> =
         ViewingActualsRefresh.eligibleViewedSources(listOf(displaySource), latitude, longitude, nowMs)
 
+    override fun feedIdFor(sourceId: String): String =
+        ViewingActualsRefresh.feedIdFor(sourceId, latitude, longitude) ?: sourceId
+
     override fun lastFetchMs(sourceId: String): Long? {
         val feedId = ViewingActualsRefresh.feedIdFor(sourceId, latitude, longitude) ?: return null
         return listOfNotNull(
@@ -28,10 +31,10 @@ internal class DesktopViewingActualsHost(
         ).maxOrNull()
     }
 
-    override fun lastRequestMs(sourceId: String): Long? = requests[sourceId]
+    override fun lastRequestMs(feedId: String): Long? = requests[feedId]
 
-    override fun markRequested(sourceId: String, atMs: Long) {
-        requests[sourceId] = atMs
+    override fun markRequested(feedId: String, atMs: Long) {
+        requests[feedId] = atMs
     }
 
     override suspend fun fetch(sourceId: String) = fetchActuals()

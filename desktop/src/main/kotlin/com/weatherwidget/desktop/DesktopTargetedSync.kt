@@ -4,6 +4,7 @@ import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.data.remote.SourceFetchTable
 import com.weatherwidget.shared.actuals.DailyBlendRecomputeRun
 import com.weatherwidget.shared.observations.NwsGapFillRun
 import com.weatherwidget.shared.observations.ObservationWriteRun
@@ -55,12 +56,18 @@ internal class DesktopStationNetworkHost(
  */
 internal class DesktopPostSyncTail(
     private val scope: CoroutineScope,
-    private val runTail: suspend (Set<String>) -> Unit,
+    private val runTail: suspend (Set<String>, Set<SourceFetchTable.FollowUp>) -> Unit,
 ) {
+    private data class QueuedTail(
+        val delayMs: Long,
+        val sourceIds: Set<String>,
+        val followUps: Set<SourceFetchTable.FollowUp>,
+    )
+
     private val lock = Any()
     private var waiting: Job? = null
     private var running = false
-    private var next: Pair<Long, Set<String>>? = null
+    private var next: QueuedTail? = null
 
     fun state(): TailState = synchronized(lock) {
         when {
@@ -70,31 +77,45 @@ internal class DesktopPostSyncTail(
         }
     }
 
-    fun schedule(enqueue: Enqueue, delayMs: Long, sourceIds: Set<String>) = synchronized(lock) {
+    fun schedule(
+        enqueue: Enqueue,
+        delayMs: Long,
+        sourceIds: Set<String>,
+        followUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+    ) = synchronized(lock) {
         when (enqueue) {
             Enqueue.KEEP_PENDING -> Unit
-            Enqueue.SCHEDULE -> if (!running && waiting?.isActive != true) waiting = start(delayMs, sourceIds)
+            Enqueue.SCHEDULE -> if (!running && waiting?.isActive != true) waiting = start(delayMs, sourceIds, followUps)
             Enqueue.APPEND_AFTER_RUNNING ->
                 if (running) {
-                    next = delayMs to (next?.second.orEmpty() + sourceIds)
+                    val prev = next
+                    next = QueuedTail(
+                        delayMs = delayMs,
+                        sourceIds = prev?.sourceIds.orEmpty() + sourceIds,
+                        followUps = prev?.followUps.orEmpty() + followUps,
+                    )
                 } else if (waiting?.isActive != true) {
-                    waiting = start(delayMs, sourceIds)
+                    waiting = start(delayMs, sourceIds, followUps)
                 }
         }
     }
 
     /** Callers hold [lock]. */
-    private fun start(delayMs: Long, sourceIds: Set<String>): Job = scope.launch {
+    private fun start(
+        delayMs: Long,
+        sourceIds: Set<String>,
+        followUps: Set<SourceFetchTable.FollowUp>,
+    ): Job = scope.launch {
         delay(delayMs)
         synchronized(lock) { running = true }
         try {
-            runTail(sourceIds)
+            runTail(sourceIds, followUps)
         } finally {
             synchronized(lock) {
                 running = false
-                next?.let { (d, ids) ->
+                next?.let { queued ->
                     next = null
-                    waiting = start(d, ids)
+                    waiting = start(queued.delayMs, queued.sourceIds, queued.followUps)
                 }
             }
         }
@@ -125,10 +146,17 @@ internal class DesktopTargetedSyncHost(
 
     override suspend fun tailState(): TailState = tail.state()
 
-    override suspend fun scheduleTail(enqueue: Enqueue, delayMs: Long, sourceIds: Set<String>) =
-        tail.schedule(enqueue, delayMs, sourceIds)
+    override suspend fun scheduleTail(
+        enqueue: Enqueue,
+        delayMs: Long,
+        sourceIds: Set<String>,
+        followUps: Set<SourceFetchTable.FollowUp>,
+    ) = tail.schedule(enqueue, delayMs, sourceIds, followUps)
 
     override suspend fun visibleSourceIds(): Set<String> = visibleSources()
+
+    override suspend fun runDeferredFollowUps(followUps: Set<SourceFetchTable.FollowUp>) =
+        repo.runDeferredFollowUps(followUps)
 
     override suspend fun fillObservationHistory(sourceIds: Set<String>): NwsGapFillRun.Result? =
         repo.fillObservationHistory(sourceIds.map(WeatherSource::fromId), reason = TargetedForecastSyncRun.REPAINT_REASON)

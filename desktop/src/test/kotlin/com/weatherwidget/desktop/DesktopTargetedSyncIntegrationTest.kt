@@ -87,7 +87,7 @@ class DesktopTargetedSyncIntegrationTest {
         val events = mutableListOf<String>()
         val tailScope = TestScope(StandardTestDispatcher(testScheduler))
         val tailRuns = mutableListOf<Set<String>>()
-        val tail = DesktopPostSyncTail(tailScope) { ids -> tailRuns += ids }
+        val tail = DesktopPostSyncTail(tailScope) { ids, _ -> tailRuns += ids }
         val run = TargetedForecastSyncRun(clock = { now }, wallClock = { now })
         val host = DesktopTargetedSyncHost(
             repo = repo,
@@ -144,7 +144,7 @@ class DesktopTargetedSyncIntegrationTest {
         val runs = mutableListOf<Set<String>>()
         val release = CompletableDeferred<Unit>()
         lateinit var tail: DesktopPostSyncTail
-        tail = DesktopPostSyncTail(scope) { ids ->
+        tail = DesktopPostSyncTail(scope) { ids, _ ->
             runs += ids
             if (runs.size == 1) release.await()
         }
@@ -188,7 +188,7 @@ class DesktopTargetedSyncIntegrationTest {
 
             val repo = repo()
             val tailScope = TestScope(StandardTestDispatcher(testScheduler))
-            val tail = DesktopPostSyncTail(tailScope) {}
+            val tail = DesktopPostSyncTail(tailScope) { _, _ -> }
             val host = DesktopTargetedSyncHost(
                 repo = repo,
                 weatherDao = dao,
@@ -225,7 +225,7 @@ class DesktopTargetedSyncIntegrationTest {
         val repo = repo()
         val tailScope = TestScope()
         val scheduled = mutableListOf<Set<String>>()
-        val tail = DesktopPostSyncTail(tailScope) { scheduled += it }
+        val tail = DesktopPostSyncTail(tailScope) { ids, _ -> scheduled += ids }
         val host = DesktopTargetedSyncHost(
             repo = repo,
             weatherDao = dao,
@@ -244,7 +244,7 @@ class DesktopTargetedSyncIntegrationTest {
             com.weatherwidget.data.remote.FetchOutcome.Failed("timeout")
         val retryScope = TestScope()
         val retryRuns = mutableListOf<Set<String>>()
-        val retryTail = DesktopPostSyncTail(retryScope) { retryRuns += it }
+        val retryTail = DesktopPostSyncTail(retryScope) { ids, _ -> retryRuns += ids }
         val retryHost = DesktopTargetedSyncHost(
             repo = repo,
             weatherDao = dao,
@@ -264,5 +264,58 @@ class DesktopTargetedSyncIntegrationTest {
             "reason=post_sync_actuals",
         )
         assertTrue("expected retry log, got $retryLog", retryLog != null && "attempt=1" in retryLog.message)
+    }
+
+    @Test
+    fun `paint-first WeatherAPI refresh defers history follow-up to the tail while inline runs it immediately`() = runTest {
+        val zone = java.time.ZoneId.systemDefault()
+        val yesterday = java.time.Instant.ofEpochMilli(now).atZone(zone).toLocalDate().minusDays(1)
+        val yesterdayStart = yesterday.atStartOfDay(zone).toInstant().toEpochMilli()
+        val yesterdayHours = (0 until 24).map { h ->
+            HourlyForecast(yesterdayStart + h * 3_600_000L, 48f + (h % 12), "Clear")
+        }
+        coEvery { weatherService.fetchWeatherApiHistory(yesterday) } returns RawFetch(hourly = yesterdayHours)
+
+        val wapiRepo = DesktopWeatherRepository(weatherService, dao, lat, lon, "WEATHER_API", currentTimeMillis = { now })
+        val tailScope = TestScope(StandardTestDispatcher(testScheduler))
+        val capturedFollowUps = mutableListOf<Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>>()
+        val tail = DesktopPostSyncTail(tailScope) { _, followUps -> capturedFollowUps += followUps }
+        val host = DesktopTargetedSyncHost(
+            repo = wapiRepo,
+            weatherDao = dao,
+            tail = tail,
+            visibleSources = { setOf("WEATHER_API") },
+            userSyncActive = { false },
+        )
+
+        // PAINT_FIRST (deferActuals = true): forecast returns without calling history.json.
+        val outcome = wapiRepo.refreshWithOutcome(now, reason = "source_change", deferActuals = true)
+        io.mockk.coVerify(exactly = 0) { weatherService.fetchWeatherApiHistory(any()) }
+        assertEquals(
+            setOf(com.weatherwidget.data.remote.SourceFetchTable.FollowUp.WEATHER_API_HISTORY),
+            outcome.deferredFollowUps,
+        )
+
+        val run = TargetedForecastSyncRun(clock = { now }, wallClock = { now })
+        run.onFetched(host, "WEATHER_API", stored = true, deferredFollowUps = outcome.deferredFollowUps)
+        tailScope.advanceTimeBy(TargetedForecastSyncRun.TAIL_DELAY_MS + 1)
+        tailScope.runCurrent()
+        assertEquals(
+            listOf(setOf(com.weatherwidget.data.remote.SourceFetchTable.FollowUp.WEATHER_API_HISTORY)),
+            capturedFollowUps,
+        )
+
+        // Tail runs WEATHER_API_HISTORY before DailyBlendRecomputeRun, storing 24h obs & yesterday's extreme.
+        val tailRun = TargetedForecastSyncRun(clock = { now + TargetedForecastSyncRun.TAIL_DELAY_MS }, wallClock = { now })
+        assertEquals(TargetedForecastSyncRun.TailOutcome.RAN, tailRun.runTail(host, setOf("WEATHER_API"), outcome.deferredFollowUps))
+        io.mockk.coVerify(exactly = 1) { weatherService.fetchWeatherApiHistory(yesterday) }
+        val storedObs = dao.getObservationsInRange(yesterdayStart, yesterdayStart + 86_400_000L, lat, lon)
+            .filter { it.api == "WEATHER_API" }
+        assertEquals("tail stored 24 WeatherAPI history hours", 24, storedObs.size)
+        val yesterdayKey = yesterday.toEpochDay() * 86_400_000L
+        assertTrue(
+            "tail recomputed yesterday's daily_history row",
+            dao.getExtremesInRange(yesterdayKey, yesterdayKey, lat, lon).any { it.source == "WEATHER_API" },
+        )
     }
 }

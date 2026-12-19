@@ -20,6 +20,7 @@ internal object ForcedRefreshSatisfaction {
         val targetSourceId: String?,
         val sourceIds: Set<String>,
         val completedAtMs: Long,
+        val paintSession: com.weatherwidget.shared.util.FetchPaintCoalescer.PaintSession? = null,
     )
 
     /**

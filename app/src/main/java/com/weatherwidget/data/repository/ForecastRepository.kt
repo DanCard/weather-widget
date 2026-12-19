@@ -118,7 +118,6 @@ class ForecastRepository
             weatherApi = weatherApi,
             observationDao = observationDao,
             hourlyStore = hourlyStore,
-            observationRepository = observationRepository,
             appLogDao = appLogDao,
         )
         private val fetchCoordinator = ForecastFetchCoordinator(
@@ -338,6 +337,10 @@ class ForecastRepository
                         "target=${targetSourceId ?: "all"}",
                     "INFO",
                 )
+                fetchContext?.outcomeSink?.outcome = com.weatherwidget.widget.ForecastFetchOutcome(
+                    coalescedPaintSession = priorFetch?.paintSession,
+                    fetchedSourceIds = priorFetch?.sourceIds.orEmpty(),
+                )
                 return null
             }
             val duePlan = fetchCoordinator.planSync(
@@ -399,12 +402,13 @@ class ForecastRepository
         ): Result<List<ForecastEntity>> {
             // `FETCH_PLAN parts=… horizons=…`: one line, both platforms (:shared ForecastFetchPlan).
             appLogDao.log(com.weatherwidget.data.model.ForecastParts.PLAN_TAG, syncPlan.line, "INFO")
-            val storedSources = fetchCoordinator.fetchFromAllApis(
+            val batch = fetchCoordinator.fetchFromAllApisWithOutcome(
                 latitude,
                 longitude,
                 fetchPlan,
                 fetchContext,
             )
+            val storedSources = batch.storedSources
             // Retired observation products are cleaned up by each observation write
             // (ObservationWriteRun, shared with desktop), per api written.
             // Climate normals are not warmed here: FullSyncPipeline settles them in parallel with
@@ -414,6 +418,13 @@ class ForecastRepository
                 System.currentTimeMillis() - fetchStartTime
             lastFetchTime = System.currentTimeMillis()
             FetchMetadata.setLastForecastSourceTryTime(context, triedSourceIds, latitude, longitude, lastFetchTime)
+            val fetchedSourceIds = storedSources.map { it.id }.toSet()
+            val paintSession = fetchContext?.outcomeSink?.let {
+                com.weatherwidget.shared.util.FetchPaintCoalescer.PaintSession(
+                    completedAtMs = lastFetchTime,
+                    fetchedSourceIds = fetchedSourceIds,
+                )
+            }
             lastCompletedFetch = ForcedRefreshSatisfaction.CompletedFetch(
                 lat = latitude,
                 lon = longitude,
@@ -422,8 +433,14 @@ class ForecastRepository
                 // timing out, Pixel 2026-11-15 00:07:09) schedules a retry stamped a few ms
                 // before this completion; counting the failed source here made that retry
                 // "satisfied_under_lock" and it never re-fetched.
-                sourceIds = storedSources.map { it.id }.toSet(),
+                sourceIds = fetchedSourceIds,
                 completedAtMs = lastFetchTime,
+                paintSession = paintSession,
+            )
+            fetchContext?.outcomeSink?.outcome = com.weatherwidget.widget.ForecastFetchOutcome(
+                ownedPaintSession = paintSession,
+                fetchedSourceIds = fetchedSourceIds,
+                deferredFollowUps = batch.deferredFollowUps,
             )
             appLogDao.log(
                 "NET_FETCH_COMPLETE",
@@ -432,6 +449,12 @@ class ForecastRepository
             )
             return Result.success(getCachedData(latitude, longitude))
         }
+
+        internal suspend fun runDeferredFollowUps(
+            latitude: Double,
+            longitude: Double,
+            followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>,
+        ) = fetchCoordinator.runDeferredFollowUps(latitude, longitude, followUps)
 
         internal suspend fun dailyHistoryAfterFetch(latitude: Double, longitude: Double) =
             dailyHistorySnapshotter.afterFetch(latitude, longitude)

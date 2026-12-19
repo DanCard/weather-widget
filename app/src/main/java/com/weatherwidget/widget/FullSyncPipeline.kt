@@ -126,6 +126,9 @@ internal class FullSyncPipeline(
             )
 
             val activeSourceList = hourlyForecastLoader.currentDisplaySourceIds()
+            val deferActualsFollowUps = !input.uiOnlyRefresh &&
+                ForecastSyncOrder.of(syncOrderTrigger(input, device)) == ForecastSyncOrder.Order.PAINT_FIRST
+            val outcomeSink = FetchOutcomeSink()
             // Always the cadence context, forced or not: a forced sync forces only its target (or
             // everything when untargeted), and every other source must be judged by the same cadence
             // a scheduled sync uses. Without a context the coordinator fell back to rank thresholds
@@ -139,6 +142,8 @@ internal class FullSyncPipeline(
                 allSources = input.allSources,
                 skipSourceIds = input.skipSourceIds,
                 wakeAtMs = device.wakeAtMs,
+                deferActualsFollowUps = deferActualsFollowUps,
+                outcomeSink = outcomeSink,
             )
 
             val networkAllowed = WidgetRefreshPolicy.isNetworkAllowedForWorker(input.uiOnlyRefresh)
@@ -170,9 +175,10 @@ internal class FullSyncPipeline(
 
                 result.fold(
                     onSuccess = { weatherList ->
-                        onFetchSuccess(weatherList, input, device, location, activeSourceList, bannerPlace, startMs, retryAttempt ?: 1)
+                        onFetchOutcome(weatherList, outcomeSink.outcome, input, device, location, activeSourceList, bannerPlace, startMs, retryAttempt ?: 1)
                     },
                     onFailure = { e ->
+                        outcomeSink.outcome?.ownedPaintSession?.complete(false)
                         appLogDao.log("SYNC_FAILURE", "Repository failed: ${e.message}", "ERROR")
                         SyncDoneNotice.announce(context, widgetStateManager, input, syncOk = false)
                         painter.renderPendingLocationFetchFailure("sync_failure")
@@ -198,12 +204,70 @@ internal class FullSyncPipeline(
     }
 
     /**
+     * Coordinates coalesced waiters with the single owner of a completed network fetch so rapid
+     * toggles do not trigger N concurrent full-widget repaints, then delegates to [onFetchSuccess].
+     */
+    private suspend fun onFetchOutcome(
+        weatherList: List<com.weatherwidget.data.local.ForecastEntity>,
+        fetchOutcome: ForecastFetchOutcome?,
+        input: WorkInput,
+        device: DeviceContext,
+        location: Pair<Double, Double>,
+        activeSourceList: List<String>,
+        bannerPlace: String?,
+        startMs: Long,
+        retryAttempt: Int,
+    ): ListenableWorker.Result {
+        val coalesced = fetchOutcome?.coalescedPaintSession
+        if (com.weatherwidget.shared.util.FetchPaintCoalescer.shouldSkipPaint(
+                coalescedSession = coalesced,
+                hasLocationBanner = bannerPlace != null,
+                uiOnly = input.uiOnlyRefresh,
+            )
+        ) {
+            val ownerPainted = coalesced!!.awaitPainted()
+            appLogDao.log(
+                com.weatherwidget.shared.util.FetchPaintCoalescer.LOG_TAG,
+                com.weatherwidget.shared.util.FetchPaintCoalescer.logMessage(
+                    input.targetSourceId,
+                    coalesced.fetchedSourceIds,
+                    ownerPainted,
+                ),
+                "INFO",
+            )
+            if (ownerPainted) {
+                SyncDoneNotice.announce(context, widgetStateManager, input, syncOk = true)
+                return ListenableWorker.Result.success()
+            }
+        }
+        val owned = fetchOutcome?.ownedPaintSession
+        return try {
+            val res = onFetchSuccess(
+                weatherList = weatherList,
+                fetchOutcome = fetchOutcome,
+                input = input,
+                device = device,
+                location = location,
+                activeSourceList = activeSourceList,
+                bannerPlace = bannerPlace,
+                startMs = startMs,
+                retryAttempt = retryAttempt,
+            )
+            owned?.complete(res is ListenableWorker.Result.Success)
+            res
+        } finally {
+            owned?.complete(false)
+        }
+    }
+
+    /**
      * The fetch-succeeded half of [run]: backfill, actuals, repaint, schedule. Split out (2026-11-19)
      * because `Result.fold` inlines its lambdas, which made [run] the largest method in the APK
      * (30,646 dex instructions, 456 registers; plans/261119-split-oversized-android-suspend-functions.md).
      */
     private suspend fun onFetchSuccess(
         weatherList: List<com.weatherwidget.data.local.ForecastEntity>,
+        fetchOutcome: ForecastFetchOutcome?,
         input: WorkInput,
         device: DeviceContext,
         location: Pair<Double, Double>,
@@ -228,7 +292,7 @@ internal class FullSyncPipeline(
             }
         }
         if (paintsFirst) {
-            return onPaintFirstFetchSuccess(weatherList, input, device, location, activeSourceList, bannerPlace, startMs, load)
+            return onPaintFirstFetchSuccess(weatherList, fetchOutcome, input, device, location, activeSourceList, bannerPlace, startMs, load)
         }
         val actuals = recomputeActuals(weatherList, input, location, activeSourceList, load)
         val afterUpdateMs = paintAll(weatherList, input, location, bannerPlace, load, actuals)
@@ -250,6 +314,7 @@ internal class FullSyncPipeline(
      */
     private suspend fun onPaintFirstFetchSuccess(
         weatherList: List<com.weatherwidget.data.local.ForecastEntity>,
+        fetchOutcome: ForecastFetchOutcome?,
         input: WorkInput,
         device: DeviceContext,
         location: Pair<Double, Double>,
@@ -266,10 +331,16 @@ internal class FullSyncPipeline(
             painted = actuals to paintAll(weatherList, input, location, bannerPlace, load, actuals, bannerReason = "forecast_painted")
         }
         val targetId = input.targetSourceId
-        val sourceIds = targetId?.let { setOf(it) } ?: activeSourceList.toSet()
+        val requestedSources = targetId?.let { setOf(it) } ?: activeSourceList.toSet()
+        val sourceIds = requestedSources + fetchOutcome?.fetchedSourceIds.orEmpty()
         val stored = weatherList.isNotEmpty() &&
             (targetId == null || !widgetStateManager.isSourceErrored(WeatherSource.fromId(targetId)))
-        WidgetTargetedSync.run.onFetched(host, sourceIds, stored = stored)
+        WidgetTargetedSync.run.onFetched(
+            host = host,
+            sourceIds = sourceIds,
+            stored = stored,
+            deferredFollowUps = fetchOutcome?.deferredFollowUps.orEmpty(),
+        )
         painted?.let { (actuals, afterUpdateMs) -> logSyncPerf(input, startMs, load, actuals, afterUpdateMs) }
         scheduleAfterSync(input, device)
 
@@ -576,18 +647,21 @@ internal class FullSyncPipeline(
         return ActualsPhase(currentTemps, afterCurrentTempsMs, actualsSourceList, renderHourlyForecasts, renderHourlySourceIds, dailyActuals, afterRecomputeMs, afterRepairsMs, afterActualsMs)
     }
 
-    /**
-     * The `:shared` [ForecastSyncOrder] for this fetching sync, logged once (`SYNC_ORDER`). "Someone is
-     * looking" is the screen as this sync runs, not a label on the queued work.
-     */
-    private suspend fun syncOrder(input: WorkInput, device: DeviceContext): ForecastSyncOrder.Order {
-        val trigger = ForecastSyncOrder.trigger(
+    private fun syncOrderTrigger(input: WorkInput, device: DeviceContext) =
+        ForecastSyncOrder.trigger(
             forceRefresh = input.forceRefresh,
             targetSourceId = input.targetSourceId,
             allSources = input.allSources,
             userLocationChange = input.locationChangePlace != null,
             someoneLooking = device.isScreenInteractive,
         )
+
+    /**
+     * The `:shared` [ForecastSyncOrder] for this fetching sync, logged once (`SYNC_ORDER`). "Someone is
+     * looking" is the screen as this sync runs, not a label on the queued work.
+     */
+    private suspend fun syncOrder(input: WorkInput, device: DeviceContext): ForecastSyncOrder.Order {
+        val trigger = syncOrderTrigger(input, device)
         appLogDao.log(ForecastSyncOrder.TAG, ForecastSyncOrder.line(trigger, input.currentTempReason), "INFO")
         return ForecastSyncOrder.of(trigger)
     }

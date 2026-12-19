@@ -49,12 +49,21 @@ internal class AndroidTargetedSyncHost(
     override suspend fun tailState(): TargetedForecastSyncRun.TailState =
         WidgetWorkScheduler.postSyncActualsState(context)
 
-    override suspend fun scheduleTail(enqueue: TargetedForecastSyncRun.Enqueue, delayMs: Long, sourceIds: Set<String>) {
-        WidgetWorkScheduler.enqueuePostSyncActuals(context, enqueue, delayMs, sourceIds)
+    override suspend fun scheduleTail(
+        enqueue: TargetedForecastSyncRun.Enqueue,
+        delayMs: Long,
+        sourceIds: Set<String>,
+        followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>,
+    ) {
+        WidgetWorkScheduler.enqueuePostSyncActuals(context, enqueue, delayMs, sourceIds, followUps)
     }
 
     override suspend fun visibleSourceIds(): Set<String> =
         widgetStateManager.getVisibleSourcesOrder().map { it.id }.toSet()
+
+    override suspend fun runDeferredFollowUps(followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>) {
+        weatherRepository.runDeferredFollowUps(lat, lon, followUps)
+    }
 
     override suspend fun fillObservationHistory(sourceIds: Set<String>): NwsGapFillRun.Result? =
         weatherRepository.backfillNwsObservationsIfNeeded(

@@ -117,6 +117,7 @@ class DesktopWeatherRepository(
     data class RefreshOutcome(
         val snapshot: ForecastSnapshot,
         val suppliedObservations: Boolean,
+        val deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
     )
     /** The [WeatherSource] resolved once from [weatherSource]; every method previously re-derived this. */
     private val displaySource: WeatherSource = WeatherSource.fromDisplaySource(weatherSource)
@@ -662,10 +663,13 @@ class DesktopWeatherRepository(
                     level = "INFO",
                 )
             }
-            // What rides this source's fetch is the `:shared` rule, as on Android. Before the extremes
-            // recompute, so WeatherAPI's history hours count in this refresh's actuals.
+            // What rides this source's fetch is the `:shared` rule, as on Android. On `INLINE`
+            // refreshes, follow-ups run before the extremes recompute so WeatherAPI's history hours
+            // count in this refresh's actuals; on `PAINT_FIRST` (`deferActuals = true`), actuals
+            // follow-ups (`WEATHER_API_HISTORY`, `NWS_STATION_ACTUALS`) defer to the post-sync tail.
             followUpsRan = true
-            val historyObsCount = runFollowUps(fetchParts, stored = true, now)
+            val followUpOutcome = runFollowUpsWithDeferral(fetchParts, stored = true, now, deferActuals = deferActuals)
+            val historyObsCount = followUpOutcome.weatherApiHistoryHours
 
             val extremesCount = if (deferActuals) 0 else runPostFetchBackfills(now)
 
@@ -694,6 +698,7 @@ class DesktopWeatherRepository(
             RefreshOutcome(
                 snapshot = loadCached(now) ?: rawFetchToSnapshot(result),
                 suppliedObservations = result.rawObservations.isNotEmpty(),
+                deferredFollowUps = followUpOutcome.deferred,
             )
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {
@@ -715,7 +720,7 @@ class DesktopWeatherRepository(
                     com.weatherwidget.data.remote.FetchErrorCode.of(e),
                     e::class.simpleName ?: "Exception",
                 )
-                if (!followUpsRan) runFollowUps(fetchParts, stored, now)
+                if (!followUpsRan && !deferActuals) runFollowUps(fetchParts, stored, now)
             }
             throw e
         }
@@ -729,22 +734,45 @@ class DesktopWeatherRepository(
      * `:shared` [SourceFetchTable.runFollowUps] for this repository's source (none for a source with no
      * fetch, such as GENERIC_GAP). Returns the WeatherAPI history hours stored.
      */
-    private suspend fun runFollowUps(parts: ForecastParts, stored: Boolean, now: Long): Int {
-        val source = WeatherSource.entries.firstOrNull { it.id == weatherSource } ?: return 0
-        return SourceFetchTable.runFollowUps(
+    private suspend fun runFollowUps(parts: ForecastParts, stored: Boolean, now: Long): Int =
+        runFollowUpsWithDeferral(parts, stored, now, deferActuals = false).weatherApiHistoryHours
+
+    private suspend fun runFollowUpsWithDeferral(
+        parts: ForecastParts,
+        stored: Boolean,
+        now: Long,
+        deferActuals: Boolean,
+    ): SourceFetchTable.FollowUpOutcome {
+        val source = WeatherSource.entries.firstOrNull { it.id == weatherSource }
+            ?: return SourceFetchTable.FollowUpOutcome()
+        return SourceFetchTable.runFollowUpsWithDeferral(
             source,
             parts,
             stored,
-            SourceFetchTable.FollowUpJobs(
-                priorDayCloud = {
-                    priorCloudScope.launch { maybeFetchPriorDayCloudForecast(now) }
-                },
-                weatherApiHistory = { backfillWeatherApiHistoryIfNeeded(now) },
-                nwsStationActuals = { fillNwsStationActualsIfNeeded(now) },
-                log = { tag, message, level -> weatherDao.log(tag, message, level) },
-            ),
+            desktopFollowUpJobs(now, checkOwnerSource = true),
+            deferActuals = deferActuals,
         )
     }
+
+    /** Executes actuals follow-ups deferred from a `PAINT_FIRST` fetch, inside `TargetedForecastSyncRun.runTail`. */
+    internal suspend fun runDeferredFollowUps(
+        followUps: Set<SourceFetchTable.FollowUp>,
+        now: Long = currentTimeMillis(),
+    ) = withContext(Dispatchers.IO) {
+        if (followUps.isEmpty()) return@withContext
+        SourceFetchTable.runDeferredFollowUps(followUps, desktopFollowUpJobs(now, checkOwnerSource = false))
+    }
+
+    private fun desktopFollowUpJobs(now: Long, checkOwnerSource: Boolean) = SourceFetchTable.FollowUpJobs(
+        priorDayCloud = {
+            priorCloudScope.launch { maybeFetchPriorDayCloudForecast(now) }
+        },
+        weatherApiHistory = {
+            if (checkOwnerSource) backfillWeatherApiHistoryIfNeeded(now) else runWeatherApiHistory(now)
+        },
+        nwsStationActuals = { fillNwsStationActualsIfNeeded(now) },
+        log = { tag, message, level -> weatherDao.log(tag, message, level) },
+    )
 
     /** A judged fetch that answered restarts the cadence ([DesktopForecastHorizon]). */
     private suspend fun markHorizon(horizon: ForecastHorizonCadence.Horizon?, result: RawFetch) {
@@ -970,6 +998,10 @@ class DesktopWeatherRepository(
      */
     internal suspend fun backfillWeatherApiHistoryIfNeeded(now: Long): Int {
         if (weatherSource != WeatherSource.WEATHER_API.id) return 0
+        return runWeatherApiHistory(now)
+    }
+
+    private suspend fun runWeatherApiHistory(now: Long): Int {
         val result = WeatherApiHistoryRun.run(
             DesktopWeatherApiHistoryHost(weatherDao, latitude, longitude, now) { date ->
                 weatherService.fetchWeatherApiHistory(date).let { WeatherApiHistoryRun.History(it.hourly, it.daily.size) }

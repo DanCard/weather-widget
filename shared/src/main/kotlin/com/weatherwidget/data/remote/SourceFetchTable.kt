@@ -200,19 +200,31 @@ class SourceFetchTable(private val host: Host) {
     enum class FollowUp(
         /** Runs even when the source's forecast fetch failed: its requests do not depend on that reply. */
         val afterFailedFetch: Boolean,
+        /**
+         * Deferred to `TargetedForecastSyncRun.runTail` on `PAINT_FIRST` syncs so slow actuals
+         * network calls never sit between the forecast fetch and the paint. `PRIOR_DAY_CLOUD` is
+         * already fire-and-forget async on both platforms so it stays immediate.
+         */
+        val deferOnPaintFirst: Boolean = false,
     ) {
         /** `PriorDayCloudRun`: the cloud graph's frozen forecast curve, from Open-Meteo's previous runs. */
-        PRIOR_DAY_CLOUD(afterFailedFetch = false),
+        PRIOR_DAY_CLOUD(afterFailedFetch = false, deferOnPaintFirst = false),
 
         /** `WeatherApiHistoryRun`: WeatherAPI's prior-day provider history. */
-        WEATHER_API_HISTORY(afterFailedFetch = false),
+        WEATHER_API_HISTORY(afterFailedFetch = false, deferOnPaintFirst = true),
 
         /**
          * `NwsStationActualsRun`: NWS's own daily actuals from `/stations/{id}/observations` — not the
          * gridpoint endpoints, so a forecast outage keeps the day's actuals (user, 2026-10-25).
          */
-        NWS_STATION_ACTUALS(afterFailedFetch = true),
+        NWS_STATION_ACTUALS(afterFailedFetch = true, deferOnPaintFirst = true),
     }
+
+    /** Result of [runFollowUpsWithDeferral]: immediate WeatherAPI history hours plus follow-ups deferred to the tail. */
+    data class FollowUpOutcome(
+        val weatherApiHistoryHours: Int = 0,
+        val deferred: Set<FollowUp> = emptySet(),
+    )
 
     /** The platform's handle on each [FollowUp]'s `:shared` runner, bound to the site being fetched. */
     class FollowUpJobs(
@@ -244,21 +256,76 @@ class SourceFetchTable(private val host: Host) {
          * is logged `FOLLOW_UP_FAIL` and never fails the fetch or the next job. Returns the WeatherAPI
          * history hours stored, for the platform's refresh summary.
          */
-        suspend fun runFollowUps(source: WeatherSource, parts: ForecastParts, stored: Boolean, jobs: FollowUpJobs): Int {
+        suspend fun runFollowUps(source: WeatherSource, parts: ForecastParts, stored: Boolean, jobs: FollowUpJobs): Int =
+            runFollowUpsWithDeferral(source, parts, stored, jobs, deferActuals = false).weatherApiHistoryHours
+
+        /**
+         * Like [runFollowUps], but when [deferActuals] is true (`PAINT_FIRST` syncs) any
+         * [FollowUp.deferOnPaintFirst] job is collected into [FollowUpOutcome.deferred] instead of
+         * running inline before the forecast paint.
+         */
+        suspend fun runFollowUpsWithDeferral(
+            source: WeatherSource,
+            parts: ForecastParts,
+            stored: Boolean,
+            jobs: FollowUpJobs,
+            deferActuals: Boolean,
+        ): FollowUpOutcome {
             var historyHours = 0
+            val deferred = linkedSetOf<FollowUp>()
             for (followUp in followUps(source, parts)) {
                 if (!stored && !followUp.afterFailedFetch) continue
-                try {
-                    when (followUp) {
-                        FollowUp.PRIOR_DAY_CLOUD -> jobs.priorDayCloud()
-                        FollowUp.WEATHER_API_HISTORY -> historyHours = jobs.weatherApiHistory()
-                        FollowUp.NWS_STATION_ACTUALS -> jobs.nwsStationActuals()
-                    }
-                } catch (e: CancellationException) {
-                    throw e
-                } catch (e: Exception) {
-                    jobs.log(FOLLOW_UP_FAIL_TAG, "followUp=$followUp source=${source.id} stored=$stored error=${e.javaClass.simpleName}: ${e.message}", "WARN")
+                if (deferActuals && followUp.deferOnPaintFirst) {
+                    deferred += followUp
+                    continue
                 }
+                historyHours = runSingleFollowUp(followUp, source.id, stored, jobs, historyHours)
+            }
+            return FollowUpOutcome(weatherApiHistoryHours = historyHours, deferred = deferred)
+        }
+
+        /** Runs deferred follow-ups inside the post-sync tail in declaration order with `FOLLOW_UP_FAIL` isolation. */
+        suspend fun runDeferredFollowUps(followUps: Set<FollowUp>, jobs: FollowUpJobs): Int {
+            var historyHours = 0
+            for (followUp in FollowUp.entries) {
+                if (followUp !in followUps) continue
+                val ownerSourceId = when (followUp) {
+                    FollowUp.PRIOR_DAY_CLOUD -> WeatherSource.OPEN_METEO.id
+                    FollowUp.WEATHER_API_HISTORY -> WeatherSource.WEATHER_API.id
+                    FollowUp.NWS_STATION_ACTUALS -> WeatherSource.NWS.id
+                }
+                historyHours = runSingleFollowUp(followUp, ownerSourceId, stored = true, jobs, historyHours)
+            }
+            return historyHours
+        }
+
+        fun encodeFollowUps(followUps: Set<FollowUp>): String =
+            FollowUp.entries.filter { it in followUps }.joinToString(",") { it.name }
+
+        fun decodeFollowUps(raw: String?): Set<FollowUp> =
+            raw?.split(',')?.mapNotNull { token ->
+                val trimmed = token.trim()
+                if (trimmed.isEmpty()) null else FollowUp.entries.firstOrNull { it.name == trimmed }
+            }?.toSet() ?: emptySet()
+
+        private suspend fun runSingleFollowUp(
+            followUp: FollowUp,
+            sourceId: String,
+            stored: Boolean,
+            jobs: FollowUpJobs,
+            currentHistoryHours: Int,
+        ): Int {
+            var historyHours = currentHistoryHours
+            try {
+                when (followUp) {
+                    FollowUp.PRIOR_DAY_CLOUD -> jobs.priorDayCloud()
+                    FollowUp.WEATHER_API_HISTORY -> historyHours = jobs.weatherApiHistory()
+                    FollowUp.NWS_STATION_ACTUALS -> jobs.nwsStationActuals()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                jobs.log(FOLLOW_UP_FAIL_TAG, "followUp=$followUp source=$sourceId stored=$stored error=${e.javaClass.simpleName}: ${e.message}", "WARN")
             }
             return historyHours
         }

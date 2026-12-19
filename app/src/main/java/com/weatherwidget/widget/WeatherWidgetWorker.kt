@@ -87,6 +87,21 @@ class WeatherWidgetWorker
             val requested = WorkInput.from(inputData)
             deferForStartupCooldown(requested)?.let { return it }
             deferForInteraction(requested)?.let { return it }
+            // When the in-process tap fetch is still running in this live process (e.g. a network
+            // stall past FALLBACK_DELAY_MS), await it instead of launching a duplicate FullSyncPipeline
+            // behind syncMutex. If this process dies mid-await, WorkManager restarts the worker in a
+            // fresh process where awaitInFlight returns null and the fallback rescues the fetch.
+            if (requested.tapFallback && requested.targetSourceId != null) {
+                val inlineOk = AndroidTapForecastRefresher.run.awaitInFlight(requested.targetSourceId)
+                if (inlineOk == true) {
+                    appLogDao.log(
+                        com.weatherwidget.shared.util.TapForecastRefreshRun.TAG,
+                        "source=${requested.targetSourceId} reason=${requested.currentTempReason} phase=fallback_skip cause=inline_succeeded",
+                        "INFO",
+                    )
+                    return Result.success()
+                }
+            }
             val input = dropSatisfiedForce(requested)
             // The retry of a tap's in-process fetch: nothing left to do once that fetch succeeded.
             if (requested.tapFallback && requested.forceRefresh && !input.forceRefresh) {
@@ -155,7 +170,7 @@ class WeatherWidgetWorker
                 appLogDao.log(com.weatherwidget.shared.util.TargetedForecastSyncRun.TAG_RESULT, "skipped=no_location", "INFO")
                 return Result.success()
             }
-            WidgetTargetedSync.run.runTail(targetedSyncHost(location), input.postSyncSourceIds)
+            WidgetTargetedSync.run.runTail(targetedSyncHost(location), input.postSyncSourceIds, input.postSyncFollowUps)
             return Result.success()
         }
 
@@ -778,6 +793,8 @@ class WeatherWidgetWorker
             const val KEY_POST_SYNC_ACTUALS = "post_sync_actuals"
             /** Comma-joined source ids the tail was requested for (TargetedForecastSyncRun.encodeSources). */
             const val KEY_POST_SYNC_SOURCES = "post_sync_sources"
+            /** Comma-joined SourceFetchTable.FollowUp names deferred to the tail (SourceFetchTable.encodeFollowUps). */
+            const val KEY_POST_SYNC_FOLLOW_UPS = "post_sync_follow_ups"
             const val KEY_OBSERVATION_BACKFILL_HOURS = "observation_backfill_hours"
             const val KEY_OBSERVATION_BACKFILL_REASON = "observation_backfill_reason"
             /** Retry number of an observation backfill (0 = first run); see [com.weatherwidget.shared.observations.ObservationBackfillRetryPolicy]. */

@@ -159,9 +159,14 @@ See `performance/261115-boot-first-paint-frozen-behind-startup-syncs.md`.
 
 A switch that refetches is a targeted forecast sync ([cadence](forecast-and-observation-cadence.md#forecast-sync-order)):
 `TARGETED_SYNC stage=painted` marks the paint, and the next toggle's `SYNC_START` should follow within about a
-second on Android. The observation fill and recompute come later as one `POST_SYNC_ACTUALS_RUN` /
-`POST_SYNC_ACTUALS_RESULT changed= ms=` pair per burst; `POST_SYNC_ACTUALS_DEFERRED reason=settling|busy`
-means it re-armed. A `recomputeActuals` inside a toggle's worker is a regression.
+second on Android. Concurrent toggle syncs whose fetch coalesced under `syncMutex` (`NET_FETCH_COALESCED`)
+log `SYNC_PAINT_COALESCED target=… fetched=… ownerPainted=true` instead of repainting all widgets again, and
+any 8 s WorkManager fallback waking while its inline fetch is still live logs
+`TAP_FORECAST_REFRESH … phase=fallback_skip cause=inline_succeeded`. Deferred `WEATHER_API_HISTORY` /
+`NWS_STATION_ACTUALS` follow-ups, the observation fill, and the recompute come later as one
+`POST_SYNC_ACTUALS_RUN` / `POST_SYNC_ACTUALS_RESULT changed= ms=` pair per burst;
+`POST_SYNC_ACTUALS_DEFERRED reason=settling|busy` means it re-armed. A `recomputeActuals` (or
+`WAPI_HISTORY_CHECK`) inside a paint-first toggle's pre-paint fetch is a regression.
 
 A source switch (API button, daily home button) logs `SOURCE_SWITCH_E2E` on both platforms:
 `phase=critical … persistMs= paintMs= criticalMs=` as soon as the new source is painted, then

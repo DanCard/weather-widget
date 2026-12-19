@@ -17,14 +17,16 @@ class ViewingActualsRefreshTest {
         override val batteryLevel: Int = 50,
         val fetched: MutableMap<String, Long?>,
         val requested: MutableMap<String, Long> = mutableMapOf(),
+        val feedForSource: (String) -> String = { it },
     ) : ViewingActualsRefresh.Host {
         val fetches = mutableListOf<String>()
         val logs = mutableListOf<Pair<String, String>>()
 
         override fun viewedSourceIds() = fetched.keys.toList()
+        override fun feedIdFor(sourceId: String) = feedForSource(sourceId)
         override fun lastFetchMs(sourceId: String) = fetched[sourceId]
-        override fun lastRequestMs(sourceId: String) = requested[sourceId]
-        override fun markRequested(sourceId: String, atMs: Long) { requested[sourceId] = atMs }
+        override fun lastRequestMs(feedId: String) = requested[feedId]
+        override fun markRequested(feedId: String, atMs: Long) { requested[feedId] = atMs }
         override suspend fun fetch(sourceId: String) { fetches += sourceId }
         override suspend fun log(tag: String, message: String) { logs += tag to message }
     }
@@ -94,5 +96,26 @@ class ViewingActualsRefreshTest {
         )
         assertEquals(listOf("TOMORROW_IO"), run(host))
         assertEquals(listOf("TOMORROW_IO"), host.fetches)
+    }
+
+    @Test
+    fun `display sources sharing an actuals feed share the 15-minute cooldown while distinct feeds stay independent`() {
+        val sharedRequests = mutableMapOf<String, Long>()
+        val feedOf: (String) -> String = { src ->
+            when (src) {
+                "TOMORROW_IO", "OPEN_WEATHER_MAP", "SILURIAN", "WEATHER_API" -> "NWS"
+                else -> src
+            }
+        }
+        val tap1 = FakeHost(isCharging = true, batteryLevel = 80, fetched = mutableMapOf("TOMORROW_IO" to null), requested = sharedRequests, feedForSource = feedOf)
+        val tap2 = FakeHost(isCharging = true, batteryLevel = 80, fetched = mutableMapOf("OPEN_WEATHER_MAP" to null), requested = sharedRequests, feedForSource = feedOf)
+        val tap3 = FakeHost(isCharging = true, batteryLevel = 80, fetched = mutableMapOf("WEATHER_API" to null), requested = sharedRequests, feedForSource = feedOf)
+        val distinct = FakeHost(isCharging = true, batteryLevel = 80, fetched = mutableMapOf("OPEN_METEO" to null), requested = sharedRequests, feedForSource = feedOf)
+
+        assertEquals(listOf("TOMORROW_IO"), run(tap1, now))
+        assertEquals(emptyList<String>(), run(tap2, now + 1 * minute))
+        assertEquals(emptyList<String>(), run(tap3, now + 2 * minute))
+        assertEquals("distinct feed still fetches", listOf("OPEN_METEO"), run(distinct, now + 2 * minute))
+        assertEquals(setOf("NWS", "OPEN_METEO"), sharedRequests.keys)
     }
 }

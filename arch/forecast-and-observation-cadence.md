@@ -152,7 +152,7 @@ When the user actively interacts with the widget or opens Forecast Comparison / 
 | Battery 36–69% (> 35%) | 60 minutes | Viewed source only |
 | Battery ≤ 35% | None | — |
 
-A request blocks another for that source for 15 minutes (`ViewingRefreshPolicy.ACTUALS_RETRY_COOLDOWN_MS`), so a failing provider is not retried on every tap. Freshness is tracked per actuals feed and quantized site (`FetchMetadata.getLastCurrentTempFeedSuccessTime` on Android; `OBS_FEED_FETCH` / `observations.fetchedAt` on desktop), so sources sharing a feed (e.g. NWS and Google borrowing NWS) share freshness while switching to a different feed refreshes it when stale. Desktop's `presence:return` (returning from away, without a panel click) follows `CurrentTempCadence.screenOnCatchUp` (10 min charging, 20 min ≥ 70%, none < 70%) to match Android's screen-on catch-up. Android's > 4 h stale-forecast tap check (`RefreshScheduler.refreshIfStale`) also targets the viewed source alone and skips its current-temp enqueue at ≤ 35% battery.
+A request blocks another for that actuals feed for 15 minutes (`ViewingRefreshPolicy.ACTUALS_RETRY_COOLDOWN_MS`, keyed by resolved `feedId` via `ViewingActualsRefresh.Host.feedIdFor`), so a failing provider is not retried on every tap and rapid toggles across sources borrowing the same feed (e.g. Tomorrow.io, OWM, Silurian, WeatherAPI borrowing NWS) issue one actuals refresh rather than one per display source. Freshness is likewise tracked per actuals feed and quantized site (`FetchMetadata.getLastCurrentTempFeedSuccessTime` on Android; `OBS_FEED_FETCH` / `observations.fetchedAt` on desktop), so sources sharing a feed share both freshness and cooldown while switching to a different feed refreshes it when stale. Desktop's `presence:return` (returning from away, without a panel click) follows `CurrentTempCadence.screenOnCatchUp` (10 min charging, 20 min ≥ 70%, none < 70%) to match Android's screen-on catch-up. Android's > 4 h stale-forecast tap check (`RefreshScheduler.refreshIfStale`) also targets the viewed source alone and skips its current-temp enqueue at ≤ 35% battery.
 
 Nobody sees a screen-off reading: a screen-on fetches when the last one is a full screen-on interval
 old (charging ≥ 10 minutes, battery ≥ 20 minutes) and otherwise re-plans the loop so its next run is
@@ -337,12 +337,22 @@ A one-source refresh asks the tail for that source; a location change or a deskt
 every visible source. Desktop's resume used to publish, then pull the NWS window inline with its own retry
 loop; the tail's fill and its unreachable retry replace both.
 
-1. **Fast path:** fetch (with the source's `SourceFetchTable` follow-ups), then `DailyHistoryRun.afterFetch`
+1. **Fast path:** fetch (with only non-blocking `SourceFetchTable` follow-ups such as async
+   `PRIOR_DAY_CLOUD`; actuals follow-ups `WEATHER_API_HISTORY` and `NWS_STATION_ACTUALS` are deferred to
+   the tail via `SourceFetchTable.FollowUp.deferOnPaintFirst`, and `RoomWeatherApiHistoryHost.store` stores
+   observations without an inline extremes recompute, matching desktop), then `DailyHistoryRun.afterFetch`
    (the rain-chance freeze must see every fetch), then the paint from cached actuals, then a tail request
-   (`TARGETED_SYNC stage=painted|tail_scheduled`). On Android the run returns here, so a source's next
-   forced sync starts at once.
+   (`TARGETED_SYNC stage=painted|tail_scheduled [followUps=…]`). On Android, concurrent callers whose
+   forced fetch coalesces under `ForecastRepository.syncMutex` (`NET_FETCH_COALESCED`) wait on the owner's
+   `:shared` `FetchPaintCoalescer.PaintSession` instead of repeating DB loads and full-widget repaints,
+   logging `SYNC_PAINT_COALESCED` and announcing their own source-scoped refresh notice once the owner
+   paints (falling through to paint if the owner fails or cancels). On Android the run returns here, so a
+   source's next forced sync starts at once.
 2. **Tail** (`POST_SYNC_ACTUALS_RUN` / `_RESULT changed= ms=`): serves the requested sources plus every
    visible one, with `:shared` owning every step:
+   - any deferred `SourceFetchTable` actuals follow-ups (`WEATHER_API_HISTORY`, `NWS_STATION_ACTUALS`,
+     carried through WorkManager `Data` on Android and `DesktopPostSyncTail` on desktop; scheduled even
+     after a failed `PAINT_FIRST` NWS fetch because `NWS_STATION_ACTUALS.afterFailedFetch = true`);
    - the NWS history fill (`NwsGapFillRun.dailyForSources`); when NWS is unreachable, the runner re-arms
      the tail on `ObservationBackfillRetryPolicy` delays (10 s → 1 m → 4 m, logged
      `OBS_HOURLY_BACKFILL_RETRY reason=post_sync_actuals`);
@@ -399,9 +409,12 @@ the daemon `FetchRequest`). One fetch per source at a time: a second tap on a so
 `TAP_FORECAST_REFRESH source=… reason=… phase=start fallback=…`, then `phase=done|failed ms=…`.
 Android also arms a WorkManager retry of the same source, delayed 8 s
 (`TapForecastRefreshRun.FALLBACK_DELAY_MS`), under that source's own unique work
-(`weather_widget_forced_<SOURCE>`, `KEEP`, input `tap_fallback`). It ends at once if the source was fetched
-since the tap (`phase=fallback_skip cause=satisfied`), and runs the forced sync if not (`phase=fallback_run`,
-e.g. the process was frozen or killed mid-fetch). A retry already waiting for the source is kept; one the
+(`weather_widget_forced_<SOURCE>`, `KEEP`, input `tap_fallback`). If the in-process fetch for that source
+is still running in this live process when the retry wakes, the retry awaits `TapForecastRefreshRun.awaitInFlight`
+and exits at once if it succeeds (`phase=fallback_skip cause=inline_succeeded`), or falls through to retry
+if it fails. Otherwise it ends at once if the source was already fetched since the tap
+(`phase=fallback_skip cause=satisfied`), and runs the forced sync if not (`phase=fallback_run`, e.g. the
+process was frozen or killed mid-fetch). A retry already waiting for the source is kept; one the
 system stopped and never restarted (an attempt counted, a stop reason set, back to `ENQUEUED`) logs `FORCED_SYNC_STALLED`, and the
 tap's in-process fetch runs anyway. On the Fold 4 (2026-11-30) Samsung's Olaf restriction stopped the head of
 the old shared chain (`stop_reason=11`) and three later source taps sat `BLOCKED` behind it while their

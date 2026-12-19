@@ -25,11 +25,12 @@ class PrefsViewingActualsHostContractTest : ViewingActualsHostContract() {
         val manager = WidgetStateManager(context)
         manager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO))
         context.getSharedPreferences(WidgetStateManager.getPrefsNameForTesting(), Context.MODE_PRIVATE)
-            .edit().remove("viewing_actuals_request_NWS").commit()
+            .edit().clear().commit()
+        manager.setVisibleSourcesOrder(listOf(WeatherSource.NWS, WeatherSource.OPEN_METEO))
         lateinit var fixture: Fixture
-        val host = ViewingActualsRefresher.AndroidHost(
+        fun makeHost(source: WeatherSource) = ViewingActualsRefresher.AndroidHost(
             stateManager = manager,
-            viewedSource = WeatherSource.NWS,
+            viewedSource = source,
             isCharging = isCharging,
             batteryLevel = batteryLevel,
             lat = LAT,
@@ -39,9 +40,11 @@ class PrefsViewingActualsHostContractTest : ViewingActualsHostContract() {
             appLogDao = mockk<AppLogDao>(relaxed = true),
             fetchSource = { fixture.fetches += it },
         )
-        fixture = object : Fixture(host) {
+        fixture = object : Fixture(makeHost(WeatherSource.NWS)) {
             override fun recordFeedFetch(feedId: String, atMs: Long) =
                 FetchMetadata.setLastCurrentTempFeedSuccessTime(context, feedId, LAT, LON, atMs)
+
+            override fun hostForSource(sourceId: String) = makeHost(WeatherSource.fromId(sourceId))
         }
         return fixture
     }

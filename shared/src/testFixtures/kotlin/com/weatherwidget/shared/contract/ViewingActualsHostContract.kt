@@ -18,6 +18,9 @@ abstract class ViewingActualsHostContract {
 
         /** Records a successful observation fetch for [feedId] at ([LAT], [LON]) as the platform does. */
         abstract fun recordFeedFetch(feedId: String, atMs: Long)
+
+        /** Another Host on the same storage/cooldown map viewing [sourceId] at ([LAT], [LON]). */
+        abstract fun hostForSource(sourceId: String): ViewingActualsRefresh.Host
     }
 
     /** A Host on fresh storage showing one source (NWS) at ([LAT], [LON]) for the given power state. */
@@ -79,6 +82,19 @@ abstract class ViewingActualsHostContract {
 
         assertEquals(emptyList<String>(), ViewingActualsRefresh.run(fixture.host, "contract", T0 + 9 * MINUTE))
         assertEquals(listOf(fixture.source), ViewingActualsRefresh.run(fixture.host, "contract", T0 + 10 * MINUTE))
+    }
+
+    @Test
+    fun `two display sources borrowing the same actuals feed share the 15-minute request cooldown`() = runBlocking {
+        val fixture = open(isCharging = true, batteryLevel = 80)
+        val silurian = fixture.hostForSource("SILURIAN")
+        val google = fixture.hostForSource("GOOGLE_WEATHER")
+        assertEquals("NWS", silurian.feedIdFor("SILURIAN"))
+        assertEquals("NWS", google.feedIdFor("GOOGLE_WEATHER"))
+
+        assertEquals(listOf("SILURIAN"), ViewingActualsRefresh.run(silurian, "contract", T0))
+        assertEquals(emptyList<String>(), ViewingActualsRefresh.run(google, "contract", T0 + 1 * MINUTE))
+        assertEquals(listOf("SILURIAN"), fixture.fetches)
     }
 
     companion object {

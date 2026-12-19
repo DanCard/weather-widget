@@ -37,8 +37,12 @@ class NwsObservationWriteRulesIntegrationTest : RobolectricTest() {
     private val context get() = ApplicationProvider.getApplicationContext<Context>()
     private val lat = 37.4168
     private val lon = -122.0891
-    // On a 10-minute boundary, so the expected buckets are fixed.
-    private val now: ZonedDateTime = ZonedDateTime.now(ZoneOffset.UTC).truncatedTo(ChronoUnit.HOURS)
+    // On a 10-minute boundary within 10 min of real wall time, so expected 10-min buckets are fixed
+    // AND `minusMinutes(55)` is always well inside NWS's 90-minute recent window (truncating to the
+    // hour failed at minutes :35..:59 when 55 + currentMinute exceeded 90 min).
+    private val now: ZonedDateTime = java.time.Instant
+        .ofEpochMilli((System.currentTimeMillis() / 600_000L) * 600_000L)
+        .atZone(ZoneOffset.UTC)
     private fun iso(minutesAgo: Long) = DateTimeFormatter.ISO_INSTANT.format(now.minusMinutes(minutesAgo).toInstant())
     private fun ms(minutesAgo: Long) = now.minusMinutes(minutesAgo).toInstant().toEpochMilli()
     private fun obs(minutesAgo: Long) = NwsApi.Observation(timestamp = iso(minutesAgo), temperatureCelsius = 20f, textDescription = "Clear")

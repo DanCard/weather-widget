@@ -447,7 +447,7 @@ internal class DaemonRuntime(
     private val targetedSync = com.weatherwidget.shared.util.TargetedForecastSyncRun(System::currentTimeMillis)
     private val activeUserSyncs = java.util.concurrent.atomic.AtomicInteger(0)
     private val lastUserInteractionMs = java.util.concurrent.atomic.AtomicReference<Long?>(null)
-    private val postSyncTail = DesktopPostSyncTail(daemonScope) { ids -> runPostSyncTail(ids) }
+    private val postSyncTail = DesktopPostSyncTail(daemonScope) { ids, followUps -> runPostSyncTail(ids, followUps) }
 
     private fun targetedSyncHost(
         activeRepo: DesktopWeatherRepository,
@@ -535,13 +535,16 @@ internal class DaemonRuntime(
     }
 
     /** The tail, against whatever the daemon displays when it comes due. */
-    private suspend fun runPostSyncTail(sourceIds: Set<String>) {
+    private suspend fun runPostSyncTail(
+        sourceIds: Set<String>,
+        followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp> = emptySet(),
+    ) {
         val activeRepo = repo
         if (activeRepo == null) {
             weatherDao.log(com.weatherwidget.shared.util.TargetedForecastSyncRun.TAG_RESULT, "skipped=no_repo", "INFO")
             return
         }
-        targetedSync.runTail(targetedSyncHost(activeRepo), sourceIds)
+        targetedSync.runTail(targetedSyncHost(activeRepo), sourceIds, followUps)
     }
 
     /**
@@ -599,20 +602,35 @@ internal class DaemonRuntime(
         activeRepo: DesktopWeatherRepository,
         request: DesktopSyncRequest,
     ): DesktopWeatherRepository.RefreshOutcome {
-        val outcome = activeRepo.refreshWithOutcome(
-            userLocationChange = request.userLocationChange,
-            deferObservationWindow = request.deferObservationWindow,
-            reason = request.reason,
-            parts = request.parts,
-            horizon = request.horizon,
-            userRefresh = request.userRefresh,
-            deferActuals = true,
-        )
+        val outcome = try {
+            activeRepo.refreshWithOutcome(
+                userLocationChange = request.userLocationChange,
+                deferObservationWindow = request.deferObservationWindow,
+                reason = request.reason,
+                parts = request.parts,
+                horizon = request.horizon,
+                userRefresh = request.userRefresh,
+                deferActuals = true,
+            )
+        } catch (e: Exception) {
+            if (e !is CancellationException) {
+                val source = WeatherSource.entries.firstOrNull { it.id == activeRepo.sourceId }
+                val afterFailure = source?.let {
+                    com.weatherwidget.data.remote.SourceFetchTable.followUps(it, request.parts ?: com.weatherwidget.data.model.ForecastParts.BOTH)
+                        .filterTo(linkedSetOf()) { f -> f.afterFailedFetch && f.deferOnPaintFirst }
+                }.orEmpty()
+                if (afterFailure.isNotEmpty()) {
+                    targetedSync.requestTail(targetedSyncHost(activeRepo), request.servedSourceIds, afterFailure)
+                }
+            }
+            throw e
+        }
         var painted = outcome.snapshot
         targetedSync.onFetched(
             targetedSyncHost(activeRepo, paint = { painted = activeRepo.loadCached() ?: outcome.snapshot }),
             request.servedSourceIds,
             stored = true,
+            deferredFollowUps = outcome.deferredFollowUps,
         )
         return outcome.copy(snapshot = painted)
     }

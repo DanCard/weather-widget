@@ -322,12 +322,25 @@ internal class ForecastFetchCoordinator(
      * Returns the sources that answered and were stored. A failed source is excluded, so a retry
      * queued for it is not coalesced away as already satisfied (`ForecastRepository.lastCompletedFetch`).
      */
+    /** Result of [fetchFromAllApisWithOutcome]: sources that answered and any follow-ups deferred to the tail. */
+    internal data class FetchBatchResult(
+        val storedSources: Set<WeatherSource>,
+        val deferredFollowUps: Set<SourceFetchTable.FollowUp>,
+    )
+
     suspend fun fetchFromAllApis(
         latitude: Double,
         longitude: Double,
         plan: Map<WeatherSource, ForecastParts>,
         fetchContext: ForecastFetchContext? = null,
-    ): Set<WeatherSource> = coroutineScope {
+    ): Set<WeatherSource> = fetchFromAllApisWithOutcome(latitude, longitude, plan, fetchContext).storedSources
+
+    internal suspend fun fetchFromAllApisWithOutcome(
+        latitude: Double,
+        longitude: Double,
+        plan: Map<WeatherSource, ForecastParts>,
+        fetchContext: ForecastFetchContext? = null,
+    ): FetchBatchResult = coroutineScope {
         val sourcesToFetch = plan.keys
         val horizons = sourcesToFetch.associateWith { fetchHorizon(fetchContext) }
         val registry = buildFetchRegistry(fetchContext, horizons, plan)
@@ -352,11 +365,33 @@ internal class ForecastFetchCoordinator(
         }
 
         // What rides each fetch, a failed one included, is the `:shared` rule, as on desktop.
+        // On PAINT_FIRST syncs (`deferActualsFollowUps`), actuals-producing follow-ups
+        // (`WEATHER_API_HISTORY`, `NWS_STATION_ACTUALS`) are deferred to `TargetedForecastSyncRun.runTail`.
         val jobs = followUpJobs(latitude, longitude)
+        val deferActuals = fetchContext?.deferActualsFollowUps == true
+        val deferredFollowUps = linkedSetOf<SourceFetchTable.FollowUp>()
         fetchedBySource.forEach { (source, fetched) ->
-            SourceFetchTable.runFollowUps(source, plan.getValue(source), stored = fetched != null, jobs)
+            val outcome = SourceFetchTable.runFollowUpsWithDeferral(
+                source,
+                plan.getValue(source),
+                stored = fetched != null,
+                jobs,
+                deferActuals = deferActuals,
+            )
+            deferredFollowUps += outcome.deferred
         }
-        fetchedBySource.filter { (_, fetched) -> fetched != null }.mapTo(LinkedHashSet()) { (source, _) -> source }
+        val stored = fetchedBySource.filter { (_, fetched) -> fetched != null }.mapTo(LinkedHashSet()) { (source, _) -> source }
+        FetchBatchResult(storedSources = stored, deferredFollowUps = deferredFollowUps)
+    }
+
+    /** Executes actuals follow-ups deferred from a `PAINT_FIRST` fetch, inside the post-sync tail. */
+    internal suspend fun runDeferredFollowUps(
+        latitude: Double,
+        longitude: Double,
+        followUps: Set<SourceFetchTable.FollowUp>,
+    ) {
+        if (followUps.isEmpty()) return
+        SourceFetchTable.runDeferredFollowUps(followUps, followUpJobs(latitude, longitude))
     }
 
     /** This site's [SourceFetchTable.FollowUpJobs]: each one the `:shared` runner's Room host. */

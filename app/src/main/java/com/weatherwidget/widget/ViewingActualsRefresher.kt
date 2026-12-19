@@ -35,16 +35,19 @@ internal object ViewingActualsRefresher {
         override fun viewedSourceIds(): List<String> =
             ViewingActualsRefresh.eligibleViewedSources(listOf(viewedSource.id), lat, lon, nowMs)
 
+        override fun feedIdFor(sourceId: String): String =
+            ViewingActualsRefresh.feedIdFor(sourceId, lat, lon) ?: sourceId
+
         override fun lastFetchMs(sourceId: String): Long? {
             val feedId = ViewingActualsRefresh.feedIdFor(sourceId, lat, lon) ?: return null
             return lastFeedSuccessMs(feedId).takeIf { it > 0L }
         }
 
-        override fun lastRequestMs(sourceId: String): Long? =
-            stateManager.getViewingActualsRequest(sourceId)
+        override fun lastRequestMs(feedId: String): Long? =
+            stateManager.getViewingActualsRequest(feedId)
 
-        override fun markRequested(sourceId: String, atMs: Long) =
-            stateManager.markViewingActualsRequest(sourceId, atMs)
+        override fun markRequested(feedId: String, atMs: Long) =
+            stateManager.markViewingActualsRequest(feedId, atMs)
 
         override suspend fun fetch(sourceId: String) = fetchSource(sourceId)
 

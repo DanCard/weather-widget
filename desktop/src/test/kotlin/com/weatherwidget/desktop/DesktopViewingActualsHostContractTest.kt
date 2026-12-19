@@ -17,21 +17,24 @@ class DesktopViewingActualsHostContractTest : ViewingActualsHostContract() {
     override fun open(isCharging: Boolean, batteryLevel: Int): Fixture {
         val path = Files.createTempFile("weather_actuals_contract", ".db").also { paths.add(it) }
         val dao = DesktopWeatherDao(DesktopWeatherDatabase(path).apply { initialize() })
+        val sharedRequests = mutableMapOf<String, Long>()
         lateinit var fixture: Fixture
-        val host = DesktopViewingActualsHost(
+        fun makeHost(sourceId: String) = DesktopViewingActualsHost(
             dao = dao,
-            displaySource = "NWS",
+            displaySource = sourceId,
             latitude = LAT,
             longitude = LON,
             power = PowerDetector.PowerState(isCharging, batteryLevel),
-            requests = mutableMapOf(),
+            requests = sharedRequests,
             nowMs = T0,
         ) {
-            fixture.fetches += "NWS"
+            fixture.fetches += sourceId
         }
-        fixture = object : Fixture(host) {
+        fixture = object : Fixture(makeHost("NWS")) {
             override fun recordFeedFetch(feedId: String, atMs: Long) =
                 dao.recordObservationFeedFetch(feedId, LAT, LON, atMs)
+
+            override fun hostForSource(sourceId: String) = makeHost(sourceId)
         }
         return fixture
     }

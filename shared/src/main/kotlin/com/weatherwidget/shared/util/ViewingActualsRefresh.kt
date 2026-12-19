@@ -52,15 +52,21 @@ object ViewingActualsRefresh {
         fun viewedSourceIds(): List<String>
 
         /**
+         * Resolves the actuals feed ID for [sourceId] at this site so display sources sharing a
+         * feed share both freshness and the 15-minute request cooldown. Defaults to [sourceId].
+         */
+        fun feedIdFor(sourceId: String): String = sourceId
+
+        /**
          * Last successful observation/actuals fetch for [sourceId]'s feed at this site;
          * null = never fetched here, which counts as stale.
          */
         fun lastFetchMs(sourceId: String): Long?
 
-        /** Last viewing-actuals request time for [sourceId]; null = never. */
-        fun lastRequestMs(sourceId: String): Long?
+        /** Last viewing-actuals request time for [feedId]; null = never. */
+        fun lastRequestMs(feedId: String): Long?
 
-        fun markRequested(sourceId: String, atMs: Long)
+        fun markRequested(feedId: String, atMs: Long)
 
         suspend fun fetch(sourceId: String)
 
@@ -71,22 +77,27 @@ object ViewingActualsRefresh {
     suspend fun run(host: Host, trigger: String, nowMs: Long): List<String> {
         val limitMs = ViewingRefreshPolicy.actualsStaleWhileViewingMs(host.isCharging, host.batteryLevel)
             ?: return emptyList()
-        val stale = host.viewedSourceIds().filter { id ->
+        val requested = mutableListOf<String>()
+        val requestedFeeds = mutableSetOf<String>()
+        for (id in host.viewedSourceIds()) {
+            val feedId = host.feedIdFor(id)
+            if (feedId in requestedFeeds) continue
             val last = host.lastFetchMs(id)
-            val requested = host.lastRequestMs(id)
-            (last == null || nowMs - last >= limitMs) &&
-                (requested == null || nowMs - requested >= ViewingRefreshPolicy.ACTUALS_RETRY_COOLDOWN_MS)
-        }
-        for (id in stale) {
-            host.markRequested(id, nowMs) // Before the fetch: a second trigger racing this one must not double it.
-            val ageMin = host.lastFetchMs(id)?.let { "${(nowMs - it) / 60_000L}" } ?: "none"
+            val lastReq = host.lastRequestMs(feedId)
+            val isStale = last == null || nowMs - last >= limitMs
+            val cooledDown = lastReq == null || nowMs - lastReq >= ViewingRefreshPolicy.ACTUALS_RETRY_COOLDOWN_MS
+            if (!isStale || !cooledDown) continue
+            requestedFeeds += feedId
+            requested += id
+            host.markRequested(feedId, nowMs) // Before the fetch: a second trigger racing this one must not double it.
+            val ageMin = last?.let { "${(nowMs - it) / 60_000L}" } ?: "none"
             val limitMin = limitMs / 60_000L
             host.log(
                 LOG_TAG,
-                "source=$id trigger=$trigger ageMin=$ageMin limitMin=$limitMin battery=${host.batteryLevel} charging=${host.isCharging}",
+                "source=$id trigger=$trigger ageMin=$ageMin limitMin=$limitMin battery=${host.batteryLevel} charging=${host.isCharging} feed=$feedId",
             )
             host.fetch(id)
         }
-        return stale
+        return requested
     }
 }

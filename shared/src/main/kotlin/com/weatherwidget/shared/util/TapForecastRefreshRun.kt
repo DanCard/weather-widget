@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.util
 
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.CompletableDeferred
 import java.util.concurrent.ConcurrentHashMap
 
 /**
@@ -51,9 +52,24 @@ class TapForecastRefreshRun(private val clock: () -> Long) {
         fun log(tag: String, message: String, level: String)
     }
 
-    private val inFlight: MutableSet<String> = ConcurrentHashMap.newKeySet()
+    private val inFlight = ConcurrentHashMap<String, CompletableDeferred<Boolean>>()
 
-    fun isInFlight(sourceId: String): Boolean = sourceId in inFlight
+    /** Deterministic test hook invoked right before suspending on an active fetch. */
+    @Volatile
+    var onAwaitInFlightForTesting: ((String) -> Unit)? = null
+
+    fun isInFlight(sourceId: String): Boolean = inFlight.containsKey(sourceId)
+
+    /**
+     * If an in-process fetch for [sourceId] is currently active, suspends until it finishes and
+     * returns whether it succeeded. Returns `null` when no in-process fetch is running (already
+     * finished, or a fresh process after kill).
+     */
+    suspend fun awaitInFlight(sourceId: String): Boolean? {
+        val deferred = inFlight[sourceId] ?: return null
+        onAwaitInFlightForTesting?.invoke(sourceId)
+        return deferred.await()
+    }
 
     /** Starts the fetch and returns the notice for the tap; the fetch outlives the caller. */
     fun request(
@@ -63,7 +79,8 @@ class TapForecastRefreshRun(private val clock: () -> Long) {
         sourceName: String?,
         reason: String,
     ): RefreshNotice {
-        if (!inFlight.add(sourceId)) {
+        val done = CompletableDeferred<Boolean>()
+        if (inFlight.putIfAbsent(sourceId, done) != null) {
             host.log(TAG, "source=$sourceId reason=$reason phase=skip cause=in_flight", "INFO")
             return RefreshNotice.NotQueued(RefreshNotice.Reason.IN_PROGRESS, sourceName = sourceName)
         }
@@ -83,15 +100,22 @@ class TapForecastRefreshRun(private val clock: () -> Long) {
             "INFO",
         )
         try {
-            runner.start("tap_forecast:$sourceId") { runFetch(host, sourceId, reason, startMs) }
+            runner.start("tap_forecast:$sourceId") { runFetch(host, sourceId, reason, startMs, done) }
         } catch (e: Exception) {
-            inFlight.remove(sourceId)
+            inFlight.remove(sourceId, done)
+            done.complete(false)
             throw e
         }
         return RefreshNotice.Queued(RefreshNotice.Kind.FORECAST, sourceName)
     }
 
-    private suspend fun runFetch(host: Host, sourceId: String, reason: String, startMs: Long) {
+    private suspend fun runFetch(
+        host: Host,
+        sourceId: String,
+        reason: String,
+        startMs: Long,
+        done: CompletableDeferred<Boolean>,
+    ) {
         var ok = false
         var error: Throwable? = null
         try {
@@ -102,7 +126,8 @@ class TapForecastRefreshRun(private val clock: () -> Long) {
         } catch (e: Exception) {
             error = e
         } finally {
-            inFlight.remove(sourceId)
+            inFlight.remove(sourceId, done)
+            done.complete(ok)
         }
         val elapsedMs = clock() - startMs
         val outcome = when {

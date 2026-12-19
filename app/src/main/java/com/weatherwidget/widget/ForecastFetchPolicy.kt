@@ -1,7 +1,32 @@
 package com.weatherwidget.widget
 
+import com.weatherwidget.data.remote.SourceFetchTable
 import com.weatherwidget.shared.util.BatteryTier
+import com.weatherwidget.shared.util.FetchPaintCoalescer
 import com.weatherwidget.shared.util.NonPrimaryObservationPolicy
+import java.util.concurrent.atomic.AtomicReference
+
+/**
+ * Per-call outcome populated by `ForecastRepository.getWeatherData` via [ForecastFetchContext.outcomeSink]
+ * so `FullSyncPipeline` can coordinate coalesced paints and deferred follow-ups without changing
+ * `getWeatherData`'s return type.
+ */
+data class ForecastFetchOutcome(
+    val ownedPaintSession: FetchPaintCoalescer.PaintSession? = null,
+    val coalescedPaintSession: FetchPaintCoalescer.PaintSession? = null,
+    val fetchedSourceIds: Set<String> = emptySet(),
+    val deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+)
+
+/** Per-invocation holder passed in [ForecastFetchContext.outcomeSink]. */
+class FetchOutcomeSink {
+    private val ref = AtomicReference<ForecastFetchOutcome?>(null)
+    var outcome: ForecastFetchOutcome?
+        get() = ref.get()
+        set(value) {
+            ref.set(value)
+        }
+}
 
 /**
  * Caller-supplied state used by [ForecastFetchPolicy] to decide which sources are due.
@@ -32,6 +57,14 @@ data class ForecastFetchContext(
      * Null when none is predicted.
      */
     val wakeAtMs: Long? = null,
+    /**
+     * True on `PAINT_FIRST` syncs so [SourceFetchTable.FollowUp.deferOnPaintFirst] jobs
+     * (`WEATHER_API_HISTORY`, `NWS_STATION_ACTUALS`) are returned in [ForecastFetchOutcome.deferredFollowUps]
+     * for `TargetedForecastSyncRun.runTail` instead of blocking the forecast paint.
+     */
+    val deferActualsFollowUps: Boolean = false,
+    /** Optional per-call sink populated by `ForecastRepository.getWeatherData`. */
+    val outcomeSink: FetchOutcomeSink? = null,
 )
 
 /**

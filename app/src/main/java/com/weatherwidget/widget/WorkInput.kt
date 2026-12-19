@@ -42,6 +42,8 @@ internal data class WorkInput(
     val postSyncActuals: Boolean = false,
     /** See [WeatherWidgetWorker.KEY_POST_SYNC_SOURCES]. */
     val postSyncSourceIds: Set<String> = emptySet(),
+    /** See [WeatherWidgetWorker.KEY_POST_SYNC_FOLLOW_UPS]. */
+    val postSyncFollowUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp> = emptySet(),
     /** See [WeatherWidgetWorker.KEY_TAP_FALLBACK]. */
     val tapFallback: Boolean = false,
 ) {
@@ -92,6 +94,9 @@ internal data class WorkInput(
                 postSyncActuals = data.getBoolean(WeatherWidgetWorker.KEY_POST_SYNC_ACTUALS, false),
                 postSyncSourceIds = com.weatherwidget.shared.util.TargetedForecastSyncRun.decodeSources(
                     data.getString(WeatherWidgetWorker.KEY_POST_SYNC_SOURCES),
+                ),
+                postSyncFollowUps = com.weatherwidget.data.remote.SourceFetchTable.decodeFollowUps(
+                    data.getString(WeatherWidgetWorker.KEY_POST_SYNC_FOLLOW_UPS),
                 ),
                 tapFallback = data.getBoolean(WeatherWidgetWorker.KEY_TAP_FALLBACK, false),
             )

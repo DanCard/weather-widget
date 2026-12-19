@@ -6,6 +6,8 @@ import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
 import kotlinx.coroutines.withTimeout
 import org.junit.After
@@ -182,5 +184,36 @@ class TapForecastRefreshRunTest {
         assertFalse(ok)
         assertEquals(null, error)
         assertTrue(logs.toString(), logs.any { it == "TAP_FORECAST_REFRESH|WARN|source=NWS reason=stale_on_toggle_api phase=failed ms=1500" })
+    }
+
+    @Test
+    fun `awaitInFlight returns null when idle, suspends on active fetch, and reports outcome`() = runBlocking<Unit> {
+        val run = TapForecastRefreshRun(now::get)
+        val host = FakeHost()
+
+        assertEquals(null, run.awaitInFlight("WEATHER_API"))
+
+        val awaitingWapi = CompletableDeferred<Unit>()
+        run.onAwaitInFlightForTesting = { if (it == "WEATHER_API") awaitingWapi.complete(Unit) }
+        run.request(host, runner, "WEATHER_API", "WAPI", "stale_on_toggle_api")
+        val awaited = async { run.awaitInFlight("WEATHER_API") }
+        withTimeout(5_000) { awaitingWapi.await() }
+        assertFalse("still awaiting active inline fetch", awaited.isCompleted)
+
+        host.gate("WEATHER_API").complete(true)
+        assertEquals(true, withTimeout(5_000) { awaited.await() })
+        assertEquals("idle again after completion", null, run.awaitInFlight("WEATHER_API"))
+
+        // Failure case reports false so a fallback worker retries.
+        val failHost = FakeHost()
+        val awaitingSilurian = CompletableDeferred<Unit>()
+        run.onAwaitInFlightForTesting = { if (it == "SILURIAN") awaitingSilurian.complete(Unit) }
+        run.request(failHost, runner, "SILURIAN", "Silur", "stale_on_toggle_api")
+        val failAwaited = async { run.awaitInFlight("SILURIAN") }
+        withTimeout(5_000) { awaitingSilurian.await() }
+        assertFalse("still awaiting active inline fetch", failAwaited.isCompleted)
+        failHost.gate("SILURIAN").complete(false)
+        assertEquals(false, withTimeout(5_000) { failAwaited.await() })
+        assertEquals(null, run.awaitInFlight("SILURIAN"))
     }
 }

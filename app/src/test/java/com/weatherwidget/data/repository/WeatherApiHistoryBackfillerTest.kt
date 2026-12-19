@@ -33,7 +33,6 @@ class WeatherApiHistoryBackfillerTest {
     private val weatherApi = mockk<WeatherApi>()
     private val observationDao = mockk<ObservationDao>()
     private val hourlyStore = mockk<HourlyForecastStore>(relaxed = true)
-    private val observationRepository = mockk<ObservationRepository>(relaxed = true)
     private val appLogDao = mockk<AppLogDao>(relaxed = true)
 
     private fun subject() =
@@ -41,14 +40,13 @@ class WeatherApiHistoryBackfillerTest {
             weatherApi = weatherApi,
             observationDao = observationDao,
             hourlyStore = hourlyStore,
-            observationRepository = observationRepository,
             appLogDao = appLogDao,
             nowProvider = { now },
             zoneIdProvider = { zone },
         )
 
     @Test
-    fun `missing yesterday fetches stores and recomputes exactly once`() = runTest {
+    fun `missing yesterday fetches and stores observations without inline recompute`() = runTest {
         coEvery { observationDao.getObservationsInRange(any(), any(), lat, lon, setOf(WeatherSource.WEATHER_API.id)) } returns emptyList()
         coEvery {
             appLogDao.getLatestLogByTagAndMessagePrefix(any(), any())
@@ -67,18 +65,6 @@ class WeatherApiHistoryBackfillerTest {
                 lat,
                 lon,
                 WeatherSource.WEATHER_API.id,
-            )
-        }
-        coVerify(exactly = 1) {
-            observationRepository.recomputeDailyExtremesFromStoredObservations(
-                lat,
-                lon,
-                yesterday,
-                yesterday,
-                // A backfiller is a repair path: it must recompute even when nothing has been
-                // written since the last one, which is exactly the case the settled-day skip
-                // would otherwise catch. See DailyActualsStore.recomputeDailyExtremesForDay.
-                force = true,
             )
         }
     }

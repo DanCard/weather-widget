@@ -30,6 +30,8 @@ class TargetedForecastSyncRunTest {
     private class RecordingHost : TargetedForecastSyncRun.Host {
         val calls = mutableListOf<String>()
         val scheduled = mutableListOf<Triple<Enqueue, Long, Set<String>>>()
+        val scheduledFollowUps = mutableListOf<Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>>()
+        val ranFollowUps = mutableListOf<Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>>()
         val fetchedMetarHours = mutableListOf<Int>()
         val recomputedDateKeys = mutableListOf<Long>()
         val historyRanges = mutableListOf<Pair<Long, Long>>()
@@ -48,11 +50,21 @@ class TargetedForecastSyncRunTest {
         override suspend fun afterFetch() { calls += "afterFetch" }
         override suspend fun paint() { calls += "paint" }
         override suspend fun tailState() = state
-        override suspend fun scheduleTail(enqueue: Enqueue, delayMs: Long, sourceIds: Set<String>) {
+        override suspend fun scheduleTail(
+            enqueue: Enqueue,
+            delayMs: Long,
+            sourceIds: Set<String>,
+            followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>,
+        ) {
             calls += "schedule:$enqueue"
             scheduled += Triple(enqueue, delayMs, sourceIds)
+            scheduledFollowUps += followUps
         }
         override suspend fun visibleSourceIds() = visible
+        override suspend fun runDeferredFollowUps(followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>) {
+            calls += "followUps:${com.weatherwidget.data.remote.SourceFetchTable.encodeFollowUps(followUps)}"
+            ranFollowUps += followUps
+        }
         override suspend fun fillObservationHistory(sourceIds: Set<String>): NwsGapFillRun.Result? {
             calls += "history:${sourceIds.sorted().joinToString("|")}"
             if (failObservationHistory) error("nws down")
@@ -296,5 +308,39 @@ class TargetedForecastSyncRunTest {
         val ids = setOf("NWS", "OPEN_METEO")
         assertEquals(ids, TargetedForecastSyncRun.decodeSources(TargetedForecastSyncRun.encodeSources(ids)))
         assertEquals(emptySet<String>(), TargetedForecastSyncRun.decodeSources(null))
+    }
+
+    @Test
+    fun `deferred follow-ups deduplicate across a burst, run before recompute, and schedule even on failed NWS fetch`() = runBlocking {
+        var now = 1_000L
+        val run = runner { now }
+        val host = RecordingHost()
+        val wapi = com.weatherwidget.data.remote.SourceFetchTable.FollowUp.WEATHER_API_HISTORY
+        val nwsActuals = com.weatherwidget.data.remote.SourceFetchTable.FollowUp.NWS_STATION_ACTUALS
+
+        // Failed NWS fetch still schedules tail because NWS_STATION_ACTUALS is deferred.
+        run.onFetched(host, setOf("NWS"), stored = false, deferredFollowUps = setOf(nwsActuals))
+        assertEquals(listOf(setOf(nwsActuals)), host.scheduledFollowUps)
+        host.state = TailState.PENDING
+
+        // Second fetch in the burst adds WAPI history; deduplicated into pending follow-ups.
+        now += 3_000L
+        run.onFetched(host, setOf("WEATHER_API"), stored = true, deferredFollowUps = setOf(wapi))
+        assertEquals(setOf(nwsActuals, wapi), host.scheduledFollowUps.last())
+
+        // Early tail yields while preserving deferred follow-ups in the re-armed schedule.
+        now += 5_000L
+        assertEquals(TailOutcome.YIELDED, run.runTail(host, setOf("NWS"), setOf(nwsActuals)))
+        assertEquals(setOf(nwsActuals, wapi), host.scheduledFollowUps.last())
+
+        // Settled tail runs deferred follow-ups before observation_history and repairs.
+        now += TargetedForecastSyncRun.TAIL_DELAY_MS
+        host.calls.clear()
+        assertEquals(TailOutcome.RAN, run.runTail(host, setOf("NWS", "WEATHER_API"), setOf(nwsActuals, wapi)))
+        assertEquals(listOf(setOf(nwsActuals, wapi)), host.ranFollowUps)
+        val followUpIdx = host.calls.indexOfFirst { it.startsWith("followUps:") }
+        val historyIdx = host.calls.indexOfFirst { it.startsWith("history:") }
+        val repairsIdx = host.calls.indexOf("repairs")
+        assertTrue("followUps before history & repairs: ${host.calls}", followUpIdx in 0 until historyIdx && historyIdx < repairsIdx)
     }
 }

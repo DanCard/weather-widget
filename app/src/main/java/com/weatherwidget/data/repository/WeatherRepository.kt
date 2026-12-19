@@ -50,6 +50,13 @@ class WeatherRepository
         suspend fun settleClimateNormals(latitude: Double, longitude: Double, reason: String): Boolean =
             forecastRepository.settleClimateNormals(latitude, longitude, reason)
 
+        /** Runs actuals follow-ups deferred from a `PAINT_FIRST` fetch, inside `TargetedForecastSyncRun.runTail`. */
+        internal suspend fun runDeferredFollowUps(
+            latitude: Double,
+            longitude: Double,
+            followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp>,
+        ) = forecastRepository.runDeferredFollowUps(latitude, longitude, followUps)
+
         suspend fun refreshCurrentTemperature(
             latitude: Double,
             longitude: Double,

@@ -25,7 +25,7 @@ class DesktopTargetedSyncHostContractTest : TargetedForecastSyncHostContract() {
         path = Files.createTempFile("weather_targeted_contract", ".db")
         val dao = DesktopWeatherDao(DesktopWeatherDatabase(path).apply { initialize() })
         scope = CoroutineScope(SupervisorJob() + Dispatchers.Default)
-        tail = DesktopPostSyncTail(scope) { error("the contract never lets a tail come due") }
+        tail = DesktopPostSyncTail(scope) { _, _ -> error("the contract never lets a tail come due") }
         val repo = DesktopWeatherRepository(mockk<WeatherApiClient>(relaxed = true), dao, 37.422, -122.084, "NWS")
         return DesktopTargetedSyncHost(repo, dao, tail, visibleSources = { setOf("NWS") }, userSyncActive = { false })
     }

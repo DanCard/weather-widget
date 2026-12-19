@@ -692,6 +692,7 @@ object WidgetWorkScheduler {
         enqueue: com.weatherwidget.shared.util.TargetedForecastSyncRun.Enqueue,
         delayMs: Long,
         sourceIds: Set<String>,
+        followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp> = emptySet(),
     ) = withContext(Dispatchers.IO) {
         val workManager = WorkManager.getInstance(context)
         val policy = when (enqueue) {
@@ -710,6 +711,10 @@ object WidgetWorkScheduler {
                     .putString(
                         WeatherWidgetWorker.KEY_POST_SYNC_SOURCES,
                         com.weatherwidget.shared.util.TargetedForecastSyncRun.encodeSources(sourceIds),
+                    )
+                    .putString(
+                        WeatherWidgetWorker.KEY_POST_SYNC_FOLLOW_UPS,
+                        com.weatherwidget.data.remote.SourceFetchTable.encodeFollowUps(followUps),
                     )
                     .putString(WeatherWidgetWorker.KEY_CURRENT_TEMP_REASON, com.weatherwidget.shared.util.TargetedForecastSyncRun.REPAINT_REASON)
                     .tagTestModeEnqueue()

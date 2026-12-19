@@ -21,7 +21,15 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import kotlinx.coroutines.CompletableDeferred
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.runBlocking
+import kotlinx.coroutines.withTimeout
 import org.junit.After
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertTrue
@@ -142,5 +150,80 @@ class WeatherWidgetWorkerTapFallbackTest {
         val logs = tapLogs()
         println("tap logs=$logs")
         assertTrue(logs.toString(), logs.single().startsWith("source=SILURIAN reason=stale_on_toggle_api phase=fallback_run attempt="))
+    }
+
+    @Test
+    fun `the retry awaits an active in-process tap fetch and skips when it succeeds`() = runBlocking<Unit> {
+        val requestedAt = System.currentTimeMillis() - 10_000L
+        markSilurianFetched(requestedAt - 60 * 60_000L)
+        val gate = CompletableDeferred<Boolean>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val runner = com.weatherwidget.shared.util.UserRefreshRunner(scope) { _, _, _ -> }
+        val host = object : TapForecastRefreshRun.Host {
+            override fun armFallback(sourceId: String, reason: String) =
+                TapForecastRefreshRun.Fallback(TapForecastRefreshRun.Fallback.State.ARMED)
+            override suspend fun fetch(sourceId: String, reason: String) = gate.await()
+            override fun log(tag: String, message: String, level: String) = Unit
+        }
+        val awaiting = CompletableDeferred<Unit>()
+        AndroidTapForecastRefresher.run.onAwaitInFlightForTesting = {
+            if (it == WeatherSource.SILURIAN.id) awaiting.complete(Unit)
+        }
+        try {
+            AndroidTapForecastRefresher.run.request(host, runner, WeatherSource.SILURIAN.id, "Silur", "stale_on_toggle_api")
+            val workerDeferred = async(Dispatchers.IO) { worker(requestedAt).doWork() }
+            withTimeout(5_000) { awaiting.await() }
+            assertTrue("fallback worker is waiting on live inline fetch", !workerDeferred.isCompleted)
+
+            gate.complete(true)
+            val result = withTimeout(5_000) { workerDeferred.await() }
+            assertEquals(ListenableWorker.Result.success(), result)
+            coVerify(exactly = 0) { repository.getWeatherData(any(), any(), any(), any(), any(), any(), any()) }
+            val logs = tapLogs()
+            println("tap logs=$logs")
+            assertEquals(
+                listOf("source=SILURIAN reason=stale_on_toggle_api phase=fallback_skip cause=inline_succeeded"),
+                logs,
+            )
+        } finally {
+            AndroidTapForecastRefresher.run.onAwaitInFlightForTesting = null
+            gate.complete(false)
+            scope.coroutineContext[Job]!!.cancel()
+        }
+    }
+
+    @Test
+    fun `the retry falls through and runs when the active in-process tap fetch fails`() = runBlocking<Unit> {
+        val requestedAt = System.currentTimeMillis() - 10_000L
+        markSilurianFetched(requestedAt - 60 * 60_000L)
+        val gate = CompletableDeferred<Boolean>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val runner = com.weatherwidget.shared.util.UserRefreshRunner(scope) { _, _, _ -> }
+        val host = object : TapForecastRefreshRun.Host {
+            override fun armFallback(sourceId: String, reason: String) =
+                TapForecastRefreshRun.Fallback(TapForecastRefreshRun.Fallback.State.ARMED)
+            override suspend fun fetch(sourceId: String, reason: String) = gate.await()
+            override fun log(tag: String, message: String, level: String) = Unit
+        }
+        val awaiting = CompletableDeferred<Unit>()
+        AndroidTapForecastRefresher.run.onAwaitInFlightForTesting = {
+            if (it == WeatherSource.SILURIAN.id) awaiting.complete(Unit)
+        }
+        try {
+            AndroidTapForecastRefresher.run.request(host, runner, WeatherSource.SILURIAN.id, "Silur", "stale_on_toggle_api")
+            val workerDeferred = async(Dispatchers.IO) { worker(requestedAt).doWork() }
+            withTimeout(5_000) { awaiting.await() }
+            gate.complete(false)
+
+            withTimeout(5_000) { workerDeferred.await() }
+            coVerify(exactly = 1) { repository.getWeatherData(any(), any(), true, any(), WeatherSource.SILURIAN.id, any(), any()) }
+            val logs = tapLogs()
+            println("tap logs=$logs")
+            assertTrue(logs.toString(), logs.any { it.startsWith("source=SILURIAN reason=stale_on_toggle_api phase=fallback_run attempt=") })
+        } finally {
+            AndroidTapForecastRefresher.run.onAwaitInFlightForTesting = null
+            gate.complete(false)
+            scope.coroutineContext[Job]!!.cancel()
+        }
     }
 }

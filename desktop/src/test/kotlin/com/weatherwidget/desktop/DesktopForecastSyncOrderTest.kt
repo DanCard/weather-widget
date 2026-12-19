@@ -129,7 +129,7 @@ class DesktopForecastSyncOrderTest {
         val events = mutableListOf<String>()
         val tailScope = TestScope(StandardTestDispatcher(testScheduler))
         val tailRuns = mutableListOf<Set<String>>()
-        val tail = DesktopPostSyncTail(tailScope) { ids -> tailRuns += ids }
+        val tail = DesktopPostSyncTail(tailScope) { ids, _ -> tailRuns += ids }
         val host = DesktopTargetedSyncHost(
             repo = repo,
             weatherDao = dao,

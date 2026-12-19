@@ -30,7 +30,7 @@ class RoomWeatherApiHistoryHostContractTest : WeatherApiHistoryHostContract() {
         )
         val host = RoomWeatherApiHistoryHost(
             LAT, LON, db.observationDao(), db.appLogDao(), hourlyStore,
-            fetch = { error("no network") }, recompute = { },
+            fetch = { error("no network") },
         )
         return host to Seed { row ->
             runBlocking {

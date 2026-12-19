@@ -243,4 +243,26 @@ class SourceFetchTableTest {
         assertEquals(1, failures.size)
         assertTrue(failures.single(), failures.single().startsWith("FOLLOW_UP_FAIL followUp=NWS_STATION_ACTUALS source=NWS stored=true"))
     }
+
+    @Test
+    fun `deferActuals keeps prior-day cloud immediate and defers WAPI history and NWS station actuals`() = runBlocking {
+        val om = SourceFetchTable.runFollowUpsWithDeferral(WeatherSource.OPEN_METEO, ForecastParts.BOTH, stored = true, jobs(), deferActuals = true)
+        val wapi = SourceFetchTable.runFollowUpsWithDeferral(WeatherSource.WEATHER_API, ForecastParts.BOTH, stored = true, jobs(), deferActuals = true)
+        val wapiHourly = SourceFetchTable.runFollowUpsWithDeferral(WeatherSource.WEATHER_API, ForecastParts.HOURLY, stored = true, jobs(), deferActuals = true)
+        val nwsFailed = SourceFetchTable.runFollowUpsWithDeferral(WeatherSource.NWS, ForecastParts.BOTH, stored = false, jobs(), deferActuals = true)
+
+        assertEquals("only non-blocking prior-day cloud ran inline", listOf("cloud"), ran)
+        assertEquals(emptySet<SourceFetchTable.FollowUp>(), om.deferred)
+        assertEquals(setOf(SourceFetchTable.FollowUp.WEATHER_API_HISTORY), wapi.deferred)
+        assertEquals(emptySet<SourceFetchTable.FollowUp>(), wapiHourly.deferred)
+        assertEquals("NWS station actuals defer even after a failed forecast fetch", setOf(SourceFetchTable.FollowUp.NWS_STATION_ACTUALS), nwsFailed.deferred)
+
+        val encoded = SourceFetchTable.encodeFollowUps(wapi.deferred + nwsFailed.deferred)
+        assertEquals(setOf(SourceFetchTable.FollowUp.WEATHER_API_HISTORY, SourceFetchTable.FollowUp.NWS_STATION_ACTUALS), SourceFetchTable.decodeFollowUps(encoded))
+
+        val hours = SourceFetchTable.runDeferredFollowUps(wapi.deferred + nwsFailed.deferred, jobs(failing = "nws"))
+        assertEquals(24, hours)
+        assertEquals(listOf("cloud", "wapi", "nws"), ran)
+        assertEquals(1, failures.size)
+    }
 }

@@ -52,10 +52,13 @@ Examples include:
   `AndroidTargetedSyncHost` (`weather_widget_post_sync_actuals` work), desktop `DesktopTargetedSyncHost`
   (`DesktopPostSyncTail`); see [cadence](forecast-and-observation-cadence.md#forecast-sync-order).
 - `TapForecastRefreshRun`: a tap's one-source forecast refresh — fetched in-process at once on
-  `UserRefreshRunner`, one fetch per source, never waiting on another source. Hosts: Android
-  `AndroidTapForecastRefresher` (the worker's `FullSyncPipeline`, plus a per-source WorkManager retry),
-  desktop `requestSourceRefresh` (daemon request, no retry); see
+  `UserRefreshRunner`, one fetch per source, never waiting on another source, with `awaitInFlight`
+  so an 8 s fallback worker in the same live process waits instead of duplicating the sync. Hosts:
+  Android `AndroidTapForecastRefresher` (the worker's `FullSyncPipeline`, plus a per-source
+  WorkManager retry), desktop `requestSourceRefresh` (daemon request, no retry); see
   [cadence](forecast-and-observation-cadence.md#tap-forecast-refresh).
+- `FetchPaintCoalescer`: coordinates the single post-fetch widget paint across concurrent callers
+  whose forced fetch coalesced under `syncMutex` (`NET_FETCH_COALESCED` → `SYNC_PAINT_COALESCED`).
 - `SourceSwitchRunner`: a user's switch of the displayed source (API button, daily home button, and
   the Forecast Comparison and Current Observations screens' source pills). Persist then paint is the whole
   critical path; the view tally, the staleness check / refresh request and the `app_logs` row follow,
