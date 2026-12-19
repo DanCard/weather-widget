@@ -101,16 +101,20 @@ class NwsCurrentFetchRecomputeOnceTest : RobolectricTest() {
             observationStationsUrl = "https://example.invalid/stations",
         )
         coEvery { api.getObservationStations(any()) } returns stations
-        coEvery { api.getLatestObservationDetailedResult(any(), any()) } answers {
+        coEvery { api.getRecentObservationsResult(any(), any()) } answers {
             val reading = latest(firstArg())
             if (reading == null) {
                 FetchOutcome.NoData
             } else {
                 FetchOutcome.Success(
-                    NwsApi.Observation(
-                        timestamp = iso(reading.first),
-                        temperatureCelsius = reading.second,
-                        textDescription = "Clear",
+                    NwsApi.RecentObservations.of(
+                        listOf(
+                            NwsApi.Observation(
+                                timestamp = iso(reading.first),
+                                temperatureCelsius = reading.second,
+                                textDescription = "Clear",
+                            ),
+                        ),
                     ),
                 )
             }

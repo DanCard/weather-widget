@@ -136,11 +136,17 @@ object AppModule {
         val fallbackDns = FallbackDns(
             context.getSharedPreferences(FallbackDns.PREFS_NAME, Context.MODE_PRIVATE)
         )
+        val connectionPool = okhttp3.ConnectionPool()
         return HttpClient(OkHttp) {
             engine {
                 config {
                     dns(fallbackDns)
-                    eventListenerFactory { com.weatherwidget.data.remote.HttpPhaseEventListener() }
+                    connectionPool(connectionPool)
+                    eventListenerFactory {
+                        com.weatherwidget.data.remote.HttpPhaseEventListener(
+                            onStalledReusedH2 = { connectionPool.evictAll() },
+                        )
+                    }
                 }
             }
             WeatherHttpClientDefaults.install(this, json)

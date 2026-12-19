@@ -507,6 +507,33 @@ internal class DaemonRuntime(
         }
     }
 
+    /**
+     * Runs deferred radar + Aviation TAF enrichments at lower priority *after* the new actual
+     * temperature has already been published to the panel and UI, avoiding both network blocking
+     * and SQLite/CPU contention during temp publish
+     * (plans/261218-desktop-fast-actual-temp-after-resume.md). Reloads and notifies only if either
+     * enrichment changed stored data while the same site/source is still displayed.
+     */
+    private fun launchPostPublishEnrichments(
+        activeRepo: DesktopWeatherRepository,
+        reason: String,
+        stillDisplayed: () -> Boolean,
+        runEnrichments: suspend () -> Boolean,
+    ) {
+        daemonScope.launch(Dispatchers.IO) {
+            try {
+                if (runEnrichments() && stillDisplayed()) {
+                    activeRepo.loadCached()?.let { panelPublisher.publishForecastState(it) }
+                    notifyDataUpdated()
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "[$reason] post-publish radar/TAF enrichment failed: ${e.message}")
+            }
+        }
+    }
+
     /** The tail, against whatever the daemon displays when it comes due. */
     private suspend fun runPostSyncTail(sourceIds: Set<String>) {
         val activeRepo = repo
@@ -1236,6 +1263,7 @@ internal class DaemonRuntime(
                     var attempt = 0
                     while (true) {
                         try {
+                            var deferredEnrichments: (suspend () -> Boolean)? = null
                             val result = when (launchRefreshAction) {
                                 LaunchRefreshAction.FULL_FORECAST -> {
                                     // A source switch is a click: the tail yields to it like any interaction.
@@ -1250,18 +1278,24 @@ internal class DaemonRuntime(
                                 }
                                 LaunchRefreshAction.OBSERVATIONS -> {
                                     Log.i(TAG, "Refreshing current observations from network...")
-                                    activeRepo.refreshObservations()
+                                    activeRepo.refreshObservations(onEnrichmentsReady = { deferredEnrichments = it })
                                 }
                                 LaunchRefreshAction.NONE -> forecastState.value
                             }
                             if (!stillDisplayed()) {
                                 logDetached("stored")
+                                deferredEnrichments?.let {
+                                    launchPostPublishEnrichments(activeRepo, "launch:$reason", stillDisplayed = { false }, runEnrichments = it)
+                                }
                                 break
                             }
                             panelPublisher.publishForecastState(result)
                             checkDominantTempWatch(activeRepo, result, "launch:$reason")
                             dataStatusState.value = DataStatus.Live(System.currentTimeMillis())
                             notifyDataUpdated()
+                            deferredEnrichments?.let {
+                                launchPostPublishEnrichments(activeRepo, "launch:$reason", stillDisplayed = ::stillDisplayed, runEnrichments = it)
+                            }
                             Log.i(TAG, "[$reason] refresh successful. DataStatus updated to Live.")
                             if (announcesSwitch) announceSwitchResult(displaySource.id, ok = true)
                             announceLocation(ok = true)
@@ -1445,8 +1479,12 @@ internal class DaemonRuntime(
                 stillDisplayed = { launchRefreshPublishes(activeConfig, currentConfig) },
             )
             try {
+                var deferredEnrichments: (suspend () -> Boolean)? = null
                 val result = launchRefreshJobs.fetchOnce(LaunchRefreshJobs.observationKey(activeConfig)) {
-                    activeRepo.refreshObservations(reason = "catchup:$reason")
+                    activeRepo.refreshObservations(
+                        reason = "catchup:$reason",
+                        onEnrichmentsReady = { deferredEnrichments = it },
+                    )
                 }
                 if (result == null) {
                     // The observation loop or another interaction is already fetching; it publishes.
@@ -1457,6 +1495,14 @@ internal class DaemonRuntime(
                 checkDominantTempWatch(activeRepo, result, "catchup:$reason")
                 dataStatusState.value = DataStatus.Live(weatherDao.getLastSuccessfulFetch(activeConfig.displaySource, activeConfig.lat, activeConfig.lon) ?: System.currentTimeMillis())
                 notifyDataUpdated()
+                deferredEnrichments?.let {
+                    launchPostPublishEnrichments(
+                        activeRepo,
+                        "catchup:$reason",
+                        stillDisplayed = { launchRefreshPublishes(activeConfig, currentConfig) },
+                        runEnrichments = it,
+                    )
+                }
                 Log.i(TAG, "kickObservationCatchUp ($reason) successful.")
             } catch (e: CancellationException) {
                 throw e
@@ -1683,6 +1729,14 @@ internal class DaemonRuntime(
                         presence.countSkippedObservation()
                         continue
                     }
+                    if (catchUpRefreshJob?.isActive == true) {
+                        // A wake/network-restore client reset is already scheduled to restart the
+                        // loops on a fresh HttpClient momentarily; don't start a doomed fetch on
+                        // the pre-suspend client only to have restartWithFreshClients cancel it.
+                        weatherDao.log("OBS_LOOP_SKIP", "reason=wake_catchup_pending", "INFO")
+                        delay(1_000L)
+                        continue
+                    }
 
                     // Screen on: this loop refreshes the viewed source's current temp and actuals below.
                     // The forecast only when it is due by the normal cadence — never sooner because the
@@ -1741,14 +1795,19 @@ internal class DaemonRuntime(
                         // Charging: every visible source's feed, each once (Android's charging loop; the
                         // shared CurrentConditionsRun). On battery, the displayed source alone
                         // (CurrentTempCadence: primary only on battery).
+                        var deferredEnrichments: (suspend () -> Boolean)? = null
                         val result = launchRefreshJobs.fetchOnce(LaunchRefreshJobs.observationKey(config)) {
                             if (isCharging) {
                                 newRepo.refreshObservations(
                                     visibleSources = config.effectiveSources.map(WeatherSource::fromId),
                                     reason = "charging_loop",
+                                    onEnrichmentsReady = { deferredEnrichments = it },
                                 )
                             } else {
-                                newRepo.refreshObservations(reason = "obs_loop")
+                                newRepo.refreshObservations(
+                                    reason = "obs_loop",
+                                    onEnrichmentsReady = { deferredEnrichments = it },
+                                )
                             }
                         }
                         if (result == null) {
@@ -1760,6 +1819,14 @@ internal class DaemonRuntime(
                         checkDominantTempWatch(newRepo, result, "obs_loop")
                         dataStatusState.value = DataStatus.Live(weatherDao.getLastSuccessfulFetch(config.displaySource, config.lat, config.lon) ?: System.currentTimeMillis())
                         notifyDataUpdated()
+                        deferredEnrichments?.let {
+                            launchPostPublishEnrichments(
+                                newRepo,
+                                tickReason,
+                                stillDisplayed = { launchRefreshPublishes(config, currentConfig) },
+                                runEnrichments = it,
+                            )
+                        }
                         Log.i(TAG, "Temp actuals loop refresh successful.")
                     } catch (e: CancellationException) {
                         Log.i(TAG, "Temp actuals loop refresh cancelled.")

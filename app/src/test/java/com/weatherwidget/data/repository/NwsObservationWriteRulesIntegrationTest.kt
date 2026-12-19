@@ -60,8 +60,10 @@ class NwsObservationWriteRulesIntegrationTest : RobolectricTest() {
         )
         coEvery { api.getObservationStations(any()) } returns stations
         recent.forEach { (station, minutesAgo) ->
-            coEvery { api.getLatestObservationDetailedResult(station, any()) } returns FetchOutcome.Success(obs(minutesAgo.min()))
-            coEvery { api.getObservations(station, any(), any()) } returns minutesAgo.map { obs(it) }
+            val ordered = minutesAgo.sorted().map { obs(it) }
+            coEvery { api.getRecentObservationsResult(station, any()) } returns
+                FetchOutcome.Success(NwsApi.RecentObservations.of(ordered))
+            coEvery { api.getObservations(station, any(), any()) } returns ordered
         }
         val dailyStore = DailyActualsStore(
             db.observationDao(), db.dailyHistoryDao(), db.appLogDao(), db.hourlyForecastDao(),

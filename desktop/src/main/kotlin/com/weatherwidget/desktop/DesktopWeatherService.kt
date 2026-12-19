@@ -95,8 +95,11 @@ class DesktopWeatherService(
         tafStore?.let { com.weatherwidget.shared.fog.TafRefreshRunner(aviationWeatherApi, it) }
     }
 
+    private val ownedOkHttpClient: okhttp3.OkHttpClient? =
+        if (injectedHttpClient == null) DesktopHttpClient.newOkHttpClient() else null
+
     private val httpClient: HttpClient = injectedHttpClient
-        ?: DesktopHttpClient.newWeatherClient(json, weatherDao, isForeground)
+        ?: DesktopHttpClient.newWeatherClient(json, weatherDao, isForeground, okHttp = ownedOkHttpClient!!)
 
     // Build-time keys (from local.properties / env, baked in via DesktopApiKeys) provide the default,
     // and a key entered in desktop Settings (config.settings.apiKeys) overrides it — same precedence as
@@ -136,6 +139,7 @@ class DesktopWeatherService(
     private val latestFetcher = NwsStationLatestFetcher(
         latestObservation = { stationId -> nwsApi.getLatestObservationDetailedResult(stationId) },
         log = { tag, message, level -> weatherDao?.let { DesktopAppLogQueue.log(it, tag, message, level) } },
+        recentObservations = { stationId -> nwsApi.getRecentObservationsResult(stationId) },
     )
 
     /** Shared 24-hour site-keyed NWS station discovery backed by `station_cache` in SQLite. */
@@ -472,6 +476,9 @@ class DesktopWeatherService(
             withStallRetry(
                 timeoutMs = OBSERVATION_WINDOW_TIMEOUT_MS,
                 onRetry = { attempt, cause ->
+                    // Evict idle sockets before retrying so a stalled Akamai H2 connection left in
+                    // the pool after RST_STREAM cannot trap attempt 2 for another 15 s.
+                    ownedOkHttpClient?.connectionPool?.evictAll()
                     Log.w(TAG, "observations window ${station.id} attempt $attempt failed, retrying: $cause")
                     weatherDao?.log(
                         "OBS_WINDOW_RETRY",

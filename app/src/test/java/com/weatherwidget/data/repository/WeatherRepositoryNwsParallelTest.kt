@@ -103,10 +103,14 @@ class WeatherRepositoryNwsParallelTest {
             NwsApi.StationInfo("KNUQ", "Moffett Field", 37.41, -122.05, StationType.OFFICIAL)
         )
         val now = OffsetDateTime.now().toString()
-        coEvery { nwsApi.getLatestObservationDetailedResult("AW020", any()) } returns
-            com.weatherwidget.data.remote.FetchOutcome.Success(NwsApi.Observation(now, 22.78f, "Sunny", "AW020"))
-        coEvery { nwsApi.getLatestObservationDetailedResult("KNUQ", any()) } returns
-            com.weatherwidget.data.remote.FetchOutcome.Success(NwsApi.Observation(now, 18.89f, "Clear", "Moffett Field"))
+        coEvery { nwsApi.getRecentObservationsResult("AW020", any()) } returns
+            com.weatherwidget.data.remote.FetchOutcome.Success(
+                NwsApi.RecentObservations.of(listOf(NwsApi.Observation(now, 22.78f, "Sunny", "AW020"))),
+            )
+        coEvery { nwsApi.getRecentObservationsResult("KNUQ", any()) } returns
+            com.weatherwidget.data.remote.FetchOutcome.Success(
+                NwsApi.RecentObservations.of(listOf(NwsApi.Observation(now, 18.89f, "Clear", "Moffett Field"))),
+            )
         repository.refreshCurrentTemperature(testLat, testLon, source = WeatherSource.NWS, forceRefresh = true)
         coVerify { observationDao.insertAll(match { it.any { obs -> obs.temperature > 72f } }) }
     }

@@ -84,6 +84,8 @@ class DesktopNwsBlendStaleTest {
         )
         coEvery { nwsApi.getObservations(any(), any(), any()) } returns listOf(reading)
         coEvery { nwsApi.getLatestObservationDetailedResult(any(), any()) } returns FetchOutcome.Success(reading)
+        coEvery { nwsApi.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(reading)))
 
         val httpClient = HttpClient(MockEngine { respondError(HttpStatusCode.NotFound) })
         val service = DesktopWeatherService(

@@ -56,8 +56,11 @@ class WeatherRepository
             source: WeatherSource? = null,
             reason: String = "unspecified",
             forceRefresh: Boolean = false,
+            onEnrichmentsReady: ((suspend () -> Boolean) -> Unit)? = null,
         ): Result<Int> {
-            return currentTempRepository.refreshCurrentTemperature(latitude, longitude, source, reason, forceRefresh)
+            return currentTempRepository.refreshCurrentTemperature(
+                latitude, longitude, source, reason, forceRefresh, onEnrichmentsReady,
+            )
         }
 
         suspend fun getCachedDataBySource(latitude: Double, longitude: Double, source: WeatherSource) = 

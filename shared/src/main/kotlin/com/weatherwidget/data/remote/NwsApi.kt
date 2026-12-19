@@ -195,6 +195,58 @@ class NwsApi
                 }
             }
 
+            /** Default `limit` for CDN-cached recent station observation batches (`?limit=20` covers ≥100 min at 5-min cadence). */
+            const val RECENT_OBSERVATIONS_LIMIT = 20
+
+            /**
+             * Parses every usable observation from a single `stations/{id}/observations?limit=N`
+             * GeoJSON response (newest first), keeping [RecentObservations.rawFeatureCount] and
+             * [RecentObservations.oldestFeatureMs] so callers know whether the batch already spans
+             * `[windowStart, windowEnd]` without a second `?start=&end=` request.
+             */
+            internal fun parseRecentObservations(
+                json: Json,
+                responseJson: String,
+                stationId: String,
+                requestedLimit: Int = RECENT_OBSERVATIONS_LIMIT,
+            ): FetchOutcome<RecentObservations> {
+                return try {
+                    val jsonObj = json.parseToJsonElement(responseJson).jsonObject
+                    val features = jsonObj["features"]?.jsonArray
+                        ?: return FetchOutcome.Failed("missing features array")
+                    val observations = mutableListOf<Observation>()
+                    var oldestFeatureMs: Long? = null
+                    for (feature in features) {
+                        val props = feature.jsonObject["properties"]?.jsonObject ?: continue
+                        val tsStr = props["timestamp"]?.jsonPrimitive?.contentOrNull
+                        val tsMs = tsStr
+                            ?.let { com.weatherwidget.shared.observations.NwsObservationMapper.parseTimestamp(it) }
+                            ?.takeIf { it > 0L }
+                        if (tsMs != null && (oldestFeatureMs == null || tsMs < oldestFeatureMs)) {
+                            oldestFeatureMs = tsMs
+                        }
+                        val obs = parseObservationProperties(props, stationId)
+                        if (obs != null) {
+                            observations.add(obs)
+                        }
+                    }
+                    if (observations.isEmpty()) {
+                        FetchOutcome.NoData
+                    } else {
+                        FetchOutcome.Success(
+                            RecentObservations(
+                                observations = observations,
+                                rawFeatureCount = features.size,
+                                oldestFeatureMs = oldestFeatureMs,
+                                requestedLimit = requestedLimit,
+                            ),
+                        )
+                    }
+                } catch (e: Exception) {
+                    FetchOutcome.Failed.of("parse: ${e.message}")
+                }
+            }
+
             /**
              * Pure half of the latest-valid-observation lookup: walks the station's recent
              * reports (newest first) for one that parses to a usable observation (a report with
@@ -202,23 +254,12 @@ class NwsApi
              * usable). Kept HTTP-free so fixture JSON can drive the outcome matrix in tests.
              * NoData = well-formed response with no usable report; Failed = malformed response.
              */
-            internal fun selectValidObservation(json: Json, responseJson: String, stationId: String): FetchOutcome<Observation> {
-                return try {
-                    val jsonObj = json.parseToJsonElement(responseJson).jsonObject
-                    val features = jsonObj["features"]?.jsonArray
-                        ?: return FetchOutcome.Failed("missing features array")
-                    for (feature in features) {
-                        val props = feature.jsonObject["properties"]?.jsonObject ?: continue
-                        val obs = parseObservationProperties(props, stationId)
-                        if (obs != null) {
-                            return FetchOutcome.Success(obs)
-                        }
-                    }
-                    FetchOutcome.NoData
-                } catch (e: Exception) {
-                    FetchOutcome.Failed.of("parse: ${e.message}")
+            internal fun selectValidObservation(json: Json, responseJson: String, stationId: String): FetchOutcome<Observation> =
+                when (val batch = parseRecentObservations(json, responseJson, stationId)) {
+                    is FetchOutcome.Success -> FetchOutcome.Success(batch.value.observations.first())
+                    is FetchOutcome.NoData -> FetchOutcome.NoData
+                    is FetchOutcome.Failed -> batch
                 }
-            }
         }
 
         private fun HttpRequestBuilder.nwsHeaders(accept: String = "application/json") {
@@ -662,13 +703,15 @@ class NwsApi
         }
 
         /**
-         * Latest usable observation for a station, walking its recent reports (newest first)
-         * past unusable ones (null temperature). Returns a tri-state [FetchOutcome] so callers
-         * can tell a station that is definitively silent (NoData) from a lookup that never got
-         * an answer (Failed) — the two demand opposite handling (record the attempt vs report
-         * the error and leave the station's record alone).
+         * CDN-cached recent observation batch (`observations?limit=N`, newest first). Returns every
+         * usable observation in the batch so `recentOnly=true` cycles (`NwsStationBundles`) can
+         * satisfy both latest and the 90-min recent window in one request instead of issuing a
+         * second uncacheable `?start=&end=` origin query.
          */
-        suspend fun getLatestObservationDetailedResult(stationId: String, limit: Int = 10): FetchOutcome<Observation> {
+        suspend fun getRecentObservationsResult(
+            stationId: String,
+            limit: Int = RECENT_OBSERVATIONS_LIMIT,
+        ): FetchOutcome<RecentObservations> {
             val response: String = try {
                 httpClient.get("$BASE_URL/stations/$stationId/observations?limit=$limit") {
                     nwsHeaders("application/geo+json")
@@ -676,19 +719,62 @@ class NwsApi
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
-                Log.e(TAG, "getLatestObservationDetailedResult: query failed for $stationId: ${ApiKeyRedaction.redact(e.message ?: "")}")
+                Log.e(TAG, "getRecentObservationsResult: query failed for $stationId: ${ApiKeyRedaction.redact(e.message ?: "")}")
                 return FetchOutcome.failed(e)
             }
-            val outcome = selectValidObservation(json, response, stationId)
+            val outcome = parseRecentObservations(json, response, stationId, requestedLimit = limit)
             when (outcome) {
                 is FetchOutcome.Success ->
-                    Log.d(TAG, "getLatestObservationDetailedResult: $stationId valid data from ${outcome.value.timestamp}")
+                    Log.d(
+                        TAG,
+                        "getRecentObservationsResult: $stationId count=${outcome.value.observations.size}/${outcome.value.rawFeatureCount} " +
+                            "newest=${outcome.value.observations.first().timestamp}",
+                    )
                 is FetchOutcome.NoData ->
-                    Log.w(TAG, "getLatestObservationDetailedResult: $stationId no valid data in last $limit observations")
+                    Log.w(TAG, "getRecentObservationsResult: $stationId no valid data in last $limit observations")
                 is FetchOutcome.Failed ->
-                    Log.e(TAG, "getLatestObservationDetailedResult: $stationId ${outcome.reason}")
+                    Log.e(TAG, "getRecentObservationsResult: $stationId ${outcome.reason}")
             }
             return outcome
+        }
+
+        /**
+         * Latest usable observation for a station, walking its recent reports (newest first)
+         * past unusable ones (null temperature). Returns a tri-state [FetchOutcome] so callers
+         * can tell a station that is definitively silent (NoData) from a lookup that never got
+         * an answer (Failed) — the two demand opposite handling (record the attempt vs report
+         * the error and leave the station's record alone).
+         */
+        suspend fun getLatestObservationDetailedResult(stationId: String, limit: Int = 10): FetchOutcome<Observation> =
+            when (val batch = getRecentObservationsResult(stationId, limit)) {
+                is FetchOutcome.Success -> FetchOutcome.Success(batch.value.observations.first())
+                is FetchOutcome.NoData -> FetchOutcome.NoData
+                is FetchOutcome.Failed -> batch
+            }
+
+        data class RecentObservations(
+            val observations: List<Observation>,
+            val rawFeatureCount: Int,
+            val oldestFeatureMs: Long?,
+            val requestedLimit: Int,
+        ) {
+            /** True when this batch already reaches back to [windowStartMs] (or NWS has no older rows). */
+            fun coversWindowSince(windowStartMs: Long): Boolean =
+                rawFeatureCount < requestedLimit || (oldestFeatureMs != null && oldestFeatureMs <= windowStartMs)
+
+            companion object {
+                fun of(
+                    observations: List<Observation>,
+                    requestedLimit: Int = RECENT_OBSERVATIONS_LIMIT,
+                ): RecentObservations = RecentObservations(
+                    observations = observations,
+                    rawFeatureCount = observations.size,
+                    oldestFeatureMs = observations.minOfOrNull {
+                        com.weatherwidget.shared.observations.NwsObservationMapper.parseTimestamp(it.timestamp)
+                    }?.takeIf { it > 0L },
+                    requestedLimit = requestedLimit,
+                )
+            }
         }
 
         data class GridPointInfo(

@@ -521,6 +521,24 @@ class WeatherWidgetWorker
                         SystemClock.elapsedRealtime() - cacheRefreshStartMs
                     }
 
+                    // Run radar sampling + Aviation TAF refresh after actual-temp paint on
+                    // background-priority threads (like settleClimateNormals above) so slow NOAA
+                    // GeoServer or TAF calls never hold back the widget's updated temperature
+                    // (plans/261218-desktop-fast-actual-temp-after-resume.md).
+                    outcome.deferredEnrichments?.let { runEnrichments ->
+                        launch(syncDispatcherProvider()) {
+                            try {
+                                if (runEnrichments()) {
+                                    WidgetWorkScheduler.enqueueUiRepaint(context, reason = "current_temp_enrichment")
+                                }
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                appLogDao.logException("CURR_ENRICHMENT", "post-paint radar/TAF failed", e)
+                            }
+                        }
+                    }
+
                     WidgetLoopScheduler.manageCurrentTempLoopAfterRun(context, appLogDao, device, ignoreRunningWorkId = id)
 
                     val totalDurationMs = SystemClock.elapsedRealtime() - startMs
@@ -566,9 +584,11 @@ class WeatherWidgetWorker
             val nowcastFetched: Boolean,
             // A fetched METAR pull updates station-network borrowers even when CurrentConditionsRun had 0 feeds.
             val metarFetched: Boolean = false,
+            // Radar + TAF enrichments deferred until after widget paint.
+            val deferredEnrichments: (suspend () -> Boolean)? = null,
         ) {
             companion object {
-                val POLICY_BLOCKED = CurrentFetchOutcome("skipped_policy_blocked", 0L, 0, null, false, false)
+                val POLICY_BLOCKED = CurrentFetchOutcome("skipped_policy_blocked", 0L, 0, null, false, false, null)
             }
         }
 
@@ -583,12 +603,14 @@ class WeatherWidgetWorker
             location: Pair<Double, Double>,
         ): CurrentFetchOutcome {
             val fetchStartMs = SystemClock.elapsedRealtime()
+            var deferredEnrichments: (suspend () -> Boolean)? = null
             val refreshResult = weatherRepository.refreshCurrentTemperature(
                 latitude = location.first,
                 longitude = location.second,
                 source = targetSource,
                 reason = input.currentTempReason,
                 forceRefresh = input.forceRefresh,
+                onEnrichmentsReady = { deferredEnrichments = it },
             )
             val fetchDurationMs = SystemClock.elapsedRealtime() - fetchStartMs
             // Only fires when a no-actuals source is the DISPLAYED one, so the curve the
@@ -617,6 +639,7 @@ class WeatherWidgetWorker
                 fetchedLocation = location,
                 nowcastFetched = nowcastFetched,
                 metarFetched = metarResult.fetched > 0,
+                deferredEnrichments = deferredEnrichments,
             )
         }
 

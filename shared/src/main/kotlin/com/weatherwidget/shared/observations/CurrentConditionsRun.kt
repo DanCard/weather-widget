@@ -8,6 +8,8 @@ import com.weatherwidget.shared.fog.TafRefreshRunner
 import com.weatherwidget.shared.util.ActualsFeedPolicy
 import com.weatherwidget.shared.util.StoredDataVersion
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
 import java.time.Instant
@@ -84,6 +86,13 @@ class CurrentConditionsRun(
      * [source] non-null asks for that source alone (a toggle, a screen's Refresh, the battery loop's
      * primary); null asks for every visible source. A [force] or a named source bypasses the throttle;
      * only [force] bypasses the freshness gate. Returns the number of feeds attempted.
+     *
+     * When [onEnrichmentsReady] is non-null, radar sampling ([RadarNowSampler]) and Aviation TAF
+     * refresh ([TafRefreshRunner]) are NOT run before this call returns; instead, a suspend task
+     * executing both in parallel (returning `true` iff either updated stored data) is handed to
+     * [onEnrichmentsReady] so the caller can publish/paint the fresh actual temperature first and
+     * then run enrichments at lower priority (plans/261218-desktop-fast-actual-temp-after-resume.md).
+     * When [onEnrichmentsReady] is null, both still run inline in parallel before returning.
      */
     suspend fun run(
         latitude: Double,
@@ -91,11 +100,12 @@ class CurrentConditionsRun(
         source: WeatherSource?,
         reason: String,
         force: Boolean,
+        onEnrichmentsReady: ((suspend () -> Boolean) -> Unit)? = null,
     ): Result<Int> {
         val startMs = nowMs()
         return try {
             val waitStart = nowMs()
-            mutex.withLock { runLocked(latitude, longitude, source, reason, force, startMs, waitStart) }
+            mutex.withLock { runLocked(latitude, longitude, source, reason, force, startMs, waitStart, onEnrichmentsReady) }
         } catch (e: CancellationException) {
             host.log("CURR_FETCH_ERROR", "Current temp fetch orchestrator failed (reason=$reason, totalMs=${nowMs() - startMs}): ${e.message}", "ERROR")
             throw e
@@ -105,7 +115,7 @@ class CurrentConditionsRun(
         }
     }
 
-    /** [run]'s body under the lock: the freshness gate, the plan, the fetches, the radar sample. */
+    /** [run]'s body under the lock: the freshness gate, the plan, the fetches, the radar/TAF enrichments. */
     private suspend fun runLocked(
         latitude: Double,
         longitude: Double,
@@ -114,6 +124,7 @@ class CurrentConditionsRun(
         force: Boolean,
         startMs: Long,
         waitStart: Long,
+        onEnrichmentsReady: ((suspend () -> Boolean) -> Unit)?,
     ): Result<Int> {
         val waitMs = nowMs() - waitStart
         if (waitMs > 100) host.log("CURR_FETCH_MUTEX", "reason=$reason waitMs=$waitMs", "WARN")
@@ -122,7 +133,11 @@ class CurrentConditionsRun(
         val sinceLast = nowMs() - lastRun
         if (!force && sinceLast < FRESHNESS_MS) {
             if (tafRefresh != null && tafRefresh.isMissingAtSite(latitude, longitude)) {
-                refreshTaf(latitude, longitude, reason)
+                if (onEnrichmentsReady != null) {
+                    onEnrichmentsReady { refreshTaf(latitude, longitude, reason) }
+                } else {
+                    refreshTaf(latitude, longitude, reason)
+                }
             }
             host.log(
                 "CURR_FETCH_FRESH_SKIP",
@@ -149,8 +164,13 @@ class CurrentConditionsRun(
 
         val successCount = fetchFeeds(plan, latitude, longitude, reason)
 
-        sampleRadar(latitude, longitude, reason)
-        refreshTaf(latitude, longitude, reason)
+        if (onEnrichmentsReady != null) {
+            if (radarNow != null || tafRefresh != null) {
+                onEnrichmentsReady { runEnrichments(latitude, longitude, reason) }
+            }
+        } else {
+            runEnrichments(latitude, longitude, reason)
+        }
         host.setLastRunMs(latitude, longitude, nowMs())
         host.log(
             "CURR_FETCH_COMPLETE",
@@ -159,6 +179,18 @@ class CurrentConditionsRun(
             "DEBUG",
         )
         return Result.success(plan.targets.size)
+    }
+
+    /**
+     * Runs radar sampling and Aviation TAF refresh concurrently; returns `true` if either changed
+     * stored data (so the caller should re-publish / enqueue a paint-only widget update).
+     */
+    private suspend fun runEnrichments(latitude: Double, longitude: Double, reason: String): Boolean = coroutineScope {
+        val radarJob = async { sampleRadar(latitude, longitude, reason) }
+        val tafJob = async { refreshTaf(latitude, longitude, reason) }
+        val radarChanged = radarJob.await()
+        val tafChanged = tafJob.await()
+        radarChanged || tafChanged
     }
 
     /**
@@ -196,13 +228,15 @@ class CurrentConditionsRun(
     /**
      * One radar read, the frames since the last run into `radar_frames`, and the stronger of the two
      * as the rain-now input ([RadarNowSampler.refresh]). A changed rain level, or a wet or newly confirmed frame, bumps
-     * [version] so cached renders repaint.
+     * [version] so cached renders repaint. Returns `true` when stored data changed.
      */
-    private suspend fun sampleRadar(latitude: Double, longitude: Double, reason: String) {
-        val sampler = radarNow ?: return
+    private suspend fun sampleRadar(latitude: Double, longitude: Double, reason: String): Boolean {
+        val sampler = radarNow ?: return false
+        var changed = false
         val refresh = sampler.refresh(latitude, longitude, reason)
         val after = refresh.after
         if (after != null && refresh.changed) {
+            changed = true
             version.bump("radar_now level=${after.level() ?: "none"} drops=${after.drops() ?: 0}")
             host.log(
                 RadarNowSampler.TAG,
@@ -211,17 +245,21 @@ class CurrentConditionsRun(
                 "INFO",
             )
         }
-        val history = refresh.history ?: return
+        val history = refresh.history ?: return changed
         // Wet or confirmed frames are the queryable record (app_logs); dry runs stay in logcat.
         if (history.noteworthy) {
             host.log(RadarNowSampler.HISTORY_TAG, history.describe(reason), "DEBUG")
-            if (history.wet > 0 || history.corroborated > 0) version.bump("radar_history wet=${history.wet} corroborated=${history.corroborated}")
+            if (history.wet > 0 || history.corroborated > 0) {
+                changed = true
+                version.bump("radar_history wet=${history.wet} corroborated=${history.corroborated}")
+            }
         }
+        return changed
     }
 
-    /** Refreshes cached Aviation TAFs when due (45 min while fog/low stratus active, else 3 h). */
-    private suspend fun refreshTaf(latitude: Double, longitude: Double, reason: String) {
-        val runner = tafRefresh ?: return
+    /** Refreshes cached Aviation TAFs when due (45 min while fog/low stratus active, else 3 h). Returns `true` when updated. */
+    private suspend fun refreshTaf(latitude: Double, longitude: Double, reason: String): Boolean {
+        val runner = tafRefresh ?: return false
         val obs = runCatching { recentObservations?.invoke(latitude, longitude, nowMs()) ?: emptyList() }
             .getOrElse { emptyList() }
         val result = runner.refreshIfDue(latitude, longitude, obs)
@@ -230,7 +268,9 @@ class CurrentConditionsRun(
             val ids = result.snapshot?.reports?.joinToString(",") { it.icaoId }.orEmpty()
             version.bump("taf_fetch count=$count")
             host.log(TafRefreshRunner.LOG_TAG, "reason=$reason count=$count ids=$ids", "INFO")
+            return true
         }
+        return false
     }
 
     /** The feeds a run fetches: shared, so "which feeds" is decided once for both platforms. */

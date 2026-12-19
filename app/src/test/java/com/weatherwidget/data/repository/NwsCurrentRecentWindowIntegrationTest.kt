@@ -61,11 +61,12 @@ class NwsCurrentRecentWindowIntegrationTest : RobolectricTest() {
             NwsApi.StationInfo("KNUQ", "Moffett", 37.41, -122.05, StationType.OFFICIAL),
             NwsApi.StationInfo("KPAO", "Palo Alto", 37.46, -122.12, StationType.OFFICIAL),
         )
-        coEvery { api.getLatestObservationDetailedResult("KNUQ", any()) } returns FetchOutcome.Success(obs(5, 22f))
-        coEvery { api.getLatestObservationDetailedResult("KPAO", any()) } returns FetchOutcome.Success(obs(80, 20f))
-        // KNUQ published three times in the window; KPAO (slow) not at all.
-        coEvery { api.getObservations("KNUQ", any(), any()) } returns listOf(obs(5, 22f), obs(25, 21.5f), obs(45, 21f))
-        coEvery { api.getObservations("KPAO", any(), any()) } returns emptyList()
+        // KNUQ published three times in the window (served in one ?limit=20 batch); KPAO (slow)
+        // has only one older reading outside the 90-min window.
+        coEvery { api.getRecentObservationsResult("KNUQ", any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(obs(5, 22f), obs(25, 21.5f), obs(45, 21f))))
+        coEvery { api.getRecentObservationsResult("KPAO", any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(obs(80, 20f))))
 
         val dailyStore = DailyActualsStore(
             db.observationDao(), db.dailyHistoryDao(), db.appLogDao(), db.hourlyForecastDao(),

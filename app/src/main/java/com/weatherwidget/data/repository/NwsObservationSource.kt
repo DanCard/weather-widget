@@ -113,6 +113,7 @@ class NwsObservationSource(
     internal val latestFetcher = NwsStationLatestFetcher(
         latestObservation = { stationId -> nwsApi.getLatestObservationDetailedResult(stationId) },
         log = { tag, message, level -> appLogDao.log(tag, message, level) },
+        recentObservations = { stationId -> nwsApi.getRecentObservationsResult(stationId) },
     )
 
     /**

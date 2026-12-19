@@ -48,6 +48,9 @@ class DesktopObservationRecentWindowTest {
         lat, lon, "NWS",
         injectedNwsApi = nwsApi,
         injectedNwsMetarTextApi = metarTextApi,
+        injectedSynopticApi = mockk {
+            coEvery { fetchSynopticObservations(any(), any(), any()) } returns FetchOutcome.NoData
+        },
     )
 
     @Test
@@ -68,14 +71,15 @@ class DesktopObservationRecentWindowTest {
 
         coEvery { nws.getGridPoint(any(), any()) } returns grid
         coEvery { nws.getObservationStations(any()) } returns listOf(station)
-        coEvery { nws.getObservations(any(), any(), any()) } returns window
-        coEvery { nws.getLatestObservationDetailedResult(any(), any()) } returns
-            FetchOutcome.Success(window.last())
+        // Newest-first batch from CDN-cached ?limit=20 covers the 90-min recent window in one call.
+        coEvery { nws.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(window.reversed()))
         // Web leg (NWS METAR text, nearest stations): stub it to a definitive empty answer so
         // the web fallback neither contributes nor fails the cycle.
         coEvery { metarText.fetchLatest(any()) } returns FetchOutcome.NoData
 
         val result = serviceWith(nws, metarText).fetchObservationsOnly(recentOnly = true)
+        coVerify(exactly = 0) { nws.getObservations(any(), any(), any()) }
 
         // All 4 window readings survive to the stored rows. The old latest-only path yielded just
         // one KSJC timestamp here, silently discarding the three older readings — that is the
@@ -101,9 +105,11 @@ class DesktopObservationRecentWindowTest {
 
         coEvery { nws.getGridPoint(any(), any()) } returns grid
         coEvery { nws.getObservationStations(any()) } returns listOf(station)
-        coEvery { nws.getObservations(any(), any(), any()) } returns listOf(freshObservation("KNUQ", 5))
-        coEvery { nws.getLatestObservationDetailedResult(any(), any()) } returns
-            FetchOutcome.Success(freshObservation("KNUQ", 5))
+        // A full limit=20 batch covering only 20 min triggers the fallback windowed query, which
+        // must still be bounded to RECENT_OBSERVATION_WINDOW_MINUTES (never the 7-day pull).
+        val denseBatch = (1..NwsApi.RECENT_OBSERVATIONS_LIMIT).map { freshObservation("KNUQ", it.toLong()) }
+        coEvery { nws.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(denseBatch))
         coEvery { metarText.fetchLatest(any()) } returns FetchOutcome.NoData
 
         val start = slot<String>()
@@ -135,12 +141,10 @@ class DesktopObservationRecentWindowTest {
 
         coEvery { nws.getGridPoint(any(), any()) } returns grid
         coEvery { nws.getObservationStations(any()) } returns listOf(station)
-        // A slow station (KPAO reports ~every 90 min): the short window can legitimately come back
-        // empty while the latest lookup still holds a usable reading. Dropping the station for the
-        // cycle would starve the current-temp blend.
-        coEvery { nws.getObservations(any(), any(), any()) } returns emptyList()
-        coEvery { nws.getLatestObservationDetailedResult(any(), any()) } returns
-            FetchOutcome.Success(freshObservation("KPAO", 5, 21.0f))
+        // A slow station (KPAO reports ~every 90+ min): its newest reading lies outside the 90-min
+        // window, so the window is empty while the latest reading still feeds the current-temp blend.
+        coEvery { nws.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(freshObservation("KPAO", 100, 21.0f))))
         coEvery { metarText.fetchLatest(any()) } returns FetchOutcome.NoData
 
         val result = serviceWith(nws, metarText).fetchObservationsOnly(recentOnly = true)
@@ -158,8 +162,8 @@ class DesktopObservationRecentWindowTest {
 
         coEvery { nws.getGridPoint(any(), any()) } returns grid
         coEvery { nws.getObservationStations(any()) } returns listOf(station)
-        coEvery { nws.getLatestObservationDetailedResult(any(), any()) } returns
-            FetchOutcome.Success(freshObservation("KNUQ", 5))
+        coEvery { nws.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(freshObservation("KNUQ", 5))))
         coEvery { metarText.fetchLatest(any()) } returns FetchOutcome.NoData
 
         val start = slot<String>()

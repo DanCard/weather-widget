@@ -66,7 +66,7 @@ class WeatherWidgetWorkerClimateSettleTest {
         ActiveLocationResolver.persist(context, 37.4220, -122.0841)
 
         repository = mockk(relaxed = true)
-        coEvery { repository.refreshCurrentTemperature(any(), any(), any(), any(), any()) } returns Result.success(0)
+        coEvery { repository.refreshCurrentTemperature(any(), any(), any(), any(), any(), any()) } returns Result.success(0)
         coEvery { repository.getWeatherData(any(), any(), any(), any(), any(), any(), any()) } returns Result.success(emptyList())
         stateManager = mockk(relaxed = true)
         every { stateManager.getPrimarySource() } returns WeatherSource.NWS
@@ -113,7 +113,7 @@ class WeatherWidgetWorkerClimateSettleTest {
             releaseSettle.await()
             true
         }
-        coEvery { repository.refreshCurrentTemperature(any(), any(), any(), any(), any()) } coAnswers {
+        coEvery { repository.refreshCurrentTemperature(any(), any(), any(), any(), any(), any()) } coAnswers {
             fetchDone.complete(Unit)
             Result.success(1)
         }

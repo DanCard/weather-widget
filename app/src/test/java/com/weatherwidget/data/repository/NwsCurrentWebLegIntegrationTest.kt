@@ -92,9 +92,13 @@ class NwsCurrentWebLegIntegrationTest : RobolectricTest() {
         )
         coEvery { api.getObservationStations(any()) } returns stations
         // The API: every station 40 minutes behind.
-        coEvery { api.getLatestObservationDetailedResult(any(), any()) } answers {
+        coEvery { api.getRecentObservationsResult(any(), any()) } answers {
             FetchOutcome.Success(
-                NwsApi.Observation(timestamp = iso(minutesAgo(45)), temperatureCelsius = 22f, textDescription = "Clear"),
+                NwsApi.RecentObservations.of(
+                    listOf(
+                        NwsApi.Observation(timestamp = iso(minutesAgo(45)), temperatureCelsius = 22f, textDescription = "Clear"),
+                    ),
+                ),
             )
         }
 
@@ -160,7 +164,8 @@ class NwsCurrentWebLegIntegrationTest : RobolectricTest() {
         val stale = NwsApi.Observation(
             timestamp = iso(minutesAgo(240)), temperatureCelsius = 10f, textDescription = "Clear",
         )
-        coEvery { api.getLatestObservationDetailedResult(any(), any()) } returns FetchOutcome.Success(stale)
+        coEvery { api.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(stale)))
         coEvery { api.getObservations(any(), any(), any()) } returns listOf(stale)
 
         val requested = mutableListOf<String>()
@@ -207,11 +212,15 @@ class NwsCurrentWebLegIntegrationTest : RobolectricTest() {
             observationStationsUrl = "https://example.invalid/stations",
         )
         coEvery { api.getObservationStations(any()) } returns listOf(stations[0], stations[1]) // AW020, KNUQ
-        coEvery { api.getLatestObservationDetailedResult("AW020", any()) } returns FetchOutcome.Success(
-            NwsApi.Observation(timestamp = iso(minutesAgo(35)), temperatureCelsius = 5.0f, textDescription = "Clear"),
+        coEvery { api.getRecentObservationsResult("AW020", any()) } returns FetchOutcome.Success(
+            NwsApi.RecentObservations.of(
+                listOf(NwsApi.Observation(timestamp = iso(minutesAgo(35)), temperatureCelsius = 5.0f, textDescription = "Clear")),
+            ),
         )
-        coEvery { api.getLatestObservationDetailedResult("KNUQ", any()) } returns FetchOutcome.Success(
-            NwsApi.Observation(timestamp = iso(minutesAgo(39)), temperatureCelsius = 6.0f, textDescription = "Clear"),
+        coEvery { api.getRecentObservationsResult("KNUQ", any()) } returns FetchOutcome.Success(
+            NwsApi.RecentObservations.of(
+                listOf(NwsApi.Observation(timestamp = iso(minutesAgo(39)), temperatureCelsius = 6.0f, textDescription = "Clear")),
+            ),
         )
 
         val tgftpHttp = HttpClient(MockEngine {

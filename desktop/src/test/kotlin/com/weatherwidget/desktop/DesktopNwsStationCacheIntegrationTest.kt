@@ -65,6 +65,8 @@ class DesktopNwsStationCacheIntegrationTest {
         coEvery { api1.getGridPoint(any(), any()) } returns grid
         coEvery { api1.getObservationStations(grid.observationStationsUrl!!) } returns listOf(station)
         coEvery { api1.getLatestObservationDetailedResult("KNUQ", any()) } returns FetchOutcome.Success(freshObs())
+        coEvery { api1.getRecentObservationsResult("KNUQ", any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(freshObs())))
         coEvery { api1.getObservations("KNUQ", any(), any()) } returns listOf(freshObs())
 
         val service1 = DesktopWeatherService(
@@ -89,6 +91,8 @@ class DesktopNwsStationCacheIntegrationTest {
         coEvery { api2.getGridPoint(any(), any()) } throws AssertionError("must not call /points/ on fresh cache hit")
         coEvery { api2.getObservationStations(any()) } throws AssertionError("must not call /stations on fresh cache hit")
         coEvery { api2.getLatestObservationDetailedResult("KNUQ", any()) } returns FetchOutcome.Success(freshObs())
+        coEvery { api2.getRecentObservationsResult("KNUQ", any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(freshObs())))
         coEvery { api2.getObservations("KNUQ", any(), any()) } returns listOf(freshObs())
 
         val service2 = DesktopWeatherService(
@@ -118,6 +122,8 @@ class DesktopNwsStationCacheIntegrationTest {
         val api3 = mockk<NwsApi>()
         coEvery { api3.getGridPoint(any(), any()) } throws IOException("points timeout")
         coEvery { api3.getLatestObservationDetailedResult("KNUQ", any()) } returns FetchOutcome.Success(freshObs())
+        coEvery { api3.getRecentObservationsResult("KNUQ", any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(freshObs())))
         coEvery { api3.getObservations("KNUQ", any(), any()) } returns listOf(freshObs())
 
         val service3 = DesktopWeatherService(

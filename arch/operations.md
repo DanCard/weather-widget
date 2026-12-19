@@ -428,7 +428,9 @@ instances detect it through file watching with polling fallback. Brief tray over
 
 On system resume (`logind` `PrepareForSleep (false)` or heartbeat jump), the daemon immediately
 refreshes local `current_status`/panel markup and pushes a `W` byte on `ui-notify.sock` (`notifyWake`)
-ahead of its delayed network catch-up. The UI tracks its `STATUS_TICK_MS` wall clock through
+ahead of its delayed network catch-up (`RESUME_KICK_DELAY_MS` 5 s + 0–2 s jitter, superseded by
+NetworkManager `Connectivity=4` with a 0.5 s + 0–0.5 s settle pause; `obs_loop` skips starting a
+pre-suspend fetch while a wake catch-up is pending, logged `OBS_LOOP_SKIP reason=wake_catchup_pending`). The UI tracks its `STATUS_TICK_MS` wall clock through
 `DesktopStatusClock` and syncs `nowMs` on every `W` wake push, cache reload, snapshot publish, and
 resume fallback tick, restarting its monotonic `delay()` ticker whenever a boundary was missed so
 hourly actuals are never clipped to a pre-sleep clock.

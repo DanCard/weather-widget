@@ -225,6 +225,8 @@ class DesktopBorrowedMetarObservationsTest {
         coEvery { nws.getObservationStations(any()) } returns listOf(station)
         coEvery { nws.getObservations(any(), any(), any()) } returns listOf(old)
         coEvery { nws.getLatestObservationDetailedResult(any(), any()) } returns FetchOutcome.Success(old)
+        coEvery { nws.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(old)))
         val service = DesktopWeatherService(
             latitude = 37.42,
             longitude = -122.08,

@@ -1016,6 +1016,7 @@ class DesktopWeatherRepository(
     suspend fun refreshObservations(
         visibleSources: List<WeatherSource>? = null,
         reason: String = "obs_refresh",
+        onEnrichmentsReady: ((suspend () -> Boolean) -> Unit)? = null,
     ): ForecastSnapshot = withContext(Dispatchers.IO) {
         try {
             // Recent-only: this path (the current-temp loop + launch OBSERVATIONS action) needs
@@ -1074,6 +1075,7 @@ class DesktopWeatherRepository(
                 source = if (visibleSources == null) displaySource else null,
                 reason = reason,
                 force = visibleSources == null,
+                onEnrichmentsReady = onEnrichmentsReady,
             ).getOrThrow()
             // Station networks are not run feeds (Android refreshes them on their own); a source that
             // borrows one still gets its rows here, as before.

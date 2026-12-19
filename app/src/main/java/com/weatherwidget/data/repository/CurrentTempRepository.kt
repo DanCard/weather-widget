@@ -166,7 +166,8 @@ class CurrentTempRepository
             source: WeatherSource? = null,
             reason: String = "unspecified",
             forceRefresh: Boolean = false,
-        ): Result<Int> = run.run(latitude, longitude, source, reason, forceRefresh)
+            onEnrichmentsReady: ((suspend () -> Boolean) -> Unit)? = null,
+        ): Result<Int> = run.run(latitude, longitude, source, reason, forceRefresh, onEnrichmentsReady)
 
         private suspend fun fetchFromSource(source: WeatherSource, latitude: Double, longitude: Double): CurrentReadingPayload? =
             when (source) {

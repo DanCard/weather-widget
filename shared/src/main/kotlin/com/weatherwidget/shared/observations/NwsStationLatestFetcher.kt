@@ -19,6 +19,12 @@ import com.weatherwidget.data.remote.shouldTouchObservationFetchedAt
 class NwsStationLatestFetcher(
     private val latestObservation: suspend (stationId: String) -> FetchOutcome<NwsApi.Observation>,
     private val log: suspend (tag: String, message: String, level: String) -> Unit,
+    /**
+     * Optional single-call batch endpoint (`observations?limit=20`). When supplied, [fetch] calls
+     * this once and exposes [StationLatest.recentBatch] so [NwsStationBundles] can skip a duplicate
+     * uncacheable `?start=&end=` request on `recentOnly=true` cycles.
+     */
+    private val recentObservations: (suspend (stationId: String) -> FetchOutcome<NwsApi.RecentObservations>)? = null,
     private val nowMs: () -> Long = System::currentTimeMillis,
 ) {
     /**
@@ -47,6 +53,8 @@ class NwsStationLatestFetcher(
         val shouldTouchFetchedAt: Boolean,
         val nwsFailureReason: String?,
         val webFailureReason: String?,
+        /** Present when fetched via [recentObservations]; lets [NwsStationBundles] avoid a second HTTP call. */
+        val recentBatch: FetchOutcome<NwsApi.RecentObservations>? = null,
     )
 
     suspend fun fetch(
@@ -56,7 +64,13 @@ class NwsStationLatestFetcher(
         longitude: Double,
         web: WebSource?,
     ): StationLatest {
-        val apiOutcome = latestObservation(station.id)
+        val recentBatch = recentObservations?.invoke(station.id)
+        val apiOutcome: FetchOutcome<NwsApi.Observation> = when (recentBatch) {
+            null -> latestObservation(station.id)
+            is FetchOutcome.Success -> FetchOutcome.Success(recentBatch.value.observations.first())
+            is FetchOutcome.NoData -> FetchOutcome.NoData
+            is FetchOutcome.Failed -> recentBatch
+        }
         val apiReading = apiOutcome.valueOrNull()?.let {
             NwsObservationMapper.toReading(it, station, latitude, longitude, isWebFallback = false)
         }
@@ -74,6 +88,7 @@ class NwsStationLatestFetcher(
                 shouldTouchFetchedAt = apiReading == null && shouldTouchObservationFetchedAt(apiOutcome, null),
                 nwsFailureReason = (apiOutcome as? FetchOutcome.Failed)?.reason,
                 webFailureReason = null,
+                recentBatch = recentBatch,
             )
         }
 
@@ -116,6 +131,7 @@ class NwsStationLatestFetcher(
             shouldTouchFetchedAt = chosen == null && shouldTouchObservationFetchedAt(apiOutcome, webOutcome),
             nwsFailureReason = (apiOutcome as? FetchOutcome.Failed)?.reason,
             webFailureReason = (webOutcome as? FetchOutcome.Failed)?.reason,
+            recentBatch = recentBatch,
         )
     }
 

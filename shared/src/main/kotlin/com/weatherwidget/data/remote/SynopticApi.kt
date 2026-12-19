@@ -5,6 +5,11 @@ import com.weatherwidget.shared.observations.MetarRawSkyParser
 import com.weatherwidget.shared.util.Log
 import io.ktor.client.*
 import io.ktor.client.call.*
+import io.ktor.client.plugins.HttpRequestRetry
+import io.ktor.client.plugins.HttpTimeout
+import io.ktor.client.plugins.pluginOrNull
+import io.ktor.client.plugins.retry
+import io.ktor.client.plugins.timeout
 import io.ktor.client.request.*
 import kotlinx.serialization.json.*
 
@@ -24,13 +29,14 @@ class SynopticApi(
     private val httpClient: HttpClient,
     private val json: Json,
     private val mesoTokenApi: MesoTokenApi? = null,
+    private val retryDelay: (suspend (Long) -> Unit)? = null,
     private val tokenProvider: () -> String? = { null },
 ) {
     constructor(
         httpClient: HttpClient,
         json: Json,
         tokenProvider: () -> String?,
-    ) : this(httpClient, json, mesoTokenApi = null, tokenProvider = tokenProvider)
+    ) : this(httpClient, json, mesoTokenApi = null, retryDelay = null, tokenProvider = tokenProvider)
 
     /** True when the automatic weather.gov token source or a configured test token is available. */
     val isConfigured: Boolean get() = mesoTokenApi != null || !tokenProvider().isNullOrBlank()
@@ -40,6 +46,16 @@ class SynopticApi(
 
     companion object {
         private const val TAG = "SynopticApi"
+
+        /**
+         * Per-request Ktor timeout & retry caps matching [NwsMetarTextApi] so a slow/hanging
+         * fallback for one stale station cannot stall the whole 5-station NWS blend for 18–60 s
+         * (plans/261218-desktop-fast-actual-temp-after-resume.md).
+         */
+        const val CONNECT_TIMEOUT_MS = 4_000L
+        const val SOCKET_TIMEOUT_MS = 5_000L
+        const val REQUEST_TIMEOUT_MS = 12_500L
+        const val MAX_RETRIES = 1
 
         /**
          * One `STATION` entry's observations. Extracted so the single-station web fallback and the
@@ -190,8 +206,11 @@ class SynopticApi(
         stationNameFallback: String = ""
     ): FetchOutcome<List<NwsApi.Observation>> {
         val initial = executeFetchSynopticObservations(stationId, recentMinutes, stationNameFallback, forceRefresh = false)
-        if (initial is FetchOutcome.Failed && canRefetchToken()) {
-            Log.i(TAG, "Synoptic observation fetch failed for $stationId (${initial.reason}); refetching token and retrying...")
+        // Refetching the browser token only heals API-level rejections (e.g. expired/invalid
+        // token -> RESPONSE_CODE!=1), never transport timeouts — retrying a timed-out socket
+        // with a token refetch doubled worst-case stalls to 60 s.
+        if (initial is FetchOutcome.Failed && initial.reason.startsWith("synoptic:") && canRefetchToken()) {
+            Log.i(TAG, "Synoptic observation fetch rejected for $stationId (${initial.reason}); refetching token and retrying...")
             return executeFetchSynopticObservations(stationId, recentMinutes, stationNameFallback, forceRefresh = true)
         }
         return initial
@@ -209,6 +228,22 @@ class SynopticApi(
             val url = "https://api.synopticdata.com/v2/stations/timeseries"
 
             httpClient.get(url) {
+                if (httpClient.pluginOrNull(HttpTimeout) != null) {
+                    timeout {
+                        connectTimeoutMillis = CONNECT_TIMEOUT_MS
+                        socketTimeoutMillis = SOCKET_TIMEOUT_MS
+                        requestTimeoutMillis = REQUEST_TIMEOUT_MS
+                    }
+                }
+                if (httpClient.pluginOrNull(HttpRequestRetry) != null) {
+                    retry {
+                        WeatherHttpClientDefaults.configureRetry(
+                            this,
+                            maxRetries = MAX_RETRIES,
+                            retryDelay = retryDelay,
+                        )
+                    }
+                }
                 parameter("STID", stationId)
                 parameter("recent", recentMinutes)
                 parameter("token", token)

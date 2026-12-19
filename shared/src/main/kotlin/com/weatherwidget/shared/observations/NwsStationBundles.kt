@@ -110,11 +110,28 @@ object NwsStationBundles {
         // The window with its web fallback (this station's web rows, "use" tier only). Tri-state
         // outcome: an empty window (station silent) and a failed request (nothing learned)
         // demand opposite fetchedAt handling below.
+        // On recentOnly=true cycles, reuse the CDN-cached ?limit=20 batch whenever it already
+        // covers [windowStart, windowEnd] (or returned NoData/Failed) instead of issuing a second
+        // uncacheable ?start=&end= origin request (plans/261218-desktop-fast-actual-temp-after-resume.md).
         val webRows = latestResult.webRows
-        val history = historyFetcher.fetch(
-            station, index, latitude, longitude, windowStart.toString(), windowEnd.toString(),
-            web = if (ObservationFallbackPolicy.shouldFetchWeb(index)) ({ webRows }) else null,
-        )
+        val webProvider: (suspend () -> List<ObservationReading>?)? =
+            if (ObservationFallbackPolicy.shouldFetchWeb(index)) ({ webRows }) else null
+        val preFetchedWindow = if (recentOnly) {
+            preFetchedRecentWindow(latestResult.recentBatch, windowStart, windowEnd)
+        } else {
+            null
+        }
+        val history = if (preFetchedWindow != null) {
+            historyFetcher.fromPreFetched(
+                station, index, latitude, longitude, preFetchedWindow,
+                web = webProvider,
+            )
+        } else {
+            historyFetcher.fetch(
+                station, index, latitude, longitude, windowStart.toString(), windowEnd.toString(),
+                web = webProvider,
+            )
+        }
         val historical = history.rows
 
         return when {
@@ -140,6 +157,35 @@ object NwsStationBundles {
                     station.id, (history.apiOutcome as? FetchOutcome.Failed)?.reason, latestResult.webFailureReason,
                 ).let { host.log(it.tag, it.message, it.level) }
                 null
+            }
+        }
+    }
+
+    /**
+     * Converts a single-call `?limit=N` batch into a `[windowStart, windowEnd]` history outcome
+     * when it already spans the window (or returned NoData/Failed on a `recentOnly=true` pass).
+     * Returns null when a separate `?start=&end=` query is still needed (legacy latest-only seam,
+     * or a hyper-dense station whose oldest row in the batch is still newer than [windowStart]).
+     */
+    internal fun preFetchedRecentWindow(
+        batch: FetchOutcome<NwsApi.RecentObservations>?,
+        windowStart: Instant,
+        windowEnd: Instant,
+    ): FetchOutcome<List<NwsApi.Observation>>? = when (batch) {
+        null -> null
+        is FetchOutcome.NoData -> FetchOutcome.NoData
+        is FetchOutcome.Failed -> batch
+        is FetchOutcome.Success -> {
+            val startMs = windowStart.toEpochMilli()
+            val maxMs = windowEnd.toEpochMilli() + ObservationFallbackPolicy.MAX_WEB_FUTURE_SKEW_MS
+            if (!batch.value.coversWindowSince(startMs)) {
+                null
+            } else {
+                val inWindow = batch.value.observations.filter { obs ->
+                    val ts = NwsObservationMapper.parseTimestamp(obs.timestamp)
+                    ts in startMs..maxMs
+                }
+                if (inWindow.isEmpty()) FetchOutcome.NoData else FetchOutcome.Success(inWindow)
             }
         }
     }

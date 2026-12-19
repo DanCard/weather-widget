@@ -55,6 +55,8 @@ class DesktopNwsWebLegTest {
         coEvery { mockNwsApi.getObservations(any(), any(), any()) } returns listOf(mockNwsObs)
         coEvery { mockNwsApi.getLatestObservationDetailedResult(any(), any()) } returns
             FetchOutcome.Success(mockNwsObs)
+        coEvery { mockNwsApi.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(mockNwsObs)))
 
         // NWS's text file, five minutes old: header + raw report with a T-group (21.5 °C).
         val fresh = ZonedDateTime.now(ZoneOffset.UTC).minusMinutes(5)
@@ -110,6 +112,8 @@ class DesktopNwsWebLegTest {
         )
         coEvery { mockNwsApi.getObservations(any(), any(), any()) } returns listOf(stale)
         coEvery { mockNwsApi.getLatestObservationDetailedResult(any(), any()) } returns FetchOutcome.Success(stale)
+        coEvery { mockNwsApi.getRecentObservationsResult(any(), any()) } returns
+            FetchOutcome.Success(NwsApi.RecentObservations.of(listOf(stale)))
 
         val fresh = ZonedDateTime.now(ZoneOffset.UTC).minusMinutes(5).format(DateTimeFormatter.ISO_INSTANT)
         val hosts = mutableListOf<String>()

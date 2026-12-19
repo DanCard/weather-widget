@@ -182,18 +182,21 @@ displayed source's table.
 
 Each `CurrentConditionsRun` that passes its freshness gate also reads the NWS radar mosaic once
 around the site for the header's rain-now teardrops (`RadarNowSampler.refresh`; one WMS `GetMap` PNG to
-`opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage). The image is 21×21 px
-over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by `RadarArea`:
-
-In the same `CurrentConditionsRun` pass (and once on first launch if no snapshot exists for the site),
-`TafRefreshRunner` refreshes nearby Aviation TAFs (`AviationWeatherApi.fetchTafs` over the `~39 km`
-`AviationWeatherBbox.forLocation` box, pre-parsed JSON) into a per-site `TafSnapshot` (`AndroidTafStore`
-in SharedPreferences `aviation_taf`, desktop `FileTafStore` at `~/.cache/weather-widget/taf-cache.json`;
-contract `TafStoreContract`; `plans/261217-aviation-taf-fog-lift.md`). Cadence: **45 min** while active
-fog or low overcast is observed (`ActiveFogLift.hasActiveFogOrLowStratus`), **3 h** when clear/idle, and
-**15 min** backoff on transient failures while keeping the stored snapshot. Used as an NWS-only fallback
-in `ActiveFogLift` (`TafLiftResolver`, see [ARCHITECTURE.md](ARCHITECTURE.md)).
-the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
+`opengeo.ncep.noaa.gov`, the Radar view's host; none outside NWS coverage) and refreshes nearby Aviation
+TAFs when due (`TafRefreshRunner`, `AviationWeatherApi.fetchTafs` over the `~39 km`
+`AviationWeatherBbox.forLocation` box into `AndroidTafStore` / desktop `FileTafStore` at
+`~/.cache/weather-widget/taf-cache.json`; contract `TafStoreContract`;
+`plans/261217-aviation-taf-fog-lift.md`). On interactive and loop observation paths on both platforms
+(`onEnrichmentsReady` in `CurrentConditionsRun`; desktop `DaemonRuntime`, Android `WeatherWidgetWorker`),
+radar and TAF run **in parallel after the new actual temperature is published/painted** (on Android via
+`SyncDispatcher` background-priority threads) and trigger a follow-up publish/repaint only if either
+changes stored data — so slow NOAA GeoServer or TAF calls never hold back actual temperature
+(`plans/261218-desktop-fast-actual-temp-after-resume.md`). TAF cadence: **45 min** while active fog or
+low overcast is observed (`ActiveFogLift.hasActiveFogOrLowStratus`), **3 h** when clear/idle, and
+**15 min** backoff on transient failures while keeping the stored snapshot (used as an NWS-only fallback
+in `ActiveFogLift` / `TafLiftResolver`, see [ARCHITECTURE.md](ARCHITECTURE.md)). The radar image is
+21×21 px over ±10 km of the site's quantized point, decoded in `:shared` (`SmallPng`) and read by
+`RadarArea`: the site's value is the strongest echo within 2 km, and `areaEcho` says whether any echo is in the
 image. `radar_frames` stores the same site value, so the header icon and the daily radar labels agree.
 Because both reads query the same ±2 km quantized `RadarArea`, a successful live read is stored directly
 and never overridden by an older stored `radar_frames` row (`plans/261203-radar-refresh-live-priority-and-user-trigger.md`);
@@ -237,7 +240,12 @@ A forecast fetch never carries station observations or a current reading: NWS's 
 on both platforms (`NwsForecastReply`). Desktop's full refresh adds the shared
 `ActualsFeedPolicy.fullRefreshFetch` observation pull for the displayed source's feed — NWS displaying
 itself included — taking the recent window when stored rows reach the last hour and the week only on a
-real gap. Both platforms resolve NWS observation stations through the shared 24-hour site-keyed cache
+real gap. Routine `recentOnly=true` NWS cycles (`NwsStationBundles`, both platforms) fetch each station's
+CDN-cached `observations?limit=20` batch once (`NwsApi.getRecentObservationsResult`) and reuse those rows
+to satisfy both `latest` and the 90-minute `RECENT_WINDOW_MINUTES` window whenever the batch covers the
+window (or returned `NoData`/`Failed`), avoiding a duplicate uncacheable `?start=&end=` origin request
+(`plans/261218-desktop-fast-actual-temp-after-resume.md`); only `recentOnly=false` pulls or hyper-dense
+stations whose oldest row in `limit=20` is still newer than `windowStart` issue `?start=&end=`. Both platforms resolve NWS observation stations through the shared 24-hour site-keyed cache
 (`NwsStationDiscovery`, keyed by `LocationMatch.quantize`; SQLite `station_cache` on desktop,
 `weather_prefs` on Android), skipping `/points/` on cache hits and falling back to an expired entry
 (`NWS_STATION_CACHE_STALE`) if `/points/` or `/stations` fails.
@@ -596,7 +604,8 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
 1. **Shared `HttpClient` defaults (`WeatherHttpClientDefaults` in `:shared`, used by `AppModule.kt` and `DesktopHttpClient.kt`):**
    - `HttpTimeout`: `requestTimeoutMillis = 30_000`, `connectTimeoutMillis = 10_000`, `socketTimeoutMillis = 15_000` (keeping `socketTimeoutMillis < requestTimeoutMillis` lets a stalled socket trigger a retry within the 30 s budget).
    - `HttpRequestRetry`: `maxRetries = 2` with `exponentialDelay(base = 2.0, maxDelayMs = 2_000)` on `ConnectTimeoutException`, `SocketTimeoutException`, `HttpRequestTimeoutException`, and `IOException` (logged under `HttpRetry`).
-   - Endpoint overrides: `NwsMetarTextApi` (`tgftp.nws.noaa.gov`) uses `connectTimeoutMillis = 4_000`, `socketTimeoutMillis = 5_000`, `requestTimeoutMillis = 12_500`, and `maxRetries = 1` via `WeatherHttpClientDefaults.configureRetry` (one fast retry on transient stalls, then failover in ~11–12 s to `SynopticStaleStationFallback`, which triggers Synoptic for the nearest 5 stations both when `ObservationFallbackPolicy.isStale` (> 60 min) and whenever the primary `tgftp` leg returns `FetchOutcome.Failed`, logged as `OBS_SYNOPTIC_FALLBACK … trigger=stale|primary_failed`; `plans/261206-tgftp-retry-and-synoptic-failure-fallback.md`). `RadarRepository` and `HrrrForecastRepository` use `20_000` ms with `noRetry()`; `RainGridRepository` uses `45_000` ms with `noRetry()`.
+   - Endpoint overrides: `NwsMetarTextApi` (`tgftp.nws.noaa.gov`) and `SynopticApi` (`api.synopticdata.com`) both use `connectTimeoutMillis = 4_000`, `socketTimeoutMillis = 5_000`, `requestTimeoutMillis = 12_500`, and `maxRetries = 1` via `WeatherHttpClientDefaults.configureRetry` (one fast retry on transient stalls; `tgftp` fails over in ~11–12 s to `SynopticStaleStationFallback`, which triggers Synoptic for the nearest 5 stations both when `ObservationFallbackPolicy.isStale` (> 60 min) and whenever the primary `tgftp` leg returns `FetchOutcome.Failed`, logged as `OBS_SYNOPTIC_FALLBACK … trigger=stale|primary_failed`; `plans/261206-tgftp-retry-and-synoptic-failure-fallback.md`, `plans/261218-desktop-fast-actual-temp-after-resume.md`). `SynopticApi` refetches the browser `mesoToken` only on Synoptic API rejections (`synoptic:`), never on transport timeouts. `RadarRepository` and `HrrrForecastRepository` use `20_000` ms with `noRetry()`; `RainGridRepository` uses `45_000` ms with `noRetry()`.
+   - **Stalled reused HTTP/2 pool eviction (`HttpPhaseEventListener`):** when a `reused=true` `h2` call hangs with no response headers (`ttfbMs = -1`) for ≥ `4_000` ms before failing or cancelling, both platforms (`AppModule`, `DesktopHttpClient`) evict idle sockets via `ConnectionPool.evictAll()` (and desktop's `withStallRetry` also evicts before retrying), preventing a blackholed Akamai H2 connection from trapping retries or coalesced `opengeo.ncep.noaa.gov` calls (`plans/261218-desktop-fast-actual-temp-after-resume.md`).
 2. **Open-Meteo short-window endpoints (`OpenMeteoApi` `getForecast`, `getCurrent`, `getPriorDayCloudForecast`):**
    - **Initial HTTPS attempt:** `connectTimeoutMillis = 3_000`, `socketTimeoutMillis = 4_000`, `requestTimeoutMillis = 5_000` with `noRetry()` so a stalled TLS/HTTPS attempt fails over in 4–5 s instead of burning 15–17 s.
    - **Delayed HTTP fallback (`getWithHttpFallback`):** on `HttpRequestTimeoutException`, `ConnectTimeoutException`, `SocketTimeoutException`, `SSLException`, or `IOException`, logs `https failed after …ms, retrying over http in 250ms`, waits `250` ms (`DEFAULT_HTTP_FALLBACK_DELAY_MS`), and retries over `http://` (`connect=3_000`, `socket=4_000`, `request=9_000` ms, with normal `HttpRequestRetry`, scoped on Android to `api.open-meteo.com` and `previous-runs-api.open-meteo.com` in `app/src/main/res/xml/network_security_config.xml`). When the HTTP fallback succeeds, logs `OPEN_METEO_HTTP_FALLBACK host=… httpsMs=… httpMs=… cause=…` to `app_logs`.

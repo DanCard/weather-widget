@@ -26,12 +26,19 @@ object DesktopHttpClient {
     fun newOkHttpClient(
         keepAliveMs: Long = IDLE_KEEP_ALIVE_MS,
         onPhaseFail: ((String) -> Unit)? = null,
-    ): OkHttpClient =
-        OkHttpClient.Builder()
+    ): OkHttpClient {
+        val pool = ConnectionPool(MAX_IDLE_CONNECTIONS, keepAliveMs, TimeUnit.MILLISECONDS)
+        return OkHttpClient.Builder()
             .retryOnConnectionFailure(true)
-            .connectionPool(ConnectionPool(MAX_IDLE_CONNECTIONS, keepAliveMs, TimeUnit.MILLISECONDS))
-            .eventListenerFactory { HttpPhaseEventListener(onPhaseFail) }
+            .connectionPool(pool)
+            .eventListenerFactory {
+                HttpPhaseEventListener(
+                    onPhaseFail = onPhaseFail,
+                    onStalledReusedH2 = { pool.evictAll() },
+                )
+            }
             .build()
+    }
 
     /**
      * [weatherDao] null: no usage accounting (tests, tools). [isForeground] tags the network-usage rows.

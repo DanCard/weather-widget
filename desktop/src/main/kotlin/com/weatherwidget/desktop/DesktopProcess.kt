@@ -217,15 +217,14 @@ const val RESUME_DEBOUNCE_MS = 2 * 60 * 1000L
 const val REPLACED_CLIENT_CLOSE_GRACE_MS = 60_000L
 
 // Hold-off before the resume kick's catch-up fetch. Right after wake the network stack is still
-// coming up (DNS fails with UnresolvedAddressException for the first ~10s), and every network
-// client on the machine re-fetches the instant the link returns — a weather refresh is low
-// priority, so sit out that thundering herd instead of joining it. The jitter de-syncs us from
-// other fixed-delay clients. If NetworkManager confirms connectivity during the pause,
-// kickNetworkRestoredRefresh cancels this job and takes over with its own (shorter) pause, so the
-// hold-off never delays a network that is already known up. Delay + jitter must stay well under
-// [RESUME_DEBOUNCE_MS] so a kick finishes its pause before the next one is accepted.
-const val RESUME_KICK_DELAY_MS = 15_000L
-const val RESUME_KICK_JITTER_MS = 10_000L
+// coming up (on this workstation NetworkManager reports Connectivity=4 at ~4.7 s); if NM fires
+// during this pause, kickNetworkRestoredRefresh cancels this job and fetches right away. When NM
+// does not toggle (wired ethernet, already-up link, dead gdbus stream), a 5–7 s hold-off avoids
+// stalling actual temperature for 15–25 s while OFFLINE_RETRY_DELAYS_MS still heals any DNS lag.
+// Delay + jitter must stay well under [RESUME_DEBOUNCE_MS] so a kick finishes its pause before
+// the next one is accepted (plans/261218-desktop-fast-actual-temp-after-resume.md).
+const val RESUME_KICK_DELAY_MS = 5_000L
+const val RESUME_KICK_JITTER_MS = 2_000L
 
 /** Wake / link-up catch-ups (`resume:*`, `network:*`): screen on, nobody asked for a forecast. */
 fun isAutomaticCatchUp(reason: String): Boolean = reason.startsWith("resume:") || reason.startsWith("network:")
@@ -365,12 +364,13 @@ val OFFLINE_RETRY_DELAYS_MS = listOf(5_000L, 15_000L)
 
 const val OBSERVATION_CATCH_UP_DEBOUNCE_MS = 15_000L
 
-// Deliberate pause before the network-restored kick's first fetch: a weather refresh is low
-// priority, so don't join the thundering herd of every client re-fetching the instant the link
-// comes up. The jitter de-syncs us from other fixed-delay clients. Delay + jitter must stay well
-// under NETWORK_RESTORE_DEBOUNCE_MS so a kick finishes its pause before the next one is accepted.
-const val NETWORK_RESTORE_KICK_DELAY_MS = 3_000L
-const val NETWORK_RESTORE_KICK_JITTER_MS = 2_000L
+// Brief settle pause after NetworkManager confirms full connectivity (CONNECTED_GLOBAL /
+// Connectivity=4): 0.5–1.0 s lets routing/DNS settle without adding 3–5 s of idle delay to
+// post-resume actual-temperature updates; OFFLINE_RETRY_DELAYS_MS heals any rare DNS lag.
+// Delay + jitter must stay well under NETWORK_RESTORE_DEBOUNCE_MS so a kick finishes its pause
+// before the next one is accepted (plans/261218-desktop-fast-actual-temp-after-resume.md).
+const val NETWORK_RESTORE_KICK_DELAY_MS = 500L
+const val NETWORK_RESTORE_KICK_JITTER_MS = 500L
 
 // How long after a wake/network event an offline-classified current-temp failure is presented as
 // "waiting for network to warm up" instead of a hard error. Sized to cover the resume hold-off

@@ -61,6 +61,22 @@ class NwsStationHistoryFetcher(
             log("NWS_HISTORY_FETCH_FAIL", "station=${station.id} error=${e::class.simpleName}:${e.message}", "WARN")
             FetchOutcome.failed(e)
         }
+        return fromPreFetched(station, index, latitude, longitude, apiOutcome, web, fallbackLogTag)
+    }
+
+    /**
+     * Merges a pre-fetched API [apiOutcome] (e.g. from the CDN-cached `?limit=20` recent batch)
+     * with the station's web fallback under the exact same freshness/QC/distance rules as [fetch].
+     */
+    suspend fun fromPreFetched(
+        station: NwsApi.StationInfo,
+        index: Int,
+        latitude: Double,
+        longitude: Double,
+        apiOutcome: FetchOutcome<List<NwsApi.Observation>>,
+        web: (suspend () -> List<ObservationReading>?)?,
+        fallbackLogTag: String? = null,
+    ): StationHistory {
         val apiRows = apiOutcome.valueOrNull().orEmpty()
             .map { NwsObservationMapper.toReading(it, station, latitude, longitude) }
         val apiOnly = StationHistory(apiRows, usedWebFallback = false, apiOutcome)
