@@ -243,7 +243,7 @@ class AccuracyCalculatorIntegrationTest {
             target, target, WeatherSource.NWS, highTemp = 66f, lowTemp = 44f,
             fetchedAt = lowCut + 60_000L,
         )
-        // Exact solar high cutoff (sunset - 2h - 5h): wins high, ignored for low
+        // Exact solar high cutoff (sunset - 5h): wins high, ignored for low
         insertForecastSnapshot(
             target, target, WeatherSource.NWS, highTemp = 68f, lowTemp = 43f,
             fetchedAt = highCut,
@@ -481,5 +481,43 @@ class AccuracyCalculatorIntegrationTest {
         assertEquals("Should score against native apiLowTemp, ignoring legacy blended pref", 54f, day.computedLowTemp, 0.001f)
         assertEquals(2f, day.highError, 0.001f)
         assertEquals(2f, day.lowError, 0.001f)
+    }
+
+    @Test
+    fun `accuracy uses sunset-5h high cutoff and 8h missing-prior pre-extreme fallback via Room`() = runTest {
+        val targetDate = today.minusDays(1)
+        val target = dateStr(1)
+        val prev = dateStr(2)
+        val zone = java.time.ZoneId.systemDefault()
+        val hourMs = 3_600_000L
+        val highCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(targetDate, zone, lat, lon)
+        val lowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(targetDate, zone, lat, lon)
+
+        insertExtreme(target, WeatherSource.NWS, computedHighTemp = 70f, computedLowTemp = 48f)
+        // Stale prior (> 8 h before lowCut and highCut)
+        insertForecastSnapshot(target, prev, WeatherSource.NWS, highTemp = 64f, lowTemp = 52f, fetchedAt = lowCut - 10 * hourMs)
+        // Earliest pre-sunrise post-low-cutoff fetch (+1 h) and later pre-sunrise fetch (+2 h)
+        insertForecastSnapshot(target, target, WeatherSource.NWS, highTemp = 65f, lowTemp = 49f, fetchedAt = lowCut + hourMs)
+        insertForecastSnapshot(target, target, WeatherSource.NWS, highTemp = 66f, lowTemp = 47f, fetchedAt = lowCut + 2 * hourMs)
+        // Earliest pre-sunset post-high-cutoff fetch (+1 h) and later pre-sunset fetch (+2 h)
+        // Note: lowCut + 2h is still > 8 h before highCut in winter, or if within 8 h let's test missing high prior explicitly via highCut - 10h below
+        val day = calculator.getDailyAccuracyBreakdown(WeatherSource.NWS, lat, lon, 30).single()
+        assertEquals("earliest pre-sunrise fallback wins when low prior is > 8h stale", 49f, day.forecastLow, 0.001f)
+
+        // Now verify high fallback on a second day with stale high prior (> 8h before highCut) + fresh low prior
+        val target2Date = today.minusDays(2)
+        val target2 = dateStr(2)
+        val prev2 = dateStr(3)
+        val highCut2 = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(target2Date, zone, lat, lon)
+        val lowCut2 = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(target2Date, zone, lat, lon)
+        insertExtreme(target2, WeatherSource.NWS, computedHighTemp = 72f, computedLowTemp = 46f)
+        insertForecastSnapshot(target2, prev2, WeatherSource.NWS, highTemp = 65f, lowTemp = 47f, fetchedAt = minOf(lowCut2 - 2 * hourMs, highCut2 - 10 * hourMs))
+        insertForecastSnapshot(target2, target2, WeatherSource.NWS, highTemp = 71f, lowTemp = 45f, fetchedAt = highCut2 + hourMs)
+        insertForecastSnapshot(target2, target2, WeatherSource.NWS, highTemp = 74f, lowTemp = 44f, fetchedAt = highCut2 + 2 * hourMs)
+
+        val day2 = calculator.getDailyAccuracyBreakdown(WeatherSource.NWS, lat, lon, 30)
+            .single { it.date == target2 }
+        assertEquals("earliest pre-sunset fallback wins when high prior is > 8h stale", 71f, day2.forecastHigh, 0.001f)
+        assertEquals("fresh pre-sunrise-5h low prior blocks post-cutoff updates", 47f, day2.forecastLow, 0.001f)
     }
 }

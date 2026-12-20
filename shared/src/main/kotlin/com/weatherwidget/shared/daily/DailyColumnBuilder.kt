@@ -334,15 +334,14 @@ object DailyColumnBuilder {
                 }
                 val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone, centerLat, centerLon)
                 val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
-                val highExtremeLimit = actual?.computedHighAt
-                    ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
-                        date, com.weatherwidget.shared.util.SameDayExtremeCutoff.HIGH_CUTOFF, zone,
-                    )
-                val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone, centerLat, centerLon)
-                val lowExtremeLimit = actual?.computedLowAt
-                    ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
-                        date, com.weatherwidget.shared.util.SameDayExtremeCutoff.LOW_CUTOFF, zone,
-                    )
+                val highExtremeLimit = com.weatherwidget.shared.stats.AccuracyBreakdown.highExtremeLimitMs(
+                    date, zone, centerLat, centerLon, actual?.computedHighAt,
+                )
+                val baseLowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone, centerLat, centerLon)
+                val lowCutoff = actual?.computedLowAt?.let { minOf(it, baseLowCutoff) } ?: baseLowCutoff
+                val lowExtremeLimit = com.weatherwidget.shared.stats.AccuracyBreakdown.lowExtremeLimitMs(
+                    date, zone, centerLat, centerLon, actual?.computedLowAt,
+                )
                 val overlay = PastDayForecastOverlay.resolve(
                     frozenHigh = actual?.forecastHighTemp,
                     frozenLow = actual?.forecastLowTemp,
@@ -436,11 +435,10 @@ object DailyColumnBuilder {
                 val todayForecastHigh = if (highRevertsToNonCheat) {
                     val baseHighCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(date, zone, centerLat, centerLon)
                     val highCutoff = actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
-                    val highExtremeLimit = actual?.computedHighAt
-                        ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
-                            date, com.weatherwidget.shared.util.SameDayExtremeCutoff.HIGH_CUTOFF, zone,
-                        )
-                    com.weatherwidget.shared.actuals.ForecastOverlaySettle.pickSide(
+                    val highExtremeLimit = com.weatherwidget.shared.stats.AccuracyBreakdown.highExtremeLimitMs(
+                        date, zone, centerLat, centerLon, actual?.computedHighAt,
+                    )
+                    com.weatherwidget.shared.stats.AccuracyBreakdown.pickSide(
                         usableRows = todayNonCheatCandidates.filter { it.highTemp != null },
                         cutoffMs = highCutoff,
                         extremeLimitMs = highExtremeLimit,
@@ -451,12 +449,13 @@ object DailyColumnBuilder {
                     liveForecastHigh
                 }
                 val todayForecastLow = if (lowRevertsToNonCheat) {
-                    val lowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone, centerLat, centerLon)
-                    val lowExtremeLimit = actual?.computedLowAt
-                        ?: com.weatherwidget.shared.util.SameDayExtremeCutoff.cutoffMs(
-                            date, com.weatherwidget.shared.util.SameDayExtremeCutoff.LOW_CUTOFF, zone,
-                        )
-                    com.weatherwidget.shared.actuals.ForecastOverlaySettle.pickSide(
+                    val baseLowCutoff = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(date, zone, centerLat, centerLon)
+                    val settledLowAt = actual?.computedLowAt?.takeIf { lowSettled }
+                    val lowCutoff = settledLowAt?.let { minOf(it, baseLowCutoff) } ?: baseLowCutoff
+                    val lowExtremeLimit = com.weatherwidget.shared.stats.AccuracyBreakdown.lowExtremeLimitMs(
+                        date, zone, centerLat, centerLon, settledLowAt,
+                    )
+                    com.weatherwidget.shared.stats.AccuracyBreakdown.pickSide(
                         usableRows = todayNonCheatCandidates.filter { it.lowTemp != null },
                         cutoffMs = lowCutoff,
                         extremeLimitMs = lowExtremeLimit,

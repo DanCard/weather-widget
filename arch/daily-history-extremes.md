@@ -164,32 +164,36 @@ METAR is an actuals feed, not a user-selectable forecast provider.
 are frozen. A display-only hindcast or hourly-range fallback is not rewritten into history as though
 it had been captured before the day occurred. For past days (`date < today`), `ForecastOverlaySettle`
 (and the live unfrozen fallback in `PastDayForecastOverlay`) settles the right (yellow) bar to the
-same solar 5-hour-prior cutoffs as `AccuracyBreakdown` (**`sunset − 2 h − 5 h`** = `sunset − 7 h` for high, capped at
-`computedHighAt` on rare early-morning highs; **`sunrise − 5 h`** for low; fallback **10:00 / 02:00**
-local when coordinates are absent or polar): it keeps the newest usable
-pre-cutoff fetch when confirmed within **8 h** of the cutoff (`ForecastOverlaySettle.MAX_PRIOR_AGE_MS`,
-matching `HindcastGuard.hourlyMaxPriorAgeMs`), otherwise falls back to the earliest pre-extreme fetch
-after the cutoff (or the stale pre-cutoff fetch rather than a post-extreme hindcast). On today's
-column (`DailyColumnBuilder`), each side of the yellow bar stays live/up-to-the-minute via
-`SameDayExtremeCutoff` (`07:00` / `17:00`) while its extreme is ahead, then reverts independently to
-the same solar 5-hour-prior non-cheating pick (`ForecastOverlaySettle.pickSide`) once today's low
-settles (`TodayLowSettle`: `sunrise + 30 min` if rising 3 h, else `09:00`) and once today's high
-settles at **17:00** (`DailyDayValueResolver.isHighSettled`;
+same symmetric solar 5-hour-prior cutoffs and missing-prior rule as `AccuracyBreakdown`
+(**`sunset − 5 h`** for high, capped at `computedHighAt` when earlier; **`sunrise − 5 h`** for low,
+capped at `computedLowAt` when earlier; fallback **12:00 / 02:00** local when coordinates are absent
+or polar): it keeps the newest usable pre-cutoff fetch when confirmed within **8 h** of the cutoff
+(`AccuracyBreakdown.MAX_PRIOR_AGE_MS`, matching `HindcastGuard.hourlyMaxPriorAgeMs`), otherwise
+falls back to the earliest pre-extreme fetch after the cutoff (`<= sunset` / `<= sunrise`, fallback
+`17:00` / `07:00`, capped at the settled actual extreme time if earlier; or the stale pre-cutoff
+fetch rather than a post-extreme hindcast). On today's column (`DailyColumnBuilder`), each side of
+the yellow bar stays live/up-to-the-minute via `SameDayExtremeCutoff` (`07:00` / `17:00`) while its
+extreme is ahead, then reverts independently to the same solar 5-hour-prior non-cheating pick
+(`AccuracyBreakdown.pickSide`) once today's low settles (`TodayLowSettle`: `sunrise + 30 min` if
+rising 3 h, else `09:00`) and once today's high settles at **17:00**
+(`DailyDayValueResolver.isHighSettled`;
 `plans/261210-6h-prior-historical-forecasts.md`,
 `plans/261210-today-column-revert-to-non-cheat-after-extremes.md`,
 `plans/261213-solar-5h-prior-cutoffs-and-audit.md`,
-`plans/261214-sunset-based-high-cutoff.md`).
+`plans/261214-sunset-based-high-cutoff.md`,
+`plans/261220-symmetric-solar-5h-cutoffs-and-missing-prior-threshold.md`).
 
-`ForecastEvolutionCutoff` applies the same solar 5-hour-prior cutoffs to the
-Forecast Comparison temperature evolution graphs on **both past days and today** (rain chance curves
-keep their `DailyHistoryFreeze` windows), and `DaySourceComparison` ("All sources" table) strictly
-picks the newest usable forecast fetched at or before the solar 5-hour-prior cutoffs (high capped at
-`computedHighAt` on past days and on today only once `isHighSettled` at 17:00) on both today and past
-days with stored `forecasts` rows — with no post-cutoff cheat fallback (falling back to `daily_history`
-only on older past days whose raw `forecasts` rows have aged out;
-`plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md`), so the table, evolution graphs,
-and accuracy table agree throughout the day. When viewing today, Forecast Comparison displays a warning
-banner (`ForecastComparisonViewLogic.shouldShowTodayCutoffWarning`, styled with
+`ForecastEvolutionCutoff` and `DaySourceComparison` ("All sources" table) apply the exact same
+`AccuracyBreakdown.pickSide` rule on **both past days and today** (rain chance curves keep their
+`DailyHistoryFreeze` windows): fresh pre-cutoff priors (confirmed within **8 h** of the cutoff)
+block all post-cutoff updates, while missing/stale priors (> 8 h before the cutoff) allow the single
+earliest pre-extreme post-cutoff fetch (`<= sunset` / `<= sunrise`, capped at `computedHighAt` on
+past days or once `isHighSettled` at 17:00, and at `computedLowAt` on past days or once
+`TodayLowSettle` settles today's low) and ignore later fetches and post-extreme hindcasts (falling
+back to `daily_history` on older past days whose raw `forecasts` rows have aged out). That keeps
+the "All sources" table, evolution graphs, accuracy table, and settled yellow bar aligned. When
+viewing today, Forecast Comparison displays a warning banner
+(`ForecastComparisonViewLogic.shouldShowTodayCutoffWarning`, styled with
 `DataScreenStyle.WARNING_TEXT`) explaining that forecast temperatures may not match the Today bar
 because updates after today's 5h-prior cutoffs are ignored.
 
@@ -202,19 +206,25 @@ sources must not be graded against their own elapsed forecasts.
 
 `AccuracyBreakdown` (`:shared`) grades each source's daily temperature forecasts over the last 30
 completed days for both Android (`AccuracyCalculator`) and desktop (`DesktopAccuracyCalculator`).
-High and low are picked independently from forecasts captured at least **5 hours** (`LEAD_TIME_HOURS`)
-before the location's solar typical extreme times on the target day
-(`plans/261208-temperature-accuracy-table-and-6h-prior.md`,
+High and low are picked independently via `AccuracyBreakdown.pickSide` using symmetric solar
+**5-hour-prior** (`LEAD_TIME_HOURS`) cutoffs and the **8-hour** missing-prior threshold
+(`MAX_PRIOR_AGE_MS`, matching `HindcastGuard.hourlyMaxPriorAgeMs`;
+`plans/261208-temperature-accuracy-table-and-6h-prior.md`,
 `plans/261213-solar-5h-prior-cutoffs-and-audit.md`,
-`plans/261214-sunset-based-high-cutoff.md`):
+`plans/261214-sunset-based-high-cutoff.md`,
+`plans/261220-symmetric-solar-5h-cutoffs-and-missing-prior-threshold.md`):
 
-- **High:** newest valid forecast fetched at or before **5 h before `sunset − 2 h`**
-  (`sunset − 7 h`, `HIGH_BEFORE_SUNSET_HOURS = 2`; fallback **10:00** local when coordinates are absent
-  or polar).
-- **Low:** newest valid forecast fetched at or before **5 h before sunrise** (`sunrise − 5 h`;
-  fallback **02:00** local when coordinates are absent or polar).
-- Climate normals, degenerate `high == low` rows, and rows whose `lastConfirmedAt` is more than 48 h
-  before the cutoff (`AccuracyBreakdown.MAX_PICK_AGE_HOURS`) are excluded.
+- **High:** newest valid forecast fetched at or before **5 h before local `sunset`** (`sunset − 5 h`;
+  fallback **12:00** local when coordinates are absent or polar), capped at `computedHighAt` when
+  earlier.
+- **Low:** newest valid forecast fetched at or before **5 h before local `sunrise`** (`sunrise − 5 h`;
+  fallback **02:00** local when coordinates are absent or polar), capped at `computedLowAt` when
+  earlier.
+- **Missing/stale prior fallback:** when no usable pre-cutoff forecast was confirmed within **8 h**
+  of the cutoff, the single earliest pre-extreme post-cutoff fetch (`<= sunset` / `<= sunrise`,
+  capped at the settled actual extreme time) stands in; if none exists, the older pre-cutoff row
+  stands provided `lastConfirmedAt` is within **48 h** (`AccuracyBreakdown.MAX_PICK_AGE_HOURS`).
+- Climate normals and degenerate `high == low` rows are excluded.
 
 Forecast Comparison renders the 30-day temperature summary on both platforms through the shared
 `TemperatureAccuracyTable` model and content-sized layout (with `High` and `Low` column groups,

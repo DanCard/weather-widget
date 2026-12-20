@@ -169,7 +169,7 @@ abstract class DailyHistoryHostContract {
                 ),
             ),
         )
-        // Pre-cutoff low (<= sunrise - 5h), pre-cutoff high (<= sunset - 2h - 5h), and post-cutoff cheating update.
+        // Pre-cutoff low (<= sunrise - 5h), pre-cutoff high (<= sunset - 5h), and post-cutoff cheating update.
         seed.forecast(fc(yMs, high = 71f, fetchedAt = lowCut - 2 * 3_600_000L).copy(lowTemp = 51f), dateOfPrediction = yMs - DAY)
         seed.forecast(fc(yMs, high = 73f, fetchedAt = highCut - 30 * 60_000L).copy(lowTemp = 53f), dateOfPrediction = yMs)
         seed.forecast(fc(yMs, high = 77f, fetchedAt = highCut + 2 * 3_600_000L).copy(lowTemp = 57f), dateOfPrediction = yMs)

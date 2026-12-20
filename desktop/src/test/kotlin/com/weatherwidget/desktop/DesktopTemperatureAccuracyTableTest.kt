@@ -69,8 +69,8 @@ class DesktopTemperatureAccuracyTableTest {
             .assertIsDisplayed()
             .assertTextContains("Cutoff", substring = true)
             .assertTextContains("5 h before typical extremes", substring = true)
-            .assertTextContains("10am for high, 2am for low", substring = true)
-            .assertTextContains("11am change to today's high is ignored", substring = true)
+            .assertTextContains("12pm for high, 2am for low", substring = true)
+            .assertTextContains("1pm change to today's high is ignored", substring = true)
     }
 
     @Test
@@ -136,7 +136,7 @@ class DesktopTemperatureAccuracyTableTest {
         rule.onNodeWithTag("today_cutoff_warning")
             .assertIsDisplayed()
             .assertTextContains("Today bar", substring = true)
-            .assertTextContains("10am high / 2am low", substring = true)
+            .assertTextContains("12pm high / 2am low", substring = true)
     }
 
     @Test

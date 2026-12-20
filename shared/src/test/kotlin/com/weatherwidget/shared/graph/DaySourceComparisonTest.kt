@@ -818,9 +818,9 @@ class DaySourceComparisonTest {
     }
 
     @Test
-    fun `forecast comparison never promotes a post-9am high or post-1am low cheat on today or past days`() {
+    fun `forecast comparison blocks post-cutoff updates when fresh prior exists and uses earliest pre-extreme fallback when stale or missing`() {
         fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
-        fun rowFor(date: LocalDate, source: WeatherSource, high: Float, low: Float, fetchedAt: Long) =
+        fun rowFor(date: LocalDate, source: WeatherSource, high: Float?, low: Float?, fetchedAt: Long) =
             stored(source, high, low = low, lastConfirmedAt = fetchedAt, fetchedAt = fetchedAt).let {
                 it.copy(
                     forecast = it.forecast.copy(date = date.toString()),
@@ -828,18 +828,31 @@ class DaySourceComparisonTest {
                 )
             }
 
-        // Source A (TODAY): pre-cutoff fetch is >8h old (23:00 yesterday) plus an 11:08 cheat.
-        // Source B (TODAY): only a post-cutoff cheat fetch (11:08) exists -> High and Low must stay null ("—").
+        val hourMs = 3_600_000L
+        val highCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(today, zone, lat, lon)
+        val lowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(today, zone, lat, lon)
+        val sunsetMs = com.weatherwidget.shared.stats.AccuracyBreakdown.highExtremeLimitMs(today, zone, lat, lon)
+        val sunriseMs = com.weatherwidget.shared.stats.AccuracyBreakdown.lowExtremeLimitMs(today, zone, lat, lon)
+
+        // Source A (TODAY): fresh priors (<= 8h before cutoffs) -> post-cutoff updates must be blocked.
+        // Source B (TODAY): stale high prior (> 8h) + missing low prior -> earliest pre-extreme post-cutoff stands in, later ones blocked.
+        // Source C (TODAY): only post-extreme hindcasts -> High and Low stay null ("—").
         val todayRows = DaySourceComparison.build(
             date = today,
-            now = today.atTime(11, 20),
+            now = today.atTime(14, 20),
             lat = lat,
             lon = lon,
-            sources = listOf(WeatherSource.TOMORROW_IO, WeatherSource.OPEN_METEO),
+            sources = listOf(WeatherSource.TOMORROW_IO, WeatherSource.OPEN_METEO, WeatherSource.NWS),
             stored = listOf(
-                rowFor(today, WeatherSource.TOMORROW_IO, 56.4f, 40.5f, at(today.minusDays(1), 23, 0)),
-                rowFor(today, WeatherSource.TOMORROW_IO, 55.5f, 40.8f, at(today, 11, 8)),
-                rowFor(today, WeatherSource.OPEN_METEO, 58.0f, 39.2f, at(today, 11, 8)),
+                rowFor(today, WeatherSource.TOMORROW_IO, 56.4f, 40.5f, lowCut - 3 * hourMs),
+                rowFor(today, WeatherSource.TOMORROW_IO, 57.0f, 39.9f, highCut - 3 * hourMs),
+                rowFor(today, WeatherSource.TOMORROW_IO, 61.0f, 38.0f, highCut + hourMs),
+                rowFor(today, WeatherSource.OPEN_METEO, 55.0f, null, highCut - 10 * hourMs),
+                rowFor(today, WeatherSource.OPEN_METEO, null, 41.2f, lowCut + hourMs),
+                rowFor(today, WeatherSource.OPEN_METEO, null, 39.0f, lowCut + 3 * hourMs),
+                rowFor(today, WeatherSource.OPEN_METEO, 58.5f, null, highCut + hourMs),
+                rowFor(today, WeatherSource.OPEN_METEO, 62.0f, null, highCut + 3 * hourMs),
+                rowFor(today, WeatherSource.NWS, 63.0f, 38.5f, sunsetMs + hourMs),
             ),
             history = emptyList(),
             hourly = emptyList(),
@@ -847,15 +860,20 @@ class DaySourceComparisonTest {
             zone = zone,
         )
         val tmrw = todayRows.first { it.source == WeatherSource.TOMORROW_IO }
-        assertEquals("stale pre-9am prior beats post-9am cheat", 56.4f, tmrw.high)
-        assertEquals("pre-1am prior beats post-1am cheat", 40.5f, tmrw.low)
+        assertEquals("fresh pre-cutoff high prior blocks post-cutoff update", 57.0f, tmrw.high)
+        assertEquals("fresh pre-cutoff low prior blocks post-cutoff update", 40.5f, tmrw.low)
         val meteo = todayRows.first { it.source == WeatherSource.OPEN_METEO }
-        assertNull("cheat-only source must not show post-9am high", meteo.high)
-        assertNull("cheat-only source must not show post-1am low", meteo.low)
+        assertEquals("stale high prior falls back to earliest pre-sunset fetch", 58.5f, meteo.high)
+        assertEquals("missing low prior falls back to earliest pre-sunrise fetch", 41.2f, meteo.low)
+        val nws = todayRows.first { it.source == WeatherSource.NWS }
+        assertNull("post-sunset hindcast-only source must have null high", nws.high)
+        assertNull("post-sunrise hindcast-only source must have null low", nws.low)
+        assertTrue("sanity: sunrise before sunset", sunriseMs < sunsetMs)
 
-        // Past day with raw forecasts still stored: stale pre-9am prior (23:00 D-1) + post-9am cheat (11:00 D)
-        // must never leak the cheat even if daily_history settled via 8h fallback.
+        // Past day with raw forecasts still stored: same 8-hour missing-prior rule applies symmetrically.
         val yesterday = today.minusDays(1)
+        val prevHighCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(yesterday, zone, lat, lon)
+        val prevLowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(yesterday, zone, lat, lon)
         val pastHistory = listOf(
             DailyHistory(
                 date = yesterday.toEpochDay() * 86_400_000L,
@@ -866,7 +884,7 @@ class DaySourceComparisonTest {
                 computedLowTemp = 41.0f,
                 condition = "Clear",
                 updatedAt = 1L,
-                forecastHighTemp = 55.5f, // hypothetical 8h-fallback settled bar
+                forecastHighTemp = 55.5f,
                 forecastLowTemp = 40.8f,
                 computedHighAt = at(yesterday, 15, 0),
                 computedLowAt = at(yesterday, 6, 30),
@@ -874,20 +892,22 @@ class DaySourceComparisonTest {
         )
         val pastRows = DaySourceComparison.build(
             date = yesterday,
-            now = today.atTime(11, 20),
+            now = today.atTime(14, 20),
             lat = lat,
             lon = lon,
             sources = listOf(WeatherSource.TOMORROW_IO),
             stored = listOf(
-                rowFor(yesterday, WeatherSource.TOMORROW_IO, 56.4f, 40.5f, at(yesterday.minusDays(1), 23, 0)),
-                rowFor(yesterday, WeatherSource.TOMORROW_IO, 55.5f, 40.8f, at(yesterday, 11, 0)),
+                rowFor(yesterday, WeatherSource.TOMORROW_IO, 56.4f, 40.5f, prevLowCut - 2 * hourMs),
+                rowFor(yesterday, WeatherSource.TOMORROW_IO, 55.5f, 40.8f, prevHighCut + hourMs),
             ),
             history = pastHistory,
             hourly = emptyList(),
             use24HourClock = false,
             zone = zone,
         )
-        assertEquals(56.4f, pastRows.single().high)
+        // High prior (at prevLowCut - 2h) is > 8h before prevHighCut -> falls back to earliest pre-extreme (55.5f);
+        // Low prior is 2h before prevLowCut (<= 8h, fresh) -> keeps 40.5f.
+        assertEquals(55.5f, pastRows.single().high)
         assertEquals(40.5f, pastRows.single().low)
     }
 

@@ -188,6 +188,37 @@ class DesktopAccuracyTest {
     }
 
     @Test
+    fun `accuracy uses 8h missing-prior pre-extreme fallback symmetrically for high and low via desktop SQLite`() {
+        val target = LocalDate.now().minusDays(2)
+        val prev = target.minusDays(1)
+        val zone = ZoneId.systemDefault()
+        val hourMs = 3_600_000L
+        val lowCut = AccuracyBreakdown.lowCutoffMs(target, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(target, zone, lat, lon)
+        insertExtreme(target, high = 72f, low = 46f)
+        // Stale prior (> 8h before both lowCut and highCut)
+        insertForecast(target, prev, high = 64f, low = 51f, fetchedAt = lowCut - 10 * hourMs)
+        // Earliest pre-sunrise low fallback (+1h) and later pre-sunrise fetch (+2h)
+        insertForecast(target, target, high = 65f, low = 47f, fetchedAt = lowCut + hourMs)
+        insertForecast(target, target, high = 66f, low = 44f, fetchedAt = lowCut + 2 * hourMs)
+        // Separate day with stale high prior (> 8h before highCut) + fresh low prior
+        val target2 = LocalDate.now().minusDays(3)
+        val prev2 = target2.minusDays(1)
+        val lowCut2 = AccuracyBreakdown.lowCutoffMs(target2, zone, lat, lon)
+        val highCut2 = AccuracyBreakdown.highCutoffMs(target2, zone, lat, lon)
+        insertExtreme(target2, high = 74f, low = 48f)
+        insertForecast(target2, prev2, high = 66f, low = 49f, fetchedAt = minOf(lowCut2 - 2 * hourMs, highCut2 - 10 * hourMs))
+        insertForecast(target2, target2, high = 73f, low = 45f, fetchedAt = highCut2 + hourMs)
+        insertForecast(target2, target2, high = 77f, low = 43f, fetchedAt = highCut2 + 2 * hourMs)
+
+        val calc = DesktopAccuracyCalculator(dao)
+        val days = calc.getDailyAccuracyBreakdown("NWS", lat, lon, days = 30).associateBy { it.date }
+        assertEquals(47f, days.getValue(target.toString()).forecastLow, 0.001f)
+        assertEquals(73f, days.getValue(target2.toString()).forecastHigh, 0.001f)
+        assertEquals(49f, days.getValue(target2.toString()).forecastLow, 0.001f)
+    }
+
+    @Test
     fun `getObservationsInRange filters by window and location`() {
         val now = System.currentTimeMillis()
         dao.upsertObservations(listOf(

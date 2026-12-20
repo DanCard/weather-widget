@@ -974,9 +974,10 @@ private suspend fun loadComparison(
         epochMs = { it.dateTime },
         temperature = { it.temperature },
     )
-    // Drop temperature points fetched after the solar 5-hour-prior cutoffs (sunset − 2 h − 5 h
-    // high / sunrise − 5 h low) — or after the extreme was reached if earlier (today's high only
-    // trims on highReachedAt once settled at 5pm; ForecastComparisonViewLogic.locationActuals).
+    // Drop temperature points fetched after the solar 5-hour-prior cutoffs (sunset − 5 h
+    // high / sunrise − 5 h low) — or after the extreme was reached if earlier (extending to
+    // the earliest pre-extreme post-cutoff fetch when pre-cutoff data is missing or > 8 h
+    // stale; today's high only trims on highReachedAt once settled at 5pm).
     val points = ForecastEvolutionCutoff.points(
         rows = rows.map {
             ForecastEvolutionCutoff.Row(

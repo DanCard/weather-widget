@@ -63,7 +63,7 @@ class AccuracyBreakdownTest {
             forecast(d, d, high = 58.5f, low = 41f, fetchedAt = lowCut),
             // 1 min after low cutoff: ignored for low, valid for high
             forecast(d, d, high = 59f, low = 39f, fetchedAt = lowCut + 60_000L),
-            // Exact solar high cutoff (sunset - 2h - 5h): wins high, ignored for low
+            // Exact solar high cutoff (sunset - 5h): wins high, ignored for low
             forecast(d, d, high = 60f, low = 38f, fetchedAt = highCut),
             // 1 min after high cutoff: ignored for high and low
             forecast(d, d, high = 64f, low = 37f, fetchedAt = highCut + 60_000L),
@@ -89,7 +89,7 @@ class AccuracyBreakdownTest {
     }
 
     @Test
-    fun `solar cutoffs shift with season and fall back to fixed 10-00 and 02-00 when polar or coordinates absent`() {
+    fun `solar cutoffs shift with season and fall back to fixed 12-00 and 02-00 when polar or coordinates absent`() {
         val dec = LocalDate.of(2026, 12, 13)
         val jun = LocalDate.of(2026, 6, 21)
 
@@ -99,29 +99,29 @@ class AccuracyBreakdownTest {
         val junLow = AccuracyBreakdown.lowCutoffLocalTime(jun, zone, lat, lon)
         println("Solar 5h cutoffs MV: Dec=($decHigh, $decLow) Jun=($junHigh, $junLow)")
 
-        // Winter (Dec 13): sunrise ~07:14 -> low ~02:14; sunset ~16:51 -> typical ~14:51 -> high ~09:51
-        assertEquals(9, decHigh.hour)
-        assertTrue("Dec MV high cutoff should be ~09:48..09:55, got $decHigh", decHigh.minute in 48..55)
+        // Winter (Dec 13): sunrise ~07:14 -> low ~02:14; sunset ~16:51 -> high ~11:51
+        assertEquals(11, decHigh.hour)
+        assertTrue("Dec MV high cutoff should be ~11:48..11:55, got $decHigh", decHigh.minute in 48..55)
         assertEquals(2, decLow.hour)
-        // Summer (Jun 21): sunrise ~05:48 -> low ~00:48; sunset ~20:32 -> typical ~18:32 -> high ~13:32
-        assertEquals(13, junHigh.hour)
-        assertTrue("Jun MV high cutoff should be ~13:28..13:36, got $junHigh", junHigh.minute in 28..36)
+        // Summer (Jun 21): sunrise ~05:48 -> low ~00:48; sunset ~20:32 -> high ~15:32
+        assertEquals(15, junHigh.hour)
+        assertTrue("Jun MV high cutoff should be ~15:28..15:36, got $junHigh", junHigh.minute in 28..36)
         assertEquals(0, junLow.hour)
         assertTrue("Summer high cutoff is ~3.5h later than winter", junHigh.toSecondOfDay() - decHigh.toSecondOfDay() > 12_000)
         assertTrue("Summer low cutoff is ~1.5h earlier than winter", decLow.toSecondOfDay() - junLow.toSecondOfDay() > 5_000)
 
-        // Null coordinates -> fixed fallback 10:00 / 02:00
-        assertEquals(java.time.LocalTime.of(10, 0), AccuracyBreakdown.highCutoffLocalTime(dec, zone, null, null))
+        // Null coordinates -> fixed fallback 12:00 / 02:00
+        assertEquals(java.time.LocalTime.of(12, 0), AccuracyBreakdown.highCutoffLocalTime(dec, zone, null, null))
         assertEquals(java.time.LocalTime.of(2, 0), AccuracyBreakdown.lowCutoffLocalTime(dec, zone, null, null))
 
-        // Polar midnight sun (Tromsø 69.6°N in June) -> fixed fallback 10:00 / 02:00
+        // Polar midnight sun (Tromsø 69.6°N in June) -> fixed fallback 12:00 / 02:00
         val oslo = ZoneId.of("Europe/Oslo")
-        assertEquals(java.time.LocalTime.of(10, 0), AccuracyBreakdown.highCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
+        assertEquals(java.time.LocalTime.of(12, 0), AccuracyBreakdown.highCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
         assertEquals(java.time.LocalTime.of(2, 0), AccuracyBreakdown.lowCutoffLocalTime(jun, oslo, 69.6492, 18.9553))
     }
 
     @Test
-    fun `typicalHighInstant is sunset minus 2h uncapped and highCutoffMs is sunset minus 7h`() {
+    fun `typicalHighInstant is sunset and highCutoffMs is sunset minus 5h symmetrically with sunrise`() {
         val cases = listOf(
             Triple(LocalDate.of(2026, 12, 14), 37.4166, -122.0889), // Mountain View winter
             Triple(LocalDate.of(2026, 10, 15), 37.4166, -122.0889), // Mountain View fall
@@ -132,24 +132,93 @@ class AccuracyBreakdownTest {
         )
         for ((date, cLat, cLon) in cases) {
             val sunset = com.weatherwidget.util.SunPositionUtils.sunsetInstant(date, cLat, cLon)!!
-            val typical = AccuracyBreakdown.typicalHighInstant(date, cLat, cLon)!!
-            val cutoffMs = AccuracyBreakdown.highCutoffMs(date, zone, cLat, cLon)
-            assertEquals("typicalHighInstant = sunset - 2h for $date @ $cLat,$cLon", sunset.minusSeconds(2 * 3_600L), typical)
-            assertEquals("highCutoffMs = sunset - 7h for $date @ $cLat,$cLon", sunset.minusSeconds(7 * 3_600L).toEpochMilli(), cutoffMs)
+            val sunrise = com.weatherwidget.util.SunPositionUtils.sunriseInstant(date, cLat, cLon)!!
+            assertEquals("typicalHighInstant = sunset for $date @ $cLat,$cLon", sunset, AccuracyBreakdown.typicalHighInstant(date, cLat, cLon))
+            assertEquals("typicalLowInstant = sunrise for $date @ $cLat,$cLon", sunrise, AccuracyBreakdown.typicalLowInstant(date, cLat, cLon))
+            assertEquals("highCutoffMs = sunset - 5h for $date @ $cLat,$cLon", sunset.minusSeconds(5 * 3_600L).toEpochMilli(), AccuracyBreakdown.highCutoffMs(date, zone, cLat, cLon))
+            assertEquals("lowCutoffMs = sunrise - 5h for $date @ $cLat,$cLon", sunrise.minusSeconds(5 * 3_600L).toEpochMilli(), AccuracyBreakdown.lowCutoffMs(date, zone, cLat, cLon))
         }
 
-        // Live 2026-12-14 Mountain View regression: 09:23 fetch is before 09:51 cutoff; 10:00 is after.
-        val dec14 = LocalDate.of(2026, 12, 14)
-        val dec14Cut = AccuracyBreakdown.highCutoffMs(dec14, zone, 37.4166014, -122.0888722)
-        assertTrue("09:23:38 must be before Dec 14 MV sunset-7h cutoff", ms(dec14, 9, 23) <= dec14Cut)
-        assertTrue("10:00:00 must be after Dec 14 MV sunset-7h cutoff", ms(dec14, 10, 0) > dec14Cut)
+        // Dec 20 Mountain View: sunset ~16:53 -> sunset-5h ~11:53; sunrise ~07:18 -> sunrise-5h ~02:18.
+        val dec20 = LocalDate.of(2026, 12, 20)
+        val dec20HighCut = AccuracyBreakdown.highCutoffMs(dec20, zone, 37.417, -122.089)
+        assertTrue("11:50 must be before Dec 20 MV sunset-5h cutoff", ms(dec20, 11, 50) <= dec20HighCut)
+        assertTrue("12:00 must be after Dec 20 MV sunset-5h cutoff", ms(dec20, 12, 0) > dec20HighCut)
     }
 
     @Test
-    fun `skips day when only post-cutoff forecasts exist`() {
+    fun `missing or stale prior over 8h before cutoff falls back symmetrically to earliest pre-extreme fetch`() {
+        val d = LocalDate.of(2026, 12, 7)
+        val dMinus1 = d.minusDays(1)
+        val lowCut = AccuracyBreakdown.lowCutoffMs(d, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(d, zone, lat, lon)
+        val hourMs = 3_600_000L
+        val rows = listOf(
+            // Both pre-cutoff rows are > 8 h before their respective cutoffs (stale)
+            forecast(d, dMinus1, high = 55f, low = 44f, fetchedAt = lowCut - 10 * hourMs),
+            // Earliest post-low-cutoff pre-sunrise fetch (+1 h) and a later pre-sunrise fetch (+3 h)
+            forecast(d, d, high = null, low = 41.5f, fetchedAt = lowCut + hourMs),
+            forecast(d, d, high = null, low = 39.0f, fetchedAt = lowCut + 3 * hourMs),
+            // Earliest post-high-cutoff pre-sunset fetch (+1 h) and a later pre-sunset fetch (+3 h)
+            forecast(d, d, high = 61.5f, low = null, fetchedAt = highCut + hourMs),
+            forecast(d, d, high = 64.0f, low = null, fetchedAt = highCut + 3 * hourMs),
+        )
+
+        val result = AccuracyBreakdown.compute(
+            startDate = d,
+            endDate = d,
+            allExtremes = listOf(actual(d, high = 62f, low = 40f)),
+            forecasts = rows,
+            gradedSource = WeatherSource.NWS,
+            orderedVisibleSources = listOf(WeatherSource.NWS),
+            baselineField = AccuracyBaselineField.BLENDED_LOCATION,
+            lat = lat,
+            lon = lon,
+            zone = zone,
+        ).single()
+
+        assertEquals("earliest pre-sunset fallback wins when high prior is > 8h stale", 61.5f, result.forecastHigh, 0.001f)
+        assertEquals("earliest pre-sunrise fallback wins when low prior is > 8h stale", 41.5f, result.forecastLow, 0.001f)
+    }
+
+    @Test
+    fun `fresh prior within 8h of cutoff blocks post-cutoff fallback symmetrically for high and low`() {
+        val d = LocalDate.of(2026, 12, 7)
+        val dMinus1 = d.minusDays(1)
+        val lowCut = AccuracyBreakdown.lowCutoffMs(d, zone, lat, lon)
+        val highCut = AccuracyBreakdown.highCutoffMs(d, zone, lat, lon)
+        val hourMs = 3_600_000L
+        val rows = listOf(
+            // Fresh low prior (7h before lowCut <= 8h)
+            forecast(d, dMinus1, high = 58f, low = 42f, fetchedAt = lowCut - 7 * hourMs),
+            // Fresh high prior (7h before highCut <= 8h)
+            forecast(d, d, high = 60f, low = 39f, fetchedAt = highCut - 7 * hourMs),
+            // Post-cutoff pre-extreme fetches must be ignored because fresh priors exist
+            forecast(d, d, high = 65f, low = 37f, fetchedAt = highCut + hourMs),
+        )
+
+        val result = AccuracyBreakdown.compute(
+            startDate = d,
+            endDate = d,
+            allExtremes = listOf(actual(d, high = 62f, low = 40f)),
+            forecasts = rows,
+            gradedSource = WeatherSource.NWS,
+            orderedVisibleSources = listOf(WeatherSource.NWS),
+            baselineField = AccuracyBaselineField.BLENDED_LOCATION,
+            lat = lat,
+            lon = lon,
+            zone = zone,
+        ).single()
+
+        assertEquals(60f, result.forecastHigh, 0.001f)
+        assertEquals(42f, result.forecastLow, 0.001f)
+    }
+
+    @Test
+    fun `post-extreme hindcasts are never accepted even when pre-cutoff data is missing`() {
         val d = LocalDate.of(2026, 12, 7)
         val rows = listOf(
-            // After solar low cutoff so low has no pre-cutoff forecast even though high is before high cutoff
+            // 08:30 is AFTER sunrise (~07:10), so it is a post-sunrise low hindcast (rejected)
             forecast(d, d, high = 60f, low = 40f, fetchedAt = ms(d, 8, 30)),
         )
 
@@ -166,7 +235,7 @@ class AccuracyBreakdownTest {
             zone = zone,
         )
 
-        assertTrue("Day without a pre-cutoff low forecast must be skipped", result.isEmpty())
+        assertTrue("Day with only a post-sunrise low hindcast must be skipped", result.isEmpty())
     }
 
     @Test

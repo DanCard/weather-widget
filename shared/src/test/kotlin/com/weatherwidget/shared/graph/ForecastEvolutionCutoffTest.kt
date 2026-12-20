@@ -34,27 +34,29 @@ class ForecastEvolutionCutoffTest {
     private fun apply(points: List<EvolutionPoint>, highAt: Long?, lowAt: Long?) =
         ForecastEvolutionCutoff.apply(points, oct8, highAt, lowAt, zone)
 
-    /** Fold 4, Oct 8, Open-Meteo (fallback cutoffs without coords: 10:00 high, 02:00 low). */
+    /** Fold 4, Oct 8, Open-Meteo (fallback cutoffs without coords: 12:00 high, 02:00 low). */
     @Test
-    fun `fold oct 8 keeps only pre-5h-cutoff fetches (02_00 low, 10_00 high fallback)`() {
-        val prior = point(at(oct8.minusDays(1), 17, 5), 77f, 58f)
+    fun `fold oct 8 keeps only pre-5h-cutoff fetches when fresh prior exists (02_00 low, 12_00 high fallback)`() {
+        val prior = point(at(oct8.minusDays(1), 20, 5), 77f, 58f) // 5h55m before 02:00 (fresh <= 8h)
         val early = point(at(oct8, 2, 29), 79.5f, 57.2f)
-        val lateMorning = point(at(oct8, 10, 30), 81.5f, 57.5f)
+        val morning = point(at(oct8, 10, 30), 81.5f, 57.5f) // before 12:00 fallback high cutoff
+        val postHigh = point(at(oct8, 12, 30), 82.0f, 57.7f) // after 12:00 fallback high cutoff
         val hindcast = point(at(oct8, 15, 50), 82.4f, 57.8f)
 
-        val result = apply(listOf(prior, early, lateMorning, hindcast), at(oct8, 14, 15), at(oct8, 6, 55))
+        val result = apply(listOf(prior, early, morning, postHigh, hindcast), at(oct8, 14, 15), at(oct8, 6, 55))
 
         assertEquals(
             listOf(
                 prior,
-                early.copy(lowTemp = null), // 02:29 is after 02:00 low cutoff, before 10:00 high cutoff
+                early.copy(lowTemp = null), // 02:29 is after 02:00 low cutoff, before 12:00 high cutoff
+                morning.copy(lowTemp = null), // 10:30 is before 12:00 high cutoff
             ),
             result,
         )
     }
 
     @Test
-    fun `sides are cut independently at 02_00 low and 10_00 high fallback`() {
+    fun `sides are cut independently at 02_00 low and 12_00 high fallback`() {
         val betweenCutoffs = point(at(oct8, 7), 81f, 57f)
 
         val result = apply(listOf(betweenCutoffs), at(oct8, 14, 15), at(oct8, 6, 55))
@@ -63,10 +65,81 @@ class ForecastEvolutionCutoffTest {
     }
 
     @Test
-    fun `fixed cutoff wins when the extreme came later`() {
-        val result = apply(listOf(point(at(oct8, 6, 30), 81f, 57f)), at(oct8, 14, 15), at(oct8, 6, 55))
+    fun `fixed cutoff wins when the extreme came later and a fresh prior exists`() {
+        val freshLowPrior = point(at(oct8.minusDays(1), 21, 0), 79f, 56f)
+        val lateLow = point(at(oct8, 6, 30), 81f, 57f)
+        val result = apply(listOf(freshLowPrior, lateLow), at(oct8, 14, 15), at(oct8, 6, 55))
 
-        assertEquals(listOf(point(at(oct8, 6, 30), 81f, null)), result)
+        assertEquals(listOf(freshLowPrior, point(at(oct8, 6, 30), 81f, null)), result)
+    }
+
+    @Test
+    fun `missing or stale prior over 8h before cutoff includes single earliest pre-extreme post-cutoff point`() {
+        // Stale prior at D-1 17:00 is 9h before 02:00 low cutoff and 19h before 12:00 high cutoff.
+        val stalePrior = point(at(oct8.minusDays(1), 17, 0), 77f, 58f)
+        val firstAfterLow = point(at(oct8, 3, 0), 79f, 57.2f) // earliest pre-06:55 low stand-in; also fresh high prior? (9h before 12:00 -> stale!)
+        val secondAfterLow = point(at(oct8, 5, 0), null, 56.5f) // later pre-06:55 low -> dropped!
+        val firstAfterHigh = point(at(oct8, 13, 0), 81.5f, null) // earliest pre-14:15 high stand-in -> kept!
+        val secondAfterHigh = point(at(oct8, 14, 0), 82.0f, null) // later pre-14:15 high -> dropped!
+        val postExtreme = point(at(oct8, 15, 0), 83.0f, 55.0f) // after both extremes -> dropped!
+
+        val result = apply(
+            listOf(stalePrior, firstAfterLow, secondAfterLow, firstAfterHigh, secondAfterHigh, postExtreme),
+            highAt = at(oct8, 14, 15),
+            lowAt = at(oct8, 6, 55),
+        )
+
+        assertEquals(
+            listOf(
+                stalePrior,
+                firstAfterLow, // both high (<=12:00) and low (earliest pre-extreme fallback) survive
+                firstAfterHigh, // earliest pre-extreme high fallback survives
+            ),
+            result,
+        )
+    }
+
+    @Test
+    fun `points treats pre-cutoff row re-confirmed within 8h of cutoff as fresh and drops post-cutoff updates`() {
+        val reconfirmedPrior = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.minusDays(1).toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8.minusDays(1), 16, 0), // 10h before 02:00, 20h before 12:00
+            highTemp = 78f,
+            lowTemp = 56f,
+            sourceId = WeatherSource.OPEN_METEO.id,
+            lastConfirmedAt = at(oct8, 4, 0), // confirmed across 02:00 cutoff & within 8h of 12:00
+        )
+        val postLow = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8, 5, 0),
+            highTemp = null,
+            lowTemp = 54f,
+            sourceId = WeatherSource.OPEN_METEO.id,
+        )
+        val postHigh = ForecastEvolutionCutoff.Row(
+            dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
+            fetchedAt = at(oct8, 13, 0),
+            highTemp = 82f,
+            lowTemp = null,
+            sourceId = WeatherSource.OPEN_METEO.id,
+        )
+
+        val result = ForecastEvolutionCutoff.points(
+            listOf(reconfirmedPrior, postLow, postHigh),
+            oct8,
+            highReachedAt = at(oct8, 14, 15),
+            lowReachedAt = at(oct8, 6, 55),
+            zone = zone,
+        )
+
+        assertEquals(2, result.size)
+        // p1 at D-1 16:00 keeps both high & low; p2 at 04:00 keeps high (<= 12:00) and drops low (> 02:00)
+        assertEquals(at(oct8.minusDays(1), 16, 0), result[0].fetchedAt)
+        assertEquals(78f, result[0].highTemp)
+        assertEquals(56f, result[0].lowTemp)
+        assertEquals(at(oct8, 4, 0), result[1].fetchedAt)
+        assertEquals(78f, result[1].highTemp)
+        assertEquals(null, result[1].lowTemp)
     }
 
     @Test
@@ -74,17 +147,17 @@ class ForecastEvolutionCutoffTest {
         val beforeTwoAm = point(at(oct8, 1, 59), 80f, 56f)
         val atTwoAm = point(at(oct8, 2, 0), 80.5f, 56.5f)
         val afterTwoAm = point(at(oct8, 2, 1), 80.7f, 56.7f)
-        val morning = point(at(oct8, 10, 0), 81f, 57f)
-        val afterTen = point(at(oct8, 10, 1), 82f, 58f)
+        val noon = point(at(oct8, 12, 0), 81f, 57f)
+        val afterNoon = point(at(oct8, 12, 1), 82f, 58f)
 
-        val result = apply(listOf(beforeTwoAm, atTwoAm, afterTwoAm, morning, afterTen), null, null)
+        val result = apply(listOf(beforeTwoAm, atTwoAm, afterTwoAm, noon, afterNoon), null, null)
 
         assertEquals(
             listOf(
                 beforeTwoAm,
                 atTwoAm,
                 afterTwoAm.copy(lowTemp = null),
-                morning.copy(lowTemp = null),
+                noon.copy(lowTemp = null),
             ),
             result,
         )
@@ -159,14 +232,14 @@ class ForecastEvolutionCutoffTest {
     }
 
     @Test
-    fun `points drops confirmation point when lastConfirmedAt is after 10_00 fallback high cutoff`() {
+    fun `points drops confirmation point when lastConfirmedAt is after 12_00 fallback high cutoff`() {
         val row = ForecastEvolutionCutoff.Row(
             dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
             fetchedAt = at(oct8, 8),
             highTemp = 80f,
             lowTemp = null,
             sourceId = WeatherSource.NWS.id,
-            lastConfirmedAt = at(oct8, 11), // after 10:00 fallback high cutoff
+            lastConfirmedAt = at(oct8, 13), // after 12:00 fallback high cutoff
         )
 
         val points = ForecastEvolutionCutoff.points(listOf(row), oct8, null, null, zone)
@@ -207,7 +280,7 @@ class ForecastEvolutionCutoffTest {
         )
         val afterHighBeforeDayRain = ForecastEvolutionCutoff.Row(
             dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
-            fetchedAt = at(oct8, 12, 0),
+            fetchedAt = at(oct8, 13, 0),
             highTemp = 73f,
             lowTemp = 54f,
             sourceId = WeatherSource.SILURIAN.id,
@@ -233,12 +306,12 @@ class ForecastEvolutionCutoffTest {
         )
 
         assertEquals(3, result.size)
-        // 08:00: high + dayRain + nightRain survive; low cut off at 01:00.
+        // 08:00: high + dayRain + nightRain survive; low cut off (after 07:00 fallback sunrise).
         assertEquals(72f, result[0].highTemp)
         assertEquals(null, result[0].lowTemp)
         assertEquals(65, result[0].dayRainChance)
         assertEquals(20, result[0].nightRainChance)
-        // 12:00: high cut off at 09:00, both rain chances still open.
+        // 13:00: high cut off at 12:00 (08:00 is a fresh prior <= 8h before 12:00), both rain chances still open.
         assertEquals(null, result[1].highTemp)
         assertEquals(null, result[1].lowTemp)
         assertEquals(75, result[1].dayRainChance)

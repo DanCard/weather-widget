@@ -417,11 +417,10 @@ object DaySourceComparison {
         )
         val isFuture = date.isAfter(today)
         // The forecast, never the observed line: future days keep the live forecast, while today
-        // and past days strictly exclude post-cutoff cheat updates (solar 5h-prior cutoffs:
-        // sunset − 2 h − 5 h for high, sunrise − 5 h for low; fallback 10:00 / 02:00) with no
-        // post-cutoff fallback, matching ForecastEvolutionCutoff and AccuracyBreakdown on the same
-        // screen (plans/261212-cheat-forecast-hourly-revert-and-strict-comparison.md,
-        // plans/261214-sunset-based-high-cutoff.md).
+        // and past days apply the symmetric solar 5-hour-prior cutoffs (sunset − 5 h for high,
+        // sunrise − 5 h for low; fallback 12:00 / 02:00) with the shared 8-hour missing-prior
+        // threshold (AccuracyBreakdown.pickSide), matching ForecastEvolutionCutoff,
+        // AccuracyBreakdown, and ForecastOverlaySettle (plans/261220-symmetric-solar-5h-cutoffs-and-missing-prior-threshold.md).
         // Past days older than forecasts-table retention (no raw `sited` rows left) fall back to
         // `daily_history` via `column.forecastHigh/Low`.
         val high: Float?
@@ -438,14 +437,32 @@ object DaySourceComparison {
             // On today, `actual.computedHighAt` is only the running high so far until 5 PM
             // (`isHighSettled`), matching ForecastComparisonViewLogic.locationActuals.
             val capHighAtActual = isPast || DailyDayValueResolver.isHighSettled(now.hour)
-            val highCutoff = if (capHighAtActual) {
-                actual?.computedHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
-            } else {
-                baseHighCutoff
-            }
-            val lowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone, lat, lon)
-            high = pickStrictPreCutoff(usableSited, highCutoff) { it.forecast.highTemp }
-            low = pickStrictPreCutoff(usableSited, lowCutoff) { it.forecast.lowTemp }
+            val settledHighAt = actual?.computedHighAt?.takeIf { capHighAtActual }
+            val highCutoff = settledHighAt?.let { minOf(it, baseHighCutoff) } ?: baseHighCutoff
+            val highExtremeLimit = AccuracyBreakdown.highExtremeLimitMs(date, zone, lat, lon, settledHighAt)
+
+            val baseLowCutoff = AccuracyBreakdown.lowCutoffMs(date, zone, lat, lon)
+            // On today, `actual.computedLowAt` is only settled once `TodayLowSettle` settles it
+            // (`column.lowSettled`), matching ForecastComparisonViewLogic.locationActuals.
+            val capLowAtActual = isPast || column.lowSettled
+            val settledLowAt = actual?.computedLowAt?.takeIf { capLowAtActual }
+            val lowCutoff = settledLowAt?.let { minOf(it, baseLowCutoff) } ?: baseLowCutoff
+            val lowExtremeLimit = AccuracyBreakdown.lowExtremeLimitMs(date, zone, lat, lon, settledLowAt)
+
+            high = AccuracyBreakdown.pickSide(
+                usableRows = usableSited.filter { it.forecast.highTemp != null },
+                cutoffMs = highCutoff,
+                extremeLimitMs = highExtremeLimit,
+                fetchedAt = { it.forecast.fetchedAt ?: Long.MAX_VALUE },
+                lastConfirmedAt = { it.forecast.lastConfirmedAt ?: it.forecast.fetchedAt ?: Long.MAX_VALUE },
+            )?.forecast?.highTemp
+            low = AccuracyBreakdown.pickSide(
+                usableRows = usableSited.filter { it.forecast.lowTemp != null },
+                cutoffMs = lowCutoff,
+                extremeLimitMs = lowExtremeLimit,
+                fetchedAt = { it.forecast.fetchedAt ?: Long.MAX_VALUE },
+                lastConfirmedAt = { it.forecast.lastConfirmedAt ?: it.forecast.fetchedAt ?: Long.MAX_VALUE },
+            )?.forecast?.lowTemp
         } else {
             high = column.forecastHigh
             low = column.forecastLow
@@ -499,20 +516,6 @@ object DaySourceComparison {
             observedDenseFogClearedLabel = observedDenseCleared,
         )
     }
-
-    /** Newest usable forecast fetched at or before [cutoffMs]; never promotes a post-cutoff cheat. */
-    private fun pickStrictPreCutoff(
-        usableRows: List<StoredRow>,
-        cutoffMs: Long,
-        temp: (StoredRow) -> Float?,
-    ): Float? = usableRows
-        .asSequence()
-        .filter { row -> temp(row) != null && (row.forecast.fetchedAt ?: Long.MAX_VALUE) <= cutoffMs }
-        .maxWithOrNull(
-            compareBy<StoredRow> { it.forecast.fetchedAt ?: 0L }
-                .thenBy { it.forecast.lastConfirmedAt ?: 0L },
-        )
-        ?.let(temp)
 
     /** As the newest-row-per-day reads: [source]'s own real forecasts with a temperature. */
     private fun ownRows(source: WeatherSource, stored: List<StoredRow>): List<StoredRow> = stored.filter {

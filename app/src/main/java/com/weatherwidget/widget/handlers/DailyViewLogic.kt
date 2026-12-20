@@ -149,9 +149,9 @@ object DailyViewLogic {
         // The day's older fetches of the display source at the widget's site (never another town's
         // batch when this site has rows). A past day's are all of them: the shown rows
         // (ForecastSnapshotStore.shownRows) start at the newest batch's first day, as desktop's.
-        val resolvedLat = centerLat ?: weatherByDate[date]?.locationLat
-        val resolvedLon = centerLon ?: weatherByDate[date]?.locationLon
         val sourceSnapshots = forecastSnapshots[date].orEmpty().filter { it.source == displaySource.id }
+        val resolvedLat = centerLat ?: weatherByDate[date]?.locationLat ?: actual?.locationLat ?: sourceSnapshots.firstOrNull()?.locationLat
+        val resolvedLon = centerLon ?: weatherByDate[date]?.locationLon ?: actual?.locationLon ?: sourceSnapshots.firstOrNull()?.locationLon
         val siteSnapshots = if (resolvedLat != null && resolvedLon != null) {
             sourceSnapshots.filter {
                 com.weatherwidget.data.local.LocationMatch.sameSite(resolvedLat, resolvedLon, it.locationLat, it.locationLon)
@@ -171,8 +171,8 @@ object DailyViewLogic {
             hourly = sharedHourly,
             currentTemp = currentTemp,
             displaySourceId = displaySource.id,
-            centerLat = centerLat ?: weatherByDate[date]?.locationLat ?: 0.0,
-            centerLon = centerLon ?: weatherByDate[date]?.locationLon ?: 0.0,
+            centerLat = resolvedLat ?: 0.0,
+            centerLon = resolvedLon ?: 0.0,
             use24HourClock = use24HourClock,
             allowTodayRainChanceLabel = allowTodayRainChanceLabel,
             showFuturePriorBar = showFuturePriorBar,

@@ -61,15 +61,15 @@ class TemperatureAccuracyTableTest {
     fun `withinLimitHeader and cutoffTimeLabels reflect units, clock format, and solar coordinates`() {
         assertEquals("≤3°", TemperatureAccuracyTable.withinLimitHeader(useCelsius = false))
         assertEquals("≤1.7°", TemperatureAccuracyTable.withinLimitHeader(useCelsius = true))
-        // Without coordinates: fixed fallback 10am high / 2am low (5 h before 15:00 / 07:00)
-        assertEquals("10am" to "2am", TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock = false))
-        assertEquals("11am", TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock = false))
+        // Without coordinates: fixed fallback 12pm high / 2am low (5 h before 17:00 / 07:00)
+        assertEquals("12pm" to "2am", TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock = false))
+        assertEquals("1pm", TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock = false))
         assertEquals(
-            "10:00" to "02:00",
+            "12:00" to "02:00",
             TemperatureAccuracyTable.cutoffTimeLabels(use24HourClock = true, locale = java.util.Locale.UK),
         )
         assertEquals(
-            "11:00",
+            "13:00",
             TemperatureAccuracyTable.afterHighCutoffLabel(use24HourClock = true, locale = java.util.Locale.UK),
         )
 
@@ -83,9 +83,9 @@ class TemperatureAccuracyTableTest {
             use24HourClock = true, locale = java.util.Locale.UK, date = dec, lat = 37.417, lon = -122.089, zone = la,
         )
         println("Dec MV cutoffs: 12h=($decHigh12, $decLow12) 24h=($decHigh24, $decLow24)")
-        assertTrue("Dec MV high cutoff should be 9:5x am, got $decHigh12", decHigh12.startsWith("9:5") && decHigh12.endsWith("am"))
+        assertTrue("Dec MV high cutoff should be 11:5x am, got $decHigh12", decHigh12.startsWith("11:5") && decHigh12.endsWith("am"))
         assertTrue("Dec MV low cutoff should be 2:xx am, got $decLow12", decLow12.startsWith("2:") && decLow12.endsWith("am"))
-        assertTrue("Dec MV 24h high cutoff should be 09:5x, got $decHigh24", decHigh24.startsWith("09:5"))
+        assertTrue("Dec MV 24h high cutoff should be 11:5x, got $decHigh24", decHigh24.startsWith("11:5"))
         assertTrue("Dec MV 24h low cutoff should be 02:xx, got $decLow24", decLow24.startsWith("02:"))
 
         val jun = java.time.LocalDate.of(2026, 6, 21)
@@ -93,7 +93,7 @@ class TemperatureAccuracyTableTest {
             use24HourClock = false, date = jun, lat = 37.417, lon = -122.089, zone = la,
         )
         println("Jun MV cutoffs: 12h=($junHigh12, $junLow12)")
-        assertTrue("Jun MV high cutoff should be ~1:3x pm, got $junHigh12", junHigh12.startsWith("1:3") && junHigh12.endsWith("pm"))
+        assertTrue("Jun MV high cutoff should be ~3:3x pm, got $junHigh12", junHigh12.startsWith("3:3") && junHigh12.endsWith("pm"))
         assertTrue("Jun MV low cutoff should be ~12:xx am, got $junLow12", junLow12.startsWith("12:") && junLow12.endsWith("am"))
     }
 

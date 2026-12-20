@@ -73,13 +73,16 @@ class SettlePastForecastOverlaysTest : RobolectricTest() {
     )
 
     @Test
-    fun `past day settles to the 6h-prior fetches (09_00 high, 00_00 low) and keeps updatedAt`() = runTest {
+    fun `past day settles to the solar 5h-prior fetches (sunset-5h high, sunrise-5h low) and keeps updatedAt`() = runTest {
+        val highCut = com.weatherwidget.shared.stats.AccuracyBreakdown.highCutoffMs(yesterday, zone, lat, lon)
+        val lowCut = com.weatherwidget.shared.stats.AccuracyBreakdown.lowCutoffMs(yesterday, zone, lat, lon)
+        val hourMs = 3_600_000L
         db.forecastDao().insertAll(
             listOf(
-                fetch(before(1, 21, 30), 89.5f, 59.1f), // <= 00:00 low cutoff (confirmed 2.5 h before midnight)
-                fetch(at(8, 15), 90.0f, 58.3f), // <= 09:00 high cutoff
-                fetch(at(10, 35), 91.3f, 58.1f), // after 09:00, ignored
-                fetch(at(15, 47), 88.9f, 58.1f), // after 09:00, ignored
+                fetch(lowCut - 2 * hourMs, 89.5f, 59.1f), // fresh pre-sunrise-5h low cutoff
+                fetch(highCut - hourMs, 90.0f, 58.3f), // fresh pre-sunset-5h high cutoff
+                fetch(highCut + 30 * 60_000L, 91.3f, 58.1f), // after sunset-5h, ignored
+                fetch(at(15, 47), 88.9f, 58.1f), // after sunset-5h, ignored
                 fetch(at(22, 25), 89.0f, 58.0f), // after both extremes: a hindcast
             ),
         )
