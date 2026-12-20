@@ -1,0 +1,1 @@
+Faster tap-triggered forecast updates that paint immediately while deferring history/actuals follow-ups, coalescing concurrent source repaints, avoiding duplicate fallback workers, and sharing actuals cooldowns across sources; accurate Tomorrow.io daily lows aligned to each day's own morning instead of the following morning; cleaner background fetch cancellation logging.
