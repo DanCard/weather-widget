@@ -1,6 +1,7 @@
 package com.weatherwidget.widget
 
 import android.graphics.Path
+import com.weatherwidget.shared.graph.ActualTemperatureLineSegments
 import com.weatherwidget.shared.graph.ForecastDeltaLine
 import com.weatherwidget.shared.graph.HourData
 import com.weatherwidget.shared.graph.HourlyTimelineGeometry
@@ -51,6 +52,7 @@ internal object TemperatureGraphSeriesResolver {
             resolveActualSeries(
                 input = input,
                 originalPoints = points.original,
+                fetchTime = timeline.fetchTime,
                 fetchDotX = timeline.fetchDotX,
                 nowX = timeline.nowX,
             )
@@ -148,6 +150,7 @@ internal object TemperatureGraphSeriesResolver {
     private fun resolveActualSeries(
         input: Input,
         originalPoints: List<Pair<Float, Float>>,
+        fetchTime: LocalDateTime?,
         fetchDotX: Float?,
         nowX: Float?,
     ): ActualSeries {
@@ -174,10 +177,12 @@ internal object TemperatureGraphSeriesResolver {
             } else {
                 -1
             }
-        val actualVisiblePoints =
+        val timedActualPoints =
             buildAnchoredActualPoints(
+                hours = input.hours,
                 originalPoints = originalPoints,
                 transitionX = transitionX,
+                fetchTime = fetchTime,
                 fetchDotX = fetchDotX,
                 lastObservedTemp = input.lastObservedTemp,
                 minTemp = input.minTemp,
@@ -186,14 +191,14 @@ internal object TemperatureGraphSeriesResolver {
                 graphHeight = input.graphHeight,
                 job = input.job,
             )
-        val (actualPath, _) =
-            AndroidCurvePathBuilder.buildSmoothCurveAndFillPaths(
-                actualVisiblePoints,
-                input.graphBottom,
+        val actualSegments = ActualTemperatureLineSegments.split(timedActualPoints, { it.first })
+        val actualPath =
+            AndroidCurvePathBuilder.buildSegmentedSmoothCurvePath(
+                actualSegments.map { segment -> segment.map { it.second } },
             )
         return ActualSeries(
             path = actualPath,
-            visiblePoints = actualVisiblePoints,
+            visiblePoints = timedActualPoints.map { it.second },
             transitionX = transitionX,
             effectiveEndIndex = effectiveActualEndIndex,
         )
@@ -238,8 +243,10 @@ internal object TemperatureGraphSeriesResolver {
     }
 
     private fun buildAnchoredActualPoints(
+        hours: List<HourData>,
         originalPoints: List<Pair<Float, Float>>,
         transitionX: Float?,
+        fetchTime: LocalDateTime?,
         fetchDotX: Float?,
         lastObservedTemp: Float?,
         minTemp: Float,
@@ -247,16 +254,33 @@ internal object TemperatureGraphSeriesResolver {
         graphTop: Float,
         graphHeight: Float,
         job: Job?,
-    ): List<Pair<Float, Float>> {
+    ): List<Pair<Long, Pair<Float, Float>>> {
         job?.ensureActive()
         if (transitionX == null || originalPoints.isEmpty()) return emptyList()
+
+        // Only real actual samples belong on the solid actual curve — never substitute
+        // forecast + effectiveDelta over hours with no observations (matching Desktop's
+        // `point.isActual && point.actualTemp != null` filter; plans/261220-official-dominant-and-actual-line-gaps.md).
+        val allActualTimed =
+            hours.indices.mapNotNull { index ->
+                val hour = hours[index]
+                if (!hour.isActual || hour.actualTemperature == null) {
+                    null
+                } else {
+                    (hour.dateTime.toEpochSecond(ZoneOffset.UTC) * 1000L) to originalPoints[index]
+                }
+            }
 
         val anchoredToFetchDot =
             fetchDotX != null &&
                 abs(fetchDotX - transitionX) <= X_COORDINATE_MATCH_TOLERANCE &&
                 lastObservedTemp != null
-        val terminalY =
-            if (anchoredToFetchDot) {
+
+        val before =
+            allActualTimed.filter { it.second.first < transitionX - X_COORDINATE_MATCH_TOLERANCE }
+
+        if (anchoredToFetchDot) {
+            val terminalY =
                 tempToY(
                     lastObservedTemp,
                     graphTop,
@@ -264,15 +288,33 @@ internal object TemperatureGraphSeriesResolver {
                     minTemp,
                     tempRange,
                 )
-            } else {
-                interpolateYAtX(originalPoints, transitionX)
+            val terminalMs =
+                fetchTime?.toEpochSecond(ZoneOffset.UTC)?.times(1000L)
+                    ?: before.lastOrNull()?.first
+                    ?: 0L
+            return before + (terminalMs to (transitionX to terminalY))
+        }
+
+        val exact =
+            allActualTimed.firstOrNull {
+                abs(it.second.first - transitionX) <= X_COORDINATE_MATCH_TOLERANCE
             }
-        val visible =
-            originalPoints
-                .filter { it.first < transitionX - X_COORDINATE_MATCH_TOLERANCE }
-                .toMutableList()
-        visible += transitionX to terminalY
-        return visible
+        if (exact != null) return before + exact
+
+        val after =
+            allActualTimed.firstOrNull { it.second.first > transitionX + X_COORDINATE_MATCH_TOLERANCE }
+        if (before.isNotEmpty() && after != null) {
+            val prev = before.last()
+            val spanMs = after.first - prev.first
+            if (spanMs <= ActualTemperatureLineSegments.MAX_BRIDGE_MS) {
+                val xSpan = (after.second.first - prev.second.first).coerceAtLeast(MIN_INTERPOLATION_SPAN)
+                val fraction = ((transitionX - prev.second.first) / xSpan).coerceIn(0f, 1f)
+                val y = prev.second.second + (after.second.second - prev.second.second) * fraction
+                val interpMs = prev.first + (spanMs * fraction).toLong()
+                return before + (interpMs to (transitionX to y))
+            }
+        }
+        return before
     }
 
     private fun tempToY(

@@ -41,6 +41,25 @@ object AndroidCurvePathBuilder {
     }
 
     /**
+     * Builds one [Path] with a separate smooth contour per contiguous segment, so multi-hour
+     * observation gaps never draw a connecting straight line across missing hours.
+     */
+    fun buildSegmentedSmoothCurvePath(segments: List<List<Pair<Float, Float>>>): Path {
+        val curvePath = Path()
+        segments.forEach { segment ->
+            finiteRuns(segment).forEach { run ->
+                if (run.size < 2) return@forEach
+                val coordinates = run.map { it.coordinates }
+                curvePath.moveTo(coordinates.first().first, coordinates.first().second)
+                appendCubics(coordinates) { cp1x, cp1y, cp2x, cp2y, endX, endY ->
+                    curvePath.cubicTo(cp1x, cp1y, cp2x, cp2y, endX, endY)
+                }
+            }
+        }
+        return curvePath
+    }
+
+    /**
      * Builds one path for each adjacent finite point pair while retaining the source indices that
      * callers need for per-hour color and dash-phase decisions.
      */

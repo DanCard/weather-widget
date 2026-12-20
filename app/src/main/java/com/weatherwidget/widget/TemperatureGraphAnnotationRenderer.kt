@@ -753,9 +753,10 @@ internal object TemperatureGraphAnnotationRenderer {
         if (input.series.forecastPoints.isNotEmpty()) {
             ys.add(TemperatureGraphSeriesResolver.interpolateYAtX(input.series.forecastPoints, x))
         }
-        // The observed line stops at the transition (the fetch dot).
+        // The observed line spans from its first real sample to the transition (the fetch dot).
         val transitionX = input.series.transitionX
-        if (transitionX != null && x <= transitionX && input.series.actualVisiblePoints.isNotEmpty()) {
+        val firstActualX = input.series.actualVisiblePoints.firstOrNull()?.first
+        if (transitionX != null && firstActualX != null && x in firstActualX..transitionX) {
             ys.add(TemperatureGraphSeriesResolver.interpolateYAtX(input.series.actualVisiblePoints, x))
         }
         // The ghost (expected) line starts at the fetch dot and runs to the right edge.
@@ -783,10 +784,11 @@ internal object TemperatureGraphAnnotationRenderer {
         input: Input,
         x: Float,
     ): Float? {
+        val firstActualX = input.series.actualVisiblePoints.firstOrNull()?.first
         val useActual =
             input.series.transitionX != null &&
-                x <= input.series.transitionX &&
-                input.series.actualVisiblePoints.isNotEmpty()
+                firstActualX != null &&
+                x in firstActualX..input.series.transitionX
         val points =
             if (useActual) {
                 input.series.actualVisiblePoints

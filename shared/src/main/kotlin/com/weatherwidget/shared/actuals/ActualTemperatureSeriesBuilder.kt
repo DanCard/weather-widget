@@ -432,7 +432,7 @@ object ActualTemperatureSeriesBuilder {
         // Dominance is per LOCAL day of the raw readings, so the daily aggregate (day-only obs)
         // and the hourly graph (multi-day context window) compute the same dominant station and
         // suppress the same lone-station candidates — keeping the two views' extrema in agreement.
-        val dominantByDay = if (byStation.size > 1) dominantStationByDay(filtered, zoneId) else emptyMap()
+        val dominantByDay = if (byStation.size > 1) dominantStationByDay(filtered, zoneId, personalStationWeight) else emptyMap()
         var loneStationSkipped = 0
         // Diagnostics for the synthetic-backfill deprioritisation. Counted here (cheaply, per
         // candidate timestamp) and reported ONCE below rather than per-timestamp, which would emit
@@ -675,15 +675,25 @@ object ActualTemperatureSeriesBuilder {
     )
 
     /**
-     * The station allowed to stand alone at a candidate timestamp, per local calendar day: most
-     * readings that day, ties broken by smaller minimum distance, then stationId for determinism.
+     * The station allowed to stand alone at a candidate timestamp, per local calendar day.
+     *
+     * When personal/RAWS stations are discounted ([personalStationWeight] < 1.0), official
+     * stations rank strictly ahead of discounted ones so a faster-cadence PWS (e.g. 10-min AW020
+     * with 5 rows vs 20-min KNUQ with 4 rows) cannot win solo coverage and emit an uncorroborated
+     * dip before official stations start. Ties break by most readings that day, smaller minimum
+     * distance, then stationId for determinism.
      */
-    private fun dominantStationByDay(filtered: List<ObservationReading>, zoneId: ZoneId): Map<LocalDate, String> =
+    private fun dominantStationByDay(
+        filtered: List<ObservationReading>,
+        zoneId: ZoneId,
+        personalStationWeight: Double,
+    ): Map<LocalDate, String> =
         filtered
             .groupBy { Instant.ofEpochMilli(it.timestamp).atZone(zoneId).toLocalDate() }
             .mapValues { (_, dayObs) ->
                 dayObs.groupBy { it.stationId }.entries.maxWith(
                     compareBy(
+                        { entry -> if (personalStationWeight < 1.0 && !entry.value.first().stationType.isDiscounted) 1 else 0 },
                         { entry -> entry.value.size },
                         { entry -> -entry.value.minOf { obs -> obs.distanceKm } },
                         { entry -> entry.key },

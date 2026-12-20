@@ -185,6 +185,66 @@ class ActualsLoneStationGuardTest {
         assertEquals(70f, daily.computedHighTemp!!, 0.1f)
     }
 
+    @Test
+    fun `discounted PWS with more rows than official station cannot stand alone and dip the curve`() {
+        // Reproduces emulator-5554 2026-12-20: AW020 (10-min PERSONAL, 5 rows starting 02:25 at 42.01°F)
+        // outcounted KNUQ (20-min OFFICIAL, 4 rows starting 02:35 at 44.6°F) and emitted a lone 42.01°F V-dip.
+        val obs = listOf(
+            observation("AW020", "2026-06-03T02:25:00", 42.01f, distanceKm = 2.2f, stationType = StationType.PERSONAL),
+            observation("AW020", "2026-06-03T02:35:00", 42.01f, distanceKm = 2.2f, stationType = StationType.PERSONAL),
+            observation("KNUQ", "2026-06-03T02:35:00", 44.6f, distanceKm = 3.8f, stationType = StationType.OFFICIAL),
+            observation("AW020", "2026-06-03T02:55:00", 42.01f, distanceKm = 2.2f, stationType = StationType.PERSONAL),
+            observation("KNUQ", "2026-06-03T02:55:00", 44.6f, distanceKm = 3.8f, stationType = StationType.OFFICIAL),
+            observation("AW020", "2026-06-03T03:05:00", 41.0f, distanceKm = 2.2f, stationType = StationType.PERSONAL),
+            observation("AW020", "2026-06-03T03:15:00", 41.0f, distanceKm = 2.2f, stationType = StationType.PERSONAL),
+            observation("KNUQ", "2026-06-03T03:15:00", 44.6f, distanceKm = 3.8f, stationType = StationType.OFFICIAL),
+            observation("KNUQ", "2026-06-03T03:35:00", 42.8f, distanceKm = 3.8f, stationType = StationType.OFFICIAL),
+        )
+        val forecasts = forecasts("2026-06-03T00:00:00", 12)
+
+        val result = ActualTemperatureSeriesBuilder.blendObservationSeries(
+            observations = obs,
+            hourlyForecasts = forecasts,
+            displaySourceId = WeatherSource.NWS.id,
+            userLat = LAT,
+            userLon = LON,
+            startMs = epoch("2026-06-03T00:00:00"),
+            endMs = epoch("2026-06-03T06:00:00"),
+            personalStationWeight = 0.05,
+            zoneId = zone,
+        )
+
+        assertEquals("sole AW020 reading at 02:25 must be skipped", 1, result.stats.loneStationSkippedCount)
+        assertTrue(
+            "no emitted point should drop to AW020's lone 42.01°F before KNUQ starts",
+            result.observations.none { it.timestamp == epoch("2026-06-03T02:25:00") },
+        )
+        assertEquals(epoch("2026-06-03T02:35:00"), result.observations.first().timestamp)
+    }
+
+    @Test
+    fun `personal-only site still allows dominant PWS to stand alone when discounted`() {
+        val obs = (0..5).map { h ->
+            observation("PWS_MAIN", "2026-06-03T%02d:00:00".format(h), 50f + h, distanceKm = 1.5f, stationType = StationType.PERSONAL)
+        } + observation("PWS_SPARSE", "2026-06-03T03:30:00", 53f, distanceKm = 5.0f, stationType = StationType.PERSONAL)
+        val forecasts = forecasts("2026-06-03T00:00:00", 12)
+
+        val result = ActualTemperatureSeriesBuilder.blendObservationSeries(
+            observations = obs,
+            hourlyForecasts = forecasts,
+            displaySourceId = WeatherSource.NWS.id,
+            userLat = LAT,
+            userLon = LON,
+            startMs = epoch("2026-06-03T00:00:00"),
+            endMs = epoch("2026-06-03T08:00:00"),
+            personalStationWeight = 0.05,
+            zoneId = zone,
+        )
+
+        assertEquals(0, result.stats.loneStationSkippedCount)
+        assertEquals(epoch("2026-06-03T00:00:00"), result.observations.first().timestamp)
+    }
+
     private fun forecasts(start: String, count: Int, source: String = WeatherSource.NWS.id): List<HourlyForecast> {
         val startTime = LocalDateTime.parse(start)
         return (0..count).map { index ->

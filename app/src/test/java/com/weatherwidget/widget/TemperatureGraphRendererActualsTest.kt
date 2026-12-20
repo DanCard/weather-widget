@@ -317,6 +317,50 @@ class TemperatureGraphRendererActualsTest {
         )
     }
 
+    @Test
+    fun `leading hours without observations are excluded from actualVisiblePoints instead of fabricated from forecast plus delta`() {
+        val context = mockContext()
+        val start = LocalDateTime.of(2026, 12, 19, 19, 0)
+        // Reproduces emulator-5554: hours 0..6 (19:00..01:00) have NO observations (isActual=false,
+        // actualTemperature=null); only hours 7..8 (02:00..03:00) are observed actuals.
+        val hours = (0 until 12).map { offset ->
+            val dt = start.plusHours(offset.toLong())
+            val hasActual = offset in 7..8
+            HourData(
+                dateTime = dt,
+                temperature = 52f - offset * 0.5f,
+                label = "${dt.hour}h",
+                showLabel = true,
+                isCurrentHour = offset == 9,
+                isActual = hasActual,
+                isObservedActual = hasActual,
+                actualTemperature = if (hasActual) 44f - (offset - 7) * 1.4f else null,
+            )
+        }
+        val anchorAtMs = start.plusHours(8).atZone(java.time.ZoneId.systemDefault()).toInstant().toEpochMilli()
+
+        var actualLineDebug: ActualLineDebug? = null
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 1200,
+            heightPx = 300,
+            currentTime = start.plusHours(9),
+            appliedDelta = -3.4f,
+            observedAt = anchorAtMs,
+            lastObservedTemp = 42.6f,
+            onActualLineResolved = { actualLineDebug = it },
+            useCelsius = false,
+        )
+
+        assertTrue("Actual line debug should be resolved", actualLineDebug != null)
+        assertEquals(
+            "only the 2 real observed hours (02:00 and 03:00 anchor) should appear on the actual curve",
+            2,
+            actualLineDebug!!.pointCount,
+        )
+    }
+
     // -------------------------------------------------------------------
     // Helpers
     // -------------------------------------------------------------------

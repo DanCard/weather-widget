@@ -557,11 +557,15 @@ fun TemperatureGraph(
             }
         }
 
-        // 3. Actual (Solid Pink) for observations
-        if (actualLinePoints.size >= 2) {
-            val obsCoords = actualLinePoints.map { point -> Offset(xAtTime(point.timeMs), yAt(point.actualTemp!!)) }
-            drawActualLine(obsCoords, scale)
-        }
+        // 3. Actual (Solid Pink) for observations — split across >3h gaps (shared with Android)
+        com.weatherwidget.shared.graph.ActualTemperatureLineSegments
+            .split(actualLinePoints, { it.timeMs })
+            .forEach { segment ->
+                if (segment.size >= 2) {
+                    val obsCoords = segment.map { point -> Offset(xAtTime(point.timeMs), yAt(point.actualTemp!!)) }
+                    drawActualLine(obsCoords, scale)
+                }
+            }
 
         // Caption for the no-actuals gap: when the window is panned/zoomed back further than any
         // observation exists, the left region is forecast-only (the pink line can't reach the edge).
