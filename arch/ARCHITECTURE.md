@@ -34,7 +34,9 @@ Examples include:
   personal stations thinned to one row per 10 minutes over the stored window (plus each station's
   newest), the Tomorrow.io fetch line, and retired-product cleanup per api written.
 - `DailyHistoryRun` and `NwsStationActualsRun`: history maintenance and station-derived actuals.
-- `NwsGapFillRun`: the need-gated 3-day NWS station-history fill (which days, which stations, when to stop).
+- `NwsGapFillRun`, `HourlyObservationBackfillPolicy`, `HourlyBackfillGate`, and `HourlyBackfillWindow`:
+  the shared NWS station-history gap detection, 30-min attempt cooldown, gap-sized lookback window, and
+  daily/recent station backfill runners used identically by Android and desktop.
 - `StationNetworkRefreshRun`: the METAR station-network observation refresh — tier gating (`MetarFetchPolicy`
   over background sources), gap/deep window sizing (`MetarFetchWindow`), shared write (`ObservationWriteRun`),
   and `METAR_OBS_STORED` / `METAR_OBS_FAIL` logs. Hosts: Android `AndroidStationNetworkHost` (wrapped by

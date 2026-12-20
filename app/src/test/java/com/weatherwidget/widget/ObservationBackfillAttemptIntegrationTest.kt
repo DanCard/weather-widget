@@ -15,7 +15,7 @@ import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.data.repository.MetarObservationSource
 import com.weatherwidget.data.repository.WeatherRepository
 import com.weatherwidget.test.category.LongDuration
-import com.weatherwidget.widget.handlers.HourlyBackfillGate
+import com.weatherwidget.shared.observations.HourlyBackfillGate
 import com.weatherwidget.widget.handlers.observationBackfillSiteKey
 import com.weatherwidget.shared.observations.NwsGapFillRun
 import io.mockk.coEvery

@@ -139,6 +139,7 @@ internal class DesktopTargetedSyncHost(
     private val lastInteractionMs: () -> Long? = { null },
     private val publish: suspend () -> Unit = {},
     private val paint: suspend () -> Unit = {},
+    private val onObservationHistoryAttempted: () -> Unit = {},
 ) : TargetedForecastSyncRun.Host {
     override suspend fun afterFetch() = repo.dailyHistoryAfterFetch()
 
@@ -160,6 +161,7 @@ internal class DesktopTargetedSyncHost(
 
     override suspend fun fillObservationHistory(sourceIds: Set<String>): NwsGapFillRun.Result? =
         repo.fillObservationHistory(sourceIds.map(WeatherSource::fromId), reason = TargetedForecastSyncRun.REPAINT_REASON)
+            ?.also { if (it.stationsTried > 0) onObservationHistoryAttempted() }
 
     override fun stationNetworkHost(): StationNetworkRefreshRun.Host = DesktopStationNetworkHost(
         weatherDao = weatherDao,

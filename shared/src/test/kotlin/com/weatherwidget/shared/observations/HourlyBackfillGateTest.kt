@@ -1,4 +1,4 @@
-package com.weatherwidget.widget.handlers
+package com.weatherwidget.shared.observations
 
 import com.weatherwidget.test.category.ShortDuration
 import kotlinx.coroutines.runBlocking
@@ -16,7 +16,7 @@ import org.junit.experimental.categories.Category
 class HourlyBackfillGateTest {
 
     private val now = 1_791_600_000_000L
-    private val cooldown = 30 * 60_000L
+    private val cooldown = HourlyBackfillGate.COOLDOWN_MS
     private fun ago(min: Long) = now - min * 60_000L
 
     private fun decide(
@@ -65,10 +65,10 @@ class HourlyBackfillGateTest {
 
     /**
      * A backfill that throws after starting its fetch stamped the attempt first, so it is NOT read as
-     * dropped: no re-request on every repaint, and no WorkManager lookup either.
+     * dropped: no re-request on every repaint, and no pending lookup either.
      */
     @Test
-    fun `a crashed attempt still cools down without consulting WorkManager`() {
+    fun `a crashed attempt still cools down without consulting pending state`() {
         var lookups = 0
         val d = decide(requestedAgoMin = 3, attemptedAgoMin = 2, pending = false, onPendingLookup = { lookups++ })
         assertFalse(d.request)

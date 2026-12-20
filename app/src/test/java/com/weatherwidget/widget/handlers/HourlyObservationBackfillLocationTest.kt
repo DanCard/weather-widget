@@ -2,6 +2,7 @@ package com.weatherwidget.widget.handlers
 
 import com.weatherwidget.data.model.StationType
 import com.weatherwidget.data.local.LocationMatch
+import com.weatherwidget.shared.observations.BackfillLocation
 import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.data.local.withQuantizedLocation
 import com.weatherwidget.test.category.ShortDuration

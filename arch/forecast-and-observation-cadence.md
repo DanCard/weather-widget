@@ -244,7 +244,9 @@ real gap. Routine `recentOnly=true` NWS cycles (`NwsStationBundles`, both platfo
 CDN-cached `observations?limit=20` batch once (`NwsApi.getRecentObservationsResult`) and reuse those rows
 to satisfy both `latest` and the 90-minute `RECENT_WINDOW_MINUTES` window whenever the batch covers the
 window (or returned `NoData`/`Failed`), avoiding a duplicate uncacheable `?start=&end=` origin request
-(`plans/261218-desktop-fast-actual-temp-after-resume.md`); only `recentOnly=false` pulls or hyper-dense
+(`plans/261218-desktop-fast-actual-temp-after-resume.md`). Every valid row from the batch within the
+3-day `NwsGapFillRun.BACKFILL_DAYS` horizon is retained (not trimmed to 90 min), healing multi-hour
+sleep/Doze gaps for free while still triggering stale-station web fallback (`plans/261220-shared-hourly-observation-gap-backfill.md`); only `recentOnly=false` pulls or hyper-dense
 stations whose oldest row in `limit=20` is still newer than `windowStart` issue `?start=&end=`. Both platforms resolve NWS observation stations through the shared 24-hour site-keyed cache
 (`NwsStationDiscovery`, keyed by `LocationMatch.quantize`; SQLite `station_cache` on desktop,
 `weather_prefs` on Android), skipping `/points/` on cache hits and falling back to an expired entry
@@ -292,16 +294,26 @@ The recovered reports join the API rows as `api=NWS isWebFallback=1` for times t
 keeps its own time (`plans/261117-today-fog-stale-forecast-and-nws-metar-history-fill.md`). Until then the
 fallback returned only the newest report, so a stale nearest station left its hours to a farther one. Logs, identical on both platforms: one `NWS_DAILY_BACKFILL_RESULT
 reason=… need=… rows=…` line per run plus the per-station `NWS_DAILY_BACKFILL_*` lines.
-Android's render-detected observation gap runs the same runner's recent pass (`OBS_HOURLY_BACKFILL_*`),
-sized to the actual gap (`HourlyBackfillWindow`: `ceil(gapMin / 60) + 2` h, clamped to `3..72` h; empty sites
-keep 72 h). While `ENQUEUED` (never `RUNNING`), each widget interaction pushes its start out by 20 s up to a
+Hourly observation gap detection and repair are shared across both platforms
+(`:shared` `HourlyObservationBackfillPolicy`, `HourlyBackfillGate`, `HourlyBackfillWindow`, and
+`NwsGapFillRun.recent`; logged `OBS_HOURLY_BACKFILL_*`; `plans/261220-shared-hourly-observation-gap-backfill.md`).
+It runs on Android's widget/graph renders and asynchronously after desktop's fast actual-temperature
+publish (wake/launch `OBSERVATIONS`/`NONE`, catch-up, and `obs_loop` via `DesktopHourlyBackfillCoordinator`),
+checking the 72 h window for missing rows, singleton stations, > 45 min trailing gaps, > 75 min
+interior gaps, uncovered start of today, official-station holes (`official_gap_min` /
+`official_latest_gap_min` > 75 min, `official_day_start_uncovered`, so dense personal/RAWS rows cannot
+hide a missing official station), and cloud-series breaks. Lookback is sized to the gap's age plus a
+2 h margin (`HourlyBackfillWindow`: `ceil(gapAgeMin / 60) + 2` h, clamped to `3..72` h; empty sites
+keep 72 h), gated by a 30-minute per-site attempt cooldown (`HourlyBackfillGate`). On Android, while
+`ENQUEUED` (never `RUNNING`), each widget interaction pushes its start out by 20 s up to a
 90 s cap (`BackfillDeferralPolicy`, logged `OBS_HOURLY_BACKFILL_DEFERRED`), and it yields at start if a
-user-initiated forecast sync is active. A paint-first forecast sync defers its observation fill and actuals
+user-initiated forecast sync is active; on desktop it skips when `DesktopPostSyncTail` is already
+pending/running and coordinates its site cooldown with `NwsGapFillRun.dailyForSources`. A paint-first forecast sync defers its observation fill and actuals
 recompute to a debounced tail; see [Forecast sync order](#forecast-sync-order). `PriorDayCloudRun` runs asynchronously off the forecast-paint critical path on both
 platforms (enqueuing a UI repaint on Android only when new rows are stored). A fill that never reached NWS —
 station lookup failed or every station failed, not an answered-but-empty one — retries on the shared
 `ObservationBackfillRetryPolicy` (10 s → 1 m → 4 m): Android as delayed worker requests, desktop as coroutine
-delays after the wake, stopping if the location or source changes (`OBS_HOURLY_BACKFILL_RETRY` on both).
+delays, stopping if the site changes (`OBS_HOURLY_BACKFILL_RETRY` on both).
 
 Interpolating a current temperature from cached hourly rows is a UI operation, not a network fetch.
 Repaints can therefore be more frequent than observation requests without changing provider usage.

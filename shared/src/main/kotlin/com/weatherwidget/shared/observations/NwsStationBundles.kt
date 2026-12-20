@@ -162,10 +162,13 @@ object NwsStationBundles {
     }
 
     /**
-     * Converts a single-call `?limit=N` batch into a `[windowStart, windowEnd]` history outcome
-     * when it already spans the window (or returned NoData/Failed on a `recentOnly=true` pass).
-     * Returns null when a separate `?start=&end=` query is still needed (legacy latest-only seam,
-     * or a hyper-dense station whose oldest row in the batch is still newer than [windowStart]).
+     * Converts a single-call `?limit=N` batch into a history outcome when it already spans back to
+     * [windowStart] (or returned NoData/Failed on a `recentOnly=true` pass). Retains every valid
+     * row up to [windowEnd] within [NwsGapFillRun.BACKFILL_DAYS] (including rows older than
+     * [windowStart]) so already-fetched CDN rows heal multi-hour sleep/Doze gaps for free without
+     * issuing another HTTP request, while keeping weeks-old rows from dead stations out of the
+     * store. Returns null when a separate `?start=&end=` query is still needed (legacy latest-only
+     * seam, or a hyper-dense station whose oldest row in the batch is still newer than [windowStart]).
      */
     internal fun preFetchedRecentWindow(
         batch: FetchOutcome<NwsApi.RecentObservations>?,
@@ -177,15 +180,17 @@ object NwsStationBundles {
         is FetchOutcome.Failed -> batch
         is FetchOutcome.Success -> {
             val startMs = windowStart.toEpochMilli()
-            val maxMs = windowEnd.toEpochMilli() + ObservationFallbackPolicy.MAX_WEB_FUTURE_SKEW_MS
+            val endMs = windowEnd.toEpochMilli()
+            val maxMs = endMs + ObservationFallbackPolicy.MAX_WEB_FUTURE_SKEW_MS
+            val retainFloorMs = minOf(startMs, endMs - NwsGapFillRun.BACKFILL_DAYS * 86_400_000L)
             if (!batch.value.coversWindowSince(startMs)) {
                 null
             } else {
-                val inWindow = batch.value.observations.filter { obs ->
+                val retained = batch.value.observations.filter { obs ->
                     val ts = NwsObservationMapper.parseTimestamp(obs.timestamp)
-                    ts in startMs..maxMs
+                    ts in retainFloorMs..maxMs
                 }
-                if (inWindow.isEmpty()) FetchOutcome.NoData else FetchOutcome.Success(inWindow)
+                if (retained.isEmpty()) FetchOutcome.NoData else FetchOutcome.Success(retained)
             }
         }
     }

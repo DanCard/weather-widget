@@ -448,6 +448,11 @@ internal class DaemonRuntime(
     private val activeUserSyncs = java.util.concurrent.atomic.AtomicInteger(0)
     private val lastUserInteractionMs = java.util.concurrent.atomic.AtomicReference<Long?>(null)
     private val postSyncTail = DesktopPostSyncTail(daemonScope) { ids, followUps -> runPostSyncTail(ids, followUps) }
+    private val hourlyBackfill = DesktopHourlyBackfillCoordinator(
+        scope = daemonScope,
+        log = { tag, message, level -> weatherDao.log(tag, message, level) },
+        isExternalPending = { postSyncTail.state() != com.weatherwidget.shared.util.TargetedForecastSyncRun.TailState.NONE },
+    )
 
     private fun targetedSyncHost(
         activeRepo: DesktopWeatherRepository,
@@ -475,6 +480,9 @@ internal class DaemonRuntime(
             }
         },
         paint = paint,
+        onObservationHistoryAttempted = {
+            hourlyBackfill.markSiteAttempted(activeRepo.latitude, activeRepo.longitude)
+        },
     )
 
     /**
@@ -534,6 +542,50 @@ internal class DaemonRuntime(
         }
     }
 
+    /**
+     * Checks the site's stored observations using `:shared` [HourlyObservationBackfillPolicy]
+     * asynchronously *after* fast temperature publish and heals any NWS/official-station gap via
+     * `:shared` [NwsGapFillRun.recent], matching Android's `OBS_HOURLY_BACKFILL` path
+     * (plans/261220-shared-hourly-observation-gap-backfill.md).
+     */
+    private fun launchHourlyBackfillIfNeeded(
+        activeRepo: DesktopWeatherRepository,
+        config: DesktopConfig,
+        snapshot: ForecastSnapshot?,
+        reason: String,
+        stillDisplayed: () -> Boolean,
+    ) {
+        val observations = snapshot?.raw?.rawObservations ?: return
+        val displaySource = WeatherSource.fromDisplaySource(config.displaySource)
+        daemonScope.launch(Dispatchers.IO) {
+            try {
+                hourlyBackfill.maybeLaunch(
+                    lat = config.lat,
+                    lon = config.lon,
+                    displaySource = displaySource,
+                    observations = observations,
+                    reason = reason,
+                    stillSameSite = {
+                        val cur = currentConfig
+                        cur != null && cur.lat == config.lat && cur.lon == config.lon
+                    },
+                    stillDisplayed = stillDisplayed,
+                    runBackfill = { lookbackHours ->
+                        activeRepo.fillRecentObservationWindow(lookbackHours)
+                    },
+                    onRowsStored = {
+                        activeRepo.loadCached()?.let { panelPublisher.publishForecastState(it) }
+                        notifyDataUpdated()
+                    },
+                )
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.w(TAG, "[$reason] hourly observation backfill check failed: ${e.message}")
+            }
+        }
+    }
+
     /** The tail, against whatever the daemon displays when it comes due. */
     private suspend fun runPostSyncTail(
         sourceIds: Set<String>,
@@ -575,7 +627,9 @@ internal class DaemonRuntime(
                     if (request.fillObservationHistory) {
                         // Settings: the history fill lands before the one publish, as Android.
                         val served = request.servedSourceIds.map(WeatherSource::fromId)
-                        if (activeRepo.refreshObservationWindow(served, reason = request.reason) > 0) {
+                        val rows = activeRepo.refreshObservationWindow(served, reason = request.reason)
+                        if (rows > 0) {
+                            hourlyBackfill.markSiteAttempted(activeRepo.latitude, activeRepo.longitude)
                             outcome.copy(snapshot = activeRepo.loadCached() ?: outcome.snapshot)
                         } else {
                             outcome
@@ -1275,7 +1329,10 @@ internal class DaemonRuntime(
                     DesktopLocationRefreshResult.record(weatherDao, displaySource.id, config.lat, config.lon, launchRefreshAction, ok)
                 }
             }
-            if (launchRefreshAction == LaunchRefreshAction.NONE) announceLocation(ok = true)
+            if (launchRefreshAction == LaunchRefreshAction.NONE) {
+                announceLocation(ok = true)
+                launchHourlyBackfillIfNeeded(activeRepo, config, cached, "launch:$reason", ::stillDisplayed)
+            }
             if (launchRefreshAction != LaunchRefreshAction.NONE) {
                 val fetched = launchRefreshJobs.fetchOnce(LaunchRefreshJobs.key(config)) {
                     var attempt = 0
@@ -1313,6 +1370,9 @@ internal class DaemonRuntime(
                             notifyDataUpdated()
                             deferredEnrichments?.let {
                                 launchPostPublishEnrichments(activeRepo, "launch:$reason", stillDisplayed = ::stillDisplayed, runEnrichments = it)
+                            }
+                            if (launchRefreshAction == LaunchRefreshAction.OBSERVATIONS) {
+                                launchHourlyBackfillIfNeeded(activeRepo, config, result, "launch:$reason", ::stillDisplayed)
                             }
                             Log.i(TAG, "[$reason] refresh successful. DataStatus updated to Live.")
                             if (announcesSwitch) announceSwitchResult(displaySource.id, ok = true)
@@ -1521,6 +1581,13 @@ internal class DaemonRuntime(
                         runEnrichments = it,
                     )
                 }
+                launchHourlyBackfillIfNeeded(
+                    activeRepo,
+                    activeConfig,
+                    result,
+                    "catchup:$reason",
+                    stillDisplayed = { launchRefreshPublishes(activeConfig, currentConfig) },
+                )
                 Log.i(TAG, "kickObservationCatchUp ($reason) successful.")
             } catch (e: CancellationException) {
                 throw e
@@ -1845,6 +1912,13 @@ internal class DaemonRuntime(
                                 runEnrichments = it,
                             )
                         }
+                        launchHourlyBackfillIfNeeded(
+                            newRepo,
+                            config,
+                            result,
+                            tickReason,
+                            stillDisplayed = { launchRefreshPublishes(config, currentConfig) },
+                        )
                         Log.i(TAG, "Temp actuals loop refresh successful.")
                     } catch (e: CancellationException) {
                         Log.i(TAG, "Temp actuals loop refresh cancelled.")

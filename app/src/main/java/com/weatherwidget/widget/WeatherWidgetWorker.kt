@@ -342,7 +342,7 @@ class WeatherWidgetWorker
                 appLogDao = appLogDao,
                 cancellationTag = "OBS_BACKFILL_CANCELLED",
                 cancellationMessage = "Observation backfill cancelled. reason=${input.backfillReason} stopReason=$stopReason",
-                errorTag = "OBS_HOURLY_BACKFILL_EXCEPTION",
+                errorTag = com.weatherwidget.shared.observations.HourlyObservationBackfillPolicy.TAG_EXCEPTION,
                 errorMessage = "Observation backfill failed (reason=${input.backfillReason})",
                 onException = { Result.failure() },
             ) {
@@ -351,7 +351,7 @@ class WeatherWidgetWorker
                     // file observations under a coordinate nobody chose, and a mis-keyed row is a
                     // permanent LocationMatch fragment that selectNearestSite silently drops later.
                     appLogDao.log(
-                        "OBS_HOURLY_BACKFILL_SKIP",
+                        com.weatherwidget.shared.observations.HourlyObservationBackfillPolicy.TAG_SKIP,
                         "reason=${input.backfillReason} cause=no_location",
                         "INFO",
                     )
@@ -398,9 +398,10 @@ class WeatherWidgetWorker
                     WidgetBackfillDeferral.policy.onBackfillFinished()
                 }
                 appLogDao.log(
-                    "OBS_HOURLY_BACKFILL_RESULT",
-                    "reason=${input.backfillReason} attempt=${input.backfillAttempt} stations=${result.stationsTried} " +
-                        "rows=${result.rowsFetched} unreachable=${result.unreachable} affectedDates=${result.affectedDates.sorted()}",
+                    com.weatherwidget.shared.observations.HourlyObservationBackfillPolicy.TAG_RESULT,
+                    com.weatherwidget.shared.observations.HourlyObservationBackfillPolicy.resultLogMessage(
+                        input.backfillReason, input.backfillAttempt, result,
+                    ),
                     "INFO",
                 )
                 com.weatherwidget.shared.observations.ObservationBackfillRetryPolicy.nextRetryDelayMs(result.unreachable, input.backfillAttempt)?.let { delayMs ->

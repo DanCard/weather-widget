@@ -958,6 +958,19 @@ class DesktopWeatherRepository(
         )
     }
 
+    /**
+     * The recent-window pass of `:shared` [NwsGapFillRun]: every station's last [lookbackHours]
+     * (plans/261220-shared-hourly-observation-gap-backfill.md).
+     */
+    internal suspend fun fillRecentObservationWindow(
+        lookbackHours: Long,
+        now: Long = currentTimeMillis(),
+    ): NwsGapFillRun.RecentResult = withContext(Dispatchers.IO) {
+        NwsGapFillRun.recent(
+            nwsGapFillHost(now), latitude, longitude, lookbackHours, now, ZoneId.systemDefault(),
+        )
+    }
+
     internal suspend fun fetchMetarObservations(hours: Int): List<ObservationReading> =
         weatherService.fetchMetarObservations(hours)
 

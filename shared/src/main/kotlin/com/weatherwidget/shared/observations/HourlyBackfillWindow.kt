@@ -13,7 +13,19 @@ object HourlyBackfillWindow {
     const val MAX_LOOKBACK_HOURS = 72L
     const val MARGIN_HOURS = 2L
 
-    private val GAP_MIN_REGEX = Regex("(?:latest_gap_min|cloud_series_break_min)=(\\d+)")
+    private val GAP_MIN_REGEX = Regex("(?:latest_gap_min|official_latest_gap_min|cloud_series_break_min)=(\\d+)")
+
+    /**
+     * Derives the lookback hours from a structured [HourlyObservationBackfillPolicy.Decision],
+     * preferring its exact [HourlyObservationBackfillPolicy.Decision.gapAgeMin] (age back to the
+     * start of the gap) before falling back to [lookbackHours] on the reason string.
+     */
+    fun lookbackHours(
+        decision: HourlyObservationBackfillPolicy.Decision,
+        defaultHours: Long = MAX_LOOKBACK_HOURS,
+    ): Long =
+        decision.gapAgeMin?.let { lookbackHoursForGapMinutes(it, defaultHours) }
+            ?: lookbackHours(decision.reason, defaultHours)
 
     /**
      * Derives the lookback hours from a gap-decision [reason] string (e.g. `latest_gap_min=48`,

@@ -98,11 +98,59 @@ class NwsStationBundlesRecentBatchIntegrationTest {
 
         val knuqBundle = bundles.first { it.station.id == "KNUQ" }
         assertNotNull(knuqBundle.latest)
-        assertEquals("rows inside 90m window only (10m, 40m, 70m)", 3, knuqBundle.historical.size)
+        assertEquals(
+            "retains all valid rows from the already-fetched limit=20 batch (including 120m-old row for free gap fill)",
+            4,
+            knuqBundle.historical.size,
+        )
 
         val loac1Bundle = bundles.first { it.station.id == "LOAC1" }
         assertNotNull("stale station still carries its latest reading on recentOnly", loac1Bundle.latest)
-        assertTrue("stale station has no API rows inside 90m window", loac1Bundle.historical.isEmpty())
+        assertEquals(
+            "stale station retains its recent-horizon API rows from the limit=20 batch",
+            2,
+            loac1Bundle.historical.size,
+        )
+    }
+
+    @Test
+    fun `recentOnly drops rows older than 3-day backfill horizon from dead stations while keeping recent rows`() = runBlocking {
+        val engine = MockEngine { request ->
+            val url = request.url.toString()
+            val body = when {
+                "/stations/KNUQ/observations" in url -> featureCollection(
+                    listOf(10L to 15.0, 120L to 14.0, 5_000L to 10.0), // 5000m > 72h (4320m)
+                )
+                else -> error("unexpected request: $url")
+            }
+            respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/geo+json"))
+        }
+        val nwsApi = NwsApi(HttpClient(engine), json)
+        val host = RecordingHost()
+        val bundles = NwsStationBundles.fetch(
+            stations = listOf(knuq),
+            latitude = 37.4168,
+            longitude = -122.0891,
+            latestFetcher = NwsStationLatestFetcher(
+                latestObservation = { nwsApi.getLatestObservationDetailedResult(it) },
+                log = { t, m, l -> host.log(t, m, l) },
+                nowMs = { now.toEpochMilli() },
+                recentObservations = { nwsApi.getRecentObservationsResult(it) },
+            ),
+            historyFetcher = NwsStationHistoryFetcher(
+                observations = { st, s, e -> nwsApi.getObservations(st.id, s, e) },
+                log = { t, m, l -> host.log(t, m, l) },
+                nowMs = { now.toEpochMilli() },
+            ),
+            metarTextApi = null,
+            windowStart = now.minusSeconds(NwsStationBundles.RECENT_WINDOW_MINUTES * 60),
+            windowEnd = now,
+            recentOnly = true,
+            host = host,
+        )
+
+        val knuqBundle = bundles.single()
+        assertEquals("only rows within 72h backfill horizon retained (10m, 120m)", 2, knuqBundle.historical.size)
     }
 
     @Test
