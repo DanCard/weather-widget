@@ -56,7 +56,8 @@ internal object WidgetBackfillDeferral {
         scope.launch {
             runCatching {
                 val wm = WorkManager.getInstance(appContext)
-                val infos = wm.getWorkInfosForUniqueWork(WidgetWorkScheduler.WORK_NAME_OBSERVATION_BACKFILL).get()
+                val workName = testScopedWorkName(WidgetWorkScheduler.WORK_NAME_OBSERVATION_BACKFILL)
+                val infos = wm.getWorkInfosForUniqueWork(workName).get()
                 if (infos.any { it.state == WorkInfo.State.RUNNING }) return@launch
                 if (infos.none { it.state == WorkInfo.State.ENQUEUED }) return@launch
                 val delayMs = policy.deferOnInteraction() ?: return@launch
@@ -69,7 +70,7 @@ internal object WidgetBackfillDeferral {
                     initialDelayMs = delayMs,
                 )
                 wm.enqueueUniqueWork(
-                    WidgetWorkScheduler.WORK_NAME_OBSERVATION_BACKFILL,
+                    workName,
                     ExistingWorkPolicy.REPLACE,
                     request,
                 )

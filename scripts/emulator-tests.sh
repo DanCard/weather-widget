@@ -60,9 +60,21 @@ verify_app_dex() {
     return 1
 }
 
+# Ensure virtual AC power is plugged in on emulators. AVD snapshots can boot with
+# `AC powered: false`, which makes Android's JobScheduler QuotaController enforce battery
+# session limits and stall real widget jobs (`WITHIN_QUOTA`) after instrumented test runs.
+ensure_emulator_powered() {
+    local serial="$1"
+    if [[ "$serial" == emulator-* ]]; then
+        "$ADB_BIN" -s "$serial" emu power ac on >/dev/null 2>&1 || true
+    fi
+}
+
 recover_widget_ui() {
     local serial="$1"
     local recovery_output
+
+    ensure_emulator_powered "$serial"
 
     # Instrumentation and the explicit cleanup above leave the target package force-stopped.
     # ACTION_REFRESH moved to a non-exported, explicit-only receiver when provider interaction
@@ -572,6 +584,8 @@ while [ "$($TIMEOUT_CMD $ADB_BIN -s "$EMULATOR_SERIAL" shell getprop sys.user.0.
     sleep 2
     CE_WAITED=$((CE_WAITED + 2))
 done
+
+ensure_emulator_powered "$EMULATOR_SERIAL"
 
 if [ "$BOOT_ONLY" = true ]; then
     echo -e "${GREEN}Boot complete — exiting${NC}"

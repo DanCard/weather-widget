@@ -195,4 +195,32 @@ class ObservationBackfillAttemptIntegrationTest {
         assertEquals(WidgetWorkScheduler.DeferredEnqueueOutcome.ENQUEUED, dailyOutcome)
         assertEquals(WidgetWorkScheduler.DeferredEnqueueOutcome.ENQUEUED, recentOutcome)
     }
+
+    /**
+     * Emulator 2026-12-20: an instrumented test enqueued a delayed observation backfill under
+     * testing mode on the production unique name, making the real widget's post-install check see
+     * `reason=pending` until `SYNC_SKIP_TEST_ENQUEUED` dropped the test job. Test mode must use
+     * `testScopedWorkName` so it never occupies the real app's queue.
+     */
+    @Test
+    fun `test-mode observation backfill uses its own unique lane and never blocks real backfill`() = runBlocking {
+        try {
+            WeatherDatabase.setIsTesting(true)
+            WidgetWorkScheduler.enqueueRequiredObservationBackfill(
+                context, 37.422, -122.084, lookbackHours = 72L, reason = "test_widget", initialDelayMs = 20_000L,
+            )
+            WeatherDatabase.setIsTesting(false)
+
+            assertFalse(
+                "real app must not see test-mode backfill as pending",
+                WidgetWorkScheduler.hasUnfinishedObservationBackfill(context),
+            )
+            val real = WidgetWorkScheduler.enqueueRequiredObservationBackfill(
+                context, lat, lon, lookbackHours = 27L, reason = "real_widget", initialDelayMs = 15_000L,
+            )
+            assertEquals(WidgetWorkScheduler.BackfillEnqueueOutcome.ENQUEUED, real.outcome)
+        } finally {
+            WeatherDatabase.setIsTesting(false)
+        }
+    }
 }

@@ -444,7 +444,8 @@ object WidgetWorkScheduler {
         runCatching {
             withContext(Dispatchers.IO) {
                 val workManager = WorkManager.getInstance(context)
-                workManager.getWorkInfosForUniqueWork(WORK_NAME_OBSERVATION_BACKFILL).get().any { !it.state.isFinished } ||
+                val workName = testScopedWorkName(WORK_NAME_OBSERVATION_BACKFILL)
+                workManager.getWorkInfosForUniqueWork(workName).get().any { !it.state.isFinished } ||
                     hasDeferredObservationBackfill(workManager)
             }
         }.getOrElse {
@@ -475,7 +476,7 @@ object WidgetWorkScheduler {
 
     /** A backfill parked in the startup-deferred lane (see [DEFERRED_OBSERVATION_BACKFILL_TAG]). */
     private fun hasDeferredObservationBackfill(workManager: WorkManager): Boolean =
-        workManager.getWorkInfosForUniqueWork(WORK_NAME_STARTUP_DEFERRED).get()
+        workManager.getWorkInfosForUniqueWork(testScopedWorkName(WORK_NAME_STARTUP_DEFERRED)).get()
             .any { !it.state.isFinished && DEFERRED_OBSERVATION_BACKFILL_TAG in it.tags }
 
     @androidx.annotation.VisibleForTesting
@@ -592,7 +593,7 @@ object WidgetWorkScheduler {
     ): OneTimeWorkRequest {
         val request = buildObservationBackfillRequest(latitude, longitude, lookbackHours, reason, attempt, delayMs)
         WorkManager.getInstance(context).enqueueUniqueWork(
-            WORK_NAME_OBSERVATION_BACKFILL,
+            testScopedWorkName(WORK_NAME_OBSERVATION_BACKFILL),
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
@@ -621,10 +622,11 @@ object WidgetWorkScheduler {
         // it is just not done twice. The one thing KEEP cannot survive is a pending request that
         // never runs, which is what decideObservationBackfillEnqueue watches for.
         val workManager = WorkManager.getInstance(context)
+        val scopedWorkName = testScopedWorkName(WORK_NAME_OBSERVATION_BACKFILL)
         val pending =
             runCatching {
                 withContext(Dispatchers.IO) {
-                    workManager.getWorkInfosForUniqueWork(WORK_NAME_OBSERVATION_BACKFILL).get()
+                    workManager.getWorkInfosForUniqueWork(scopedWorkName).get()
                 }.map {
                     PendingBackfillWork(
                         id = it.id,
@@ -658,7 +660,7 @@ object WidgetWorkScheduler {
             }
         // KEEP only sees this unique name, where a deferred original has already SUCCEEDED, so it
         // would enqueue a second fetch; the deferred replay is the pending work.
-        if (!deferred) workManager.enqueueUniqueWork(WORK_NAME_OBSERVATION_BACKFILL, policy, request)
+        if (!deferred) workManager.enqueueUniqueWork(scopedWorkName, policy, request)
         Log.d(
             TAG,
             "Observation backfill outcome=${outcome.logValue} ($detail) policy=$policy " +
@@ -670,7 +672,8 @@ object WidgetWorkScheduler {
     /** Where the post-sync actuals tail stands: running, waiting (enqueued or blocked behind one), or none. */
     internal suspend fun postSyncActualsState(context: Context): com.weatherwidget.shared.util.TargetedForecastSyncRun.TailState =
         withContext(Dispatchers.IO) {
-            val infos = WorkManager.getInstance(context).getWorkInfosForUniqueWork(WORK_NAME_POST_SYNC_ACTUALS).get()
+            val infos = WorkManager.getInstance(context)
+                .getWorkInfosForUniqueWork(testScopedWorkName(WORK_NAME_POST_SYNC_ACTUALS)).get()
             postSyncActualsState(infos.map { it.state })
         }
 
@@ -695,11 +698,12 @@ object WidgetWorkScheduler {
         followUps: Set<com.weatherwidget.data.remote.SourceFetchTable.FollowUp> = emptySet(),
     ) = withContext(Dispatchers.IO) {
         val workManager = WorkManager.getInstance(context)
+        val scopedWorkName = testScopedWorkName(WORK_NAME_POST_SYNC_ACTUALS)
         val policy = when (enqueue) {
             com.weatherwidget.shared.util.TargetedForecastSyncRun.Enqueue.SCHEDULE -> ExistingWorkPolicy.KEEP
             com.weatherwidget.shared.util.TargetedForecastSyncRun.Enqueue.KEEP_PENDING -> return@withContext
             com.weatherwidget.shared.util.TargetedForecastSyncRun.Enqueue.APPEND_AFTER_RUNNING -> {
-                val states = workManager.getWorkInfosForUniqueWork(WORK_NAME_POST_SYNC_ACTUALS).get().map { it.state }
+                val states = workManager.getWorkInfosForUniqueWork(scopedWorkName).get().map { it.state }
                 if (states.count { !it.isFinished && it != androidx.work.WorkInfo.State.RUNNING } > 0) return@withContext
                 ExistingWorkPolicy.APPEND_OR_REPLACE
             }
@@ -722,7 +726,7 @@ object WidgetWorkScheduler {
             )
             .setInitialDelay(delayMs, TimeUnit.MILLISECONDS)
             .build()
-        workManager.enqueueUniqueWork(WORK_NAME_POST_SYNC_ACTUALS, policy, request)
+        workManager.enqueueUniqueWork(scopedWorkName, policy, request)
         Log.d(TAG, "Post-sync actuals enqueued enqueue=$enqueue policy=$policy delayMs=$delayMs id=${request.id}")
     }
 
@@ -877,8 +881,9 @@ object WidgetWorkScheduler {
         val signature = deferredSignature(inputData)
         val signatureTag = DEFERRED_SIGNATURE_TAG_PREFIX + signature
         val workManager = WorkManager.getInstance(context)
+        val scopedDeferredName = testScopedWorkName(WORK_NAME_STARTUP_DEFERRED)
         val alreadyPending =
-            runCatching { workManager.getWorkInfosForUniqueWork(WORK_NAME_STARTUP_DEFERRED).get() }
+            runCatching { workManager.getWorkInfosForUniqueWork(scopedDeferredName).get() }
                 .getOrDefault(emptyList())
                 .any { !it.state.isFinished && it.id != excludeId && signatureTag in it.tags }
         if (alreadyPending) {
@@ -909,7 +914,7 @@ object WidgetWorkScheduler {
                 }
                 .build()
         workManager.enqueueUniqueWork(
-            WORK_NAME_STARTUP_DEFERRED,
+            scopedDeferredName,
             ExistingWorkPolicy.APPEND_OR_REPLACE,
             request,
         )
