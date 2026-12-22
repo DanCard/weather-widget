@@ -1,0 +1,1 @@
+Night rain windows (8pm–8am) now align with their ending morning—matching daily lows and early-morning hourly forecasts—with explicit day/night weekday spans in Forecast Comparison; symmetric 5-hour-prior solar cutoffs for high/low forecast accuracy; more reliable observed temperature curves with automatic hourly gap backfill and no fake lines across observation gaps.
