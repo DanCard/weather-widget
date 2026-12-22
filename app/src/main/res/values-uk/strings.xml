@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">найвища погодинна ймовірність, 8–20</string>
     <string name="source_compare_legend_peak">година найвищої денної ймовірності</string>
     <string name="source_compare_legend_night">найвища погодинна ймовірність, 20–8</string>
+    <string name="source_compare_legend_night_span">найвища погодинна ймовірність, %1$s</string>
     <string name="source_compare_legend_amount">прогноз суми, 8–20</string>
     <string name="source_compare_legend_cloud">хмарність опівдні</string>
     <string name="source_compare_legend_cloud_at">хмарність о %1$s</string>

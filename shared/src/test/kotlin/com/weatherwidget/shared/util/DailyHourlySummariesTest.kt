@@ -48,22 +48,23 @@ class DailyHourlySummariesTest {
 
     /** A 16-day download from midnight today, the shape Open-Meteo returns. */
     private val sixteenDays = series(at(start, 0), at(start.plusDays(16), 0), pop = { ms ->
-        if (ms == at(start.plusDays(9), 14)) 80 else if (ms == at(start.plusDays(9), 22)) 60 else 10
+        if (ms == at(start.plusDays(9), 14)) 80 else if (ms == at(start.plusDays(8), 22)) 60 else 10
     }, cloud = { ms -> if (ms == at(start.plusDays(9), 12)) 75 else 40 })
 
     @Test
     fun `a full download gives every full day all three values`() {
-        (0 until 15).forEach { offset ->
+        // Day 0's preceding night started before midnight today, so its night window is uncovered.
+        val first = DailyHourlySummaries.forDate(sixteenDays, start, source, zone)
+        assertEquals(40, first.noonCloudPercent)
+        assertEquals(10, first.dayPrecipMax)
+        assertNull(first.nightPrecipMax)
+
+        (1 until 16).forEach { offset ->
             val s = DailyHourlySummaries.forDate(sixteenDays, start.plusDays(offset.toLong()), source, zone)
             assertEquals("day $offset noon", if (offset == 9) 75 else 40, s.noonCloudPercent)
             assertEquals("day $offset day", if (offset == 9) 80 else 10, s.dayPrecipMax)
             assertEquals("day $offset night", if (offset == 9) 60 else 10, s.nightPrecipMax)
         }
-        // The last day's night runs into a day the download does not have.
-        val last = DailyHourlySummaries.forDate(sixteenDays, start.plusDays(15), source, zone)
-        assertEquals(40, last.noonCloudPercent)
-        assertEquals(10, last.dayPrecipMax)
-        assertNull(last.nightPrecipMax)
     }
 
     @Test
@@ -76,18 +77,20 @@ class DailyHourlySummariesTest {
     }
 
     @Test
-    fun `a download starting at 10 00 leaves today's day window empty`() {
+    fun `a download starting at 10 00 leaves today's day and preceding night empty while covering tomorrow's night`() {
         val rows = series(at(start, 10), at(start.plusDays(2), 0))
         val s = DailyHourlySummaries.forDate(rows, start, source, zone)
         assertEquals(40, s.noonCloudPercent)
         assertNull("08–10 missing", s.dayPrecipMax)
-        assertEquals(10, s.nightPrecipMax)
+        assertNull("preceding 20–08 missing", s.nightPrecipMax)
+        val tomorrow = DailyHourlySummaries.forDate(rows, start.plusDays(1), source, zone)
+        assertEquals(10, tomorrow.nightPrecipMax)
     }
 
     @Test
     fun `a 3-hourly series covers the windows at its own step`() {
-        // OWM's free /forecast: every 3 h. 09, 12, 15, 18 cover 08:00–20:00; 21 … 06 cover the night.
-        val rows = series(at(start, 0), at(start.plusDays(2), 0), stepH = 3, pop = { ms ->
+        // OWM's free /forecast: every 3 h. 09, 12, 15, 18 cover 08:00–20:00; preceding 21 … 06 cover the night.
+        val rows = series(at(start.minusDays(1), 18), at(start.plusDays(1), 0), stepH = 3, pop = { ms ->
             if (ms == at(start, 15)) 55 else 5
         })
         val s = DailyHourlySummaries.forDate(rows, start, source, zone)
@@ -163,12 +166,13 @@ class DailyHourlySummariesTest {
 
     @Test
     fun `download per field, stored rows for what it misses`() {
-        // A Google one-page fetch: 24 h of download; hours 25–72 still stored from earlier.
+        // A Google one-page fetch: 24 h of download starting midnight today; stored rows reach back
+        // into yesterday evening and forward to day 2.
         val download = series(at(start, 0), at(start.plusDays(1), 0), pop = { 5 })
-        val stored = series(at(start, 0), at(start.plusDays(3), 0), pop = { 70 })
+        val stored = series(at(start.minusDays(1), 18), at(start.plusDays(3), 0), pop = { 70 })
         val today = DailyHourlySummaries.forDate(download, stored, start, source, zone)
         assertEquals("the download covers today's day", 5, today.dayPrecipMax)
-        assertEquals("tonight runs past the download", 70, today.nightPrecipMax)
+        assertEquals("today's preceding night started before the download", 70, today.nightPrecipMax)
         assertEquals(70, DailyHourlySummaries.forDate(download, stored, start.plusDays(1), source, zone).dayPrecipMax)
     }
 

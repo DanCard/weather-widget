@@ -498,7 +498,7 @@ private fun Content(
             Spacer(Modifier.height(12.dp))
         }
         if (showRainCard) {
-            RainEvolutionGraphCard(rainSeries = rainSeries, textMeasurer = textMeasurer)
+            RainEvolutionGraphCard(rainSeries = rainSeries, targetDate = targetDate, textMeasurer = textMeasurer)
             Spacer(Modifier.height(12.dp))
         }
     }
@@ -566,29 +566,25 @@ private fun GraphCard(title: String, content: @Composable () -> Unit) {
 @Composable
 private fun RainEvolutionGraphCard(
     rainSeries: ForecastEvolutionGeometry.RainSeries,
+    targetDate: LocalDate,
     textMeasurer: TextMeasurer,
 ) {
     val dayColor = parseHexColor(ForecastEvolutionStyle.RAIN_DAY_COLOR)
     val nightColor = parseHexColor(ForecastEvolutionStyle.RAIN_NIGHT_COLOR)
     DataCard(Modifier.fillMaxWidth().testTag("rain_evolution_card")) {
         Column(Modifier.padding(8.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                Text(
-                    "Rain chance evolution (${ForecastEvolutionGeometry.RAIN_EVOLUTION_WINDOW_DAYS}d)",
-                    fontSize = 12.sp,
-                    color = ObsStyle.textSecondary,
-                    modifier = Modifier.weight(1f),
-                )
-                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
-                    if (rainSeries.day.isNotEmpty()) {
-                        LegendLine(dayColor, "Day", dashed = false)
-                    }
-                    if (rainSeries.night.isNotEmpty()) {
-                        LegendLine(nightColor, "Night", dashed = true)
-                    }
+            Text(
+                "Rain chance evolution (${ForecastEvolutionGeometry.RAIN_EVOLUTION_WINDOW_DAYS}d)",
+                fontSize = 12.sp,
+                color = ObsStyle.textSecondary,
+            )
+            Spacer(Modifier.height(2.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (rainSeries.day.isNotEmpty()) {
+                    LegendLine(dayColor, ForecastEvolutionGeometry.rainDayLegendLabel(targetDate), dashed = false)
+                }
+                if (rainSeries.night.isNotEmpty()) {
+                    LegendLine(nightColor, ForecastEvolutionGeometry.rainNightLegendLabel(targetDate), dashed = true)
                 }
             }
             Spacer(Modifier.height(4.dp))

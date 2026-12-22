@@ -133,9 +133,10 @@ object ObservedPrecip {
 
     /**
      * [date]'s calendar-day total, 8am–8pm amount and night amount from [byHour]; each null when no
-     * hour in it was known. The night is the one that starts on [date]: 8pm until 8am the next
-     * morning, the window of the night chance and of the label drawn after [date]. So [rows] must
-     * reach that morning, and day + night is not the total.
+     * hour in it was known. The night is the one ending on [date]'s morning: `(date - 1) 8pm` until
+     * `date 8am`, matching the night rain chance and the label drawn before [date]
+     * (`plans/261222-night-rain-preceding-evening-window.md`). So [rows] must reach the preceding
+     * evening, and day + night is not the calendar-day total.
      */
     fun daily(
         rows: List<ObservationReading>,
@@ -145,8 +146,8 @@ object ObservedPrecip {
     ): Totals {
         val allHours = byHour(rows, zone, decoded)
         val hours = allHours.filterKeys { it.toLocalDate() == date }
-        val nightStart = date.atTime(DayNightHours.DAY_END_HOUR, 0)
-        val nightEnd = date.plusDays(1).atTime(DayNightHours.DAY_START_HOUR, 0)
+        val nightStart = date.minusDays(1).atTime(DayNightHours.DAY_END_HOUR, 0)
+        val nightEnd = date.atTime(DayNightHours.DAY_START_HOUR, 0)
         fun sumOrNull(values: Collection<Float>) = values.takeIf { it.isNotEmpty() }?.sum()
         val totals = Totals(
             total = sumOrNull(hours.values),

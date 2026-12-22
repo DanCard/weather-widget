@@ -385,18 +385,26 @@ class DailyRainLabelsTest {
 
     @Test
     fun nightFutureGatedByThreshold() {
-        // 2 days out → threshold 9; 5% suppressed, 30% shown.
+        // 3 days out → 2 nights ahead → threshold 9; 5% suppressed, 30% shown.
         assertNull(
             DailyRainLabels.buildNightRainLabel(
-                date = today.plusDays(2), today = today, isPastDate = false,
+                date = today.plusDays(3), today = today, isPastDate = false,
                 nightPrecipProbability = 5, observedNightPrecipMm = null,
             ),
         )
         assertEquals(
             "30%",
             DailyRainLabels.buildNightRainLabel(
-                date = today.plusDays(2), today = today, isPastDate = false,
+                date = today.plusDays(3), today = today, isPastDate = false,
                 nightPrecipProbability = 30, observedNightPrecipMm = null,
+            ),
+        )
+        // Tomorrow's night (tonight, 0 nights ahead) has threshold 1%: 4% shown.
+        assertEquals(
+            "4%",
+            DailyRainLabels.buildNightRainLabel(
+                date = today.plusDays(1), today = today, isPastDate = false,
+                nightPrecipProbability = 4, observedNightPrecipMm = null,
             ),
         )
     }
@@ -412,10 +420,10 @@ class DailyRainLabelsTest {
     fun dayNightWindowsTakeMaxPerWindow() {
         val target = today
         val hourly = listOf(
-            hour(target, 9, 20),   // day
-            hour(target, 15, 70),  // day  -> dayMax 70
-            hour(target, 22, 40),  // night
-            hour(target.plusDays(1), 5, 90), // night (before 8am) -> nightMax 90
+            hour(target.minusDays(1), 22, 40), // preceding night (after 8pm)
+            hour(target, 5, 90),               // preceding night (before 8am) -> nightMax 90
+            hour(target, 9, 20),               // day
+            hour(target, 15, 70),              // day  -> dayMax 70
         )
         val result = DailyRainLabels.calculateDayNightPrecipProbabilities(hourly, target, WeatherSource.NWS.id, zoneId = zone)
         assertEquals(70, result.dayMax)
@@ -460,11 +468,11 @@ class DailyRainLabelsTest {
     @Test
     fun nightWindowIncludesEarlyMorningHoursNwsPeriodExcludes() {
         // Regression (2026-07-04): NWS hourly said 14% at 7am but the night label showed NWS's
-        // "Tonight" period chance of 9% — NWS periods end at 6am, orphaning 6-8am rain. The night
-        // window max (8pm-8am) must win over the period field.
+        // period chance of 9% — NWS periods end at 6am, orphaning 6-8am rain. The night window
+        // max ((date-1) 8pm -> date 8am) must win over the period field.
         val hourly = listOf(
-            hour(today.plusDays(1), 5, 9),
-            hour(today.plusDays(1), 7, 14),
+            hour(today, 5, 9),
+            hour(today, 7, 14),
         )
         val resolved = DailyRainLabels.resolveDailyLabelPrecip(
             isPast = false,
@@ -497,10 +505,10 @@ class DailyRainLabelsTest {
 
     @Test
     fun nonNwsUsesHourlyWindowMaxWithPeriodFallback() {
-        // Open-Meteo shown as Open-Meteo: not the direct-NWS path → hourly 8am-8pm max wins.
+        // Open-Meteo shown as Open-Meteo: not the direct-NWS path → hourly 8am-8pm / preceding 8pm-8am max wins.
         val hourly = listOf(
+            hour(today.minusDays(1), 22, 40, source = WeatherSource.OPEN_METEO.id),
             hour(today, 15, 60, source = WeatherSource.OPEN_METEO.id),
-            hour(today, 22, 40, source = WeatherSource.OPEN_METEO.id),
         )
         val resolved = DailyRainLabels.resolveDailyLabelPrecip(
             isPast = false,
@@ -599,8 +607,8 @@ class DailyRainLabelsTest {
         // Anti-drift: the function used to snapshot storage values must be identical to what the
         // live (non-past) label path computes, for the same inputs.
         val hourly = listOf(
+            hour(today, 7, 14, source = WeatherSource.NWS.id),
             hour(today, 14, 2),
-            hour(today.plusDays(1), 7, 14, source = WeatherSource.NWS.id),
         )
         val live = DailyRainLabels.resolveLiveDayNightChance(
             displaySourceId = WeatherSource.NWS.id,
@@ -890,7 +898,7 @@ class DailyRainLabelsTest {
         stepHours: Int = 1,
         amount: (Int) -> Float? = { 0.5f },
     ): List<HourlyForecast> {
-        val start = date.atTime(20, 0).atZone(nightZone).toInstant().toEpochMilli()
+        val start = date.minusDays(1).atTime(20, 0).atZone(nightZone).toInstant().toEpochMilli()
         return (0 until hours step stepHours).map { h ->
             HourlyForecast(
                 dateTime = start + h * 3_600_000L,
@@ -916,7 +924,8 @@ class DailyRainLabelsTest {
 
     @Test
     fun nightAmountCountsTheExtraHourWhenClocksFallBack() {
-        val date = LocalDate.of(2026, 10, 31)
+        // Fall-back night is Sat 2026-10-31 20:00 -> Sun 2026-11-01 08:00 (13 hours), belonging to Sun Nov 1.
+        val date = LocalDate.of(2026, 11, 1)
         assertEquals(6.5f, nightAmount(nightRows(date, hours = 13), date)!!, 0.001f)
     }
 
@@ -985,8 +994,8 @@ class DailyRainLabelsTest {
     @Test
     fun dayAndNightAmountsDoNotOverlap() {
         val date = LocalDate.of(2026, 11, 13)
-        // Fri 08:00 → Sat 08:00: every hour belongs to exactly one of the two labels.
-        val rows = dayRows(date, from = 8) + dayRows(date.plusDays(1), until = 8)
+        // Thu 20:00 → Fri 20:00: every hour belongs to exactly one of Friday's two labels.
+        val rows = dayRows(date.minusDays(1), from = 20) + dayRows(date, until = 20)
         val day = dayAmount(rows, date)!!
         val night = nightAmount(rows, date)!!
         println("day=$day night=$night rows=${rows.size}")
@@ -1005,11 +1014,11 @@ class DailyRainLabelsTest {
 
     @Test
     fun nightInProgressRunsFromEightPmUntilEightAm() {
-        val date = LocalDate.of(2026, 10, 31)
-        assertFalse(DailyRainLabels.isNightInProgress(date, date.atTime(19, 59)))
-        assertTrue(DailyRainLabels.isNightInProgress(date, date.atTime(20, 0)))
-        assertTrue(DailyRainLabels.isNightInProgress(date, date.plusDays(1).atTime(7, 59)))
-        assertFalse(DailyRainLabels.isNightInProgress(date, date.plusDays(1).atTime(8, 0)))
+        val date = LocalDate.of(2026, 11, 1)
+        assertFalse(DailyRainLabels.isNightInProgress(date, date.minusDays(1).atTime(19, 59)))
+        assertTrue(DailyRainLabels.isNightInProgress(date, date.minusDays(1).atTime(20, 0)))
+        assertTrue(DailyRainLabels.isNightInProgress(date, date.atTime(7, 59)))
+        assertFalse(DailyRainLabels.isNightInProgress(date, date.atTime(8, 0)))
     }
 
     private fun nightLabel(
@@ -1036,25 +1045,36 @@ class DailyRainLabelsTest {
 
     @Test
     fun tonightShowsAmountFrom95Percent() {
-        assertEquals(amountText(), nightLabel(0, 95))
-        assertEquals("94%", nightLabel(0, 94))
+        // Upcoming night (today 8pm -> tomorrow 8am) belongs to tomorrow (daysFromToday = 1).
+        assertEquals(amountText(), nightLabel(1, 95))
+        assertEquals("94%", nightLabel(1, 94))
     }
 
     @Test
     fun laterNightsShowAmountFrom99Percent() {
-        assertEquals(amountText(), nightLabel(1, 99))
-        assertEquals("98%", nightLabel(1, 98))
+        assertEquals(amountText(), nightLabel(2, 99))
+        assertEquals("98%", nightLabel(2, 98))
     }
 
     @Test
-    fun nightUnderWayShowsForecastAmountEvenThoughItsDateIsPast() {
-        assertEquals(amountText(), nightLabel(-1, 100, inProgress = true))
-        assertEquals("80%", nightLabel(-1, 80, inProgress = true))
+    fun nightUnderWayShowsForecastAmount() {
+        // Today before 8am: night is under way on today (daysFromToday = 0, inProgress = true).
+        assertEquals(amountText(), nightLabel(0, 100, inProgress = true))
+        assertEquals("80%", nightLabel(0, 80, inProgress = true))
     }
 
     @Test
     fun nightUnderWayPrefersForecastTotalOverRainMeasuredSoFar() {
-        assertEquals(amountText(), nightLabel(-1, 100, observedMm = 0.2f, inProgress = true))
+        assertEquals(amountText(), nightLabel(0, 100, observedMm = 0.2f, inProgress = true))
+    }
+
+    @Test
+    fun finishedNightTodayAfter8amPrefersMeasuredAmount() {
+        // Today after 8am (inProgress = false): last night is finished and shows measured rain.
+        assertEquals(
+            DailyRainLabels.formatObservedPrecipAmount(1f),
+            nightLabel(0, 100, observedMm = 1f, inProgress = false),
+        )
     }
 
     @Test
@@ -1085,8 +1105,8 @@ class DailyRainLabelsTest {
 
     @Test
     fun missingOrZeroAmountKeepsThePercent() {
-        assertEquals("100%", nightLabel(0, 100, amountMm = null))
-        assertEquals("100%", nightLabel(0, 100, amountMm = 0f))
-        assertEquals("100%", nightLabel(-1, 100, amountMm = 0f, inProgress = true))
+        assertEquals("100%", nightLabel(1, 100, amountMm = null))
+        assertEquals("100%", nightLabel(1, 100, amountMm = 0f))
+        assertEquals("100%", nightLabel(0, 100, amountMm = 0f, inProgress = true))
     }
 }

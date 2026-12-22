@@ -94,9 +94,9 @@ settings = DesktopSettings(weatherSource = "NWS"),
     fun `daily model ignores older 21 percent coordinate fragment`() {
         val targetDate = LocalDate.of(2026, 9, 8)
         val zone = java.time.ZoneId.systemDefault()
-        fun hour(hour: Int, chance: Int, lat: Double, lon: Double, fetchedAt: Long) =
+        fun hour(day: LocalDate, hour: Int, chance: Int, lat: Double, lon: Double, fetchedAt: Long) =
             HourlyForecast(
-                dateTime = targetDate.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(),
+                dateTime = day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(),
                 temperature = 70f,
                 condition = "Cloudy",
                 precipProbability = chance,
@@ -117,10 +117,10 @@ settings = DesktopSettings(weatherSource = "NWS"),
                     DailyForecast("2026-09-${day.toString().padStart(2, '0')}", 80f, 60f, "Mostly Sunny")
                 },
                 hourly = listOf(
-                    hour(10, 1, 37.417, -122.089, 10_000L),
-                    hour(10, 21, 37.415, -122.087, 1_000L),
-                    hour(20, 11, 37.417, -122.089, 10_000L),
-                    hour(20, 21, 37.415, -122.087, 1_000L),
+                    hour(targetDate.minusDays(1), 20, 11, 37.417, -122.089, 10_000L),
+                    hour(targetDate.minusDays(1), 20, 21, 37.415, -122.087, 1_000L),
+                    hour(targetDate, 10, 1, 37.417, -122.089, 10_000L),
+                    hour(targetDate, 10, 21, 37.415, -122.087, 1_000L),
                 ),
             ),
             dimensions = DesktopDailyForecastModel.dimensions(600, 400),

@@ -132,9 +132,10 @@ class DailyHistoryRun(
         val endMs = utcMs(today)
         val dailyRows = newestPerDaySource(host.forecastFetches(startMs, endMs, latitude, longitude), latitude, longitude)
         if (dailyRows.isEmpty()) return
-        // Today's night window runs 8pm today -> 8am tomorrow, so the hourly reaches a day past tomorrow's midnight.
-        val hourlyStartMs = yesterday.atStartOfDay(zone).toInstant().toEpochMilli()
-        val hourlyEndMs = today.plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+        // Yesterday's night window runs (yesterday-1) 8pm -> yesterday 8am, and today's day ends
+        // at today 8pm (noon cloud still reads through today), so reach back to (yesterday-1) 8pm.
+        val hourlyStartMs = yesterday.minusDays(1).atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val hourlyEndMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         // Pre-hour stitched hourly (historicalLeadMs = 0L): the freeze stays open until 8am the next
         // morning to record the live displayed night rain chance (8pm-8am) and noon cloud, matching
         // ForecastEvolutionCutoff's rain windows. Applying the past-day 5h-prior hourly-graph lead
@@ -254,7 +255,7 @@ class DailyHistoryRun(
     ): List<HourlyForecast> {
         val zone = zoneId()
         return host.hourlyHistory(
-            date.atStartOfDay(zone).toInstant().toEpochMilli(),
+            date.minusDays(1).atTime(20, 0).atZone(zone).toInstant().toEpochMilli(),
             date.plusDays(1).atTime(endHourNextDay, 0).atZone(zone).toInstant().toEpochMilli(),
             latitude,
             longitude,

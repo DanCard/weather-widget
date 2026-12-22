@@ -125,6 +125,15 @@ class ForecastComparisonRainEvolutionRoboTest {
         assertEquals("Rain Chance Evolution (7d)", activity.findViewById<TextView>(R.id.rain_graph_title).text.toString())
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.rain_legend_day_group).visibility)
         assertEquals(View.VISIBLE, activity.findViewById<View>(R.id.rain_legend_night_group).visibility)
+        val use24h = android.text.format.DateFormat.is24HourFormat(activity)
+        assertEquals(
+            com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainDayLegendLabel(tomorrow, use24HourClock = use24h),
+            activity.findViewById<TextView>(R.id.rain_legend_day_text).text.toString(),
+        )
+        assertEquals(
+            com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainNightLegendLabel(tomorrow, use24HourClock = use24h),
+            activity.findViewById<TextView>(R.id.rain_legend_night_text).text.toString(),
+        )
         assertNotNull((rainImage.drawable as? BitmapDrawable)?.bitmap)
     }
 

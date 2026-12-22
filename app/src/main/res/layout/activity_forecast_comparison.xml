@@ -420,67 +420,72 @@
                 <LinearLayout
                     android:layout_width="match_parent"
                     android:layout_height="wrap_content"
-                    android:orientation="horizontal"
-                    android:gravity="center_vertical"
+                    android:orientation="vertical"
                     android:layout_marginStart="4dp"
                     android:layout_marginEnd="4dp"
-                    android:layout_marginBottom="2dp">
+                    android:layout_marginBottom="4dp">
 
                     <TextView
                         android:id="@+id/rain_graph_title"
-                        android:layout_width="0dp"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
-                        android:layout_weight="1"
                         android:text="@string/forecast_evolution_rain_title"
                         android:textSize="18sp"
                         android:textColor="@color/widget_text_primary"
                         android:textStyle="bold" />
 
                     <LinearLayout
-                        android:id="@+id/rain_legend_day_group"
-                        android:layout_width="wrap_content"
+                        android:layout_width="match_parent"
                         android:layout_height="wrap_content"
                         android:orientation="horizontal"
                         android:gravity="center_vertical"
-                        android:layout_marginStart="8dp">
+                        android:layout_marginTop="2dp">
 
-                        <View
-                            android:layout_width="14dp"
-                            android:layout_height="3dp"
-                            android:background="#4DA3FF" />
-
-                        <TextView
-                            android:id="@+id/rain_legend_day_text"
+                        <LinearLayout
+                            android:id="@+id/rain_legend_day_group"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/forecast_evolution_rain_day"
-                            android:textSize="12sp"
-                            android:textColor="#4DA3FF"
-                            android:layout_marginStart="4dp" />
-                    </LinearLayout>
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical">
 
-                    <LinearLayout
-                        android:id="@+id/rain_legend_night_group"
-                        android:layout_width="wrap_content"
-                        android:layout_height="wrap_content"
-                        android:orientation="horizontal"
-                        android:gravity="center_vertical"
-                        android:layout_marginStart="10dp">
+                            <View
+                                android:layout_width="14dp"
+                                android:layout_height="3dp"
+                                android:background="#4DA3FF" />
 
-                        <View
-                            android:layout_width="14dp"
-                            android:layout_height="6dp"
-                            android:layerType="software"
-                            android:background="@drawable/line_rain_night_dashed" />
+                            <TextView
+                                android:id="@+id/rain_legend_day_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/forecast_evolution_rain_day"
+                                android:textSize="12sp"
+                                android:textColor="#4DA3FF"
+                                android:layout_marginStart="4dp" />
+                        </LinearLayout>
 
-                        <TextView
-                            android:id="@+id/rain_legend_night_text"
+                        <LinearLayout
+                            android:id="@+id/rain_legend_night_group"
                             android:layout_width="wrap_content"
                             android:layout_height="wrap_content"
-                            android:text="@string/forecast_evolution_rain_night"
-                            android:textSize="12sp"
-                            android:textColor="#A78BFA"
-                            android:layout_marginStart="4dp" />
+                            android:orientation="horizontal"
+                            android:gravity="center_vertical"
+                            android:layout_marginStart="12dp">
+
+                            <View
+                                android:layout_width="14dp"
+                                android:layout_height="6dp"
+                                android:layerType="software"
+                                android:background="@drawable/line_rain_night_dashed" />
+
+                            <TextView
+                                android:id="@+id/rain_legend_night_text"
+                                android:layout_width="wrap_content"
+                                android:layout_height="wrap_content"
+                                android:text="@string/forecast_evolution_rain_night"
+                                android:textSize="12sp"
+                                android:textColor="#A78BFA"
+                                android:layout_marginStart="4dp" />
+                        </LinearLayout>
                     </LinearLayout>
                 </LinearLayout>
 

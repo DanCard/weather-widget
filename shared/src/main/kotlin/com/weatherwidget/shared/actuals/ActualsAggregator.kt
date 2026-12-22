@@ -545,8 +545,8 @@ object ActualsAggregator {
         val day = hourlyForDate.filter { 
             Instant.ofEpochMilli(it.dateTime).atZone(zone).hour in DAY_START_HOUR until DAY_END_HOUR 
         }.mapNotNull { it.precipAmountMm }.takeIf { it.isNotEmpty() }?.sum()
-        val nightStartMs = date.atTime(DAY_END_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
-        val nightEndMs = date.plusDays(1).atTime(DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+        val nightStartMs = date.minusDays(1).atTime(DAY_END_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+        val nightEndMs = date.atTime(DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
         val night = sourceHourly.filter { it.dateTime in nightStartMs until nightEndMs }
             .mapNotNull { it.precipAmountMm }.takeIf { it.isNotEmpty() }?.sum()
 

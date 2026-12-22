@@ -64,10 +64,10 @@
 2026-10-25 icon=ic_weather_clear
 2026-10-25 noonCloud=10
 2026-10-25 dayRain=0
-2026-10-25 nightRain=100
+2026-10-25 nightRain=0
 2026-10-25 rainLabel=-
 2026-10-25 peakLabel=-
-2026-10-25 nightLabel=100%
+2026-10-25 nightLabel=-
 2026-10-25 climate=false
 2026-10-25 promoted=false
 2026-10-25 fcstFallback=false
@@ -83,7 +83,7 @@
 2026-10-26 nightRain=100
 2026-10-26 rainLabel=.1in
 2026-10-26 peakLabel=8am
-2026-10-26 nightLabel=.24in
+2026-10-26 nightLabel=100%
 2026-10-26 climate=false
 2026-10-26 promoted=false
 2026-10-26 fcstFallback=false
@@ -96,10 +96,10 @@
 2026-10-27 icon=ic_weather_clear
 2026-10-27 noonCloud=10
 2026-10-27 dayRain=0
-2026-10-27 nightRain=0
+2026-10-27 nightRain=100
 2026-10-27 rainLabel=-
 2026-10-27 peakLabel=-
-2026-10-27 nightLabel=-
+2026-10-27 nightLabel=.24in
 2026-10-27 climate=false
 2026-10-27 promoted=false
 2026-10-27 fcstFallback=false

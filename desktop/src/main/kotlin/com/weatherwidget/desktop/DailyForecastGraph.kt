@@ -774,12 +774,12 @@ fun DailyForecastGraph(
                 )
             }
 
-            // Night rain chance between this column and the next: drawn after the loop
-            // (deferredNightLabels), once the right neighbour's icon and low label exist.
+            // Night rain chance between the previous column and this one (`(date - 1) 8pm → date 8am`):
+            // drawn after the loop (deferredNightLabels), once every column's icon and low label exist.
             val nightText = day.nightRainLabelText
             if (nightText != null) deferredNightLabels += night@{
-                val leftLowInk = lowInks[index] ?: return@night null
-                val leftFloor = dayNameInkTops[index] ?: bottomStack.dayLabelTop
+                val rightLowInk = lowInks[index] ?: return@night null
+                val rightFloor = dayNameInkTops[index] ?: bottomStack.dayLabelTop
                 DailyRainLabelLayout.NightInput(
                     date = day.date.toString(),
                     text = nightText,
@@ -787,13 +787,13 @@ fun DailyForecastGraph(
                     isPast = day.isPast,
                     daysFromToday = day.daysFromToday,
                     columnCenterX = centerX,
-                    gapCenterX = columns.centers.getOrNull(index + 1)?.let { (centerX + it) / 2f }
-                        ?: (centerX + columnWidth / 2f),
+                    gapCenterX = columns.centers.getOrNull(index - 1)?.let { (it + centerX) / 2f }
+                        ?: (centerX - columnWidth / 2f),
                     columnWidth = columnWidth,
-                    leftLowInk = leftLowInk,
-                    rightLowInk = lowInks[index + 1],
-                    obstacles = nightLabelObstacles[index].orEmpty() + nightLabelObstacles[index + 1].orEmpty(),
-                    floorInkTop = minOf(leftFloor, dayNameInkTops[index + 1] ?: leftFloor),
+                    leftLowInk = lowInks[index - 1],
+                    rightLowInk = rightLowInk,
+                    obstacles = nightLabelObstacles[index - 1].orEmpty() + nightLabelObstacles[index].orEmpty(),
+                    floorInkTop = minOf(dayNameInkTops[index - 1] ?: rightFloor, rightFloor),
                     canvasWidth = size.width,
                     canvasHeight = size.height,
                     pxPerDp = scale,

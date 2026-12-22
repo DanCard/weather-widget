@@ -93,8 +93,11 @@ internal object NightRainGridMapper {
                 Log.d(TAG, "nightRainZone skip: date=${day.date} reason=no_label")
                 return@forEach
             }
-            if (day.date.isBefore(now.toLocalDate())) {
-                Log.d(TAG, "nightRainZone skip: date=${day.date} reason=past_date")
+            val today = now.toLocalDate()
+            val isFinishedNight = day.date.isBefore(today) ||
+                (day.date == today && now.hour >= com.weatherwidget.shared.graph.DayNightHours.DAY_START_HOUR)
+            if (isFinishedNight) {
+                Log.d(TAG, "nightRainZone skip: date=${day.date} reason=past_night")
                 return@forEach
             }
 

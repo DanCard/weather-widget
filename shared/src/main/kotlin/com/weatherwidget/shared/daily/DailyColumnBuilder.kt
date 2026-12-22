@@ -224,7 +224,7 @@ object DailyColumnBuilder {
          */
         observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
     ): DailyColumn {
-        // Radar yields to a gauge that filed the same shower across the 8pm split.
+        // Radar yields to a gauge that filed the same shower across the 8am split.
         val radar = radar?.yieldingToGauges(actual?.precipDayMm, actual?.precipNightMm)
         val isToday = date == today
         val isPast = date.isBefore(today)

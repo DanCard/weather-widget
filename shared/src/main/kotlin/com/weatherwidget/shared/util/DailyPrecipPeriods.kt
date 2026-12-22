@@ -28,13 +28,13 @@ import java.time.ZoneId
 object DailyPrecipPeriods {
     data class Periods(val day: Int?, val night: Int?)
 
-    /** Earliest instant whose hourly rows can matter for [firstDate]'s periods. */
+    /** Earliest instant whose hourly rows can matter for [firstDate]'s periods (preceding 8pm). */
     fun readStartMs(firstDate: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Long =
-        firstDate.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        firstDate.minusDays(1).atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
 
-    /** Instant after which hourly rows cannot matter for [lastDate]'s periods. */
+    /** Instant after which hourly rows cannot matter for [lastDate]'s periods (8pm on [lastDate]). */
     fun readEndMs(lastDate: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Long =
-        lastDate.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        lastDate.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
 
     /**
      * Rows stored under exactly this site's write key — the key both platforms quantize hourly rows

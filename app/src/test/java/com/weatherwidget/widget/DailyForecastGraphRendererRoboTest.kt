@@ -912,13 +912,13 @@ class DailyForecastGraphRendererRoboTest {
                     label = "Mon",
                     solidLineHigh = 70f,
                     solidLineLow = 50f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 65, nightRainLabelText = "65%"),
                 ),
                 DailyForecastGraphRenderer.DayData(
                     date = LocalDate.of(2026, 2, 4),
                     label = "Tue",
                     solidLineHigh = 65f,
                     solidLineLow = 20f,
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 65, nightRainLabelText = "65%"),
                 ),
             ),
             widthPx = 800,
@@ -932,7 +932,7 @@ class DailyForecastGraphRendererRoboTest {
 
     @Test
     fun renderGraph_nightRainLabelIsCentredBetweenColumnsWhenNothingIsInTheWay() {
-        // 2026-10-17 Fold 4: "20%" drew ~2 dp right of the Mon/Tue gap from blind offsets. With no
+        // 2026-10-17 Fold 4: "20%" drew ~2 dp off the Mon/Tue gap from blind offsets. With no
         // obstacle in the way (Robolectric text measures 0 wide) it must sit exactly midway between
         // the two day labels' centres.
         val rain = mutableListOf<DailyForecastGraphRenderer.DailyRainLabelPlacement>()
@@ -946,13 +946,13 @@ class DailyForecastGraphRendererRoboTest {
                         label = "Mon",
                         solidLineHigh = 66f,
                         solidLineLow = 54f,
-                        rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 20, nightRainLabelText = "20%"),
                     ),
                     DailyForecastGraphRenderer.DayData(
                         date = LocalDate.of(2026, 10, 20),
                         label = "Tue",
                         solidLineHigh = 68f,
                         solidLineLow = 51f,
+                        rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 20, nightRainLabelText = "20%"),
                     ),
                 ),
                 widthPx = 800,
@@ -1010,13 +1010,13 @@ class DailyForecastGraphRendererRoboTest {
                     label = "Mon",
                     solidLineHigh = 70f,
                     solidLineLow = 50f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 65, nightRainLabelText = "65%"),
                 ),
                 DailyForecastGraphRenderer.DayData(
                     date = LocalDate.of(2026, 2, 4),
                     label = "Tue",
                     solidLineHigh = 65f,
                     solidLineLow = 50f,
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 65, nightRainLabelText = "65%"),
                 ),
             ),
             widthPx = 800,
@@ -1036,13 +1036,13 @@ class DailyForecastGraphRendererRoboTest {
                     label = "Mon",
                     solidLineHigh = 70f,
                     solidLineLow = 30f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 65, nightRainLabelText = "65%"),
                 ),
                 DailyForecastGraphRenderer.DayData(
                     date = LocalDate.of(2026, 2, 4),
                     label = "Tue",
                     solidLineHigh = 65f,
                     solidLineLow = 55f,
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 65, nightRainLabelText = "65%"),
                 ),
             ),
             widthPx = 800,
@@ -1056,8 +1056,8 @@ class DailyForecastGraphRendererRoboTest {
     }
 
     @Test
-    fun renderGraph_lastColumnNightRainLabelSlidesToTheCanvasEdge() {
-        // Emulator 2026-11-18: Wed "60%" (last column) sat centred under Wed's low, 1.9 dp off Tue's "85%".
+    fun renderGraph_firstColumnNightRainLabelSlidesToTheLeftCanvasEdge() {
+        // Column 0's preceding night slides left to the left canvas edge margin, clear of column 1's gap label.
         val widthPx = 800
         val labels = renderRainLabels(
             days = listOf(
@@ -1066,14 +1066,14 @@ class DailyForecastGraphRendererRoboTest {
                     label = "Tue",
                     solidLineHigh = 56f,
                     solidLineLow = 44f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 85, nightRainLabelText = "85%"),
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 60, nightRainLabelText = "60%"),
                 ),
                 DailyForecastGraphRenderer.DayData(
                     date = LocalDate.of(2026, 11, 25),
                     label = "Wed",
                     solidLineHigh = 61f,
                     solidLineLow = 52f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 60, nightRainLabelText = "60%"),
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 85, nightRainLabelText = "85%"),
                 ),
             ),
             widthPx = widthPx,
@@ -1081,43 +1081,42 @@ class DailyForecastGraphRendererRoboTest {
         )
 
         labels.forEach { println("night label: text=${it.text} placement=${it.placement} left=${it.leftX} centre=${it.centerX} right=${it.rightX}") }
-        val tue = labels.single { it.text == "85%" }
-        val wed = labels.single { it.text == "60%" }
+        val tue = labels.single { it.text == "60%" }
+        val wed = labels.single { it.text == "85%" }
         val edge = com.weatherwidget.shared.util.DailyRainLabels.RAIN_LABEL_EDGE_MARGIN_DP * context.resources.displayMetrics.density
-        assertEquals("NIGHT_AT_EDGE", wed.placement)
-        assertEquals("pushed to the edge margin", widthPx - edge, wed.rightX, 1f)
-        // Wed's column centre is 3/4 of the width; the old fallback centred the label there.
-        assertTrue("right of Wed's column centre", wed.centerX > widthPx * 0.75f + 10f)
-        assertTrue("clear of Tue's night label", wed.leftX > tue.rightX)
+        assertEquals("NIGHT_AT_EDGE", tue.placement)
+        assertEquals("pushed to the left edge margin", edge, tue.leftX, 1f)
+        // Tue's column centre is 1/4 of the width; left-edge night slides left of it.
+        assertTrue("left of Tue's column centre", tue.centerX < widthPx * 0.25f - 10f)
+        assertTrue("clear of Wed's night label", tue.rightX < wed.leftX)
     }
 
     @Test
-    fun renderGraph_lastColumnNightRainLabelEdgeMarginIsScreenDpOnADownscaledBitmap() {
-        // Fold 4, 2026-11-18: the bitmap is drawn at 0.33x and stretched to the widget; with the device
-        // density alone the 4 dp edge margin showed as ~10 dp and "60%" stopped short of the edge.
+    fun renderGraph_firstColumnNightRainLabelEdgeMarginIsScreenDpOnADownscaledBitmap() {
+        // Fold 4 downscaled bitmap: the 4 dp left edge margin scales with bitmapScale.
         val widthPx = 800
         val scale = 0.33f
         val labels = renderRainLabels(
             days = listOf(
                 DailyForecastGraphRenderer.DayData(
                     date = LocalDate.of(2026, 11, 24), label = "Tue", solidLineHigh = 56f, solidLineLow = 44f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 85, nightRainLabelText = "85%"),
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 60, nightRainLabelText = "60%"),
                 ),
                 DailyForecastGraphRenderer.DayData(
                     date = LocalDate.of(2026, 11, 25), label = "Wed", solidLineHigh = 61f, solidLineLow = 52f,
-                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 60, nightRainLabelText = "60%"),
+                    rainData = DailyForecastGraphRenderer.RainLabelData(nighttimePrecipProbability = 85, nightRainLabelText = "85%"),
                 ),
             ),
             widthPx = widthPx,
             heightPx = 500,
             bitmapScale = scale,
         )
-        val wed = labels.single { it.text == "60%" }
+        val tue = labels.single { it.text == "60%" }
         val density = context.resources.displayMetrics.density
         val margin = com.weatherwidget.shared.util.DailyRainLabels.RAIN_LABEL_EDGE_MARGIN_DP * density * scale
-        println("downscaled night label: placement=${wed.placement} right=${wed.rightX} expectedRight=${widthPx - margin} density=$density")
-        assertEquals("NIGHT_AT_EDGE", wed.placement)
-        assertEquals("edge margin in screen dp", widthPx - margin, wed.rightX, 0.5f)
+        println("downscaled night label: placement=${tue.placement} left=${tue.leftX} expectedLeft=$margin density=$density")
+        assertEquals("NIGHT_AT_EDGE", tue.placement)
+        assertEquals("edge margin in screen dp", margin, tue.leftX, 0.5f)
     }
 
     @Test

@@ -67,12 +67,11 @@ object DailyHourlySummaries {
         lon: Double? = null,
         cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
     ): Summary {
-        val dayStart = date.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val dayEnd = date.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val nightEnd = date.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val (dayStart, dayEnd) = DailyRainLabels.dayWindowMs(date, zoneId)
+        val (nightStart, nightEnd) = DailyRainLabels.nightWindowMs(date, zoneId)
         val maxima = DailyRainLabels.periodMaxima(rows, date, zoneId)
         val dayCovered = windowCovered(rows, dayStart, dayEnd)
-        val nightCovered = windowCovered(rows, dayEnd, nightEnd)
+        val nightCovered = windowCovered(rows, nightStart, nightEnd)
         return Summary(
             noonCloudPercent = DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(
                 hourly = rows.map { if (it.source == null) it.copy(source = sourceId) else it },
@@ -160,14 +159,18 @@ object DailyHourlySummaries {
         val fromRow = liveDayNightFromRow(
             sitedRows, date, storedDayMax, storedNightMax, storedDayPeakAt, storedDayCombined, storedNightCombined, zoneId,
         )
-        if (today == null || date != today) return fromRow
+        val isToday = today != null && date == today
+        val isTomorrow = today != null && date == today.plusDays(1)
+        if (!isToday && !isTomorrow) return fromRow
         val withPrecip = sitedRows.filter { it.precipProbability != null }
-        val dayStart = date.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val dayEnd = date.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val nightEnd = date.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val (dayStart, dayEnd) = DailyRainLabels.dayWindowMs(date, zoneId)
+        val (nightStart, nightEnd) = DailyRainLabels.nightWindowMs(date, zoneId)
         val maxima = DailyRainLabels.periodMaxima(withPrecip, date, zoneId)
-        val dayCovered = windowCovered(withPrecip, dayStart, dayEnd)
-        val nightCovered = windowCovered(withPrecip, dayEnd, nightEnd)
+        // Today stitches both its day (8am–8pm) and its preceding night ((today-1) 8pm → today 8am);
+        // tomorrow stitches its night (today 8pm → tomorrow 8am), which starts on today and freezes
+        // started evening hours in HourlyForecastStitcher.
+        val dayCovered = isToday && windowCovered(withPrecip, dayStart, dayEnd)
+        val nightCovered = windowCovered(withPrecip, nightStart, nightEnd)
         val result = DailyRainLabels.DayNightPrecip(
             dayMax = if (dayCovered) maxima.dayMax else fromRow.dayMax,
             nightMax = if (nightCovered) maxima.nightMax else fromRow.nightMax,

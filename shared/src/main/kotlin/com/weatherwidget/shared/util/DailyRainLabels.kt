@@ -273,7 +273,30 @@ object DailyRainLabels {
     }
 
     /**
-     * Max precip probability over the daytime (8am–8pm) and nighttime (8pm–8am next day) windows of
+     * Daytime window `[date 08:00, date 20:00)` in epoch millis.
+     */
+    fun dayWindowMs(targetDate: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
+        val start = targetDate.atTime(com.weatherwidget.shared.graph.DayNightHours.DAY_START_HOUR, 0)
+            .atZone(zoneId).toInstant().toEpochMilli()
+        val end = targetDate.atTime(com.weatherwidget.shared.graph.DayNightHours.DAY_END_HOUR, 0)
+            .atZone(zoneId).toInstant().toEpochMilli()
+        return start to end
+    }
+
+    /**
+     * Nighttime window `[(date - 1) 20:00, date 08:00)` in epoch millis: the 8pm–8am night whose
+     * midnight-to-8am morning falls on [targetDate] (plans/261222-night-rain-preceding-evening-window.md).
+     */
+    fun nightWindowMs(targetDate: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Pair<Long, Long> {
+        val start = targetDate.minusDays(1).atTime(com.weatherwidget.shared.graph.DayNightHours.DAY_END_HOUR, 0)
+            .atZone(zoneId).toInstant().toEpochMilli()
+        val end = targetDate.atTime(com.weatherwidget.shared.graph.DayNightHours.DAY_START_HOUR, 0)
+            .atZone(zoneId).toInstant().toEpochMilli()
+        return start to end
+    }
+
+    /**
+     * Max precip probability over the daytime (8am–8pm) and nighttime (preceding 8pm–8am) windows of
      * [targetDate], over [rows] as given (no source selection). The one window definition, used by
      * the display ([calculateDayNightPrecipProbabilities]) and by storage ([DailyPrecipPeriods]).
      */
@@ -282,16 +305,15 @@ object DailyRainLabels {
         targetDate: LocalDate,
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): DayNightPrecip {
-        val dayStartMs = targetDate.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val dayEndMs = targetDate.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
-        val nightEndMs = targetDate.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        val (dayStartMs, dayEndMs) = dayWindowMs(targetDate, zoneId)
+        val (nightStartMs, nightEndMs) = nightWindowMs(targetDate, zoneId)
         // One chance per hour: the max of any duplicates, so the combined chance never counts an hour twice.
         fun hoursIn(start: Long, end: Long) = rows
             .filter { it.dateTime in start until end && it.precipProbability != null }
             .groupBy { it.dateTime }
             .values.map { hour -> hour.maxOf { it.precipProbability!! } }
         val dayHours = hoursIn(dayStartMs, dayEndMs)
-        val nightHours = hoursIn(dayEndMs, nightEndMs)
+        val nightHours = hoursIn(nightStartMs, nightEndMs)
         val dayMax = dayHours.maxOrNull()
         val dayPeakAt = dayMax?.let { max ->
             rows.filter { it.dateTime in dayStartMs until dayEndMs && it.precipProbability == max }
@@ -307,8 +329,8 @@ object DailyRainLabels {
     }
 
     /**
-     * Total forecast rain over the 8pm–8am night of [targetDate] for [displaySourceId] at the site
-     * centred on ([centerLat], [centerLon]): the same window as the night chance. See
+     * Total forecast rain over the preceding 8pm–8am night of [targetDate] for [displaySourceId] at
+     * the site centred on ([centerLat], [centerLon]): the same window as the night chance. See
      * [windowForecastAmountMm] for when it is null.
      */
     fun nightForecastAmountMm(
@@ -318,11 +340,14 @@ object DailyRainLabels {
         centerLon: Double,
         targetDate: LocalDate,
         zoneId: ZoneId = ZoneId.systemDefault(),
-    ): Float? = windowForecastAmountMm(
-        hourly, displaySourceId, centerLat, centerLon,
-        startMs = targetDate.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli(),
-        endMs = targetDate.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli(),
-    )
+    ): Float? {
+        val (nightStartMs, nightEndMs) = nightWindowMs(targetDate, zoneId)
+        return windowForecastAmountMm(
+            hourly, displaySourceId, centerLat, centerLon,
+            startMs = nightStartMs,
+            endMs = nightEndMs,
+        )
+    }
 
     /**
      * Total forecast rain over the 8am–8pm day of [targetDate], the window of the day chance and the
@@ -387,9 +412,9 @@ object DailyRainLabels {
         return amounts.sum().takeIf { rows.isNotEmpty() }
     }
 
-    /** True while [date]'s 8pm–8am night is under way: from 8pm until 8am the next morning. */
+    /** True while [date]'s preceding 8pm–8am night is under way: from (date-1) 8pm until date 8am. */
     fun isNightInProgress(date: LocalDate, now: java.time.LocalDateTime): Boolean =
-        !now.isBefore(date.atTime(20, 0)) && now.isBefore(date.plusDays(1).atTime(8, 0))
+        !now.isBefore(date.minusDays(1).atTime(20, 0)) && now.isBefore(date.atTime(8, 0))
 
     /**
      * The day/night precip % chosen for the daily label + icon (see [resolveDailyLabelPrecip]).
@@ -561,7 +586,7 @@ object DailyRainLabels {
                 ),
             )
         }
-        return resolveLiveDayNightChance(
+        val live = resolveLiveDayNightChance(
             displaySourceId = displaySourceId,
             daytimePrecipProbability = daytimePrecipProbability,
             nighttimePrecipProbability = nighttimePrecipProbability,
@@ -572,6 +597,13 @@ object DailyRainLabels {
             hourlySummary = hourlySummary,
             today = today,
         )
+        // Today's night ((today-1) 8pm → today 8am) may already have rolled out of live hourly after
+        // 8am; fall back to the frozen daily_history night chance when live resolution has none.
+        return if (live.nightPrecip == null && storedNightPrecipChance != null && today != null && targetDate == today) {
+            live.copy(nightPrecip = storedNightPrecipChance)
+        } else {
+            live
+        }
     }
 
     /**
@@ -745,18 +777,19 @@ object DailyRainLabels {
     const val NIGHT_AMOUNT_MIN_PERCENT_LATER = 99
 
     /**
-     * Nighttime rain label tucked between columns. [forecastNightAmountMm] is
-     * [nightForecastAmountMm]; a null or zero total keeps the %.
-     * - Night under way ([nightInProgress]; after midnight its date is already past): the forecast
-     *   total at ≥ 95%, ahead of the measured amount, which only holds the hours so far.
-     * - Finished nights: observed night amount when measurable rain fell; with nothing measured, the
-     *   forecast total at ≥ 95%, as while the night was under way; else the forecast night chance% (so
-     *   a real forecast doesn't silently vanish once the night turns into history), else null. A
-     *   measured 0 keeps the %: a gauge saw no rain, so a forecast total would contradict it.
-     * - Tonight: forecast total at ≥ 95%, else as a later night.
-     * - Later nights: suppressed below the distance-scaled threshold; else forecast total at ≥ 99%,
-     *   or above [FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT] when the total exceeds
-     *   [HEAVY_RAIN_MIN_EXCLUSIVE_MM] (as a future day's label), else night-prob%.
+     * Nighttime rain label tucked between columns for [date]'s night (`(date - 1) 8pm → date 8am`).
+     * [forecastNightAmountMm] is [nightForecastAmountMm]; a null or zero total keeps the %.
+     * - Night under way ([nightInProgress]): the forecast total at ≥ 95%, ahead of the measured
+     *   amount, which only holds the hours so far; radar if wet and no gauge measured rain.
+     * - Finished nights ([isPastDate], or [date] == [today] once past 8am so ![nightInProgress]):
+     *   observed night amount when measurable rain fell; else radar; with nothing measured, the
+     *   forecast total at ≥ 95%; else the forecast night chance%, else null. A measured 0 keeps the
+     *   %: a gauge saw no rain, so a forecast total would contradict it.
+     * - Upcoming night ([date] == [today].plusDays(1)): forecast total at ≥ 95%, threshold at 0
+     *   nights ahead (1%), else as a later night.
+     * - Later nights: suppressed below the distance-scaled threshold (nights ahead = daysFromToday − 1);
+     *   else forecast total at ≥ 99%, or above [FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT] when the
+     *   total exceeds [HEAVY_RAIN_MIN_EXCLUSIVE_MM], else night-prob%.
      */
     fun buildNightRainLabel(
         date: LocalDate,
@@ -771,14 +804,10 @@ object DailyRainLabels {
     ): String? {
         val forecastAmount = forecastNightAmountMm?.takeIf { it > 0f }
         val measured = observedNightPrecipMm != null && observedNightPrecipMm > 0f
-        // Tonight once it has started: radar saw rain no gauge measured.
-        if (!isPastDate && date == today && radar != null && !measured) return radar.kind.dailyLabel
-        if (isPastDate) {
-            if (nightInProgress && forecastAmount != null &&
-                nightPrecipProbability != null && nightPrecipProbability >= NIGHT_AMOUNT_MIN_PERCENT_NEAR
-            ) {
-                return formatPrecipAmount(forecastAmount)
-            }
+        val isFinishedNight = isPastDate || (date == today && !nightInProgress)
+        // Night in progress (today before 8am, or tomorrow from 8pm): radar saw rain no gauge measured.
+        if (nightInProgress && radar != null && !measured) return radar.kind.dailyLabel
+        if (isFinishedNight) {
             if (measured) {
                 return formatObservedPrecipAmount(observedNightPrecipMm!!)
             }
@@ -798,10 +827,13 @@ object DailyRainLabels {
         val daysFromToday = ChronoUnit.DAYS.between(today, date).toInt()
         if (daysFromToday < 0) return null
 
-        val threshold = getMinimumPrecipProbabilityNight(daysFromToday)
+        // Tonight (date == tomorrow, daysFromToday == 1) and an in-progress night (date == today
+        // before 8am, daysFromToday == 0) are 0 nights ahead.
+        val nightsAhead = (daysFromToday - 1).coerceAtLeast(0)
+        val threshold = getMinimumPrecipProbabilityNight(nightsAhead)
         if (probability < threshold) return null
 
-        val amountFrom = if (daysFromToday == 0) NIGHT_AMOUNT_MIN_PERCENT_NEAR else NIGHT_AMOUNT_MIN_PERCENT_LATER
+        val amountFrom = if (nightsAhead == 0) NIGHT_AMOUNT_MIN_PERCENT_NEAR else NIGHT_AMOUNT_MIN_PERCENT_LATER
         if (forecastAmount != null && probability >= amountFrom) return formatPrecipAmount(forecastAmount)
         if (forecastAmount != null && probability > FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT &&
             forecastAmount > HEAVY_RAIN_MIN_EXCLUSIVE_MM

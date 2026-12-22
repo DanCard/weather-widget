@@ -289,7 +289,8 @@ class GoogleWeatherApiTest {
         assertEquals("CLEAR", today.iconToken)
         assertEquals("Clear", today.condition)
         assertNotNull(today.daytimePrecipProbability)
-        assertNotNull(today.nighttimePrecipProbability)
+        assertNull("today's preceding night began yesterday: not in this response", today.nighttimePrecipProbability)
+        assertNotNull(result.daily[1].nighttimePrecipProbability)
         assertEquals(result.daily.map { it.date }.distinct(), result.daily.map { it.date })
     }
 
@@ -597,7 +598,7 @@ class GoogleWeatherApiTest {
     }
 
     @Test
-    fun `rain chances stay on their own day`() {
+    fun `daytime rain stays on its own day while nighttime rain shifts to the morning it ends`() {
         fun day(d: Int, min: Int, dayPop: Int, nightPop: Int) = """
             {"displayDate": {"year": 2026, "month": 10, "day": $d},
              "maxTemperature": {"degrees": 70}, "minTemperature": {"degrees": $min},
@@ -607,7 +608,7 @@ class GoogleWeatherApiTest {
         val days = Json.parseToJsonElement("""{"forecastDays": [${day(10, 49, 10, 20)}, ${day(11, 50, 30, 40)}]}""").jsonObject
         val daily = api().parse(current = null, days = days, forecastHours = emptyList(), historyHours = emptyList()).daily
         assertEquals(listOf(10, 30), daily.map { it.daytimePrecipProbability })
-        assertEquals(listOf(20, 40), daily.map { it.nighttimePrecipProbability })
+        assertEquals(listOf(null, 20), daily.map { it.nighttimePrecipProbability })
         assertEquals(listOf(null, 49f), daily.map { it.lowTemp })
     }
 
@@ -827,9 +828,9 @@ class GoogleWeatherApiTest {
         assertEquals(listOf(null, 50.5f, 51.5f), daily.map { it.lowTemp })
         assertEquals(listOf("Rain", "Cloudy", "Unknown"), daily.map { it.condition })
         assertEquals(listOf("RAIN", "CLOUDY", null), daily.map { it.iconToken })
-        assertEquals(listOf(60, null, null), daily.map { it.precipProbability })
+        assertEquals(listOf(30, 60, null), daily.map { it.precipProbability })
         assertEquals(listOf(30, null, null), daily.map { it.daytimePrecipProbability })
-        assertEquals(listOf(60, null, null), daily.map { it.nighttimePrecipProbability })
+        assertEquals(listOf(null, 60, null), daily.map { it.nighttimePrecipProbability })
         assertEquals(7.62f, daily[0].precipAmountMm!!, 0.0001f)
         assertEquals(2.0f, daily[1].precipAmountMm)
         assertNull(daily[2].precipAmountMm)

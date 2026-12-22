@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">每小时最高概率，8–20时</string>
     <string name="source_compare_legend_peak">白天最高概率的时刻</string>
     <string name="source_compare_legend_night">每小时最高概率，20–8时</string>
+    <string name="source_compare_legend_night_span">每小时最高概率，%1$s</string>
     <string name="source_compare_legend_amount">预报总量，8–20时</string>
     <string name="source_compare_legend_cloud">正午云量</string>
     <string name="source_compare_legend_cloud_at">%1$s 云量</string>

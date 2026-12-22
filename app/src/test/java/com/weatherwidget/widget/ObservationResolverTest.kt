@@ -282,15 +282,14 @@ class ObservationResolverTest {
         val date = java.time.LocalDate.of(2026, 5, 25)
         val dayStartMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
 
-        // Daytime: 8AM-8PM = 8h to 20h
-        // Nighttime: 8PM-12AM = 20h to 24h (stays within same day for grouping)
+        // Nighttime: preceding 8PM–8AM -> hours 2 & 3 on this morning; Daytime: 8AM–8PM -> 10 & 14.
         val obs = listOf(
+            // Early-morning nighttime observations (preceding 8pm -> 8am)
+            observationWithPrecip(dayStartMs + 2 * 3600_000, 65f, 1.0f),   // 2 AM - night
+            observationWithPrecip(dayStartMs + 3 * 3600_000, 63f, 4.2f),   // 3 AM - night
             // Daytime observations
             observationWithPrecip(dayStartMs + 10 * 3600_000, 70f, 2.0f),  // 10 AM - day
             observationWithPrecip(dayStartMs + 14 * 3600_000, 72f, 3.5f),  // 2 PM - day
-            // Nighttime observations (before midnight)
-            observationWithPrecip(dayStartMs + 22 * 3600_000, 65f, 1.0f),  // 10 PM - night
-            observationWithPrecip(dayStartMs + 23 * 3600_000, 63f, 4.2f),  // 11 PM - night
         )
 
         val result = ObservationResolver.computeDailyExtremes(obs, emptyList(), 37.42, -122.08)
@@ -318,21 +317,20 @@ class ObservationResolverTest {
     }
 
     /**
-     * The night of date D is 8pm D to 8am D+1: the window of the night chance and of the label drawn
-     * between D and D+1. Rain at 3am on D belongs to the night before, and the recompute's context
-     * window is what lets it reach the next morning. Calendar total still counts it, so day + night
-     * is not the total.
+     * The night of date D is (D - 1) 8pm to D 8am: the window of the night chance and of the label
+     * drawn between D - 1 and D. Rain at 22:00 on D - 1 and 3:00 on D belongs to D's night.
      */
     @Test
     fun `computeDailyExtremes files after-midnight rain on the night it fell in`() {
         val zone = java.time.ZoneId.systemDefault()
         val date = java.time.LocalDate.of(2026, 5, 25)
+        val prevDayStartMs = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         val dayStartMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
         val obs = listOf(
-            observationWithPrecip(dayStartMs + 3 * 3600_000, 55f, 2.0f), // 3 AM: the night before
-            observationWithPrecip(dayStartMs + 14 * 3600_000, 70f, 1.0f), // 2 PM: day
-            observationWithPrecip(dayStartMs + 22 * 3600_000, 60f, 0.5f), // 10 PM: this night
-            observationWithPrecip(dayStartMs + 27 * 3600_000, 54f, 1.5f), // 3 AM next day: this night
+            observationWithPrecip(prevDayStartMs + 22 * 3600_000, 60f, 0.5f), // 10 PM prev day: this night
+            observationWithPrecip(dayStartMs + 3 * 3600_000, 54f, 1.5f),      // 3 AM: this night
+            observationWithPrecip(dayStartMs + 14 * 3600_000, 70f, 1.0f),     // 2 PM: day
+            observationWithPrecip(dayStartMs + 22 * 3600_000, 55f, 2.0f),     // 10 PM: next day's night
         )
 
         val result = ObservationResolver.computeDailyExtremes(obs, emptyList(), 37.42, -122.08)
@@ -340,25 +338,26 @@ class ObservationResolverTest {
 
         assertEquals(1.0f, result.precipDayMm!!, 0.01f)
         assertEquals(2.0f, result.precipNightMm!!, 0.01f) // 0.5 + 1.5
-        assertEquals(3.5f, result.precipAmountMm!!, 0.01f) // calendar day: 2.0 + 1.0 + 0.5
+        assertEquals(4.5f, result.precipAmountMm!!, 0.01f) // calendar day: 1.5 + 1.0 + 2.0
     }
 
     /** Same window for the forecast-fallback branch, which only applies to today. */
     @Test
-    fun `computeDailyExtremes forecast fallback today uses tonight's window`() {
+    fun `computeDailyExtremes forecast fallback today uses preceding night window`() {
         val zone = java.time.ZoneId.systemDefault()
         val date = java.time.LocalDate.now(zone)
         val dayStartMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
+        val prevEveningMs = date.minusDays(1).atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
         val obs = listOf(
             observationWithPrecip(dayStartMs + 3 * 3600_000, 55f, null),
             observationWithPrecip(dayStartMs + 14 * 3600_000, 70f, null),
             observationWithPrecip(dayStartMs + 22 * 3600_000, 60f, null),
         )
         val forecasts = listOf(
-            hourly(dayStartMs + 3 * 3600_000, 2.5f), // 3 AM: the night before
+            hourly(prevEveningMs, 0.5f),             // 10 PM yesterday: today's night
+            hourly(dayStartMs + 3 * 3600_000, 0.25f), // 3 AM today: today's night
             hourly(dayStartMs + 14 * 3600_000, 1.0f), // 2 PM: day
-            hourly(dayStartMs + 22 * 3600_000, 0.5f), // 10 PM: tonight
-            hourly(date.plusDays(1).atTime(3, 0).atZone(zone).toInstant().toEpochMilli(), 0.25f), // tonight
+            hourly(dayStartMs + 22 * 3600_000, 2.5f), // 10 PM: tomorrow's night
         )
 
         val result = ObservationResolver.computeDailyExtremes(obs, forecasts, 37.42, -122.08)
@@ -366,7 +365,7 @@ class ObservationResolverTest {
         assertEquals(1, result.size)
         assertEquals(1.0f, result[0].precipDayMm!!, 0.01f)
         assertEquals(0.75f, result[0].precipNightMm!!, 0.01f)
-        assertEquals(4.0f, result[0].precipAmountMm!!, 0.01f) // calendar day: 2.5 + 1.0 + 0.5
+        assertEquals(3.75f, result[0].precipAmountMm!!, 0.01f) // calendar day: 0.25 + 1.0 + 2.5
     }
 
     @Test
@@ -467,15 +466,15 @@ class ObservationResolverTest {
 
         // NWS observations carry temps but no precip (precipitationLastHour null).
         val obs = listOf(
+            observationWithPrecip(dayStartMs + 2 * 3600_000, 64f, null),
             observationWithPrecip(dayStartMs + 10 * 3600_000, 70f, null),
             observationWithPrecip(dayStartMs + 14 * 3600_000, 72f, null),
-            observationWithPrecip(dayStartMs + 22 * 3600_000, 64f, null),
         )
-        // NWS hourly forecast supplies the rain: 2.0 + 3.0 daytime, 1.5 nighttime.
+        // NWS hourly forecast supplies the rain: 1.5 nighttime (2am), 2.0 + 3.0 daytime.
         val forecasts = listOf(
+            hourly(dayStartMs + 2 * 3600_000, 1.5f),
             hourly(dayStartMs + 10 * 3600_000, 2.0f),
             hourly(dayStartMs + 14 * 3600_000, 3.0f),
-            hourly(dayStartMs + 22 * 3600_000, 1.5f),
         )
 
         val result = ObservationResolver.computeDailyExtremes(obs, forecasts, 37.42, -122.08)
@@ -565,8 +564,8 @@ class ObservationResolverTest {
         val dayStartMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
 
         val obs = listOf(
-            observationWithPrecip(dayStartMs + 10 * 3600_000, 70f, 4.0f),  // measured day rain
-            observationWithPrecip(dayStartMs + 22 * 3600_000, 60f, 1.0f),  // measured night rain
+            observationWithPrecip(dayStartMs + 2 * 3600_000, 60f, 1.0f),   // measured night rain (2 AM)
+            observationWithPrecip(dayStartMs + 10 * 3600_000, 70f, 4.0f),  // measured day rain (10 AM)
         )
         val forecasts = listOf(hourly(dayStartMs + 10 * 3600_000, 99.0f))  // ignored
 

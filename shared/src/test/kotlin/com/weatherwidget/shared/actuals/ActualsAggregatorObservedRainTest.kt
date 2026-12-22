@@ -32,8 +32,8 @@ class ActualsAggregatorObservedRainTest {
     private fun station(id: String, distanceKm: Float, minute: Int): List<ObservationReading> =
         (0..23).map { h ->
             val p = when (h) {
+                2 -> " P0004" // a night shower (preceding 8pm -> this morning 8am)
                 14 -> " P0012" // a daytime shower
-                22 -> " P0004" // a night shower
                 else -> ""
             }
             ObservationReading(
@@ -46,7 +46,7 @@ class ActualsAggregatorObservedRainTest {
                 locationLon = -122.08,
                 distanceKm = distanceKm,
                 api = WeatherSource.NWS.id,
-                precipAmountMm = when (h) { 14 -> p0012Mm; 22 -> p0004Mm; else -> null },
+                precipAmountMm = when (h) { 2 -> p0004Mm; 14 -> p0012Mm; else -> null },
                 isMetar = true,
                 rawMetar = "$id ${day.dayOfMonth}${"%02d".format(h)}${"%02d".format(minute)}Z AUTO 00000KT 10SM OVC020 15/12 A2990 RMK AO2$p",
             )

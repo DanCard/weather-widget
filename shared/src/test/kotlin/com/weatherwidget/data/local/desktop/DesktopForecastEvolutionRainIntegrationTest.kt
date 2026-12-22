@@ -125,17 +125,78 @@ class DesktopForecastEvolutionRainIntegrationTest {
             fetchedAt = at(dec3, 12), lastConfirmedAt = at(dec3, 17),
             precipProb = 80, hourlyDayMax = 80, hourlyNightMax = 0, hourlyDayCombined = 100,
         )
-        // Same-day fetch after 20:00: day rain trimmed, night rain kept.
-        insertForecast(WeatherSource.SILURIAN, targetDate, at(targetDate, 20, 30), precipProb = 90, hourlyDayMax = 90, hourlyNightMax = 15)
+        // Same-day fetch at 07:30: night rain still open (closes at 08:00), day rain open (closes at 20:00).
+        insertForecast(WeatherSource.SILURIAN, targetDate, at(targetDate, 7, 30), precipProb = 90, hourlyDayMax = 90, hourlyNightMax = 15)
+        // Same-day fetch after 20:00: both day and night rain trimmed.
+        insertForecast(WeatherSource.SILURIAN, targetDate, at(targetDate, 20, 30), precipProb = 95, hourlyDayMax = 95, hourlyNightMax = 50)
 
         val rows = dao.getForecastEvolution(targetEpoch, lat, lon).filter { it.source == WeatherSource.SILURIAN.id }
-        assertEquals(5, rows.size)
+        assertEquals(6, rows.size)
 
         val points = ForecastEvolutionCutoff.points(toCutoffRows(rows), targetDate, null, null, zone)
         val rain = ForecastEvolutionGeometry.rainSeries(points)
 
-        assertEquals(listOf(95, 40, 80, 80), rain.day.sortedBy { it.fetchedAt }.map { it.dayRainChance })
+        assertEquals(listOf(95, 40, 80, 80, 90), rain.day.sortedBy { it.fetchedAt }.map { it.dayRainChance })
         assertEquals(listOf(25, 0, 0, 0, 15), rain.night.sortedBy { it.fetchedAt }.map { it.nightRainChance })
+    }
+
+    @Test
+    fun `owm overnight rain at 1am Friday maps to Friday night while Friday evening to Saturday 7am maps to Saturday night`() {
+        val thu = LocalDate.of(2026, 12, 24)
+        val fri = LocalDate.of(2026, 12, 25)
+        val sat = LocalDate.of(2026, 12, 26)
+        val fetched = LocalDate.of(2026, 12, 22).atTime(0, 28).atZone(zone).toInstant().toEpochMilli()
+        val hourly = buildList {
+            for (h in 20..23) add(com.weatherwidget.data.model.HourlyForecast(thu.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(), 52f, "Rain", 100, source = WeatherSource.OPEN_WEATHER_MAP.id))
+            for (h in 0..7) add(com.weatherwidget.data.model.HourlyForecast(fri.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(), 53f, "Rain", if (h <= 4) 100 else 60, source = WeatherSource.OPEN_WEATHER_MAP.id))
+            for (h in 8..19) add(com.weatherwidget.data.model.HourlyForecast(fri.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(), 58f, "Clouds", if (h == 8) 36 else 0, source = WeatherSource.OPEN_WEATHER_MAP.id))
+            for (h in 20..23) add(com.weatherwidget.data.model.HourlyForecast(fri.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(), 52f, "Clouds", 0, source = WeatherSource.OPEN_WEATHER_MAP.id))
+            for (h in 0..7) add(com.weatherwidget.data.model.HourlyForecast(sat.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(), 54f, "Rain", if (h == 7) 77 else 15, source = WeatherSource.OPEN_WEATHER_MAP.id))
+            for (h in 8..19) add(com.weatherwidget.data.model.HourlyForecast(sat.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(), 60f, "Rain", 88, source = WeatherSource.OPEN_WEATHER_MAP.id))
+        }
+        val friSummary = com.weatherwidget.shared.util.DailyHourlySummaries.forDate(hourly, fri, WeatherSource.OPEN_WEATHER_MAP.id, zone)
+        val satSummary = com.weatherwidget.shared.util.DailyHourlySummaries.forDate(hourly, sat, WeatherSource.OPEN_WEATHER_MAP.id, zone)
+        assertEquals(36, friSummary.dayPrecipMax)
+        assertEquals(100, friSummary.nightPrecipMax)
+        assertEquals(88, satSummary.dayPrecipMax)
+        assertEquals(77, satSummary.nightPrecipMax)
+
+        fun insertFor(day: LocalDate, summary: com.weatherwidget.shared.util.DailyHourlySummaries.Summary) {
+            db.getConnection().use { conn ->
+                conn.prepareStatement(
+                    """
+                    INSERT INTO forecasts (
+                        targetDate, dateOfPrediction, locationLat, locationLon,
+                        highTemp, lowTemp, condition, isClimateNormal, source,
+                        precipProbability, daytimePrecipProbability, nighttimePrecipProbability,
+                        hourlyDayPrecipMax, hourlyNightPrecipMax,
+                        lastConfirmedAt, fetchedAt
+                    ) VALUES (?, ?, ?, ?, 60.0, 50.0, 'Rain', 0, 'OPEN_WEATHER_MAP', 100, ?, ?, ?, ?, ?, ?)
+                    """.trimIndent(),
+                ).use { stmt ->
+                    listOf<Any?>(
+                        day.toEpochDay() * 86_400_000L, LocalDate.of(2026, 12, 22).toEpochDay() * 86_400_000L,
+                        lat, lon, summary.dayPrecipMax, summary.nightPrecipMax,
+                        summary.dayPrecipMax, summary.nightPrecipMax, fetched, fetched,
+                    ).forEachIndexed { idx, v -> stmt.setObject(idx + 1, v) }
+                    stmt.executeUpdate()
+                }
+            }
+        }
+        insertFor(fri, friSummary)
+        insertFor(sat, satSummary)
+
+        val friRain = ForecastEvolutionGeometry.rainSeries(
+            ForecastEvolutionCutoff.points(toCutoffRows(dao.getForecastEvolution(fri.toEpochDay() * 86_400_000L, lat, lon)), fri, null, null, zone),
+        )
+        assertEquals(listOf(36), friRain.day.map { it.dayRainChance })
+        assertEquals(listOf(100), friRain.night.map { it.nightRainChance })
+
+        val satRain = ForecastEvolutionGeometry.rainSeries(
+            ForecastEvolutionCutoff.points(toCutoffRows(dao.getForecastEvolution(sat.toEpochDay() * 86_400_000L, lat, lon)), sat, null, null, zone),
+        )
+        assertEquals(listOf(88), satRain.day.map { it.dayRainChance })
+        assertEquals(listOf(77), satRain.night.map { it.nightRainChance })
     }
 
     @Test

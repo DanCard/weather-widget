@@ -2,10 +2,14 @@ package com.weatherwidget.shared.graph
 
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.util.CombinedRainChance
+import com.weatherwidget.shared.util.DailyRainLabels
+import com.weatherwidget.shared.util.HourLabelFormatter
 import com.weatherwidget.shared.util.TempUtils
 import java.time.Instant
+import java.time.LocalDate
 import java.time.ZoneId
 import java.time.format.DateTimeFormatter
+import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -208,4 +212,57 @@ object ForecastEvolutionGeometry {
     fun formatTempLabel(value: Float, useCelsius: Boolean): String = TempUtils.formatTemp(value, useCelsius) ?: ""
 
     fun formatPercentLabel(value: Float): String = "${value.roundToInt()}%"
+
+    /**
+     * Legend label for the Day (8am–8pm) rain-chance evolution curve on [targetDate]:
+     * e.g. `"Day (Fri 8a–8p)"` or `"Day (Fri 08:00–20:00)"`.
+     */
+    fun rainDayLegendLabel(
+        targetDate: LocalDate,
+        dayLabel: String = "Day",
+        use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val dow = targetDate.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        val start = compactHourLabel(DayNightHours.DAY_START_HOUR, use24HourClock, locale)
+        val end = compactHourLabel(DayNightHours.DAY_END_HOUR, use24HourClock, locale)
+        return "$dayLabel ($dow $start–$end)"
+    }
+
+    /**
+     * Legend label for the Night (`(targetDate - 1) 8pm → targetDate 8am`) rain-chance evolution
+     * curve on [targetDate]: e.g. `"Night (Thu 8p–Fri 8a)"` or `"Night (Thu 20:00–Fri 08:00)"`.
+     */
+    fun rainNightLegendLabel(
+        targetDate: LocalDate,
+        nightLabel: String = "Night",
+        use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val prevDow = targetDate.minusDays(1).dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        val dow = targetDate.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        val start = compactHourLabel(DayNightHours.DAY_END_HOUR, use24HourClock, locale)
+        val end = compactHourLabel(DayNightHours.DAY_START_HOUR, use24HourClock, locale)
+        return "$nightLabel ($prevDow $start–$dow $end)"
+    }
+
+    /**
+     * Explicit night span for the "All sources" Night legend on [targetDate]:
+     * e.g. `"Thu 8pm–Fri 8am"` or `"Thu 20:00–Fri 08:00"`.
+     */
+    fun nightWindowSpanLabel(
+        targetDate: LocalDate,
+        use24HourClock: Boolean = DailyRainLabels.localeUses24HourClock(),
+        locale: Locale = Locale.getDefault(),
+    ): String {
+        val prevDow = targetDate.minusDays(1).dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        val dow = targetDate.dayOfWeek.getDisplayName(TextStyle.SHORT, locale)
+        val start = DailyRainLabels.formatPeakHour(DayNightHours.DAY_END_HOUR, use24HourClock, locale)
+        val end = DailyRainLabels.formatPeakHour(DayNightHours.DAY_START_HOUR, use24HourClock, locale)
+        return "$prevDow $start–$dow $end"
+    }
+
+    private fun compactHourLabel(hour: Int, use24HourClock: Boolean, locale: Locale): String =
+        if (use24HourClock) DailyRainLabels.formatPeakHour(hour, use24HourClock = true, locale = locale)
+        else HourLabelFormatter.hourLabel(hour)
 }

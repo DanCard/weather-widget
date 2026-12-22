@@ -131,14 +131,14 @@ class DailyRainChanceSiteSelectionTest {
         val centerLat = 37.416805
         val centerLon = -122.088951
         val rows = listOf(
-            // Fresh NWS rows at the current coordinate fragment: 1% Tuesday, 11% overnight.
+            // Fresh NWS rows at the current coordinate fragment: 1% Tuesday day, 11% preceding night.
+            hour(20, 1, 37.417, -122.089, fetchedAt = 10_000L, onDate = tuesday.minusDays(1)),
+            hour(5, 11, 37.417, -122.089, fetchedAt = 10_000L, onDate = tuesday),
             hour(10, 1, 37.417, -122.089, fetchedAt = 10_000L, onDate = tuesday),
-            hour(20, 1, 37.417, -122.089, fetchedAt = 10_000L, onDate = tuesday),
-            hour(5, 11, 37.417, -122.089, fetchedAt = 10_000L, onDate = tuesday.plusDays(1)),
             // Older rows at the stale fragment that produced the Samsung's 21% / 21% labels.
+            hour(20, 21, 37.415, -122.087, fetchedAt = 1_000L, onDate = tuesday.minusDays(1)),
+            hour(5, 21, 37.415, -122.087, fetchedAt = 1_000L, onDate = tuesday),
             hour(10, 21, 37.415, -122.087, fetchedAt = 1_000L, onDate = tuesday),
-            hour(20, 21, 37.415, -122.087, fetchedAt = 1_000L, onDate = tuesday),
-            hour(5, 21, 37.415, -122.087, fetchedAt = 1_000L, onDate = tuesday.plusDays(1)),
         )
 
         val raw = DailyRainLabels.resolveDailyLabelPrecip(

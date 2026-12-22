@@ -761,6 +761,19 @@ class ForecastComparisonActivity : AppCompatActivity() {
 
             if (showRainCard) {
                 rainCard.visibility = View.VISIBLE
+                val use24h = android.text.format.DateFormat.is24HourFormat(this)
+                findViewById<TextView>(R.id.rain_legend_day_text).text =
+                    com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainDayLegendLabel(
+                        targetDate = targetLocalDate,
+                        dayLabel = getString(R.string.forecast_evolution_rain_day),
+                        use24HourClock = use24h,
+                    )
+                findViewById<TextView>(R.id.rain_legend_night_text).text =
+                    com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainNightLegendLabel(
+                        targetDate = targetLocalDate,
+                        nightLabel = getString(R.string.forecast_evolution_rain_night),
+                        use24HourClock = use24h,
+                    )
                 rainLegendDayGroup.visibility = if (rainSeries.day.isNotEmpty()) View.VISIBLE else View.GONE
                 rainLegendNightGroup.visibility = if (rainSeries.night.isNotEmpty()) View.VISIBLE else View.GONE
                 rainGraphView.setImageBitmap(
@@ -1362,6 +1375,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             cloudCoverHour = widgetStateManager.getCloudCoverHour(),
             showFog = layout.showFog,
             observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
+            targetDate = date,
         )
     }
 
@@ -1415,6 +1429,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         use24HourClock: Boolean = android.text.format.DateFormat.is24HourFormat(this),
         showFog: Boolean = false,
         observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
+        targetDate: LocalDate? = null,
     ): CharSequence {
         val notes = mapOf(
             DaySourceComparison.SortColumn.DAY_RAIN to R.string.source_compare_legend_rain,
@@ -1443,6 +1458,14 @@ class ForecastComparisonActivity : AppCompatActivity() {
             text.append(names[column.ordinal], android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             val note = when (column) {
                 DaySourceComparison.SortColumn.HEADER_RAIN -> getString(R.string.source_compare_legend_now, rainLookaheadHours)
+                DaySourceComparison.SortColumn.NIGHT_RAIN -> if (targetDate != null) {
+                    getString(
+                        R.string.source_compare_legend_night_span,
+                        com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(targetDate, use24HourClock),
+                    )
+                } else {
+                    getString(notes.getValue(column))
+                }
                 DaySourceComparison.SortColumn.CLOUD -> if (clampedCloudHour == com.weatherwidget.shared.settings.DisplaySettings.DEFAULT_CLOUD_COVER_HOUR) {
                     getString(R.string.source_compare_legend_cloud)
                 } else {

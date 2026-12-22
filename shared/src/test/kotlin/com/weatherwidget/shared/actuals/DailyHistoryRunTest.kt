@@ -90,12 +90,19 @@ class DailyHistoryRunTest {
     }
 
     @Test
-    fun `just after midnight west of UTC the freeze still sees yesterday's UTC-keyed row`() = runBlocking {
+    fun `just after midnight west of UTC the freeze still sees yesterday's UTC-keyed row and today's open night`() = runBlocking {
         // Desktop bounded this read by local midnight: in PDT that starts at 07:00Z and missed
-        // yesterday's row (keyed 00:00Z) while its night window (until 08:00 today) was still open.
+        // yesterday's row (keyed 00:00Z) while its noon-cloud window (until 08:00 today) was open,
+        // and today's preceding-night rain window (yesterday 20:00 -> today 08:00) is open until 08:00.
         val host = FakeHost()
         host.history += history(yesterday, "NWS")
+        host.history += history(today, "NWS")
         host.forecasts += forecast(yesterday, "NWS", fetchedAt = local(yesterday, 6), nightChance = 60)
+        host.forecasts += forecast(today, "NWS", fetchedAt = local(yesterday, 6), nightChance = 60)
+        host.hourly += HourlyForecast(
+            dateTime = local(yesterday, 12), temperature = 62f, condition = "Cloudy", source = "NWS",
+            cloudCover = 75, fetchedAt = local(yesterday, 6), locationLat = lat, locationLon = lon,
+        )
         (20..23).map { local(yesterday, it) }.plus((0..7).map { local(today, it) }).forEach {
             host.hourly += HourlyForecast(
                 dateTime = it, temperature = 55f, condition = "Rain", source = "NWS",
@@ -105,8 +112,10 @@ class DailyHistoryRunTest {
 
         DailyHistoryRun(host) { pacific }.snapshotDisplayedRainChance(lat, lon, local(today, 1))
 
-        val frozen = host.inserted.single { it.date == utc(yesterday) }
-        assertEquals(60, frozen.forecastNightPrecipChance)
+        val frozenYesterday = host.inserted.single { it.date == utc(yesterday) }
+        assertEquals(75, frozenYesterday.noonCloudPercent)
+        val frozenToday = host.inserted.single { it.date == utc(today) }
+        assertEquals(60, frozenToday.forecastNightPrecipChance)
     }
 
     private fun hr(dateTime: Long, fetchedAt: Long, cloud: Int? = null, chance: Int? = null, source: String = "OPEN_METEO") =

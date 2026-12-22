@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">najwyższe godzinowe prawdopodobieństwo, 8–20</string>
     <string name="source_compare_legend_peak">godzina najwyższego prawdopodobieństwa w dzień</string>
     <string name="source_compare_legend_night">najwyższe godzinowe prawdopodobieństwo, 20–8</string>
+    <string name="source_compare_legend_night_span">najwyższe godzinowe prawdopodobieństwo, %1$s</string>
     <string name="source_compare_legend_amount">suma prognozy, 8–20</string>
     <string name="source_compare_legend_cloud">zachmurzenie w południe</string>
     <string name="source_compare_legend_cloud_at">zachmurzenie o %1$s</string>

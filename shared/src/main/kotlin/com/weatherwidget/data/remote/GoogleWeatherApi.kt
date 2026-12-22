@@ -483,12 +483,18 @@ class GoogleWeatherApi(
         val result = days.map { day ->
             val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
             val morningLow = date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
-            val previousLow = date?.minusDays(1)?.toString()?.let { byDate[it]?.lowTemp }
+            val previousDay = date?.minusDays(1)?.toString()?.let { byDate[it] }
+            val previousLow = previousDay?.lowTemp
+            val previousNightPop = previousDay?.nighttimePrecipProbability
             when {
                 morningLow != null -> fromHourly++
                 previousLow != null -> shifted++
             }
-            day.copy(lowTemp = morningLow ?: previousLow)
+            day.copy(
+                lowTemp = morningLow ?: previousLow,
+                nighttimePrecipProbability = previousNightPop,
+                precipProbability = listOfNotNull(day.daytimePrecipProbability, previousNightPop).maxOrNull(),
+            )
         }
         if (days.isNotEmpty()) Log.d(TAG, "GOOGLE_DAILY_LOW from_hourly=$fromHourly shifted=$shifted")
         return result

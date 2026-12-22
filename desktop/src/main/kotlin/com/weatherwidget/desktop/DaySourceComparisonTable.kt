@@ -165,6 +165,7 @@ internal fun DaySourceComparisonTable(
                         cloudCoverHour,
                         showFog = layout.showFog,
                         observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
+                        targetDate = date,
                     ),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
@@ -204,6 +205,7 @@ internal fun legendText(
     use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
     showFog: Boolean = false,
     observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
+    targetDate: LocalDate? = null,
 ): AnnotatedString = buildAnnotatedString {
     var hasLines = false
     if (observedDenseFog != null) {
@@ -220,6 +222,7 @@ internal fun legendText(
         append(
             when (column) {
                 DaySourceComparison.SortColumn.HEADER_RAIN -> nowLegend(rainLookaheadHours)
+                DaySourceComparison.SortColumn.NIGHT_RAIN -> targetDate?.let { nightLegend(it, use24HourClock) } ?: LEGEND_TEXT.getValue(column)
                 DaySourceComparison.SortColumn.CLOUD -> cloudLegend(cloudCoverHour, use24HourClock)
                 else -> LEGEND_TEXT.getValue(column)
             },
@@ -250,6 +253,12 @@ internal const val STAR_NOTE = "The source no longer sends today (its days run o
 
 /** The Now column's note, naming the header's lookahead (Android: `source_compare_legend_now`). */
 internal fun nowLegend(hours: Int): String = "highest hourly chance in the next $hours h, as the widget header shows"
+
+/** The Night column's note, naming the preceding-evening span (Android: `source_compare_legend_night_span`). */
+internal fun nightLegend(
+    targetDate: LocalDate,
+    use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+): String = "highest hourly chance, ${com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(targetDate, use24HourClock)}"
 
 /** The Cloud column's note, naming the configured measurement hour (Android: `source_compare_legend_cloud` / `_at`). */
 internal fun cloudLegend(

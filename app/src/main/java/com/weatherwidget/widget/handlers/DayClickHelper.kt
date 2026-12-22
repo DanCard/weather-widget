@@ -75,12 +75,15 @@ object DayClickHelper {
         lat: Double,
         lon: Double,
     ): Int {
-        val sunsetToday = SunPositionUtils.getSunTimes(targetDay.atStartOfDay(), lat, lon).sunsetHour
-        val sunriseTomorrow =
-            SunPositionUtils.getSunTimes(targetDay.plusDays(1).atStartOfDay(), lat, lon).sunriseHour
-        val nightMidHourFromTargetMidnight = (sunsetToday + 24.0 + sunriseTomorrow) / 2.0
-        val nightMid = targetDay.atStartOfDay()
-            .plusMinutes((nightMidHourFromTargetMidnight * 60).toLong())
+        // [targetDay]'s night is the preceding evening through [targetDay]'s morning
+        // (`(targetDay - 1) 8pm → targetDay 8am`).
+        val prevDay = targetDay.minusDays(1)
+        val sunsetPrev = SunPositionUtils.getSunTimes(prevDay.atStartOfDay(), lat, lon).sunsetHour
+        val sunriseTarget =
+            SunPositionUtils.getSunTimes(targetDay.atStartOfDay(), lat, lon).sunriseHour
+        val nightMidHourFromPrevMidnight = (sunsetPrev + 24.0 + sunriseTarget) / 2.0
+        val nightMid = prevDay.atStartOfDay()
+            .plusMinutes((nightMidHourFromPrevMidnight * 60).toLong())
 
         val alignedNow = WeatherTimeUtils.alignToNearestHourHalfUp(now)
         return Duration.between(alignedNow, nightMid).toHours().toInt()

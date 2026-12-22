@@ -189,16 +189,19 @@ abstract class DailyBlendRecomputeHostContract {
                 ),
             )
         }
+        val nextDay = day.plusDays(1)
         ActualsProviderResolver.installLocationSource { LAT to LON }
         try {
             DailyBlendRecomputeRun.day(host, day, at(day.plusDays(2), 12, 0), zone, force = true)
+            DailyBlendRecomputeRun.day(host, nextDay, at(day.plusDays(2), 12, 0), zone, force = true)
         } finally {
             ActualsProviderResolver.resetLocationSource()
         }
-        val nws = host.dailyHistoryAt(day.toEpochDay() * DAY).single { it.source == "NWS" }
-        println("contract routine minute: day=${nws.precipDayMm} night=${nws.precipNightMm}")
-        assertEquals(2.794f, nws.precipDayMm!!, 0.001f)
-        assertEquals(0.508f, nws.precipNightMm!!, 0.001f)
+        val nwsDay = host.dailyHistoryAt(day.toEpochDay() * DAY).single { it.source == "NWS" }
+        val nwsNext = host.dailyHistoryAt(nextDay.toEpochDay() * DAY).single { it.source == "NWS" }
+        println("contract routine minute: day=${nwsDay.precipDayMm} nextNight=${nwsNext.precipNightMm}")
+        assertEquals(2.794f, nwsDay.precipDayMm!!, 0.001f)
+        assertEquals(0.508f, nwsNext.precipNightMm!!, 0.001f)
     }
 
     /**

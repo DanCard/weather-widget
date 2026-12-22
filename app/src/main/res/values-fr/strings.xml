@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">plus forte probabilité horaire, 8 h–20 h</string>
     <string name="source_compare_legend_peak">heure de la plus forte probabilité en journée</string>
     <string name="source_compare_legend_night">plus forte probabilité horaire, 20 h–8 h</string>
+    <string name="source_compare_legend_night_span">plus forte probabilité horaire, %1$s</string>
     <string name="source_compare_legend_amount">total prévu, 8 h–20 h</string>
     <string name="source_compare_legend_cloud">couverture nuageuse à midi</string>
     <string name="source_compare_legend_cloud_at">couverture nuageuse à %1$s</string>

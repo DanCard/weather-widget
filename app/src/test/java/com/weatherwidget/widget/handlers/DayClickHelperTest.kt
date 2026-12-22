@@ -420,10 +420,10 @@ class DayClickHelperTest {
 
     @Test
     fun `calculateNightCenterOffset SF tonight from afternoon centers on night midpoint`() {
-        // 2026-05-01 in SF: sunset ~20:11 PDT, sunrise (May 2) ~06:11 PDT
-        // Night midpoint ≈ 01:11 on May 2 → ~9 hours from 17:00 May 1
+        // 2026-05-01 evening -> 2026-05-02 morning belongs to targetDay = 2026-05-02:
+        // sunset May 1 ~20:11 PDT, sunrise May 2 ~06:11 PDT -> midpoint ≈ 01:11 May 2 → ~8-9h from 17:00 May 1
         val now = LocalDateTime.of(2026, 5, 1, 17, 0)
-        val target = LocalDate.of(2026, 5, 1)
+        val target = LocalDate.of(2026, 5, 2)
         val offset = DayClickHelper.calculateNightCenterOffset(now, target, sfLat, sfLon)
         // Allow ±2h slack: civil-twilight approximation isn't astronomically exact
         assertTrue("offset $offset should be in 7..11", offset in 7..11)
@@ -431,10 +431,10 @@ class DayClickHelperTest {
 
     @Test
     fun `calculateNightCenterOffset future day centers on that night midpoint`() {
-        // Tap "tomorrow night" from morning of today: 2026-05-01 06:00 → night midpoint of May 1
-        // Distance ~19 hours
+        // Tap upcoming night (May 1 8pm -> May 2 8am, owned by May 2) from morning of May 1 (06:00):
+        // midpoint ≈ 01:11 May 2 -> ~19 hours ahead
         val now = LocalDateTime.of(2026, 5, 1, 6, 0)
-        val target = LocalDate.of(2026, 5, 1)
+        val target = LocalDate.of(2026, 5, 2)
         val offset = DayClickHelper.calculateNightCenterOffset(now, target, sfLat, sfLon)
         assertTrue("offset $offset should be roughly 18..21h", offset in 18..21)
     }

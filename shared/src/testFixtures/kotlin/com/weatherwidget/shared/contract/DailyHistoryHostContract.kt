@@ -183,33 +183,33 @@ abstract class DailyHistoryHostContract {
 
     /**
      * Regression (2026-12-11, Fold-4 NWS 7%->15% & desktop Google 20%->25%):
-     * After midnight while yesterday's 8pm-8am night window is still open, freezing yesterday's
-     * night rain chance must stay pre-hour (`historicalLeadMs = 0L`) across the entire night
-     * rather than jumping 20:00-23:00 back 5 hours to an older forecast.
+     * After midnight while today's preceding 8pm-8am night window (`yesterday 20:00 -> today 08:00`)
+     * is still open, freezing today's night rain chance must stay pre-hour (`historicalLeadMs = 0L`)
+     * across the entire night rather than jumping 20:00-23:00 back 5 hours to an older forecast.
      */
     @Test
-    fun `snapshotDisplayedRainChance does not revert yesterday night rain to 5h-prior after midnight`() = runBlocking {
+    fun `snapshotDisplayedRainChance does not revert overnight night rain to 5h-prior after midnight`() = runBlocking {
         val zone = ZoneOffset.UTC
         val yesterdayDate = LocalDate.of(2030, 1, 10)
         val todayDate = yesterdayDate.plusDays(1)
-        val yMs = yesterdayDate.toEpochDay() * DAY
+        val tMs = todayDate.toEpochDay() * DAY
         fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
 
         host.insertDailyHistory(
             listOf(
                 DailyHistory(
-                    date = yMs, source = "GOOGLE_WEATHER", locationLat = LAT, locationLon = LON,
+                    date = tMs, source = "GOOGLE_WEATHER", locationLat = LAT, locationLon = LON,
                     computedHighTemp = 54f, computedLowTemp = 41f, condition = "Cloudy", updatedAt = 1L,
                 ),
             ),
         )
         seed.forecast(
-            fc(yMs, high = 56f, fetchedAt = at(yesterdayDate, 23, 1)).copy(
+            fc(tMs, high = 56f, fetchedAt = at(yesterdayDate, 23, 1)).copy(
                 source = "GOOGLE_WEATHER",
                 daytimePrecipProbability = 10,
                 nighttimePrecipProbability = 20,
             ),
-            dateOfPrediction = yMs,
+            dateOfPrediction = yesterdayDate.toEpochDay() * DAY,
         )
 
         val h23 = at(yesterdayDate, 23, 0)
@@ -233,14 +233,10 @@ abstract class DailyHistoryHostContract {
         seed.hourlyHistory(hr(h01, 48f, "GOOGLE_WEATHER", fetchedAt = fetch2301).copy(precipProbability = 20), fetch2301)
 
         val run = DailyHistoryRun(host) { zone }
-        run.snapshotDisplayedRainChance(LAT, LON, nowMs = at(yesterdayDate, 23, 2))
-        val beforeMidnight = host.dailyHistory(yMs, yMs, LAT, LON).single()
-        assertEquals(20, beforeMidnight.forecastNightPrecipChance)
-
-        // After midnight (02:15), yesterday's night window is still open until 08:00; 23:00 must
-        // keep its pre-hour 10% (17:06) rather than jumping back to 12:45's 25%.
+        // After midnight (02:15), today's preceding-night window is still open until 08:00; 23:00
+        // must keep its pre-hour 10% (17:06) rather than jumping back to 12:45's 25%.
         run.snapshotDisplayedRainChance(LAT, LON, nowMs = at(todayDate, 2, 15))
-        val afterMidnight = host.dailyHistory(yMs, yMs, LAT, LON).single()
+        val afterMidnight = host.dailyHistory(tMs, tMs, LAT, LON).single()
         assertEquals(20, afterMidnight.forecastNightPrecipChance)
     }
 

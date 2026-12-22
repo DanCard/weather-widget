@@ -47,9 +47,9 @@ class DailyColumnGoogleCombinedRainTest {
         20 to (20 to 0.2f), 21 to (35 to 0.4f), 22 to (30 to 0.4f), 23 to (35 to 0.4f),
     )
 
-    /** [day] 00:00 through the next day's 08:00, from [chance] (the next morning at 30%, 0.3 mm). */
+    /** Preceding evening `(day - 1) 20:00` through `day 23:00` (evening hours at 30%, 0.3 mm). */
     private fun hours(day: LocalDate, source: String, chance: (Int) -> Pair<Int, Float>) =
-        generateSequence(at(day, 0)) { it + hour }.takeWhile { it < at(day.plusDays(1), 8) }.map { ms ->
+        generateSequence(at(day.minusDays(1), 20)) { it + hour }.takeWhile { it < at(day.plusDays(1), 0) }.map { ms ->
             val local = java.time.Instant.ofEpochMilli(ms).atZone(zone)
             val (p, mm) = if (local.toLocalDate() == day) chance(local.hour) else 30 to 0.3f
             HourlyForecast(
@@ -106,11 +106,9 @@ class DailyColumnGoogleCombinedRainTest {
     /** Tomorrow.io 11-18 (15:30 fetch): 85% at 8am, 80% at 9am (13 mm); the label read 85%. */
     @Test
     fun `Tomorrow_io's 85 percent day reads its amount, its 55 percent night keeps the max`() {
-        val tioChance = listOf(0, 0, 0, 0, 35, 0, 40, 60, 85, 80, 75, 75, 0, 0, 0, 0, 0, 0, 45, 40, 0, 0, 0, 0)
+        val tioChance = listOf(0, 0, 0, 0, 35, 0, 40, 55, 85, 80, 75, 75, 0, 0, 0, 0, 0, 0, 45, 40, 0, 0, 0, 0)
         val tioMm = listOf(0f, 0f, 0f, 0f, 0f, 0f, .8f, .8f, 5.1f, 13.0f, 4.3f, 4.6f, .5f, 0f, .5f, 0f, .8f, 0f, 0f, 0f, .3f, 0f, 0f, 0f)
-        val hourly = hours(tomorrow, tio) { tioChance[it] to tioMm[it] }.map {
-            if (it.dateTime >= at(tomorrow.plusDays(1), 0)) it.copy(precipProbability = 55) else it
-        }
+        val hourly = hours(tomorrow, tio) { tioChance[it] to tioMm[it] }
         assertEquals("Tomorrow.io below 85 keeps the max", 80, CombinedRainChance.shown(tio, max = 80, combined = 100))
         val c = column(row(tio, hourly), hourly, source = tio)
         assertEquals(100, c.dayPrecipProbability)
@@ -141,8 +139,8 @@ class DailyColumnGoogleCombinedRainTest {
         println("summary: $s")
         assertEquals(85, s.dayPrecipMax)
         assertEquals(100, s.dayPrecipCombined)
-        assertEquals(35, s.nightPrecipMax)
-        assertEquals(CombinedRainChance.combine(listOf(20, 35, 30, 35) + List(8) { 30 }), s.nightPrecipCombined)
+        assertEquals(75, s.nightPrecipMax)
+        assertEquals(CombinedRainChance.combine(List(4) { 30 } + listOf(10, 10, 10, 25, 40, 65, 70, 75)), s.nightPrecipCombined)
     }
 
     @Test
@@ -163,7 +161,7 @@ class DailyColumnGoogleCombinedRainTest {
         // 100% ≥ 99%: the existing rule shows the 8am–8pm amount (54.4 mm), not the %.
         assertEquals(DailyRainLabels.formatPrecipAmount(54.4f), c.dailyRainLabelText)
         assertEquals("the first hour at the max", "8am", c.dailyRainPeakLabelText)
-        assertEquals("the night max is under 85%: kept", 35, c.nightPrecipProbability)
+        assertEquals("the night max is under 85%: kept", 75, c.nightPrecipProbability)
     }
 
     @Test

@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">1時間ごとの最高確率、8〜20時</string>
     <string name="source_compare_legend_peak">日中の最高確率の時刻</string>
     <string name="source_compare_legend_night">1時間ごとの最高確率、20〜8時</string>
+    <string name="source_compare_legend_night_span">1時間ごとの最高確率、%1$s</string>
     <string name="source_compare_legend_amount">予報合計、8〜20時</string>
     <string name="source_compare_legend_cloud">正午の雲量</string>
     <string name="source_compare_legend_cloud_at">%1$sの雲量</string>

@@ -57,6 +57,7 @@ class DesktopSnapshotDisplayedRainChanceTest {
 
     @Test
     fun `snapshot stores hourly window max night chance over NWS raw period field`() {
+        val beforeEightAm = today.atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
         dao.upsertForecasts(
             lat, lon, source,
             listOf(
@@ -69,8 +70,8 @@ class DesktopSnapshotDisplayedRainChanceTest {
         dao.upsertHourlyForecasts(
             lat, lon, source,
             listOf(
-                HourlyForecast(today.plusDays(1).atTime(5, 0).atZone(zone).toInstant().toEpochMilli(), 50f, "Rain", precipProbability = 9),
-                HourlyForecast(today.plusDays(1).atTime(7, 0).atZone(zone).toInstant().toEpochMilli(), 52f, "Rain", precipProbability = 14),
+                HourlyForecast(today.atTime(5, 0).atZone(zone).toInstant().toEpochMilli(), 50f, "Rain", precipProbability = 9),
+                HourlyForecast(today.atTime(7, 0).atZone(zone).toInstant().toEpochMilli(), 52f, "Rain", precipProbability = 14),
             ),
         )
         // The actuals path must already have written a daily_history row for the snapshot to attach to.
@@ -80,12 +81,12 @@ class DesktopSnapshotDisplayedRainChanceTest {
                     date = today.toEpochDay() * 86_400_000L, source = source,
                     locationLat = lat, locationLon = lon,
                     computedHighTemp = 70f, computedLowTemp = 55f, condition = "Clear",
-                    updatedAt = System.currentTimeMillis(),
+                    updatedAt = beforeEightAm,
                 ),
             ),
         )
 
-        runBlocking { repository.snapshotDisplayedRainChance(System.currentTimeMillis()) }
+        runBlocking { repository.snapshotDisplayedRainChance(beforeEightAm) }
         val stored = dao.getExtremesInRange(today.toEpochDay() * 86_400_000L, today.toEpochDay() * 86_400_000L, lat, lon)
             .first { it.source == source }
         assertEquals(14, stored.forecastNightPrecipChance)

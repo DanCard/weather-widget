@@ -89,10 +89,10 @@ class DailyColumnRadarTest {
         assertNull(dry.dailyRainPeakLabelText)
     }
 
-    /** 2026-11-30: the night keeps its % with radar's word tiny above it, "rain" for green echoes. */
+    /** 2026-11-30: the night keeps its % with radar's word tiny under it, "rain" for green echoes. */
     @Test
-    fun `night radar after 8pm rides above the night chance, unconfirmed as a light echo`() {
-        val night = column(RadarRain.dayNight(listOf(frame(sunday, 22, 0, stationRain = false)), sunday, zone))
+    fun `night radar after preceding 8pm rides under the night chance, unconfirmed as a light echo`() {
+        val night = column(RadarRain.dayNight(listOf(frame(sunday.minusDays(1), 22, 0, stationRain = false)), sunday, zone))
         println("DailyColumnRadarTest night=${night.nightRainLabelText} radar=${night.nightRainLabelIsRadar} radarLine=${night.nightRainRadarLabelText}")
         assertEquals("40%", night.nightRainLabelText)
         assertFalse(night.nightRainLabelIsRadar)
@@ -116,13 +116,12 @@ class DailyColumnRadarTest {
     }
 
     /**
-     * 2026-11-29 desktop: radar rain 7:16–7:46pm in the day window, KNUQ's 7:55pm `RA … P0011` filed
-     * in the night (precipDayMm 0, precipNightMm 2.8). One shower: the day keeps its chance, never
-     * "rain (radar)" beside a measured night.
+     * Radar rain near the 8am split (8:16–8:46am in the day window) yields when the gauge filed
+     * the shower in the preceding night (precipDayMm 0, precipNightMm 2.8); afternoon radar still shows.
      */
     @Test
-    fun `day radar near 8pm yields to rain the gauge filed in the night`() {
-        val wet = listOf(19 to 16, 19 to 26, 19 to 36, 19 to 46).map { (h, m) ->
+    fun `day radar near 8am yields to rain the gauge filed in the preceding night`() {
+        val wet = listOf(8 to 16, 8 to 26, 8 to 36, 8 to 46).map { (h, m) ->
             RadarFrameRow(lat, lon, at(sunday, h) + m * 60_000L, 34, 214, 63, 255, true, fetchedAt = 0L)
         }
         val measuredNight = actual.copy(precipNightMm = 2.8f, precipAmountMm = 2.8f)
@@ -135,9 +134,9 @@ class DailyColumnRadarTest {
         println("DailyColumnRadarTest split day=${c.dailyRainLabelText} radar=${c.dailyRainLabelIsRadar} night=${c.nightRainLabelText}")
         assertEquals("68%", c.dailyRainLabelText)
         assertFalse(c.dailyRainLabelIsRadar)
-        // Earlier radar the same day (no gauge neighbour) would still show.
-        val morning = RadarRain.dayNight(listOf(RadarFrameRow(lat, lon, at(sunday, 9), 34, 214, 63, 255, fetchedAt = 0L)), sunday, zone)
-        assertEquals(RadarRain.Kind.RAIN, morning.yieldingToGauges(0f, 2.8f).day?.kind)
+        // Later afternoon radar the same day (no gauge neighbour) still shows.
+        val afternoon = RadarRain.dayNight(listOf(RadarFrameRow(lat, lon, at(sunday, 14), 34, 214, 63, 255, fetchedAt = 0L)), sunday, zone)
+        assertEquals(RadarRain.Kind.RAIN, afternoon.yieldingToGauges(0f, 2.8f).day?.kind)
     }
 
     /**

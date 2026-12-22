@@ -129,20 +129,18 @@ object RadarRain {
     }
 
     /**
-     * A day's two windows, as the daily labels split them: 8am–8pm and the night that follows;
-     * [nightStartMs] is the 8pm split.
+     * A day's two windows, as the daily labels split them: the preceding night (`(date - 1) 8pm`–
+     * `date 8am`) and daytime (`date 8am`–`date 8pm`); [dayStartMs] is the 8am split between them.
      */
-    data class DayNight(val day: Summary?, val night: Summary?, val nightStartMs: Long = 0L) {
+    data class DayNight(val day: Summary?, val night: Summary?, val dayStartMs: Long = 0L) {
         /**
          * Drops a window's radar when a gauge measured rain in the other window within
-         * [CORROBORATION_WINDOW_MS] of the split: radar frames and a gauge's hourly report period
-         * (:55 to :55) need not fall on the same side of 8pm for one shower. Seen 2026-11-29 while
-         * desktop misfiled KNUQ's 7:55pm `P0011` into the night (plans/261129-routine-minute-tie-splits-rain-hour.md);
-         * the rule stands for showers that really straddle the split.
+         * [CORROBORATION_WINDOW_MS] of the 8am split: radar frames and a gauge's hourly report
+         * period (:55 to :55) need not fall on the same side of 8am for one shower.
          */
         fun yieldingToGauges(dayMeasuredMm: Float?, nightMeasuredMm: Float?): DayNight = copy(
-            day = day?.takeUnless { (nightMeasuredMm ?: 0f) > 0f && it.lastWetMs >= nightStartMs - CORROBORATION_WINDOW_MS },
-            night = night?.takeUnless { (dayMeasuredMm ?: 0f) > 0f && it.firstWetMs < nightStartMs + CORROBORATION_WINDOW_MS },
+            night = night?.takeUnless { (dayMeasuredMm ?: 0f) > 0f && it.lastWetMs >= dayStartMs - CORROBORATION_WINDOW_MS },
+            day = day?.takeUnless { (nightMeasuredMm ?: 0f) > 0f && it.firstWetMs < dayStartMs + CORROBORATION_WINDOW_MS },
         )
     }
 
@@ -172,13 +170,13 @@ object RadarRain {
             .mapNotNull { (hour, rows) -> summarize(rows)?.let { hour to it } }
             .toMap()
 
-    /** [date]'s day (8am–8pm) and the night after it (8pm–8am next day), local time. */
+    /** [date]'s preceding night (`(date - 1) 8pm`–`date 8am`) and daytime (`date 8am`–`date 8pm`), local time. */
     fun dayNight(frames: List<RadarFrameRow>, date: LocalDate, zone: ZoneId): DayNight {
         fun ms(t: LocalDateTime) = t.atZone(zone).toInstant().toEpochMilli()
+        val nightStart = ms(date.minusDays(1).atTime(DayNightHours.DAY_END_HOUR, 0))
         val dayStart = ms(date.atTime(DayNightHours.DAY_START_HOUR, 0))
         val dayEnd = ms(date.atTime(DayNightHours.DAY_END_HOUR, 0))
-        val nightEnd = ms(date.plusDays(1).atTime(DayNightHours.DAY_START_HOUR, 0))
-        return DayNight(window(frames, dayStart, dayEnd), window(frames, dayEnd, nightEnd), nightStartMs = dayEnd)
+        return DayNight(window(frames, dayStart, dayEnd), window(frames, nightStart, dayStart), dayStartMs = dayStart)
     }
 
     /** [dayNight] for each of [dates], dropping dates radar saw nothing on. */

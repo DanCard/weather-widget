@@ -38,12 +38,12 @@ object DailyIconName {
         val isNight = targetDate == now.toLocalDate() && SunPositionUtils.getSunInfoOrUnknown(now, latitude, longitude).isNight
         val daysFromToday = ChronoUnit.DAYS.between(now.toLocalDate(), targetDate).toInt()
 
-        // Size the rain-icon tier (rain / chance / slight / cloud) from the day's own 8am–8pm and
-        // 8pm–8am windows when known, not the provider's midnight-to-midnight daily max — overnight
-        // rain between 00:00 and 07:00 belongs to the previous night, not this day (Silurian
-        // 2026-12-01: 85% at midnight beside a 5% daytime / 0% night showed the 3-drop rain icon).
-        val effectivePrecipProbability =
-            listOfNotNull(dayPrecipProbability, nightPrecipProbability).maxOrNull() ?: precipProbability
+        // Size the rain-icon tier (rain / chance / slight / cloud) from the day's own 8am–8pm
+        // daytime window when known, not the provider's midnight-to-midnight daily max or the
+        // preceding 8pm–8am night — overnight rain between 00:00 and 07:00 already has its own
+        // night label between columns and must not turn a dry/clearing day into a 3-drop rain icon
+        // (plans/261222-night-rain-preceding-evening-window.md).
+        val effectivePrecipProbability = dayPrecipProbability ?: precipProbability
 
         val token = nativeToken?.trim().orEmpty()
         val icon = token.takeIf { it.isNotEmpty() }
@@ -147,19 +147,19 @@ object DailyIconName {
         return override
     }
 
-    /** A rain icon whose day AND night chances are both known and below the day's thresholds. */
+    /**
+     * A rain icon whose daytime (8am–8pm) chance is known and below the day's threshold becomes a
+     * cloud icon; overnight rain belongs to the night label between columns.
+     */
     fun shouldSuppressRainIcon(
         iconName: String,
         daysFromToday: Int,
         dayPrecipProbability: Int?,
-        nightPrecipProbability: Int?,
+        nightPrecipProbability: Int? = null,
     ): Boolean {
         if (!R.isRainIndicator(iconName)) return false
-        val daySuppresses = dayPrecipProbability != null &&
+        return dayPrecipProbability != null &&
             dayPrecipProbability < DailyRainLabels.getMinimumPrecipProbabilityDay(daysFromToday)
-        val nightSuppresses = nightPrecipProbability != null &&
-            nightPrecipProbability < DailyRainLabels.getMinimumPrecipProbabilityNight(daysFromToday)
-        return daySuppresses && nightSuppresses
     }
 
     private fun nativeTokenIcon(

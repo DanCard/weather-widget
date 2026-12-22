@@ -158,12 +158,11 @@ object DailyHistoryMaintenance {
         listOf(yesterday, today).forEach { date ->
             val dayWindowOpen = DailyHistoryFreeze.dayWindowOpen(nowMs, date, zoneId)
             val nightWindowOpen = DailyHistoryFreeze.nightWindowOpen(nowMs, date, zoneId)
-            // The night window is the last to close (next-day 8am, same as the noon-cloud window;
-            // the overlay window closes earlier at midnight), so this early-exit covers every
-            // freeze window too.
-            if (!dayWindowOpen && !nightWindowOpen) return@forEach
             val overlayOpen = DailyHistoryFreeze.overlayWindowOpen(nowMs, date, zoneId)
             val noonCloudOpen = DailyHistoryFreeze.noonCloudWindowOpen(nowMs, date, zoneId)
+            // Night closes first (date 08:00), day at date 20:00, overlay at midnight, and
+            // noon-cloud last (next-day 08:00); skip only once every window has closed.
+            if (!dayWindowOpen && !nightWindowOpen && !overlayOpen && !noonCloudOpen) return@forEach
             val dateMs = date.toEpochDay() * 86_400_000L
 
             dailyRows.filter { it.dateMs == dateMs }.forEach { row ->

@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">시간별 최고 확률, 8–20시</string>
     <string name="source_compare_legend_peak">주간 최고 확률 시각</string>
     <string name="source_compare_legend_night">시간별 최고 확률, 20–8시</string>
+    <string name="source_compare_legend_night_span">시간별 최고 확률, %1$s</string>
     <string name="source_compare_legend_amount">예보 총량, 8–20시</string>
     <string name="source_compare_legend_cloud">정오 구름량</string>
     <string name="source_compare_legend_cloud_at">%1$s 구름량</string>

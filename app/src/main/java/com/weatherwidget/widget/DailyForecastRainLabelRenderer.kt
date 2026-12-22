@@ -147,17 +147,18 @@ internal object DailyForecastRainLabelRenderer {
         canvas: Canvas,
     ) {
         // Lay out every night label first, in column order, so each one avoids those already placed.
+        // Column `date`'s night is `(date - 1) 8pm → date 8am`, placed in the gap to its left.
         val inputs = days.mapNotNull { (column, day) ->
             val text = day.rainData.nightRainLabelText ?: return@mapNotNull null
-            val left = boundsByColumn[column] ?: return@mapNotNull null
-            val leftLowInk = left.lowInk ?: return@mapNotNull null
-            val right = boundsByColumn[column + 1]
+            val right = boundsByColumn[column] ?: return@mapNotNull null
+            val rightLowInk = right.lowInk ?: return@mapNotNull null
+            val left = boundsByColumn[column - 1]
             val centerX = layout.columnCenter(column)
             val gapCenterX =
-                if (column + 1 < layout.columnLefts.size) {
-                    (centerX + layout.columnCenter(column + 1)) / 2f
+                if (column - 1 >= 0) {
+                    (layout.columnCenter(column - 1) + centerX) / 2f
                 } else {
-                    centerX + layout.columnWidth(column) / 2f
+                    centerX - layout.columnWidth(column) / 2f
                 }
             day to DailyRainLabelLayout.NightInput(
                 date = day.date.toString(),
@@ -168,10 +169,10 @@ internal object DailyForecastRainLabelRenderer {
                 columnCenterX = centerX,
                 gapCenterX = gapCenterX,
                 columnWidth = layout.columnWidth(column),
-                leftLowInk = leftLowInk,
-                rightLowInk = right?.lowInk,
-                obstacles = left.nightObstacles + right?.nightObstacles.orEmpty(),
-                floorInkTop = minOf(left.dayNameInkTop, right?.dayNameInkTop ?: left.dayNameInkTop),
+                leftLowInk = left?.lowInk,
+                rightLowInk = rightLowInk,
+                obstacles = left?.nightObstacles.orEmpty() + right.nightObstacles,
+                floorInkTop = minOf(left?.dayNameInkTop ?: right.dayNameInkTop, right.dayNameInkTop),
                 canvasWidth = layout.widthPx.toFloat(),
                 canvasHeight = layout.heightPx.toFloat(),
                 pxPerDp = layout.density,

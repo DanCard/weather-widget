@@ -118,14 +118,15 @@ Examples include:
   today-only warning banner via `shouldShowTodayCutoffWarning`; see
   [daily-history-extremes.md](daily-history-extremes.md)), and rain evolution curves per
   cutoffs, colors, and axes to plot **High**, **Low**, and **Rain chance evolution** for the viewed
-  `(targetDate, source)`. Rain chance evolution plots **Day** (8am–8pm, solid blue) and **Night**
-  (8pm–8am, dashed violet) on a fixed 0%–100% scale (`RAIN_CHANCE_AXIS`) over the trailing 7 days
+  `(targetDate, source)`. Rain chance evolution plots **Day** (8am–8pm, solid blue; legend
+  `Day (Fri 8a–8p)`) and **Night** (preceding `(date − 1) 8pm → date 8am`, dashed violet; legend
+  `Night (Thu 8p–Fri 8a)`) on a fixed 0%–100% scale (`RAIN_CHANCE_AXIS`) over the trailing 7 days
   of fetches (`RAIN_EVOLUTION_WINDOW_DAYS`), resolving each snapshot
   through `resolveRainChances` (`CombinedRainChance` parity with the daily widget and All-sources
   table, falling back to `daytimePrecipProbability` / `precipProbability` on far days) and trimming
-  same-day hindcasts at `DailyHistoryFreeze.dayWindowOpen` (20:00) / `nightWindowOpen` (next 08:00).
+  same-day hindcasts at `DailyHistoryFreeze.dayWindowOpen` (20:00) / `nightWindowOpen` (`date` 08:00).
   Visible in Evolution mode whenever any rain snapshot exists; hidden in temperature Error mode
-  (`plans/261203-rain-chance-evolution-graph.md`).
+  (`plans/261203-rain-chance-evolution-graph.md`, `plans/261222-night-rain-preceding-evening-window.md`).
 
 A shared planner that leaves ordering or policy in platform glue is not equivalent; that arrangement
 previously allowed Android and desktop to drift. Host contract tests exercise the same runner against
@@ -346,7 +347,9 @@ short widgets) so top value labels clear the overlaying header row, while Deskto
 `TemperatureLabelEngine` scale dp gaps by `unitScalePx = density * labelScale` to match paints and
 headroom on downscaled bitmaps (`plans/261208-hourly-graph-header-scale-and-day-label-consistency.md`).
 
-The daily view's rain chance for a day (8am–8pm) or night (8pm–8am) window is the window's max
+The daily view's rain chance for a day (`date` 8am–8pm) or night (`(date − 1)` 8pm–`date` 8am, the
+night whose midnight–8am morning falls on `date`, matching daily lows;
+`plans/261222-night-rain-preceding-evening-window.md`) window is the window's max
 hourly chance (`DailyRainLabels.periodMaxima`, stored on the forecast row by `DailyHourlySummaries` so
 days past the hourly store keep it). One exception lives in `:shared` `CombinedRainChance`: sources whose
 hourly chances stop short of certainty show the chance of rain in at least one hour,
@@ -359,11 +362,12 @@ source-comparison popup and the frozen `daily_history` chance all read the resol
 view is unchanged (`plans/261117-google-combined-daily-rain-chance.md`).
 
 A daily column's icon comes from `:shared` `DailyIconName.resolve` inside `DailyColumnBuilder`: the
-provider's native token (else its condition text), with rain-icon tiers sized from `max(day, night)`
-chances when known (so 00:00–07:00 overnight rain belonging to the previous night does not inflate
-the next day's icon; falls back to the row's `precipProbability` when neither is known), turned into
-a cloud icon when a rain icon's day and night chances both fall below the thresholds, then the
-partly-cloudy floor from the daily cloud % (measured at `DisplaySettings.cloudCoverHour`). Today's
+provider's native token (else its condition text), with rain-icon tiers sized from the daytime
+(`8am–8pm`) chance when known (so 00:00–07:00 overnight rain shown on the between-column night label
+does not inflate a dry/clearing day's column icon; falls back to the row's `precipProbability` when
+daytime chance is unknown), turned into a cloud icon when a rain icon's daytime chance falls below
+the day threshold, then the partly-cloudy floor from the daily cloud % (measured at
+`DisplaySettings.cloudCoverHour`). Today's
 column then lets the hourly forecast win a clear conflict (`DailyIconName.todayCurrentHourOverride`):
 a daily icon without precipitation turns rainy when the header's rain % — the same
 `PrecipProbabilityCalculator` call over the same header rain lookahead setting — is at least 70 %,
@@ -387,7 +391,8 @@ higher low's ink; linear plus squared, so big drops cost more), crowding inside 
 inside 1 dp of other ink (0.5 dp corner to corner), which is large enough that any clear spot wins.
 It never rises above the preferred row except toward a 1 dp tuck when room is short, and may pass
 the day names' ink top by 1.5 dp only between names. The 85 % size is used only when full size has
-no clear spot. The last column's gap is the canvas edge, so its label targets that gap clamped inside
+no clear spot. Each column `D` places its preceding night (`(D − 1) 8pm → D 8am`) in the gap to its
+left; column 0's gap is the left canvas edge, so its label targets that gap clamped inside
 the edge margin (`NIGHT_AT_EDGE`), not the centre of its own low. The edge margin is 4 screen dp:
 Android draws a downscaled bitmap and stretches it to the widget, so `NightInput.bitmapScale` scales it
 (the device density alone made it ~10 dp on the Fold 4). Labels are placed in column order,
@@ -486,7 +491,8 @@ label per day/night run that no gauge measured (`RainPeriodSelection.radarPeriod
 sprinkles 9:00–9:40a" when every gauge hour read 0) gives the run's first to last wet frame. Detail per
 shower (`RadarRain.detailText`, "Radar 6:34a echo · 6:54a rain · 7:04–7:23a echo"): desktop on hover over
 the strip, Android on a tap of `radar_strip_touch_zone` (API 31+, a toast). Radar
-yields to gauge rain within an hour of it, across the 8pm split too: a gauge's hourly period (:55 to :55)
+yields to gauge rain within an hour of it, across the 8am split between a day's preceding night and
+daytime too: a gauge's hourly period (:55 to :55)
 and radar's frames need not fall on the same side of the split for one shower
 (`RadarRain.DayNight.yieldingToGauges`, the neighbour hours in `radarPeriods`). The months view draws no
 rain.

@@ -109,9 +109,10 @@ class DailyColumnOvernightRainIconTest {
     }
 
     @Test
-    fun `85 percent tomorrow night still shows 3-drop rain`() {
+    fun `85 percent overnight rain with dry daytime suppresses column icon to cloud`() {
+        // Overnight rain belongs to the night label between columns, not the daytime column icon.
         val column = buildTomorrow(dayPeak = 5, nightPeak = 85)
-        assertEquals(R.IC_RAIN, column.iconName)
+        assertEquals(R.IC_MOSTLY_CLOUDY, column.iconName)
     }
 
     @Test

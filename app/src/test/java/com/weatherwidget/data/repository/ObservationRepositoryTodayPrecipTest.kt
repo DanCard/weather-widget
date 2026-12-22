@@ -82,7 +82,7 @@ class ObservationRepositoryTodayPrecipTest {
         ).copy(precipAmountMm = 1.0f)
         val nightObs = TestData.observation(
             stationId = "${sourceId}_MAIN",
-            timestamp = tsAt(22),
+            timestamp = tsAt(2),
             temperature = 60f,
             distanceKm = 0f,
             api = sourceId,
@@ -92,8 +92,8 @@ class ObservationRepositoryTodayPrecipTest {
         // Hourly forecasts with DIFFERENT precip — should be ignored because the measured
         // branch wins when any observation has non-null precipAmountMm.
         val hourlyForecasts = listOf(
+            TestData.hourly(dateTime = dtString(2), source = sourceId, temperature = 60f).copy(precipAmountMm = 99f),
             TestData.hourly(dateTime = dtString(10), source = sourceId, temperature = 65f).copy(precipAmountMm = 99f),
-            TestData.hourly(dateTime = dtString(22), source = sourceId, temperature = 60f).copy(precipAmountMm = 99f),
         )
 
         val result = repository.getDailyActualsWithLiveToday(
@@ -107,7 +107,7 @@ class ObservationRepositoryTodayPrecipTest {
         assertNotNull("Expected a DailyHistory for today", todayActual)
         assertEquals("Total precip = observation sum", 4.0f, todayActual!!.precipAmountMm!!, 0.01f)
         assertEquals("Day precip = 10AM observation", 1.0f, todayActual.precipDayMm!!, 0.01f)
-        assertEquals("Night precip = 22:00 observation", 3.0f, todayActual.precipNightMm!!, 0.01f)
+        assertEquals("Night precip = 02:00 observation", 3.0f, todayActual.precipNightMm!!, 0.01f)
     }
 
     /**
@@ -128,18 +128,18 @@ class ObservationRepositoryTodayPrecipTest {
             distanceKm = 1f,
             api = sourceId,
         )
-        val obs22 = TestData.observation(
+        val obs2 = TestData.observation(
             stationId = "KNEAR",
-            timestamp = tsAt(22),
+            timestamp = tsAt(2),
             temperature = 60f,
             distanceKm = 1f,
             api = sourceId,
         )
-        db.observationDao().insertAll(listOf(obs10, obs22))
+        db.observationDao().insertAll(listOf(obs2, obs10))
 
         val hourlyForecasts = listOf(
+            TestData.hourly(dateTime = dtString(2), source = sourceId, temperature = 60f).copy(precipAmountMm = 2.5f),
             TestData.hourly(dateTime = dtString(10), source = sourceId, temperature = 65f).copy(precipAmountMm = 1.5f),
-            TestData.hourly(dateTime = dtString(22), source = sourceId, temperature = 60f).copy(precipAmountMm = 2.5f),
         )
 
         val result = repository.getDailyActualsWithLiveToday(

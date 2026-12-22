@@ -168,4 +168,16 @@ class ForecastEvolutionRainTest {
         assertFalse(ForecastComparisonViewLogic.shouldShowRainEvolution(isErrorMode = false, hasRainPoints = false))
         assertFalse(ForecastComparisonViewLogic.shouldShowRainEvolution(isErrorMode = true, hasRainPoints = false))
     }
+
+    @Test
+    fun `rain legend and night span labels show preceding evening through morning`() {
+        val fri = java.time.LocalDate.of(2026, 12, 25)
+        assertEquals("Day (Fri 8a–8p)", ForecastEvolutionGeometry.rainDayLegendLabel(fri, use24HourClock = false, locale = java.util.Locale.US))
+        assertEquals("Night (Thu 8p–Fri 8a)", ForecastEvolutionGeometry.rainNightLegendLabel(fri, use24HourClock = false, locale = java.util.Locale.US))
+        assertEquals("Thu 8pm–Fri 8am", ForecastEvolutionGeometry.nightWindowSpanLabel(fri, use24HourClock = false, locale = java.util.Locale.US))
+
+        assertEquals("Day (Fri 08:00–20:00)", ForecastEvolutionGeometry.rainDayLegendLabel(fri, use24HourClock = true, locale = java.util.Locale.UK))
+        assertEquals("Night (Thu 20:00–Fri 08:00)", ForecastEvolutionGeometry.rainNightLegendLabel(fri, use24HourClock = true, locale = java.util.Locale.UK))
+        assertEquals("Thu 20:00–Fri 08:00", ForecastEvolutionGeometry.nightWindowSpanLabel(fri, use24HourClock = true, locale = java.util.Locale.UK))
+    }
 }

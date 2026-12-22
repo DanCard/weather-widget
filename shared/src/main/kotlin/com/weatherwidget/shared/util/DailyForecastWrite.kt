@@ -193,9 +193,13 @@ object DailyForecastWrite {
                 return@mapNotNull null
             }
             val summary = DailyHourlySummaries.carryForward(day.summary, prior?.summary)
+            // Daytime fetches on today (e.g. NWS/Google after 6–7am) no longer include today's
+            // already-ended night ((today-1) 8pm → today 8am); keep the prior stored night chance.
+            val providerNight = day.nighttimePrecipProbability
+                ?: prior?.nighttimePrecipProbability?.takeIf { isToday }
             val periods = DailyPrecipPeriods.resolve(
                 providerDay = day.daytimePrecipProbability,
-                providerNight = day.nighttimePrecipProbability,
+                providerNight = providerNight,
                 hourly = summary,
             )
             Row(

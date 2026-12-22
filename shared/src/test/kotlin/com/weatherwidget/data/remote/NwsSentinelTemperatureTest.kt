@@ -120,8 +120,8 @@ class NwsSentinelTemperatureTest {
         )
 
         assertEquals(
-            "night precip must survive a rejected temperature",
-            40, acc.nighttimePrecipProbabilityMap["2026-07-27"],
+            "night precip must survive a rejected temperature (filed under the morning it ends)",
+            40, acc.nighttimePrecipProbabilityMap["2026-07-28"],
         )
         assertNotNull("condition must survive", acc.conditionMap["2026-07-27"])
     }

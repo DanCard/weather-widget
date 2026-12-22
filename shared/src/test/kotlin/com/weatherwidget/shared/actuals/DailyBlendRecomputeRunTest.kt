@@ -151,18 +151,18 @@ class DailyBlendRecomputeRunTest {
     }
 
     @Test
-    fun `an observation before the next 8am reopens the day, one after does not`() = runBlocking {
+    fun `an observation from the preceding 8pm reopens the day, one before does not`() = runBlocking {
         val day = today.minusDays(3)
         host.obs += hourlyReadings(day) { 60f }
-        val nextDay = hourlyReadings(day.plusDays(1)) { 60f }
+        val prevDay = hourlyReadings(day.minusDays(1)) { 60f }
         DailyBlendRecomputeRun.day(host, day, nowMs, zone)
         val readsAfterFirst = host.observationReads
 
-        host.obs += nextDay[2] // 2am: this day's night
+        host.obs += prevDay[22] // 10pm previous evening: this day's night
         DailyBlendRecomputeRun.day(host, day, nowMs, zone)
-        assertEquals("night rain must recompute the day", readsAfterFirst + 1, host.observationReads)
+        assertEquals("preceding-evening night rain must recompute the day", readsAfterFirst + 1, host.observationReads)
 
-        host.obs += nextDay[9] // 9am: the next day's own
+        host.obs += prevDay[18] // 6pm previous day: outside this day's night window
         DailyBlendRecomputeRun.day(host, day, nowMs, zone)
         assertEquals(readsAfterFirst + 1, host.observationReads)
     }
@@ -177,11 +177,10 @@ class DailyBlendRecomputeRunTest {
         val owmRows = (day.minusDays(1).datesUntil(day.plusDays(2)).toList()).flatMap { d ->
             hourlyReadings(d) { 55f }.map { it.copy(stationId = "OPEN_WEATHER_MAP_MAIN", api = "OPEN_WEATHER_MAP") }
         }
-        val nwsRows = hourlyReadings(day) { h -> if (h == 6) 48f else if (h == 15) 64f else 60f } +
-            hourlyReadings(day.plusDays(1)) { 60f }.map { reading ->
-                val hour = java.time.Instant.ofEpochMilli(reading.timestamp).atZone(zone).hour
-                if (hour == 2) reading.copy(precipAmountMm = 1.75f) else reading.copy(precipAmountMm = 0f)
-            }
+        val nwsRows = hourlyReadings(day) { h -> if (h == 6) 48f else if (h == 15) 64f else 60f }.map { reading ->
+            val hour = java.time.Instant.ofEpochMilli(reading.timestamp).atZone(zone).hour
+            if (hour == 2) reading.copy(precipAmountMm = 1.75f) else reading.copy(precipAmountMm = 0f)
+        }
         host.obs += owmRows + nwsRows
 
         DailyBlendRecomputeRun.day(host, day, nowMs, zone)

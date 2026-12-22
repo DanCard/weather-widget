@@ -68,7 +68,9 @@ class ForecastRepositorySnapshotDisplayedRainChanceTest {
 
     @Test
     fun `snapshot stores hourly window max night chance over NWS raw period field`() = runTest {
-        // NWS's raw "Tonight" period chance is 9% (excludes 6-8am rain per NWS's 6am/6pm periods).
+        val beforeEightAm = today.atTime(6, 0).atZone(zone).toInstant().toEpochMilli()
+        repository.clock = { beforeEightAm }
+        // NWS's raw night period chance is 9% (excludes 6-8am rain per NWS's 6am/6pm periods).
         db.forecastDao().insertAll(
             listOf(
                 TestData.forecast(
@@ -80,15 +82,15 @@ class ForecastRepositorySnapshotDisplayedRainChanceTest {
                 ).copy(daytimePrecipProbability = 0, nighttimePrecipProbability = 9, precipProbability = 9),
             ),
         )
-        // Hourly rows show the true peak (14%) inside the app's 8pm-8am night window, at 7am.
+        // Hourly rows show the true peak (14%) inside today's preceding 8pm-8am night window, at 7am.
         db.hourlyForecastDao().insertAll(
             listOf(
                 TestData.hourly(
-                    dateTime = today.plusDays(1).atTime(5, 0).toString(),
+                    dateTime = today.atTime(5, 0).toString(),
                     source = WeatherSource.NWS.id, lat = lat, lon = lon,
                 ).copy(precipProbability = 9),
                 TestData.hourly(
-                    dateTime = today.plusDays(1).atTime(7, 0).toString(),
+                    dateTime = today.atTime(7, 0).toString(),
                     source = WeatherSource.NWS.id, lat = lat, lon = lon,
                 ).copy(precipProbability = 14),
             ),
@@ -104,7 +106,7 @@ class ForecastRepositorySnapshotDisplayedRainChanceTest {
                     computedHighTemp = 70f,
                     computedLowTemp = 55f,
                     condition = "Clear",
-                    updatedAt = System.currentTimeMillis(),
+                    updatedAt = beforeEightAm,
                 ),
             ),
         )

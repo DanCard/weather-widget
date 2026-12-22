@@ -48,10 +48,10 @@
 2026-10-24 icon=ic_weather_cloudy_chance_rain
 2026-10-24 noonCloud=80
 2026-10-24 dayRain=65
-2026-10-24 nightRain=30
+2026-10-24 nightRain=0
 2026-10-24 rainLabel=65%
 2026-10-24 peakLabel=-
-2026-10-24 nightLabel=30%
+2026-10-24 nightLabel=-
 2026-10-24 climate=false
 2026-10-24 promoted=false
 2026-10-24 fcstFallback=false

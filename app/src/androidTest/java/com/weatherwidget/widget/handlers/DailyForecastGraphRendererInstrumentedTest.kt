@@ -88,10 +88,11 @@ class DailyForecastGraphRendererInstrumentedTest {
     @Test
     fun typedNightPlacementWiresEveryCoveredRemoteViewsGridCell() {
         val now = LocalDateTime.of(2026, 7, 30, 12, 0)
+        // Tonight's 8pm-8am night belongs to tomorrow (today's night already ended at 08:00).
         val day =
             DailyForecastGraphRenderer.DayData(
-                date = now.toLocalDate(),
-                label = "Today",
+                date = now.toLocalDate().plusDays(1),
+                label = "Fri",
                 solidLineHigh = 70f,
                 solidLineLow = 50f,
                 rainData =

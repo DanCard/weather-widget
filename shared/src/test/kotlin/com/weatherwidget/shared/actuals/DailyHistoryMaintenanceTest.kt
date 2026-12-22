@@ -214,7 +214,7 @@ class DailyHistoryMaintenanceTest {
         val rows = runBlockingPlan {
             DailyHistoryMaintenance.planChanceBackfill(
                 rowsNeedingBackfill = listOf(historyRow()),
-                historyFor = { _, _ -> listOf(hourly(yesterday, 13, 33), hourly(yesterday, 21, 55)) },
+                historyFor = { _, _ -> listOf(hourly(yesterday.minusDays(1), 21, 55), hourly(yesterday, 13, 33)) },
                 centerLat = lat,
                 centerLon = lon,
                 nowMs = nowMs,

@@ -268,10 +268,10 @@ class ForecastEvolutionCutoffTest {
     }
 
     @Test
-    fun `day rain chance cuts off at 20_00 while night rain chance survives past 20_00`() {
-        val beforeHigh = ForecastEvolutionCutoff.Row(
+    fun `night rain chance cuts off at 08_00 while day rain chance survives until 20_00`() {
+        val beforeNightCutoff = ForecastEvolutionCutoff.Row(
             dateOfPredictionMs = oct8.toEpochDay() * 86_400_000L,
-            fetchedAt = at(oct8, 8),
+            fetchedAt = at(oct8, 7, 30),
             highTemp = 72f,
             lowTemp = 54f,
             sourceId = WeatherSource.SILURIAN.id,
@@ -298,28 +298,25 @@ class ForecastEvolutionCutoffTest {
         )
 
         val result = ForecastEvolutionCutoff.points(
-            listOf(beforeHigh, afterHighBeforeDayRain, afterDayRain),
+            listOf(beforeNightCutoff, afterHighBeforeDayRain, afterDayRain),
             oct8,
             highReachedAt = null,
             lowReachedAt = null,
             zone = zone,
         )
 
-        assertEquals(3, result.size)
-        // 08:00: high + dayRain + nightRain survive; low cut off (after 07:00 fallback sunrise).
+        assertEquals(2, result.size)
+        // 07:30: high + dayRain + nightRain survive; low cut off (after 07:00 fallback sunrise).
         assertEquals(72f, result[0].highTemp)
         assertEquals(null, result[0].lowTemp)
         assertEquals(65, result[0].dayRainChance)
         assertEquals(20, result[0].nightRainChance)
-        // 13:00: high cut off at 12:00 (08:00 is a fresh prior <= 8h before 12:00), both rain chances still open.
+        // 13:00: high cut off at 12:00 and night rain cut off at 08:00; day rain still open until 20:00.
         assertEquals(null, result[1].highTemp)
         assertEquals(null, result[1].lowTemp)
         assertEquals(75, result[1].dayRainChance)
-        assertEquals(30, result[1].nightRainChance)
-        // 20:15: day rain cut off at 20:00, night rain still open until next 08:00.
-        assertEquals(null, result[2].highTemp)
-        assertEquals(null, result[2].dayRainChance)
-        assertEquals(40, result[2].nightRainChance)
+        assertEquals(null, result[1].nightRainChance)
+        // 20:15: all sides closed, so the third point is dropped entirely.
     }
 
     @Test

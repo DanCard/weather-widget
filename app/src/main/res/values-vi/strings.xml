@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">khả năng theo giờ cao nhất, 8–20 giờ</string>
     <string name="source_compare_legend_peak">giờ có khả năng cao nhất ban ngày</string>
     <string name="source_compare_legend_night">khả năng theo giờ cao nhất, 20–8 giờ</string>
+    <string name="source_compare_legend_night_span">khả năng theo giờ cao nhất, %1$s</string>
     <string name="source_compare_legend_amount">tổng dự báo, 8–20 giờ</string>
     <string name="source_compare_legend_cloud">mây che phủ lúc trưa</string>
     <string name="source_compare_legend_cloud_at">độ che phủ mây lúc %1$s</string>

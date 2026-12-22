@@ -71,10 +71,12 @@ object NwsDailyMapper {
                 }
                 acc.periodTimeMap[dateString] = period.startTime to period.endTime
             } else {
-                period.precipProbability?.let { probability ->
-                    acc.nighttimePrecipProbabilityMap[dateString] = probability
-                }
+                // File overnight rain alongside the overnight low under the morning it ends
+                // (plans/261222-night-rain-preceding-evening-window.md).
                 val lowDateString = extractNwsForecastDate(period.endTime) ?: dateString
+                period.precipProbability?.let { probability ->
+                    acc.nighttimePrecipProbabilityMap[lowDateString] = probability
+                }
                 val currentLowTemps = acc.temperatureMap[lowDateString] ?: (null to null)
                 if (!usableTemp) {
                     acc.recordRejectedTemp(period, lowDateString, isMax = false, tempF = periodTempF)

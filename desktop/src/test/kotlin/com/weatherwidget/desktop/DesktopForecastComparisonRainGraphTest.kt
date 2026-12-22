@@ -145,8 +145,10 @@ class DesktopForecastComparisonRainGraphTest {
         composeTestRule.onNodeWithText("Rain chance evolution (7d)").assertExists()
         composeTestRule.onNodeWithTag("rain_evolution_card").assertExists()
         composeTestRule.onNodeWithTag("rain_evolution_graph").assertExists()
-        assertTrue(composeTestRule.onAllNodesWithText("Day").fetchSemanticsNodes().isNotEmpty())
-        assertTrue(composeTestRule.onAllNodesWithText("Night").fetchSemanticsNodes().isNotEmpty())
+        val expectedDayLegend = com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainDayLegendLabel(tomorrow)
+        val expectedNightLegend = com.weatherwidget.shared.graph.ForecastEvolutionGeometry.rainNightLegendLabel(tomorrow)
+        assertTrue(composeTestRule.onAllNodesWithText(expectedDayLegend).fetchSemanticsNodes().isNotEmpty())
+        assertTrue(composeTestRule.onAllNodesWithText(expectedNightLegend).fetchSemanticsNodes().isNotEmpty())
     }
 
     @Test

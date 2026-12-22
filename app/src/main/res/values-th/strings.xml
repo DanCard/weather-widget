@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">โอกาสรายชั่วโมงสูงสุด 08–20 น.</string>
     <string name="source_compare_legend_peak">เวลาที่มีโอกาสสูงสุดช่วงกลางวัน</string>
     <string name="source_compare_legend_night">โอกาสรายชั่วโมงสูงสุด 20–08 น.</string>
+    <string name="source_compare_legend_night_span">โอกาสรายชั่วโมงสูงสุด %1$s</string>
     <string name="source_compare_legend_amount">ยอดรวมพยากรณ์ 08–20 น.</string>
     <string name="source_compare_legend_cloud">เมฆปกคลุมตอนเที่ยง</string>
     <string name="source_compare_legend_cloud_at">เมฆปกคลุมเวลา %1$s</string>

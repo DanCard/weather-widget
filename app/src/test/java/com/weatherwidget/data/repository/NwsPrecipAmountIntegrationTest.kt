@@ -306,7 +306,17 @@ class NwsPrecipAmountIntegrationTest {
         val latestTomorrow = db.forecastDao()
             .getForecastsInRangeBySource(
                 startDate = tomorrow.toEpochDay() * com.weatherwidget.widget.WidgetConstants.MS_IN_A_DAY,
-                endDate = tomorrow.toEpochDay() * com.weatherwidget.widget.WidgetConstants.MS_IN_A_DAY,
+                endDate = dayAfterTomorrow.toEpochDay() * com.weatherwidget.widget.WidgetConstants.MS_IN_A_DAY,
+                lat = testLat,
+                lon = testLon,
+                source = WeatherSource.NWS.id,
+            )
+            .filter { LocalDate.ofEpochDay(it.targetDate / com.weatherwidget.widget.WidgetConstants.MS_IN_A_DAY) == tomorrow }
+            .maxByOrNull { it.fetchedAt }
+        val latestDayAfter = db.forecastDao()
+            .getForecastsInRangeBySource(
+                startDate = dayAfterTomorrow.toEpochDay() * com.weatherwidget.widget.WidgetConstants.MS_IN_A_DAY,
+                endDate = dayAfterTomorrow.toEpochDay() * com.weatherwidget.widget.WidgetConstants.MS_IN_A_DAY,
                 lat = testLat,
                 lon = testLon,
                 source = WeatherSource.NWS.id,
@@ -316,6 +326,8 @@ class NwsPrecipAmountIntegrationTest {
         assertNotNull(latestTomorrow)
         assertEquals(30, latestTomorrow!!.precipProbability)
         assertEquals(30, latestTomorrow.daytimePrecipProbability)
-        assertEquals(70, latestTomorrow.nighttimePrecipProbability)
+        assertNotNull(latestDayAfter)
+        // Tomorrow Night (tomorrow 18:00 -> dayAfterTomorrow 06:00) is filed under dayAfterTomorrow.
+        assertEquals(70, latestDayAfter!!.nighttimePrecipProbability)
     }
 }

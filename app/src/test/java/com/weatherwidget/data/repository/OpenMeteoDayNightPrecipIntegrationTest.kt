@@ -99,21 +99,26 @@ class OpenMeteoDayNightPrecipIntegrationTest {
 
     @Test
     fun `fetching from Open-Meteo extracts day and night precip probability from hourly`() = runTest {
-        // Construct times that fall into the 8AM-8PM and 8PM-8AM windows (Local Time)
-        // Convert local times to UTC ISO strings for the Open-Meteo mock response
-        
-        // Daytime: 10:00 AM
-        val tDay = today.atTime(10, 0).atZone(zone).withZoneSameInstant(ZoneId.of("UTC")).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
-        // Nighttime (same day evening): 10:00 PM
-        val tNight1 = today.atTime(22, 0).atZone(zone).withZoneSameInstant(ZoneId.of("UTC")).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
-        // Nighttime (next day early morning): 4:00 AM
-        val tNight2 = tomorrow.atTime(4, 0).atZone(zone).withZoneSameInstant(ZoneId.of("UTC")).format(DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm"))
+        // Open-Meteo returns hourly.time in the requested `timezone` (UTC when `timezone=UTC`, or
+        // local time when `timezone=${zone.id}`); use UTC consistently on both fields.
+        val fmt = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm")
+        val hours = buildList {
+            for (h in 20..23) add(today.minusDays(1).atTime(h, 0) to if (h == 22) 80 else 10)
+            for (h in 0..7) add(today.atTime(h, 0) to if (h == 4) 50 else 10)
+            for (h in 8..19) add(today.atTime(h, 0) to if (h == 10) 20 else 5)
+        }
+        val timesJson = hours.joinToString(",") { (t, _) ->
+            "\"${t.atZone(zone).withZoneSameInstant(ZoneId.of("UTC")).format(fmt)}\""
+        }
+        val tempsJson = hours.joinToString(",") { "65.0" }
+        val codesJson = hours.joinToString(",") { "1" }
+        val popsJson = hours.joinToString(",") { (_, pop) -> pop.toString() }
 
         val mockResponse = """
             {
                 "latitude": $testLat,
                 "longitude": $testLon,
-                "timezone": "${zone.id}",
+                "timezone": "UTC",
                 "current": {
                     "time": "${todayStr}T12:00",
                     "temperature_2m": 70.0,
@@ -127,10 +132,10 @@ class OpenMeteoDayNightPrecipIntegrationTest {
                     "precipitation_probability_max": [80]
                 },
                 "hourly": {
-                    "time": ["$tDay", "$tNight1", "$tNight2"],
-                    "temperature_2m": [70.0, 60.0, 55.0],
-                    "weather_code": [1, 1, 1],
-                    "precipitation_probability": [20, 80, 50]
+                    "time": [$timesJson],
+                    "temperature_2m": [$tempsJson],
+                    "weather_code": [$codesJson],
+                    "precipitation_probability": [$popsJson]
                 }
             }
         """.trimIndent()

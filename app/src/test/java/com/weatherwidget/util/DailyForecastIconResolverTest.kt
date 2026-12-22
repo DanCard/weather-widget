@@ -637,7 +637,7 @@ class DailyForecastIconResolverTest {
     }
 
     @Test
-    fun `shouldSuppressRainIcon night above threshold day below does not suppress`() {
+    fun `shouldSuppressRainIcon night above threshold day below suppresses because icon is daytime only`() {
         val icon = R.drawable.ic_weather_partly_cloudy_slight_chance_rain
         val result = DailyForecastIconResolver.shouldSuppressRainIcon(
             icon = icon,
@@ -647,9 +647,8 @@ class DailyForecastIconResolverTest {
             dayPrecipProbability = 15,
             nightPrecipProbability = 48,
         )
-        // day 4: day threshold=19, night threshold=19
-        // day 15 < 19 (suppress), night 48 >= 19 (show) → OR → false (not suppressed)
-        assertEquals(false, result)
+        // day 4: day threshold=17; day 15 < 17 -> suppressed (overnight rain belongs to the night label)
+        assertEquals(true, result)
     }
 
     @Test
@@ -761,7 +760,7 @@ class DailyForecastIconResolverTest {
     }
 
     @Test
-    fun `distant day rain icon shown when night precip above threshold even though day below`() {
+    fun `distant day rain icon suppressed when day below threshold even though preceding night above`() {
         val day4 = today.plusDays(4)
         val icon = DailyForecastIconResolver.resolveIcon(
             weather = forecast(
@@ -777,9 +776,8 @@ class DailyForecastIconResolverTest {
             dayPrecipProbability = 15,
             nightPrecipProbability = 48,
         )
-        // day 4: day threshold=19, night threshold=19
-        // day 15 < 19 (suppress), night 48 >= 19 (show) → OR → show
-        assertEquals(R.drawable.ic_weather_partly_cloudy_slight_chance_rain, icon)
+        // day 4: day threshold=17; day 15 < 17 → suppressed to cloud (overnight rain is on the night label)
+        assertEquals(R.drawable.ic_weather_partly_cloudy, icon)
     }
 
     // --- calculateDayNightPrecipProbabilities tests ---
@@ -788,12 +786,13 @@ class DailyForecastIconResolverTest {
     fun `calculateDayNightPrecipProbabilities splits hours into day and night`() {
         val zoneId = ZoneId.systemDefault()
         val targetDate = LocalDate.of(2030, 6, 15)
+        val prevStartMs = targetDate.minusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
         val startMs = targetDate.atStartOfDay(zoneId).toInstant().toEpochMilli()
         val hourlyForecasts = listOf(
+            hourlyForecast(dateTime = prevStartMs + 22 * 3600_000L, precip = 60, source = WeatherSource.OPEN_METEO.id),
+            hourlyForecast(dateTime = startMs + 3 * 3600_000L, precip = 30, source = WeatherSource.OPEN_METEO.id),
             hourlyForecast(dateTime = startMs + 10 * 3600_000L, precip = 20, source = WeatherSource.OPEN_METEO.id),
             hourlyForecast(dateTime = startMs + 14 * 3600_000L, precip = 40, source = WeatherSource.OPEN_METEO.id),
-            hourlyForecast(dateTime = startMs + 22 * 3600_000L, precip = 60, source = WeatherSource.OPEN_METEO.id),
-            hourlyForecast(dateTime = startMs + 3 * 3600_000L, precip = 30, source = WeatherSource.OPEN_METEO.id),
         )
 
         val result = DailyForecastIconResolver.calculateDayNightPrecipProbabilities(
@@ -805,13 +804,10 @@ class DailyForecastIconResolverTest {
             displaySource = WeatherSource.OPEN_METEO,
         )
 
-        // At lat=37.42 in June, sunrise ~5.8h, sunset ~19.5h
-        // Hour 3 (3am) → night, hour 10 (10am) → day, hour 14 (2pm) → day, hour 22 (10pm) → night
+        // Preceding 10pm + 3am → night (max 60); 10am + 2pm → day (max 40)
         assertNotNull(result.dayMax)
         assertNotNull(result.nightMax)
-        // day max = max(20, 40) = 40
         assertEquals(40, result.dayMax!!)
-        // night max = max(30, 60) = 60
         assertEquals(60, result.nightMax!!)
     }
 
@@ -857,10 +853,10 @@ class DailyForecastIconResolverTest {
     @Test
     fun `daily label mapping preserves site and freshness before max`() {
         val targetDate = LocalDate.of(2026, 9, 8)
-        val startMs = targetDate.atStartOfDay(ZoneId.systemDefault()).toInstant().toEpochMilli()
-        fun row(hour: Int, chance: Int, lat: Double, lon: Double, fetchedAt: Long) =
+        val zone = ZoneId.systemDefault()
+        fun row(day: LocalDate, hour: Int, chance: Int, lat: Double, lon: Double, fetchedAt: Long) =
             HourlyForecastEntity(
-                dateTime = startMs + hour * 3_600_000L,
+                dateTime = day.atTime(hour, 0).atZone(zone).toInstant().toEpochMilli(),
                 locationLat = lat,
                 locationLon = lon,
                 temperature = 70f,
@@ -870,10 +866,10 @@ class DailyForecastIconResolverTest {
                 fetchedAt = fetchedAt,
             )
         val rows = listOf(
-            row(10, 1, 37.417, -122.089, 10_000L),
-            row(10, 21, 37.415, -122.087, 1_000L),
-            row(20, 11, 37.417, -122.089, 10_000L),
-            row(20, 21, 37.415, -122.087, 1_000L),
+            row(targetDate.minusDays(1), 20, 11, 37.417, -122.089, 10_000L),
+            row(targetDate.minusDays(1), 20, 21, 37.415, -122.087, 1_000L),
+            row(targetDate, 10, 1, 37.417, -122.089, 10_000L),
+            row(targetDate, 10, 21, 37.415, -122.087, 1_000L),
         )
 
         val result = DailyForecastIconResolver.resolveDailyLabelPrecip(

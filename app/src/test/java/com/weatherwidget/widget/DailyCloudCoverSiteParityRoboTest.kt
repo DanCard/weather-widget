@@ -338,7 +338,8 @@ class DailyCloudCoverSiteParityRoboTest {
         )
         db.hourlyForecastDao().insertAll(
             (0..23).map { h ->
-                val precip = if (h < 20) 1 else 11
+                // 00:00–07:00 belong to targetDate's preceding night (11%); 08:00–19:00 daytime (1%).
+                val precip = if (h < 8) 11 else 1
                 hourly(targetDate.atTime(h, 0), freshLat, freshLon, freshNoonCloud, nowFetched, precip)
             },
         )

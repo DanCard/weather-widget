@@ -847,17 +847,17 @@ class DailyViewLogicTest {
     fun `prepareGraphDays future night rain thresholds follow getMinimumPrecipProbabilityNight`() {
         val now = LocalDateTime.of(2030, 6, 15, 12, 0)
         val today = now.toLocalDate()
-        val tomorrow = today.plusDays(1)
         val day2 = today.plusDays(2)
+        val day3 = today.plusDays(3)
         val weatherByDate = mapOf(
-            tomorrow to createWeather(
-                date = tomorrow.format(DateTimeFormatter.ISO_LOCAL_DATE),
+            day2 to createWeather(
+                date = day2.format(DateTimeFormatter.ISO_LOCAL_DATE),
                 condition = "Clear",
                 precipProbability = 0,
                 nighttimePrecipProbability = 4,
             ),
-            day2 to createWeather(
-                date = day2.format(DateTimeFormatter.ISO_LOCAL_DATE),
+            day3 to createWeather(
+                date = day3.format(DateTimeFormatter.ISO_LOCAL_DATE),
                 condition = "Clear",
                 precipProbability = 0,
                 nighttimePrecipProbability = 10,
@@ -878,10 +878,10 @@ class DailyViewLogicTest {
             hourlyForecasts = emptyList(),
         )
 
-        // day 1: threshold=5. 4 < 5 -> null
-        assertNull(result.first { it.date == tomorrow }.rainData.nightRainLabelText)
-        // day 2: threshold=10. 10 >= 10 -> "10%"
-        assertEquals("10%", result.first { it.date == day2 }.rainData.nightRainLabelText)
+        // day 2 (1 night ahead): threshold=5. 4 < 5 -> null
+        assertNull(result.first { it.date == day2 }.rainData.nightRainLabelText)
+        // day 3 (2 nights ahead): threshold=9. 10 >= 9 -> "10%"
+        assertEquals("10%", result.first { it.date == day3 }.rainData.nightRainLabelText)
     }
 
     @Test
@@ -1651,8 +1651,8 @@ class DailyViewLogicTest {
         val today = now.toLocalDate()
         val zone = java.time.ZoneId.systemDefault()
         
-        // 50% rain tonight (10 PM)
-        val tNight = today.atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
+        // 50% rain in today's preceding night (10 PM yesterday)
+        val tNight = today.minusDays(1).atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
         
         val hourly = listOf(
             HourlyForecastEntity(
@@ -1735,8 +1735,8 @@ class DailyViewLogicTest {
 
         // 10% rain tomorrow day (10 AM)
         val tDay = tomorrow.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
-        // 50% rain tomorrow night (10 PM)
-        val tNight = tomorrow.atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
+        // 50% rain in tomorrow's preceding night (10 PM today)
+        val tNight = today.atTime(22, 0).atZone(zone).toInstant().toEpochMilli()
 
         val hourly = listOf(
             HourlyForecastEntity(

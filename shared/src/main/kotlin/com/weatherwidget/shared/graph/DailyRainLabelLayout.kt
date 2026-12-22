@@ -231,12 +231,12 @@ object DailyRainLabelLayout {
         val isPast: Boolean,
         val daysFromToday: Int,
         val columnCenterX: Float,
-        /** Midpoint between this column and the next (or the column's right edge for the last one). */
+        /** Midpoint between the previous column and this one (or this column's left edge for column 0). */
         val gapCenterX: Float,
         val columnWidth: Float,
-        /** Ink of this day's low label (digits and °). */
-        val leftLowInk: DailyRainLabelPlanner.Box,
-        /** Ink of the next day's low label; null when there is none. */
+        /** Ink of the previous day's low label; null at the left canvas edge (column 0). */
+        val leftLowInk: DailyRainLabelPlanner.Box?,
+        /** Ink of this day's low label (digits and °); null only if absent. */
         val rightLowInk: DailyRainLabelPlanner.Box?,
         /**
          * Measured ink of both neighbours' icons, low labels and day names, as row bands
@@ -295,12 +295,12 @@ object DailyRainLabelLayout {
     }
 
     /**
-     * One night label: centred in the gap between its column and the next at full size, else at
-     * [NIGHT_REDUCED_SCALE], else pushed as far toward that gap as the canvas edge margin allows
-     * ("NIGHT_AT_EDGE": the last column, whose gap is the canvas edge). The night belongs after its
-     * day, so the last one slides right rather than centring under its own low, where it crowded the
-     * previous night's label (user, 2026-11-18). Within that mode [NightRainLabelPlacer] scores every
-     * spot; the reduced size is used only when full size has no clear spot.
+     * One night label: centred in the gap between the previous column and its own at full size,
+     * else at [NIGHT_REDUCED_SCALE], else pushed as far toward that gap as the canvas edge margin
+     * allows ("NIGHT_AT_EDGE": column 0, whose gap is the left canvas edge). The night belongs
+     * before its day (`(date - 1) 8pm → date 8am`), so column 0's label slides left toward the
+     * edge margin rather than centring under its own low. Within that mode [NightRainLabelPlacer]
+     * scores every spot; the reduced size is used only when full size has no clear spot.
      * Returns the label and its ink.
      */
     private fun layoutNight(
@@ -335,9 +335,11 @@ object DailyRainLabelLayout {
             } else {
                 input.gapCenterX
             }
-            val right = input.rightLowInk.takeUnless { centred }
             // Preferred row: [rowGapDp] under the higher low's ink; it may rise to [clearanceDp] under it.
-            val anchorInkBottom = minOf(input.leftLowInk.bottom, right?.bottom ?: Float.MAX_VALUE)
+            val anchorInkBottom = listOfNotNull(
+                input.leftLowInk?.bottom,
+                input.rightLowInk?.bottom,
+            ).minOrNull() ?: input.floorInkTop
             val tuckTop = anchorInkBottom + clearance - ink.top
             val preferredTop = anchorInkBottom + weights.rowGapDp * p - ink.top
             val result = NightRainLabelPlacer.place(

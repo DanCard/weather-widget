@@ -66,9 +66,11 @@ object DailyBlendRecomputeRun {
      * + nearby-station `LIGHT`-capped observed fog corroboration
      * (plans/261217-low-overcast-fog-corroboration-and-lift.md). `13` (2026-12-17): spatial
      * peer-consensus outlier downweighting in `ActualTemperatureSeriesBuilder`
-     * (plans/261217-spatial-outlier-blend-downweight.md).
+     * (plans/261217-spatial-outlier-blend-downweight.md). `14` (2026-12-22): `precipNightMm`
+     * shifted to the preceding evening (`(date - 1) 8pm → date 8am`,
+     * plans/261222-night-rain-preceding-evening-window.md).
      */
-    const val WRITE_RULES_VERSION = 13
+    const val WRITE_RULES_VERSION = 14
 
     private const val DAY_MS = 86_400_000L
 
@@ -305,15 +307,16 @@ object DailyBlendRecomputeRun {
     }
 
     /**
-     * What [day]'s skip compares: the stored observations' signature through the next 8am (the
-     * day's night rain falls after its midnight, DayNightHours), the resolved actuals providers (a
-     * switched provider builds the day from other rows though none changed), and
-     * [WRITE_RULES_VERSION] (re-reduces every tracked day once when the write rules change).
+     * What [day]'s skip compares: the stored observations' signature from the preceding 8pm through
+     * the end of [date] (the day's night rain starts at `(date - 1) 8pm`, DayNightHours), the
+     * resolved actuals providers (a switched provider builds the day from other rows though none
+     * changed), and [WRITE_RULES_VERSION] (re-reduces every tracked day once when the write rules
+     * change).
      */
     private suspend fun currentSignature(host: Host, date: LocalDate, zone: ZoneId): String? {
-        val dayStartMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
-        val nightEndMs = date.plusDays(1).atTime(DayNightHours.DAY_START_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
-        return host.observationSignature(dayStartMs, nightEndMs)?.let { "$it|${providerSignature()}|$WRITE_RULES_VERSION" }
+        val nightStartMs = date.minusDays(1).atTime(DayNightHours.DAY_END_HOUR, 0).atZone(zone).toInstant().toEpochMilli()
+        val dayEndMs = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+        return host.observationSignature(nightStartMs, dayEndMs)?.let { "$it|${providerSignature()}|$WRITE_RULES_VERSION" }
     }
 
     private fun providerSignature(): String {

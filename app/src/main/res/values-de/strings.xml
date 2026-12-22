@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">höchste stündliche Wahrscheinlichkeit, 8–20 Uhr</string>
     <string name="source_compare_legend_peak">Stunde der höchsten Tageswahrscheinlichkeit</string>
     <string name="source_compare_legend_night">höchste stündliche Wahrscheinlichkeit, 20–8 Uhr</string>
+    <string name="source_compare_legend_night_span">höchste stündliche Wahrscheinlichkeit, %1$s</string>
     <string name="source_compare_legend_amount">Prognosesumme, 8–20 Uhr</string>
     <string name="source_compare_legend_cloud">Bewölkung um 12 Uhr</string>
     <string name="source_compare_legend_cloud_at">Bewölkung um %1$s</string>

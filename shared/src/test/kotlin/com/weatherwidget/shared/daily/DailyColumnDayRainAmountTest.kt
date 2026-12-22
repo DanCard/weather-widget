@@ -33,17 +33,18 @@ class DailyColumnDayRainAmountTest {
 
     private fun at(day: LocalDate, h: Int) = day.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
 
-    /** Friday 00:00 → Saturday 08:00 in the shape of the Nov 6 run (mm per hour). */
+    /** Thursday 20:00 → Friday 20:00: preceding night (6.10 mm = .24in) + daytime (2.60 mm = .1in). */
     private fun mm(day: LocalDate, h: Int): Float = when {
-        day == friday && h < 8 -> 0.0425f        // 0.34 mm overnight before the day
-        day == friday && h < 20 -> 0.2167f       // 2.60 mm daytime
-        day == friday -> 0.925f                  // 3.70 mm 8pm–midnight
-        else -> 0.3f                             // 2.40 mm Sat 00–08
+        day == friday.minusDays(1) -> 0.925f     // 3.70 mm Thu 8pm–midnight
+        h < 8 -> 0.3f                            // 2.40 mm Fri 00–08 (total night = 6.10 mm = .24in)
+        h < 20 -> 0.2167f                        // 2.60 mm Fri daytime (.10in)
+        else -> 0.0425f                          // Fri 8pm–midnight (belongs to Sat's night)
     }
 
-    private val hourly = (0 until 32).map { i ->
-        val day = if (i < 24) friday else friday.plusDays(1)
-        val h = i % 24
+    private val hourly = buildList {
+        for (h in 20..23) add(friday.minusDays(1) to h)
+        for (h in 0..23) add(friday to h)
+    }.map { (day, h) ->
         HourlyForecast(
             dateTime = at(day, h), temperature = 55f, condition = "Rain", precipProbability = 100,
             precipAmountMm = mm(day, h), source = source, locationLat = lat, locationLon = lon,
@@ -72,7 +73,7 @@ class DailyColumnDayRainAmountTest {
     fun `without complete daytime hours the day label falls back to the chance, not the day total`() {
         val c = DailyColumnBuilder.build(
             date = friday, label = "Fri", today = today, now = today.atTime(19, 0), forecast = row,
-            actual = null, snapshots = emptyList(), hourly = hourly.filter { it.dateTime >= at(friday, 20) },
+            actual = null, snapshots = emptyList(), hourly = hourly.filter { it.dateTime < at(friday, 8) },
             currentTemp = null, displaySourceId = source, centerLat = lat, centerLon = lon, use24HourClock = false,
         )
         println("Fri column, night hours only: day=${c.dailyRainLabelText} night=${c.nightRainLabelText}")

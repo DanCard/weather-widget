@@ -107,6 +107,7 @@
     <string name="source_compare_legend_rain">فی گھنٹہ سب سے زیادہ امکان، 8–20</string>
     <string name="source_compare_legend_peak">دن میں سب سے زیادہ امکان کا وقت</string>
     <string name="source_compare_legend_night">فی گھنٹہ سب سے زیادہ امکان، 20–8</string>
+    <string name="source_compare_legend_night_span">فی گھنٹہ سب سے زیادہ امکان، %1$s</string>
     <string name="source_compare_legend_amount">پیشگوئی کا مجموعہ، 8–20</string>
     <string name="source_compare_legend_cloud">دوپہر 12 بجے بادل</string>
     <string name="source_compare_legend_cloud_at">%1$s پر بادلوں کی مقدار</string>

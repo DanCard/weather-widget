@@ -21,10 +21,11 @@ class DailyPrecipPeriodsTest {
         HourlyForecast(dateTime = ms, temperature = 60f, condition = "Rain", precipProbability = pop, locationLat = lat, locationLon = lon)
 
     private val hourly = listOf(
+        hour(at(date.minusDays(1), 19), 95), // previous day's daytime, not this night
+        hour(at(date.minusDays(1), 20), 80), hour(at(date.minusDays(1), 23), 100),
+        hour(at(date, 4), 30), hour(at(date, 7), 10),
         hour(at(date, 8), 10), hour(at(date, 12), 50), hour(at(date, 19), 20),
-        hour(at(date, 20), 80), hour(at(date, 23), 100),
-        hour(at(date.plusDays(1), 4), 30), hour(at(date.plusDays(1), 7), 10),
-        hour(at(date.plusDays(1), 8), 95), // next day's daytime, not this night
+        hour(at(date, 20), 95), // next day's night, not this day
     )
 
     private fun summary(rows: List<HourlyForecast>) = DailyHourlySummaries.forDate(rows, date, "OPEN_METEO", zone)
@@ -52,14 +53,14 @@ class DailyPrecipPeriodsTest {
      */
     @Test
     fun `a period the rows only partly cover is left empty, not a partial max`() {
-        val dayOnly = hourly.filter { it.dateTime < at(date, 23) }
+        val dayOnly = hourly.filter { it.dateTime >= at(date, 4) }
         assertEquals(DailyPrecipPeriods.Periods(50, null), DailyPrecipPeriods.resolve(null, null, summary(dayOnly)))
     }
 
     @Test
-    fun `read range spans the first day's 8am to the day after the last at 8am`() {
-        assertEquals(at(date, 8), DailyPrecipPeriods.readStartMs(date, zone))
-        assertEquals(at(date.plusDays(3), 8), DailyPrecipPeriods.readEndMs(date.plusDays(2), zone))
+    fun `read range spans the first day's preceding 8pm to the last day's 8pm`() {
+        assertEquals(at(date.minusDays(1), 20), DailyPrecipPeriods.readStartMs(date, zone))
+        assertEquals(at(date.plusDays(2), 20), DailyPrecipPeriods.readEndMs(date.plusDays(2), zone))
     }
 
     @Test

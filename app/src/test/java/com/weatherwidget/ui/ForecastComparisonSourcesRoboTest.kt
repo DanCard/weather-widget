@@ -137,9 +137,13 @@ class ForecastComparisonSourcesRoboTest {
         println("ForecastComparisonSourcesRoboTest legend: $legend")
         assertEquals(listOf(SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN, SortColumn.CLOUD, SortColumn.AGE),
             DaySourceComparison.legendColumns(showAmount = false))
+        val expectedNightSpan = com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(
+            tomorrow,
+            use24HourClock = android.text.format.DateFormat.is24HourFormat(activity),
+        )
         assertEquals(
             "Day highest hourly chance, 8am–8pm\nPeak hour of the highest daytime chance\n" +
-                "Night highest hourly chance, 8pm–8am\nCloud cloud cover at noon\n" +
+                "Night highest hourly chance, $expectedNightSpan\nCloud cloud cover at noon\n" +
                 "Age time since the source last confirmed this forecast; grey after 24 h\n" +
                 "Set API order puts your weather sources in this table's order; the top one becomes your primary source.",
             legend,

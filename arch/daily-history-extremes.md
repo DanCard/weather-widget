@@ -149,9 +149,10 @@ METAR is an actuals feed, not a user-selectable forecast provider.
 `DailyHistoryRun` owns cross-platform history maintenance:
 
 - After a fetch, it performs the small time-sensitive rain-chance freeze (stitching hourly rows with
-  `historicalLeadMs = 0L` — same on its backfills — so yesterday's still-open `8pm–8am` night rain
-  and noon-cloud freeze windows stay pre-hour across midnight instead of jumping `20:00–23:00` back
-  5 h while `00:00–07:00` stay pre-hour), ensures yesterday's forecast-only history row exists, and
+  `historicalLeadMs = 0L` — same on its backfills — so today's `8pm–8am` preceding-night rain window
+  closing at 08:00 and yesterday's noon-cloud freeze window stay pre-hour across midnight instead of
+  jumping `20:00–23:00` back 5 h while `00:00–07:00` stay pre-hour;
+  `plans/261222-night-rain-preceding-evening-window.md`), ensures yesterday's forecast-only history row exists, and
   settles yesterday's forecast overlay to the solar 5-hour-prior cutoff so yesterday flips off today's live
   forecast right after midnight without waiting for charging upkeep.
 - Broader month-wide maintenance runs only when due on a charger. It creates missing forecast-only

@@ -158,6 +158,26 @@ class DailyRainLabelLayoutTest {
     }
 
     @Test
+    fun `column 0 night label slides left to the left canvas edge margin, anchored below its own low`() {
+        val canvasWidth = 586f
+        val columnCenterX = 31f
+        val lowInk = DailyRainLabelPlanner.Box(17f, 200f, 45f, 220f)
+        val input = DailyRainLabelLayout.NightInput(
+            date = "2026-12-22", text = "60%", probability = 60, isPast = false, daysFromToday = 0,
+            columnCenterX = columnCenterX, gapCenterX = columnCenterX - 55f / 2f, columnWidth = 55f,
+            leftLowInk = null, rightLowInk = lowInk, obstacles = listOf(lowInk),
+            floorInkTop = 300f, canvasWidth = canvasWidth, pxPerDp = 1f,
+        )
+        val label = DailyRainLabelLayout.layoutNights(host, listOf(input), "test").single()
+        val left = label.centerX - label.width / 2f
+        println("first-column night: centerX=${label.centerX} width=${label.width} left=$left top=${label.top} placement=${label.placement}")
+        assertEquals("NIGHT_AT_EDGE", label.placement)
+        assertEquals(DailyRainLabels.RAIN_LABEL_EDGE_MARGIN_DP, left, 0.5f)
+        assertTrue("moved left of its column centre", label.centerX < columnCenterX - 1f)
+        assertTrue("still below its low", label.top >= lowInk.bottom)
+    }
+
+    @Test
     fun `radar line sits on the chance without a peak hour and drops past the peak ceiling`() {
         val noPeak = day(highLabelTop = 100f, radarText = "rain radar")!!
         println("DailyRainLabelLayoutTest radar noPeak rain=${noPeak.rain.top} radar=${noPeak.radar?.top} rawTop=${noPeak.rawTop}")

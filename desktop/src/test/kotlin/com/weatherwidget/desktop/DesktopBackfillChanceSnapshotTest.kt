@@ -71,7 +71,7 @@ class DesktopBackfillChanceSnapshotTest {
             lat, lon, source, bucket,
             listOf(
                 HourlyForecast(
-                    yesterday.plusDays(1).atTime(7, 0).atZone(zone).toInstant().toEpochMilli(),
+                    yesterday.atTime(7, 0).atZone(zone).toInstant().toEpochMilli(),
                     52f, "Rain", precipProbability = 14,
                 ),
             ),

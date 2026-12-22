@@ -40,10 +40,11 @@ object DailyHistoryFreeze {
         nowMs < date.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
 
     /**
-     * Night rain-chance freeze window: open until 8am (08:00) on the day after [date].
+     * Night rain-chance freeze window: open until 8am (08:00) on [date] (the end of [date]'s
+     * preceding 8pm–8am night window, plans/261222-night-rain-preceding-evening-window.md).
      */
     fun nightWindowOpen(nowMs: Long, date: LocalDate, zoneId: ZoneId = ZoneId.systemDefault()): Boolean =
-        nowMs < date.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        nowMs < date.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
 
     /**
      * Candidate row for forecast overlay freeze: only a real, non-degenerate forecast row

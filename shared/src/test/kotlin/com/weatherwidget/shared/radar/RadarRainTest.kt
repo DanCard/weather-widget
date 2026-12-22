@@ -123,9 +123,9 @@ class RadarRainTest {
     @Test
     fun `day and night windows split at 8am and 8pm local`() {
         val frames = listOf(
-            frame("2026-11-29T17:00:00Z", blue), // 9:00 PST, day
-            frame("2026-11-30T05:00:00Z", green), // 21:00 PST, night after the 29th
-            frame("2026-11-30T17:00:00Z", blue), // the 30th's day
+            frame("2026-11-29T05:00:00Z", green), // Nov 28 21:00 PST, preceding night of the 29th
+            frame("2026-11-29T17:00:00Z", blue), // Nov 29 09:00 PST, day of the 29th
+            frame("2026-11-30T17:00:00Z", blue), // Nov 30 09:00 PST, day of the 30th
         )
         val sunday = RadarRain.dayNight(frames, LocalDate.of(2026, 11, 29), zone)
         assertEquals(RadarRain.Kind.LIGHT_ECHO, sunday.day?.kind)
