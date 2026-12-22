@@ -1243,6 +1243,11 @@ internal class DaemonRuntime(
                 panelPublisher.triggerPanelRefresh()
                 if (launchCacheNotifiesUi(reason)) {
                     notifyDataUpdated()
+                } else {
+                    // Source toggle / source-list edit: skip the heavy UI loadCached() reload,
+                    // but still push STATUS_TICK_BYTE so the header reads the freshly committed
+                    // current_status and stays locked to the panel.
+                    notifyStatusUpdated()
                 }
                 val lastFetch = weatherDao.getLastSuccessfulFetch(config.displaySource, config.lat, config.lon)
                 dataStatusState.value = DataStatus.Live(lastFetch ?: System.currentTimeMillis())
@@ -1728,15 +1733,16 @@ internal class DaemonRuntime(
             }
 
             // 3a. Panel/status refresh loop: re-resolve the published current_status each
-            // STATUS_TICK_MS (single owner keeps the interpolation smooth), then re-render the panel
-            // from it. Boundary-aligned and phase-locked with the UI ticker in Main.kt — see
-            // STATUS_TICK_MS.
+            // STATUS_TICK_MS (single owner keeps the interpolation smooth), re-render the panel
+            // from it, and push STATUS_TICK_BYTE to the UI *after* SQLite commit so the header
+            // consumes the exact same committed row without racing on a second boundary timer.
             launch {
                 while (true) {
                     delay(STATUS_TICK_MS - (System.currentTimeMillis() % STATUS_TICK_MS))
                     try {
                         panelPublisher.refreshCurrentStatus()
                         panelPublisher.triggerPanelRefresh()
+                        notifyStatusUpdated()
                     } catch (e: CancellationException) {
                         throw e
                     } catch (e: Exception) {

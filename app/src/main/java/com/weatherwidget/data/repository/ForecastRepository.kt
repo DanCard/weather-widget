@@ -113,6 +113,7 @@ class ForecastRepository
             hourlyForecastHistoryDao = hourlyForecastHistoryDao,
             dailyHistoryDao = dailyHistoryDao,
             appLogDao = appLogDao,
+            clock = { clock() },
         )
         private val weatherApiHistoryBackfiller = WeatherApiHistoryBackfiller(
             weatherApi = weatherApi,

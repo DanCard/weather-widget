@@ -437,14 +437,22 @@ autostart runs outside systemd and was never affected. Last-launch-wins uses `.q
 `~/.local/share/weather-widget/`: a new launch removes old tokens and writes its own, and older
 instances detect it through file watching with polling fallback. Brief tray overlap is expected.
 
+On each `STATUS_TICK_MS` (120 s) wall-clock boundary, the daemon resolves and commits `current_status`,
+refreshes genmon, and then pushes an `S` byte on `ui-notify.sock` (`notifyStatusUpdated`) — and does
+the same after publishing cached `current_status` on source toggles where a full `loadCached()` reload
+is skipped. While connected to `ui-notify.sock`, the UI advances `nowMs` (`DesktopStatusClock.recordTick`)
+and re-reads the single `current_status` row on `S` instead of running a competing `:00.000` boundary
+timer (which previously raced the daemon's SQLite commit and lagged genmon by one tick). The UI's local
+`STATUS_TICK_MS` boundary ticker runs only as a fallback when disconnected from `ui-notify.sock`.
+
 On system resume (`logind` `PrepareForSleep (false)` or heartbeat jump), the daemon immediately
 refreshes local `current_status`/panel markup and pushes a `W` byte on `ui-notify.sock` (`notifyWake`)
 ahead of its delayed network catch-up (`RESUME_KICK_DELAY_MS` 5 s + 0–2 s jitter, superseded by
 NetworkManager `Connectivity=4` with a 0.5 s + 0–0.5 s settle pause; `obs_loop` skips starting a
 pre-suspend fetch while a wake catch-up is pending, logged `OBS_LOOP_SKIP reason=wake_catchup_pending`). The UI tracks its `STATUS_TICK_MS` wall clock through
-`DesktopStatusClock` and syncs `nowMs` on every `W` wake push, cache reload, snapshot publish, and
-resume fallback tick, restarting its monotonic `delay()` ticker whenever a boundary was missed so
-hourly actuals are never clipped to a pre-sleep clock.
+`DesktopStatusClock` and syncs `nowMs` on every `W` wake push, `S` status push, cache reload, snapshot
+publish, and resume fallback tick, restarting its monotonic `delay()` ticker whenever a boundary was
+missed so hourly actuals are never clipped to a pre-sleep clock.
 
 Every UI window passes an `icon`; a `Window` without one falls back to Java's Duke image. The main
 Weather Widget window shows the live temperature (`TemperatureTrayPainter`, whole degrees). Every other

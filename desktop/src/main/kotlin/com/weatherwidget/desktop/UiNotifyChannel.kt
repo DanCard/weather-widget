@@ -54,6 +54,13 @@ internal const val LOCATION_REFRESH_BYTE: Byte = 'L'.code.toByte()
  */
 internal const val WAKE_BYTE: Byte = 'W'.code.toByte()
 
+/**
+ * The daemon committed a fresh `current_status` snapshot (periodic `STATUS_TICK_MS` tick or
+ * source-switch cache load). The UI advances its wall clock and re-reads the single
+ * `current_status` row without triggering a full observation/forecast `loadCached()` reload.
+ */
+internal const val STATUS_TICK_BYTE: Byte = 'S'.code.toByte()
+
 /** Daemon side: accepts UI connections and pushes a byte on each data change. */
 class UiNotifyServer(private val appDataDir: Path) {
     private val clients = CopyOnWriteArrayList<SocketChannel>()
@@ -95,6 +102,8 @@ class UiNotifyServer(private val appDataDir: Path) {
 
     fun pushWake() = push(WAKE_BYTE)
 
+    fun pushStatusUpdated() = push(STATUS_TICK_BYTE)
+
     private fun push(byte: Byte) {
         if (clients.isEmpty()) return
         val dead = mutableListOf<SocketChannel>()
@@ -133,6 +142,8 @@ class UiNotifyClient(
     private val onSwitchRefresh: (SwitchRefreshSignal) -> Unit = {},
     private val onLocationRefresh: () -> Unit = {},
     private val onWake: () -> Unit = {},
+    private val onStatusUpdated: () -> Unit = {},
+    private val onConnectionChanged: (Boolean) -> Unit = {},
     private val onNotify: (reason: String) -> Unit,
 ) {
     @Volatile private var running = false
@@ -146,8 +157,11 @@ class UiNotifyClient(
             val buf = ByteBuffer.allocate(16)
             while (running) {
                 var channel: SocketChannel? = null
+                var connected = false
                 try {
                     channel = SocketChannel.open(UnixDomainSocketAddress.of(socketPath))
+                    connected = true
+                    onConnectionChanged(true)
                     Log.i(TAG, "Connected to UI notify server")
                     // A change may have landed while we were disconnected — reload on connect.
                     onNotify("connect")
@@ -157,9 +171,11 @@ class UiNotifyClient(
                         if (n < 0) break // server closed → reconnect
                         if (n > 0) {
                             var needsDataReload = false
+                            var needsStatusUpdate = false
                             for (i in 0 until n) {
                                 when (val b = buf.get(i)) {
                                     WAKE_BYTE -> onWake()
+                                    STATUS_TICK_BYTE -> needsStatusUpdate = true
                                     LOCATION_REFRESH_BYTE -> {
                                         onLocationRefresh()
                                         needsDataReload = true
@@ -170,12 +186,14 @@ class UiNotifyClient(
                                     }
                                 }
                             }
+                            if (needsStatusUpdate) onStatusUpdated()
                             if (needsDataReload) onNotify("push")
                         }
                     }
                 } catch (e: Exception) {
                     // Socket missing (daemon not up yet) or dropped — retry after a pause.
                 } finally {
+                    if (connected) onConnectionChanged(false)
                     runCatching { channel?.close() }
                 }
                 if (running) Thread.sleep(RECONNECT_DELAY_MS)

@@ -171,4 +171,39 @@ class DesktopStatusClockTest {
             syncedLastActual >= obsLatestMs,
         )
     }
+
+    @Test
+    fun `recordTick at normal boundary advances scheduled boundary without flagging resync`() {
+        val t0 = 1_200_000L // 00:20:00 -> scheduledBoundaryMs = 00:22:00 (1_320_000)
+        val clock = DesktopStatusClock(t0)
+
+        // Normal daemon STATUS_TICK_BYTE arrives 15ms after 00:22:00 boundary.
+        val tickMs = 1_320_015L
+        val tick = clock.recordTick(tickMs)
+        assertEquals(tickMs, tick.nowMs)
+        assertEquals(1_320_000L, tick.previousBoundaryMs)
+        assertFalse("normal boundary tick should not flag resyncTicker", tick.resyncTicker)
+        assertEquals(1_440_000L, clock.scheduledBoundaryMs)
+        assertFalse(clock.hasMissedBoundary(1_350_000L))
+
+        // Mid-period source-switch push keeps the same upcoming boundary and does not flag resync.
+        val midPeriodMs = 1_362_000L
+        val midTick = clock.recordTick(midPeriodMs)
+        assertEquals(midPeriodMs, midTick.nowMs)
+        assertFalse(midTick.resyncTicker)
+        assertEquals(1_440_000L, clock.scheduledBoundaryMs)
+    }
+
+    @Test
+    fun `recordTick after skipping a full period flags resync and realigns`() {
+        val t0 = 1_200_000L // 00:20:00 -> scheduledBoundaryMs = 00:22:00 (1_320_000)
+        val clock = DesktopStatusClock(t0)
+
+        // Whole period skipped (e.g. arrived at 00:24:00.015 instead of 00:22:00).
+        val lateTickMs = 1_440_015L
+        val tick = clock.recordTick(lateTickMs)
+        assertEquals(lateTickMs, tick.nowMs)
+        assertTrue("expected resyncTicker when an entire period was skipped", tick.resyncTicker)
+        assertEquals(1_560_000L, clock.scheduledBoundaryMs)
+    }
 }

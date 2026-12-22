@@ -301,6 +301,8 @@ internal fun runDesktopUiApplication() = application {
         var nowMs by remember { mutableStateOf(System.currentTimeMillis()) }
         val statusClock = remember { DesktopStatusClock(nowMs) }
         var clockResyncEpoch by remember { mutableStateOf(0) }
+        var statusUpdateCount by remember { mutableStateOf(0) }
+        var uiNotifyConnected by remember { mutableStateOf(false) }
         fun syncUiClock(now: Long = System.currentTimeMillis(), reason: String) {
             val prev = nowMs
             val result = statusClock.sync(now)
@@ -418,6 +420,7 @@ internal fun runDesktopUiApplication() = application {
         // Complements the lossy `.data-updated` file watcher below. Keyed on the reload lambda so a
         // repository change rebinds the client with a fresh reload target.
         DisposableEffect(reloadCachedForecast) {
+            val active = java.util.concurrent.atomic.AtomicBoolean(true)
             val client = UiNotifyClient(
                 appDataDir(),
                 onSwitchRefresh = { signal -> uiScope.launch { announceSwitchRefresh(signal) } },
@@ -428,9 +431,35 @@ internal fun runDesktopUiApplication() = application {
                         dataUpdateCount++
                     }
                 },
+                onStatusUpdated = {
+                    uiScope.launch {
+                        val now = System.currentTimeMillis()
+                        val prev = nowMs
+                        val result = statusClock.recordTick(now)
+                        nowMs = result.nowMs
+                        if (result.resyncTicker) {
+                            clockResyncEpoch++
+                            Log.i(
+                                TAG,
+                                "UI clock resynced (socket:status): prev=$prev now=$now scheduled=${result.previousBoundaryMs} deltaMs=${now - prev}",
+                            )
+                        }
+                        statusUpdateCount++
+                    }
+                },
+                onConnectionChanged = { connected ->
+                    if (active.get()) {
+                        uiScope.launch {
+                            if (active.get()) uiNotifyConnected = connected
+                        }
+                    }
+                },
             ) { reason -> reloadCachedForecast("socket:$reason") }
             client.start()
-            onDispose { client.close() }
+            onDispose {
+                active.set(false)
+                client.close()
+            }
         }
 
         // Reload whenever the popup is (re)shown, so looking at it always yields current data even if a
@@ -906,13 +935,13 @@ internal fun runDesktopUiApplication() = application {
         )
 
 
-        // Time ticker: re-reads the daemon-published current_status each STATUS_TICK_MS. The daemon
-        // owns the resolution (and re-persists it on the same cadence), so this process only
-        // re-reads a single row instead of re-running the IDW blend. Boundary-aligned and
-        // phase-locked with the daemon loop in DaemonProcess.kt — see STATUS_TICK_MS.
-        // Keyed on clockResyncEpoch so any missed wall-clock boundary across suspend cancels the
-        // frozen monotonic delay() and re-locks immediately to the next STATUS_TICK_MS boundary.
-        LaunchedEffect(clockResyncEpoch) {
+        // Fallback time ticker when disconnected from the daemon's ui-notify.sock (standalone UI
+        // or daemon restart). While connected, the daemon drives STATUS_TICK_MS by pushing
+        // STATUS_TICK_BYTE *after* committing current_status, so the UI never races the daemon's
+        // SQLite write on the same :00.000 boundary. Keyed on clockResyncEpoch so any missed
+        // wall-clock boundary across suspend cancels a frozen monotonic delay().
+        LaunchedEffect(clockResyncEpoch, uiNotifyConnected) {
+            if (uiNotifyConnected) return@LaunchedEffect
             while (true) {
                 val waitMs = statusClock.scheduleNextDelayMs(System.currentTimeMillis())
                 kotlinx.coroutines.delay(waitMs)
@@ -923,7 +952,7 @@ internal fun runDesktopUiApplication() = application {
         // Phase 3: consume the daemon-published snapshot; fall back to the values loadCached()
         // already resolved when the daemon hasn't published yet (e.g. startup/preview paths, or
         // when switching sources before the daemon publishes).
-        val publishedStatus = remember(forecast, currentConfig, nowMs, dataUpdateCount) {
+        val publishedStatus = remember(forecast, currentConfig, nowMs, dataUpdateCount, statusUpdateCount) {
             val cfg = currentConfig
             if (cfg != null) weatherDao.getCurrentStatus(cfg.lat, cfg.lon, cfg.displaySource) else null
         }

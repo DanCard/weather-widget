@@ -51,6 +51,11 @@ fun notifyWake() {
     runCatching { uiNotifyServerRef?.pushWake() }
 }
 
+/** Pushes a lightweight `current_status` tick to the UI after SQLite commit (no full cache reload). */
+fun notifyStatusUpdated() {
+    runCatching { uiNotifyServerRef?.pushStatusUpdated() }
+}
+
 fun notifyDataUpdated() {
     touchTrigger(DATA_UPDATED_TRIGGER)
     runCatching { uiNotifyServerRef?.pushDataUpdated() }
@@ -116,15 +121,14 @@ fun forecastLoopWaitsForLaunch(reason: String): Boolean = reason == STARTUP_REAS
 const val CATCH_UP_FORECAST_MAX_AGE_MS = 8 * 3_600_000L
 
 /**
- * Cadence of the current-status tick: the daemon re-resolves + republishes `current_status`, and the
- * UI re-reads it to advance the displayed clock/temperature.
+ * Cadence of the current-status tick: the daemon re-resolves + republishes `current_status`, then
+ * pushes [STATUS_TICK_BYTE] over `ui-notify.sock` so the UI advances its displayed clock and
+ * re-reads the committed row in the same wakeup burst (eliminating the `:00.000` race where an
+ * independent UI timer read the previous tick's row before SQLite committed).
  *
- * **Both loops must use this constant, and both must stay boundary-aligned**
- * (`delay(STATUS_TICK_MS - System.currentTimeMillis() % STATUS_TICK_MS)`):
- *  - Alignment keeps the published value tracking wall-clock time rather than drifting by the
- *    accumulated cost of each tick.
- *  - Sharing the constant keeps the two loops *phase-locked*, so they wake the CPU once per period
- *    together instead of twice at unrelated offsets. Changing only one would double the wakeups.
+ * The daemon loop (and the UI's disconnected fallback timer) stay boundary-aligned
+ * (`delay(STATUS_TICK_MS - System.currentTimeMillis() % STATUS_TICK_MS)`), keeping published
+ * values tracking wall-clock time without drifting by the accumulated cost of each tick.
  *
  * 120s rather than 60s: the panel shows a rounded interpolated temperature, which essentially never
  * moves a whole degree inside two minutes, so the extra resolution bought nothing visible and cost a
@@ -173,6 +177,23 @@ internal class DesktopStatusClock(
             nowMs = nowMs,
             previousBoundaryMs = prevBoundary,
             resyncTicker = needsResync,
+        )
+    }
+
+    /**
+     * Records a daemon-driven [STATUS_TICK_BYTE] push at [nowMs] and advances [scheduledBoundaryMs]
+     * to the next wall-clock boundary. Only flags [SyncResult.resyncTicker] when at least one full
+     * [periodMs] was skipped (or wall clock jumped backward past one period), so normal boundary
+     * ticks do not emit spurious "UI clock resynced" logs.
+     */
+    fun recordTick(nowMs: Long): SyncResult {
+        val prevBoundary = scheduledBoundaryMs
+        val skippedPeriod = nowMs >= prevBoundary + periodMs || (prevBoundary - nowMs) > periodMs
+        scheduledBoundaryMs = nextBoundaryMs(nowMs, periodMs)
+        return SyncResult(
+            nowMs = nowMs,
+            previousBoundaryMs = prevBoundary,
+            resyncTicker = skippedPeriod,
         )
     }
 

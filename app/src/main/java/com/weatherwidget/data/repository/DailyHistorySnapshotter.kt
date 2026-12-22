@@ -17,6 +17,7 @@ import com.weatherwidget.shared.actuals.DailyHistoryWriter
 import com.weatherwidget.shared.util.FrozenRainChanceRepair
 import com.weatherwidget.util.SharedPreferencesUtil
 import com.weatherwidget.widget.WidgetConstants
+import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 
@@ -36,6 +37,7 @@ internal class DailyHistorySnapshotter(
     private val hourlyForecastHistoryDao: HourlyForecastHistoryDao,
     private val dailyHistoryDao: DailyHistoryDao,
     private val appLogDao: AppLogDao,
+    private val clock: () -> Long = System::currentTimeMillis,
 ) {
     private val prefs by lazy {
         SharedPreferencesUtil.getPrefs(context, "weather_prefs")
@@ -47,23 +49,23 @@ internal class DailyHistorySnapshotter(
 
     /** [DailyHistoryRun.afterFetch]. */
     suspend fun afterFetch(latitude: Double, longitude: Double) =
-        run.afterFetch(latitude, longitude, System.currentTimeMillis())
+        run.afterFetch(latitude, longitude, clock())
 
     /** [DailyHistoryRun.upkeepIfDue]. */
     suspend fun upkeepIfDue(latitude: Double, longitude: Double, isCharging: Boolean) =
-        run.upkeepIfDue(latitude, longitude, System.currentTimeMillis(), isCharging)
+        run.upkeepIfDue(latitude, longitude, clock(), isCharging)
 
     /** [DailyHistoryRun.ensureForecastOnlyHistoryRows]. */
     suspend fun ensureForecastOnlyHistoryRows(latitude: Double, longitude: Double) =
-        run.ensureForecastOnlyHistoryRows(latitude, longitude, System.currentTimeMillis())
+        run.ensureForecastOnlyHistoryRows(latitude, longitude, clock())
 
     /** [DailyHistoryRun.settlePastForecastOverlays]. */
     suspend fun settlePastForecastOverlays(latitude: Double, longitude: Double) =
-        run.settlePastForecastOverlays(latitude, longitude, System.currentTimeMillis())
+        run.settlePastForecastOverlays(latitude, longitude, clock())
 
     /** [DailyHistoryRun.snapshotDisplayedRainChance]. */
     suspend fun snapshotDisplayedRainChance(latitude: Double, longitude: Double) =
-        run.snapshotDisplayedRainChance(latitude, longitude, System.currentTimeMillis())
+        run.snapshotDisplayedRainChance(latitude, longitude, clock())
 
     suspend fun repairFrozenRainChanceIfNeeded(
         latitude: Double,
@@ -71,7 +73,7 @@ internal class DailyHistorySnapshotter(
     ) {
         if (prefs.getBoolean(PREF_CHANCE_REPAIR_DONE, false)) return
         val zoneId = ZoneId.systemDefault()
-        val today = LocalDate.now(zoneId)
+        val today = Instant.ofEpochMilli(clock()).atZone(zoneId).toLocalDate()
         val startMs = today.minusDays(CHANCE_BACKFILL_LOOKBACK_DAYS)
             .toEpochDay() * WidgetConstants.MS_IN_A_DAY
         val endMs = today.toEpochDay() * WidgetConstants.MS_IN_A_DAY
@@ -143,11 +145,11 @@ internal class DailyHistorySnapshotter(
 
     /** [DailyHistoryRun.backfillForecastChanceSnapshotsIfNeeded]. */
     suspend fun backfillForecastChanceSnapshotsIfNeeded(latitude: Double, longitude: Double) =
-        run.backfillForecastChanceSnapshotsIfNeeded(latitude, longitude, System.currentTimeMillis())
+        run.backfillForecastChanceSnapshotsIfNeeded(latitude, longitude, clock())
 
     /** [DailyHistoryRun.backfillFrozenDisplayColumnsIfNeeded]. */
     suspend fun backfillFrozenDisplayColumnsIfNeeded(latitude: Double, longitude: Double) =
-        run.backfillFrozenDisplayColumnsIfNeeded(latitude, longitude, System.currentTimeMillis())
+        run.backfillFrozenDisplayColumnsIfNeeded(latitude, longitude, clock())
 
     companion object {
         private const val PREF_CHANCE_REPAIR_DONE = "rain_chance_site_repair_done_v1"
