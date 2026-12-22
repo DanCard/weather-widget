@@ -465,6 +465,7 @@ class DaySourceComparisonTest {
         assertEquals(listOf("OPEN_METEO", "NWS", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.HIGH, true)))
         assertEquals(listOf("NWS", "GOOGLE_WEATHER", "OPEN_METEO", "SILURIAN"), ids(s(SortColumn.HIGH, false)))
         assertEquals(listOf("GOOGLE_WEATHER", "NWS", "OPEN_METEO", "SILURIAN"), ids(s(SortColumn.LOW, true)))
+        assertEquals(listOf("OPEN_METEO", "NWS", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.LOW, false)))
         // Day rain: Meteo and Google tie at 60 and keep the source order in both directions.
         assertEquals(listOf("OPEN_METEO", "GOOGLE_WEATHER", "NWS", "SILURIAN"), ids(s(SortColumn.DAY_RAIN, true)))
         assertEquals(listOf("NWS", "OPEN_METEO", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.DAY_RAIN, false)))
@@ -498,6 +499,8 @@ class DaySourceComparisonTest {
         val start = DaySourceComparison.Sort.DEFAULT
         assertEquals(DaySourceComparison.Sort(SortColumn.HIGH, true), start)
         assertEquals(DaySourceComparison.Sort(SortColumn.HIGH, false), start.tapped(SortColumn.HIGH))
+        assertEquals("lowest low first", DaySourceComparison.Sort(SortColumn.LOW, false), start.tapped(SortColumn.LOW))
+        assertEquals(DaySourceComparison.Sort(SortColumn.LOW, true), start.tapped(SortColumn.LOW).tapped(SortColumn.LOW))
         assertEquals(DaySourceComparison.Sort(SortColumn.DAY_RAIN, true), start.tapped(SortColumn.DAY_RAIN))
         assertEquals(DaySourceComparison.Sort(SortColumn.DAY_RAIN, false), start.tapped(SortColumn.DAY_RAIN).tapped(SortColumn.DAY_RAIN))
         assertEquals(DaySourceComparison.Sort(SortColumn.AGE, false), start.tapped(SortColumn.AGE))

@@ -216,10 +216,23 @@ class ForecastComparisonSourcesRoboTest {
         assertEquals("Day ▴", cell(table, 0, 3).text.toString())
         assertEquals("DAY_RAIN:asc", state.sourceCompareSort())
 
+        // Tapping Low starts low-to-high (NWS 50 before Meteo 52), then flips high-to-low.
+        cell(table, 0, 2).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Low starts low-to-high", listOf("NWS", "Meteo", "Silur"), order(table))
+        assertEquals("Low ▴", cell(table, 0, 2).text.toString())
+        assertEquals("LOW:asc", state.sourceCompareSort())
+
+        cell(table, 0, 2).performClick()
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals("Low second tap reverses to high-to-low", listOf("Meteo", "NWS", "Silur"), order(table))
+        assertEquals("Low ▾", cell(table, 0, 2).text.toString())
+        assertEquals("LOW:desc", state.sourceCompareSort())
+
         // A fresh open applies the remembered sort.
         val reopened = open()
-        assertEquals(listOf("NWS", "Meteo", "Silur"), order(reopened))
-        assertEquals("Day ▴", cell(reopened, 0, 3).text.toString())
+        assertEquals(listOf("Meteo", "NWS", "Silur"), order(reopened))
+        assertEquals("Low ▾", cell(reopened, 0, 2).text.toString())
     }
 
     @Test

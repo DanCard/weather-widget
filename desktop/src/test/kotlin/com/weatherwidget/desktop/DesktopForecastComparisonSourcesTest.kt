@@ -179,7 +179,18 @@ class DesktopForecastComparisonSourcesTest {
         composeTestRule.waitForIdle()
         assertEquals("blank stays last when reversed", listOf("NWS", "Meteo", "Silur"), sourcesInOrder())
         composeTestRule.onNodeWithText("Day ▴").assertExists()
-        assertEquals(listOf("DAY_RAIN:desc", "DAY_RAIN:asc"), saved)
+
+        // Clicking Low starts low-to-high (NWS 50 before Meteo 52), then flips high-to-low.
+        composeTestRule.onNodeWithTag("source_compare_header_2", useUnmergedTree = true).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Low starts low-to-high", listOf("NWS", "Meteo", "Silur"), sourcesInOrder())
+        composeTestRule.onNodeWithText("Low ▴").assertExists()
+
+        composeTestRule.onNodeWithTag("source_compare_header_2", useUnmergedTree = true).performClick()
+        composeTestRule.waitForIdle()
+        assertEquals("Low second click reverses to high-to-low", listOf("Meteo", "NWS", "Silur"), sourcesInOrder())
+        composeTestRule.onNodeWithText("Low ▾").assertExists()
+        assertEquals(listOf("DAY_RAIN:desc", "DAY_RAIN:asc", "LOW:asc", "LOW:desc"), saved)
     }
 
     @Test

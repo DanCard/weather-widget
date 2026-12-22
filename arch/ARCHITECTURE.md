@@ -98,7 +98,7 @@ Examples include:
   rain columns, Now through Night, Total beside Day (`Layout.rainGroupBounds`).
   plans/261120-all-sources-header-rain-column.md
   Clicking a column header sorts by it (`Sort.tapped`: same column flips, a new column starts
-  descending except Source A–Z, Peak earliest-first and Age freshest-first); blanks stay last and ties keep the source
+  descending except Source A–Z, Low lowest-first, Peak earliest-first, Fog densest-first and Age freshest-first); blanks stay last and ties keep the source
   order. The sort is remembered (`source_compare_sort` pref / `DesktopConfig.sourceCompareSort`);
   `DAY_SOURCE_SORT` logs each tap. A "Set API order" button on the header row applies the table's
   sorted order to the user's enabled sources (`reorderedEnabledIds` / `canApplyOrder`, preserving any

@@ -260,7 +260,7 @@ object DaySourceComparison {
         /** Direction of the first tap on this column. */
         val firstDescending: Boolean,
     ) {
-        SOURCE(false), HIGH(true), LOW(true), HEADER_RAIN(true), DAY_RAIN(true), AMOUNT(true), PEAK(false),
+        SOURCE(false), HIGH(true), LOW(false), HEADER_RAIN(true), DAY_RAIN(true), AMOUNT(true), PEAK(false),
         NIGHT_RAIN(true), CLOUD(true), FOG(false), AGE(false),
         ;
 
