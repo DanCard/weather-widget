@@ -21,6 +21,7 @@ import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.runBlocking
 import org.junit.After
+import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
 import org.junit.Assert.assertTrue
 import org.junit.Before
@@ -175,5 +176,59 @@ class WidgetPaintCoordinatorConcurrentUiOnlyTest : RobolectricTest() {
         assertTrue("uiOnly paint should have executed", uiOnlyRan)
         assertFalse("Fresh-data BACKGROUND_SYNC paint must not be cancelled by UI_PAINT", syncCancelled)
         assertTrue("Fresh-data BACKGROUND_SYNC paint must complete", syncCompleted)
+    }
+
+    @Test
+    fun `back-to-back paints on a shared coordinator both render`() = runBlocking {
+        // Pixel 7 Pro 2026-12-22 02:28:05..28: AndroidTapForecastRefresher reuses one
+        // WidgetPaintCoordinator across inline tap refreshes. After WEATHER_API painted widget 88,
+        // TOMORROW_IO (8s later) and OPEN_METEO (23s later) finished fetching but were silently
+        // dropped by a 30s per-widget throttle, leaving stale pre-refresh rows on screen behind a
+        // "Refreshed" toast.
+        val paintedSources = mutableListOf<String>()
+        coEvery {
+            WidgetRenderer.updateWidgetWithData(
+                context = any(),
+                appWidgetManager = any(),
+                appWidgetId = eq(392),
+                weatherList = any(),
+                forecastSnapshots = any(),
+                hourlyForecasts = any(),
+                currentTemps = any(),
+                dailyActualsBySource = any(),
+                repository = any(),
+                uiOnly = eq(false),
+                partialPush = any(),
+                origin = any(),
+                paintOwed = any(),
+            )
+        } coAnswers {
+            val rows = arg<List<ForecastEntity>>(3)
+            paintedSources.add(rows.single().source)
+        }
+
+        val sharedCoordinator = newCoordinator()
+        sharedCoordinator.updateAllWidgets(
+            weatherList = listOf(sampleRow.copy(source = "WEATHER_API")),
+            forecastSnapshots = emptyMap(),
+            hourlyForecasts = emptyList(),
+            jobType = WidgetUpdateTracker.JobType.BACKGROUND_SYNC,
+            uiOnly = false,
+            origin = WidgetPushDispatcher.Origin.WORKER_FETCH,
+        )
+        sharedCoordinator.updateAllWidgets(
+            weatherList = listOf(sampleRow.copy(source = "OPEN_METEO")),
+            forecastSnapshots = emptyMap(),
+            hourlyForecasts = emptyList(),
+            jobType = WidgetUpdateTracker.JobType.BACKGROUND_SYNC,
+            uiOnly = false,
+            origin = WidgetPushDispatcher.Origin.WORKER_FETCH,
+        )
+
+        assertEquals(
+            "Both back-to-back refreshes on a shared coordinator must paint",
+            listOf("WEATHER_API", "OPEN_METEO"),
+            paintedSources,
+        )
     }
 }

@@ -1,6 +1,9 @@
 package com.weatherwidget.widget
 
+import android.appwidget.AppWidgetManager
+import android.content.ComponentName
 import android.content.Context
+import android.os.PowerManager
 import androidx.test.core.app.ApplicationProvider
 import androidx.work.WorkInfo
 import androidx.work.WorkManager
@@ -20,6 +23,10 @@ import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
 import io.mockk.mockk
+import io.mockk.mockkObject
+import io.mockk.mockkStatic
+import io.mockk.unmockkObject
+import io.mockk.unmockkStatic
 import kotlinx.coroutines.CompletableDeferred
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Dispatchers
@@ -36,6 +43,7 @@ import org.junit.Test
 import org.junit.experimental.categories.Category
 import org.junit.runner.RunWith
 import org.robolectric.RobolectricTestRunner
+import org.robolectric.Shadows
 import org.robolectric.annotation.Config
 
 /**
@@ -214,6 +222,84 @@ class AndroidTapForecastRefresherIntegrationTest {
             coVerify(exactly = 0) { weatherRepository.getWeatherData(any(), any(), any(), any(), any(), any(), any()) }
         } finally {
             WeatherDatabase.setIsTesting(false)
+        }
+    }
+
+    @Test
+    fun `back-to-back stale-source taps on the shared refresher both paint through real WidgetPaintCoordinator`() = runBlocking<Unit> {
+        // Pixel 7 Pro 2026-12-22: cycling through stale sources within 30s (WAPI -> Tmrw -> Meteo)
+        // ran inline fetches on the singleton AndroidTapForecastRefresher's shared WidgetPaintCoordinator.
+        // The second source's paint must not be throttled after the first source painted.
+        val appWidgetManager = mockk<AppWidgetManager>(relaxed = true)
+        every { appWidgetManager.getAppWidgetIds(any<ComponentName>()) } returns intArrayOf(88)
+        mockkStatic(AppWidgetManager::class)
+        mockkObject(WidgetRenderer)
+        try {
+            every { AppWidgetManager.getInstance(any()) } returns appWidgetManager
+            val powerManager = context.getSystemService(Context.POWER_SERVICE) as PowerManager
+            Shadows.shadowOf(powerManager).setIsInteractive(true)
+            every { widgetStateManager.getCurrentDisplaySource(88) } returns WeatherSource.OPEN_METEO
+            every { widgetStateManager.getLastInteractedWidgetId() } returns 88
+
+            val paintedSources = java.util.Collections.synchronizedList(mutableListOf<String>())
+            coEvery {
+                WidgetRenderer.updateWidgetWithData(
+                    context = any(),
+                    appWidgetManager = any(),
+                    appWidgetId = eq(88),
+                    weatherList = any(),
+                    forecastSnapshots = any(),
+                    hourlyForecasts = any(),
+                    currentTemps = any(),
+                    dailyActualsBySource = any(),
+                    repository = any(),
+                    uiOnly = eq(false),
+                    partialPush = any(),
+                    origin = any(),
+                    paintOwed = any(),
+                )
+            } coAnswers {
+                val rows = arg<List<com.weatherwidget.data.local.ForecastEntity>>(3)
+                paintedSources.add(rows.single().source)
+            }
+
+            val realPainter = WidgetPaintCoordinator(
+                context = context,
+                weatherRepository = weatherRepository,
+                widgetStateManager = widgetStateManager,
+                appLogDao = appLogDao,
+                hourlyForecastLoader = hourlyForecastLoader,
+                dataBundleLoader = dataBundleLoader,
+                gpsResampler = mockk(relaxed = true),
+            )
+            refresher.pipelineForTesting = FullSyncPipeline(
+                context = context,
+                weatherRepository = weatherRepository,
+                widgetStateManager = widgetStateManager,
+                appLogDao = appLogDao,
+                gpsResampler = mockk(relaxed = true),
+                hourlyForecastLoader = hourlyForecastLoader,
+                dataBundleLoader = dataBundleLoader,
+                painter = realPainter,
+                metarRefresher = metarRefresher,
+            )
+
+            refresher.request(WeatherSource.WEATHER_API.id, "stale_on_toggle_api")
+            awaitLog("source=WEATHER_API reason=stale_on_toggle_api phase=done")
+
+            refresher.request(WeatherSource.OPEN_METEO.id, "stale_on_toggle_api")
+            awaitLog("source=OPEN_METEO reason=stale_on_toggle_api phase=done")
+
+            println("paintedSources=$paintedSources")
+            assertEquals(
+                "Both back-to-back inline tap refreshes must paint the widget",
+                listOf(WeatherSource.WEATHER_API.id, WeatherSource.OPEN_METEO.id),
+                paintedSources.toList(),
+            )
+        } finally {
+            WidgetUpdateTracker.clearForTesting()
+            unmockkObject(WidgetRenderer)
+            unmockkStatic(AppWidgetManager::class)
         }
     }
 

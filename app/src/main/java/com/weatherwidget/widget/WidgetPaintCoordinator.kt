@@ -4,7 +4,6 @@ import android.appwidget.AppWidgetManager
 import android.content.ComponentName
 import android.content.Context
 import android.os.PowerManager
-import android.os.SystemClock
 import android.util.Log
 import com.weatherwidget.data.local.AppLogDao
 import com.weatherwidget.data.local.ForecastEntity
@@ -18,10 +17,11 @@ import kotlinx.coroutines.launch
 import java.time.LocalDate
 
 /**
- * Owns widget painting from already-resolved data: the per-widget render throttle, the shared
- * `updateAllWidgets`/`renderNoLocationAndFinish`/`refreshWidgetsFromCache` paths, and the
+ * Owns widget painting from already-resolved data: the shared
+ * `updateAllWidgets`/`renderNoLocationAndFinish`/`refreshWidgetsFromCache` paths and the
  * source-race handling around actuals. Shared by the worker's lightweight modes and the full-sync
- * pipeline so neither reimplements painting.
+ * pipeline so neither reimplements painting. Stateless so a long-lived host (e.g.
+ * [AndroidTapForecastRefresher]) can share one instance across back-to-back refreshes.
  */
 internal class WidgetPaintCoordinator(
     private val context: Context,
@@ -39,8 +39,6 @@ internal class WidgetPaintCoordinator(
      */
     private val paintDispatcher: kotlinx.coroutines.CoroutineDispatcher = kotlinx.coroutines.Dispatchers.Default,
 ) {
-    private val lastRenderMs = mutableMapOf<Int, Long>()
-
     /**
      * Paints the no-location state on every placed widget and logs it. Returns [androidx.work.ListenableWorker.Result.success]
      * so the caller can `return renderNoLocationAndFinish(...)` — this is a settled state, not a
@@ -319,10 +317,6 @@ internal class WidgetPaintCoordinator(
         val effectiveOrigin = if (uiOnly) WidgetPushDispatcher.Origin.UI_ONLY else origin
         var rendered = false
         for (appWidgetId in appWidgetIds) {
-            if (shouldSkipWidgetRender(appWidgetId)) {
-                Log.v(TAG, "Skipping render for widget $appWidgetId (throttled)")
-                continue
-            }
             val job = launch {
                 WidgetRenderer.updateWidgetWithData(
                     context = context,
@@ -341,13 +335,10 @@ internal class WidgetPaintCoordinator(
                 )
             }
             WidgetUpdateTracker.trackJob(appWidgetId, job, jobType)
-            lastRenderMs[appWidgetId] = SystemClock.elapsedRealtime()
             rendered = true
         }
 
-        // Cleared only once a render actually launched. Clearing it up front would let the 30s
-        // per-widget throttle swallow the debt outright: every widget skipped, flag gone, and the
-        // stale bitmap left standing until some later signal happens to fire.
+        // Cleared only once a render actually launched (e.g. appWidgetIds is non-empty).
         if (paintOwed && rendered) {
             widgetStateManager.setPaintOwed(false)
             appLogDao.log("WIDGET_PAINT_OWED", "action=force_rebuild widgets=${appWidgetIds.size}", "INFO")
@@ -451,11 +442,6 @@ internal class WidgetPaintCoordinator(
         return effective
     }
 
-    private fun shouldSkipWidgetRender(appWidgetId: Int): Boolean {
-        val last = lastRenderMs[appWidgetId] ?: return false
-        return SystemClock.elapsedRealtime() - last < MIN_RENDER_INTERVAL_MS
-    }
-
     suspend fun refreshWidgetsFromCache(
         /** Hourly rows already loaded for the active site by the caller (the location-change probe). */
         preloadedHourly: List<HourlyForecastEntity>? = null,
@@ -520,7 +506,6 @@ internal class WidgetPaintCoordinator(
 
     companion object {
         private const val TAG = "WidgetPaintCoordinator"
-        private const val MIN_RENDER_INTERVAL_MS = 30_000L
 
         /**
          * How many times [resolveEffectiveHourly] may reload chasing a source that keeps moving.
