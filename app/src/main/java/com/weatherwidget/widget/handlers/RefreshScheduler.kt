@@ -49,6 +49,8 @@ object RefreshScheduler {
         lastForcedRefreshForTesting = null
     }
 
+    internal fun isRefreshDisabledForTesting(): Boolean = isRefreshDisabledForTesting
+
     @VisibleForTesting
     internal fun buildRefreshScheduleDecision(
         latestSuccessfulOrContentAtMs: Long?,

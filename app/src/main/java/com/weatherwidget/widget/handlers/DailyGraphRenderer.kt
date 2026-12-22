@@ -97,8 +97,8 @@ internal object DailyGraphRenderer {
         val radarDates = (-ctx.numColumns..ctx.numColumns).map { ctx.centerDate.plusDays(it.toLong()) }
         val radarFrames = ctx.database.radarFrameDao().getWetInRange(
             lat, lon,
-            radarDates.first().atStartOfDay(zone).toInstant().toEpochMilli(),
-            radarDates.last().plusDays(2).atStartOfDay(zone).toInstant().toEpochMilli(),
+            com.weatherwidget.shared.util.DailyRainLabels.nightWindowMs(radarDates.first(), zone).first,
+            radarDates.last().plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
         ).map { it.toRow() }
         val radarByDate = com.weatherwidget.shared.radar.RadarRain.dayNightByDate(radarFrames, radarDates, zone)
         val preparedDays = DailyViewLogic.prepareGraphDayInputs(

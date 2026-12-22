@@ -101,6 +101,10 @@ internal object ViewingActualsRefresher {
         trigger: String,
         fetchSource: suspend (String) -> Unit,
     ) {
+        if (com.weatherwidget.widget.handlers.RefreshScheduler.isRefreshDisabledForTesting()) {
+            Log.d(TAG, "Skipping viewing actuals check in test mode (trigger=$trigger, source=${source.id})")
+            return
+        }
         try {
             val battery = BatterySnapshotProvider.snapshot(context)
             val nowMs = System.currentTimeMillis()

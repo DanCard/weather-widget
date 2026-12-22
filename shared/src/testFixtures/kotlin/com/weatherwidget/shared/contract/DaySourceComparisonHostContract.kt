@@ -310,6 +310,75 @@ abstract class DaySourceComparisonHostContract {
         }
     }
 
+    @Test
+    fun `preceding-evening hourly rows populate Night even when the source has no daily row for the day`() = runBlocking {
+        // Real desktop 2026-12-22 WeatherAPI case: 3-day horizon ends Thu Dec 24 at 23:00 (64..74%),
+        // with no daily forecast row for Fri Dec 25. Daily view shows 74% between Thu and Fri;
+        // "All sources" for Fri Dec 25 must read (date - 1) 20:00..23:00 and report Night = 74%.
+        val targetDay = TODAY.plusDays(3) // 3 days ahead, no daily row for NWS
+        val fetched = NOW_MS - HOUR
+        for ((h, chance) in listOf(20 to 64, 21 to 69, 22 to 72, 23 to 74)) {
+            seed.hourly(
+                HourlyForecast(
+                    targetDay.minusDays(1).atTime(h, 0).atZone(ZONE).toInstant().toEpochMilli(),
+                    52f, "Rain", precipProbability = chance,
+                    source = "NWS", fetchedAt = fetched, locationLat = LAT, locationLon = LON,
+                ),
+            )
+        }
+        seed.forecast(
+            ForecastSeed("OPEN_METEO", 58f, 48f, fetchedAt = fetched, dayMax = 73, nightMax = 94),
+            targetDate = targetDay.toEpochDay() * DAY_MS,
+            dateOfPrediction = TODAY.toEpochDay() * DAY_MS,
+        )
+
+        val rows = DaySourceComparison.load(host, targetDay, LAT, LON, NOW, ZONE, use24HourClock = false)
+        val nws = rows.first { it.source == WeatherSource.NWS }
+        assertEquals("no daily row -> high stays null", null, nws.high)
+        assertEquals("no daily row -> day rain stays null", null, nws.dayRainPercent)
+        assertEquals("preceding evening 20:00..23:00 populates Night", 74, nws.nightRainPercent)
+    }
+
+    @Test
+    fun `today reads full preceding-evening night so stitched hours cover the night window`() = runBlocking {
+        val now = TODAY.atTime(9, 0)
+        val nowMs = now.atZone(ZONE).toInstant().toEpochMilli()
+        // Daily row carries a stale 15% nightMax; stitched hours across (today-1) 20:00..today 07:00
+        // had a pre-hour 70% at 21:00 (later hindcast to 15%). Because DaySourceComparison reads from
+        // (today-1) 20:00, DailyHourlySummaries.liveDayNight covers the full night and picks 70%.
+        seed.forecast(
+            ForecastSeed("OPEN_METEO", 62f, 46f, fetchedAt = nowMs - HOUR, dayMax = 10, nightMax = 15),
+            targetDate = TODAY.toEpochDay() * DAY_MS,
+            dateOfPrediction = TODAY.toEpochDay() * DAY_MS,
+        )
+        val preEveningFetch = TODAY.minusDays(1).atTime(19, 0).atZone(ZONE).toInstant().toEpochMilli()
+        val morningHindcast = TODAY.atTime(8, 30).atZone(ZONE).toInstant().toEpochMilli()
+        for (offset in 0 until 12) {
+            val at = TODAY.minusDays(1).atTime(20, 0).plusHours(offset.toLong()).atZone(ZONE).toInstant().toEpochMilli()
+            seed.hourly(
+                HourlyForecast(
+                    at, 50f, "Rain", precipProbability = if (offset == 1) 70 else 15,
+                    source = "OPEN_METEO", fetchedAt = preEveningFetch, locationLat = LAT, locationLon = LON,
+                ),
+            )
+            seed.hourly(
+                HourlyForecast(
+                    at, 50f, "Cloudy", precipProbability = 15,
+                    source = "OPEN_METEO", fetchedAt = morningHindcast, locationLat = LAT, locationLon = LON,
+                ),
+            )
+        }
+        val tz = java.util.TimeZone.getDefault()
+        java.util.TimeZone.setDefault(java.util.TimeZone.getTimeZone(ZONE))
+        try {
+            val rows = DaySourceComparison.load(host, TODAY, LAT, LON, now, ZONE, use24HourClock = false)
+            val meteo = rows.first { it.source == WeatherSource.OPEN_METEO }
+            assertEquals("stitched preceding night overrides row nightMax", 70, meteo.nightRainPercent)
+        } finally {
+            java.util.TimeZone.setDefault(tz)
+        }
+    }
+
     private fun forecast(row: ForecastSeed, today: Boolean) =
         seed.forecast(row, targetDate = (if (today) TODAY else DAY).toEpochDay() * DAY_MS, dateOfPrediction = TODAY.toEpochDay() * DAY_MS)
 

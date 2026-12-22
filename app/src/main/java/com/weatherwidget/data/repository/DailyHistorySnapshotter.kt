@@ -95,8 +95,8 @@ internal class DailyHistorySnapshotter(
         for (row in rows) {
             val date = LocalDate.ofEpochDay(row.date / WidgetConstants.MS_IN_A_DAY)
             val history = hourlyForecastHistoryDao.getHistoryInRangeAllSnapshots(
-                startDateTime = date.atStartOfDay(zoneId).toInstant().toEpochMilli(),
-                endDateTime = date.plusDays(1).atTime(8, 0).atZone(zoneId)
+                startDateTime = com.weatherwidget.shared.util.DailyRainLabels.nightWindowMs(date, zoneId).first,
+                endDateTime = date.plusDays(1).atStartOfDay(zoneId)
                     .toInstant().toEpochMilli(),
                 lat = latitude,
                 lon = longitude,

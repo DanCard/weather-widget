@@ -96,6 +96,10 @@ internal object ViewingForecastRefresher {
         trigger: String,
         fetchSource: suspend (String) -> Unit,
     ) {
+        if (RefreshScheduler.isRefreshDisabledForTesting()) {
+            Log.d(TAG, "Skipping viewing forecast check in test mode (trigger=$trigger, source=${source.id})")
+            return
+        }
         try {
             val battery = BatterySnapshotProvider.snapshot(context)
             val nowMs = System.currentTimeMillis()

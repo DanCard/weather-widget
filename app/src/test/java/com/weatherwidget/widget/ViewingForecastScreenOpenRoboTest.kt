@@ -101,4 +101,16 @@ class ViewingForecastScreenOpenRoboTest {
         assertEquals(1, fetches)
         assertEquals(true, rows().single().startsWith("source=GOOGLE_WEATHER trigger=history_open ageMin=241"))
     }
+
+    @Test
+    fun `test-mode refresh suppression blocks screen-open fetches`() {
+        WidgetStateManager(context).markLongFetch(WeatherSource.NWS.id, lat, lon, System.currentTimeMillis() - 3 * hour)
+        com.weatherwidget.widget.handlers.RefreshScheduler.setIsRefreshDisabledForTesting(true)
+        try {
+            open(level = 85)
+            assertEquals(0, fetches)
+        } finally {
+            com.weatherwidget.widget.handlers.RefreshScheduler.setIsRefreshDisabledForTesting(false)
+        }
+    }
 }

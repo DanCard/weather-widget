@@ -648,36 +648,21 @@ object DailyRainLabels {
         today: LocalDate? = null,
         // The hour storedDayPrecipChance peaked (daily_history.forecastDayPrecipPeakAt).
         storedDayPrecipPeakAt: Long? = null,
-    ): ResolvedDailyPrecip {
-        if (isPast) {
-            return resolveDailyLabelPrecip(
-                isPast = true,
-                displaySourceId = displaySourceId,
-                daytimePrecipProbability = daytimePrecipProbability,
-                nighttimePrecipProbability = nighttimePrecipProbability,
-                precipProbability = precipProbability,
-                hourly = selectSiteHourly(hourly, displaySourceId, centerLat, centerLon),
-                storedDayPrecipPeakAt = storedDayPrecipPeakAt,
-                targetDate = targetDate,
-                zoneId = zoneId,
-                storedDayPrecipChance = storedDayPrecipChance,
-                storedNightPrecipChance = storedNightPrecipChance,
-            )
-        }
-        return resolveLiveDayNightChanceAtSite(
-            displaySourceId = displaySourceId,
-            daytimePrecipProbability = daytimePrecipProbability,
-            nighttimePrecipProbability = nighttimePrecipProbability,
-            precipProbability = precipProbability,
-            hourly = hourly,
-            centerLat = centerLat,
-            centerLon = centerLon,
-            targetDate = targetDate,
-            zoneId = zoneId,
-            hourlySummary = hourlySummary,
-            today = today,
-        )
-    }
+    ): ResolvedDailyPrecip = resolveDailyLabelPrecip(
+        isPast = isPast,
+        displaySourceId = displaySourceId,
+        daytimePrecipProbability = daytimePrecipProbability,
+        nighttimePrecipProbability = nighttimePrecipProbability,
+        precipProbability = precipProbability,
+        hourly = selectSiteHourly(hourly, displaySourceId, centerLat, centerLon),
+        targetDate = targetDate,
+        zoneId = zoneId,
+        storedDayPrecipChance = storedDayPrecipChance,
+        storedNightPrecipChance = storedNightPrecipChance,
+        hourlySummary = hourlySummary,
+        today = today,
+        storedDayPrecipPeakAt = storedDayPrecipPeakAt,
+    )
 
     /**
      * Picks the observed amount the *daytime* label should show, given a `daily_history` row's

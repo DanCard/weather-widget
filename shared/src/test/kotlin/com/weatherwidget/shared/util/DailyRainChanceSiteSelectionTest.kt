@@ -195,4 +195,46 @@ class DailyRainChanceSiteSelectionTest {
         )
         assertEquals("the site's in-window value, not the hindcast and not the fragment", 4, rederived.dayPrecip)
     }
+
+    @Test
+    fun `repair closes preceding night window at date 08-00 and reads preceding evening`() {
+        val beforeNightClose = date.minusDays(1).atTime(19, 0).atZone(zone).toInstant().toEpochMilli()
+        val afterNightClose = date.atTime(10, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val history = listOf(
+            hour(22, 65, siteLat, siteLon, fetchedAt = beforeNightClose, onDate = date.minusDays(1)),
+            hour(22, 10, siteLat, siteLon, fetchedAt = afterNightClose, onDate = date.minusDays(1)),
+            hour(3, 40, siteLat, siteLon, fetchedAt = beforeNightClose, onDate = date),
+        )
+
+        val rederived = FrozenRainChanceRepair.rederive(
+            history = history,
+            displaySourceId = "NWS",
+            centerLat = siteLat,
+            centerLon = siteLon,
+            date = date,
+            zoneId = zone,
+        )
+        assertEquals("pre-8am preceding-evening chance survives post-8am hindcast", 65, rederived.nightPrecip)
+    }
+
+    @Test
+    fun `resolveDailyLabelPrecipAtSite falls back to frozen night chance on today when live night is missing`() {
+        val resolved = DailyRainLabels.resolveDailyLabelPrecipAtSite(
+            isPast = false,
+            displaySourceId = "NWS",
+            daytimePrecipProbability = 20,
+            nighttimePrecipProbability = null,
+            precipProbability = 20,
+            hourly = listOf(hour(12, 20, siteLat, siteLon)),
+            centerLat = siteLat,
+            centerLon = siteLon,
+            targetDate = date,
+            zoneId = zone,
+            storedNightPrecipChance = 55,
+            today = date,
+        )
+        assertEquals(20, resolved.dayPrecip)
+        assertEquals("today falls back to frozen daily_history night chance", 55, resolved.nightPrecip)
+    }
 }

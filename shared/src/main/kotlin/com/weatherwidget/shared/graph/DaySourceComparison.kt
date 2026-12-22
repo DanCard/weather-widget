@@ -191,10 +191,10 @@ object DaySourceComparison {
         val targetEpoch = date.toEpochDay() * MS_IN_A_DAY
         val stored = host.forecastRows(targetEpoch, lat, lon)
         val history = host.dailyHistory(targetEpoch, lat, lon)
-        // The day plus its night (8pm until 8am the next morning), as the daily column reads; today
-        // also the header's rain window (an hour back to the lookahead's end) for the Now column.
-        var startMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
-        var endMs = date.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        // The day plus its preceding night ((date - 1) 8pm until date 8am), as the daily column
+        // reads; today also the header's rain window (an hour back to the lookahead's end) for the Now column.
+        var startMs = DailyRainLabels.nightWindowMs(date, zone).first
+        var endMs = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         if (date == now.toLocalDate()) {
             val rain = HeaderContent.precipReserveWindowMs(now, zone, rainLookaheadHours)
             startMs = minOf(startMs, rain.first)

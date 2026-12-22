@@ -366,8 +366,8 @@ class DaySourceComparisonTest {
         println("DaySourceComparisonTest calls: $calls")
         assertEquals(listOf(WeatherSource.NWS), rows.map { it.source })
         assertEquals("forecastRows ${tomorrow.toEpochDay() * 86_400_000L}", calls[0])
-        val start = tomorrow.atStartOfDay(zone).toInstant().toEpochMilli()
-        val end = tomorrow.plusDays(1).atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+        val start = tomorrow.minusDays(1).atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val end = tomorrow.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
         assertEquals("hourly $start $end [NWS, Generic]", calls[1])
     }
 

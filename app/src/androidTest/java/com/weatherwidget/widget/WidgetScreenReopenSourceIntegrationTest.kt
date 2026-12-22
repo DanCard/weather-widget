@@ -51,12 +51,14 @@ class WidgetScreenReopenSourceIntegrationTest {
     fun setUp() {
         context = ApplicationProvider.getApplicationContext()
         stateManager = WidgetStateManager(context)
+        com.weatherwidget.widget.handlers.RefreshScheduler.setIsRefreshDisabledForTesting(true)
     }
 
     @After
     fun tearDown() {
         stateManager.clearWidgetState(widgetId)
         finishAll()
+        com.weatherwidget.widget.handlers.RefreshScheduler.setIsRefreshDisabledForTesting(false)
     }
 
     @Test

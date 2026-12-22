@@ -24,12 +24,12 @@ import java.time.ZoneId
  */
 object FrozenRainChanceRepair {
 
-    /** Day chance freezes at 8pm on the day; night chance at 8am the following day. */
+    /** Day chance freezes at 8pm on [date]; preceding night chance at 8am on [date]. */
     fun dayWindowCloseMs(date: LocalDate, zoneId: ZoneId): Long =
         date.atTime(20, 0).atZone(zoneId).toInstant().toEpochMilli()
 
     fun nightWindowCloseMs(date: LocalDate, zoneId: ZoneId): Long =
-        date.plusDays(1).atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
+        date.atTime(8, 0).atZone(zoneId).toInstant().toEpochMilli()
 
     /**
      * [history] is the raw `hourly_forecasts` rows for the site's proximity box (all sources,
