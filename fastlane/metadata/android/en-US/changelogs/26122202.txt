@@ -1,0 +1,1 @@
+Faster, more reliable tap forecast updates on Samsung devices (keeps refreshes unfrozen in the background instead of stalling), immediate widget repaints on back-to-back tap refreshes, and Forecast Comparison's Low column now sorts coldest-first on the first click.
