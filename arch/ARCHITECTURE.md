@@ -55,9 +55,10 @@ Examples include:
   (`DesktopPostSyncTail`); see [cadence](forecast-and-observation-cadence.md#forecast-sync-order).
 - `TapForecastRefreshRun`: a tap's one-source forecast refresh — fetched in-process at once on
   `UserRefreshRunner`, one fetch per source, never waiting on another source, with `awaitInFlight`
-  so an 8 s fallback worker in the same live process waits instead of duplicating the sync. Hosts:
+  so Android's immediate expedited `CONNECTED` fallback worker holds the OS unfreeze/network lease
+  across the live inline fetch without duplicating the sync. Hosts:
   Android `AndroidTapForecastRefresher` (the worker's `FullSyncPipeline`, plus a per-source
-  WorkManager retry), desktop `requestSourceRefresh` (daemon request, no retry); see
+  WorkManager lease/retry), desktop `requestSourceRefresh` (daemon request, no retry); see
   [cadence](forecast-and-observation-cadence.md#tap-forecast-refresh).
 - `FetchPaintCoalescer`: coordinates the single post-fetch widget paint across concurrent callers
   whose forced fetch coalesced under `syncMutex` (`NET_FETCH_COALESCED` → `SYNC_PAINT_COALESCED`).

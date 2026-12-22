@@ -85,12 +85,13 @@ class WeatherWidgetWorker
             ProcessExitLogger.logRecentExitsOnce(context, appLogDao)
 
             val requested = WorkInput.from(inputData)
-            deferForStartupCooldown(requested)?.let { return it }
-            deferForInteraction(requested)?.let { return it }
-            // When the in-process tap fetch is still running in this live process (e.g. a network
-            // stall past FALLBACK_DELAY_MS), await it instead of launching a duplicate FullSyncPipeline
-            // behind syncMutex. If this process dies mid-await, WorkManager restarts the worker in a
-            // fresh process where awaitInFlight returns null and the fallback rescues the fetch.
+            // When the in-process tap fetch is still running in this live process, await it BEFORE
+            // deferForStartupCooldown: awaiting consumes zero DB/CPU work and keeps this expedited
+            // CONNECTED job bound as an OS unfreeze + network lease across the inline fetch (even
+            // right after a cold start; Fold 7 2026-12-22,
+            // plans/261222-tap-forecast-refresh-survives-freecess.md). If this process dies
+            // mid-await, WorkManager restarts the worker in a fresh process where awaitInFlight
+            // returns null and the fallback rescues the fetch.
             if (requested.tapFallback && requested.targetSourceId != null) {
                 val inlineOk = AndroidTapForecastRefresher.run.awaitInFlight(requested.targetSourceId)
                 if (inlineOk == true) {
@@ -102,6 +103,8 @@ class WeatherWidgetWorker
                     return Result.success()
                 }
             }
+            deferForStartupCooldown(requested)?.let { return it }
+            deferForInteraction(requested)?.let { return it }
             val input = dropSatisfiedForce(requested)
             // The retry of a tap's in-process fetch: nothing left to do once that fetch succeeded.
             if (requested.tapFallback && requested.forceRefresh && !input.forceRefresh) {

@@ -146,9 +146,14 @@ class TapForecastRefreshRun(private val clock: () -> Long) {
         const val STALLED_TAG = "FORCED_SYNC_STALLED"
 
         /**
-         * How long Android's deferred retry waits before it may start: past a typical one-source fetch
-         * (≤ 2.5 s on the Fold), so the usual retry finds the fetch done and skips itself.
+         * Zero delay: Android starts the per-source fallback immediately as an expedited
+         * `NetworkType.CONNECTED` job while the tap broadcast still has the process unfrozen and
+         * network-allowed. That job awaits [awaitInFlight] (zero duplicate fetch) and holds the OS
+         * unfreeze + network lease after `goAsync()` releases — preventing Samsung Freecess from
+         * freezing the process mid-fetch and deadlocking a delayed `CONNECTED` job on
+         * `blockedReasons=c0` (Fold 7 2026-12-22,
+         * `plans/261222-tap-forecast-refresh-survives-freecess.md`).
          */
-        const val FALLBACK_DELAY_MS = 8_000L
+        const val FALLBACK_DELAY_MS = 0L
     }
 }

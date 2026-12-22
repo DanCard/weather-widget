@@ -464,11 +464,14 @@ fi
 if [ "$USE_EXISTING" = false ]; then
     echo -e "${BLUE}Starting emulator...${NC}  This may take 30-60 seconds..."
     
-    # Build emulator launch options
-    EMU_FLAGS="-gpu swiftshader_indirect -no-boot-anim"
+    # Build emulator launch options.
+    # Visible runs omit -gpu so the emulator honors each AVD's own config.ini (matching Android
+    # Studio / manual launches and avoiding snapshot-load "different renderer configured" cold boots).
+    # Headless (-q) runs keep software rendering so they do not depend on a display/GPU context.
+    EMU_FLAGS="-no-boot-anim"
     
     if [ "$VISIBLE_MODE" = false ]; then
-        EMU_FLAGS="$EMU_FLAGS -no-window -no-audio"
+        EMU_FLAGS="$EMU_FLAGS -gpu swiftshader_indirect -no-window -no-audio"
         if [ "$VERBOSE_MODE" = true ]; then
             echo "Mode: Headless (use -q flag)"
         fi
@@ -478,6 +481,7 @@ if [ "$USE_EXISTING" = false ]; then
             echo "Note: Make sure you have a display (X11) available"
         fi
     fi
+    debug_log "emulator_launch: avd=$EMULATOR_NAME flags=$EMU_FLAGS visible=$VISIBLE_MODE"
     
     # Launch emulator in background (via systemd-run when available so it outlives the caller's process tree/cgroup)
     EMU_LOG="/tmp/emulator_${EMULATOR_NAME}.log"

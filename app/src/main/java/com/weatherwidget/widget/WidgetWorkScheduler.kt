@@ -2,6 +2,7 @@ package com.weatherwidget.widget
 
 import android.appwidget.AppWidgetManager
 import android.content.Context
+import android.os.Build
 import android.util.Log
 import androidx.work.Constraints
 import androidx.work.Data
@@ -10,6 +11,7 @@ import androidx.work.ExistingWorkPolicy
 import androidx.work.NetworkType
 import androidx.work.OneTimeWorkRequest
 import androidx.work.OneTimeWorkRequestBuilder
+import androidx.work.OutOfQuotaPolicy
 import androidx.work.PeriodicWorkRequestBuilder
 import androidx.work.WorkManager
 import kotlinx.coroutines.Dispatchers
@@ -316,35 +318,90 @@ object WidgetWorkScheduler {
     internal fun forcedTargetTag(targetSourceId: String?): String = "forced_target:${targetSourceId ?: "all"}"
 
     /**
-     * Arms the WorkManager retry of a tap's in-process fetch of [sourceId]
-     * ([com.weatherwidget.shared.util.TapForecastRefreshRun]): a forced sync of that source alone,
-     * delayed [com.weatherwidget.shared.util.TapForecastRefreshRun.FALLBACK_DELAY_MS], that skips
-     * itself if the fetch has succeeded by then. An unfinished one for the source is kept and
-     * reported: STALLED when the system stopped it and never restarted it.
+     * Arms the WorkManager lease and retry beside a tap's in-process fetch of [sourceId]
+     * ([com.weatherwidget.shared.util.TapForecastRefreshRun]): an immediate (`delay = 0`),
+     * expedited (API 31+) `NetworkType.CONNECTED` worker under [forcedWorkName].
+     *
+     * Because it is enqueued during the tap while the process is unfrozen and `CONNECTIVITY` is
+     * satisfied, `SystemJobService` binds in milliseconds and holds the OS unfreeze + network lease
+     * (lifting `blockedReasons=0x40`) across the inline fetch after `goAsync()` releases — preventing
+     * Samsung Freecess from freezing the process mid-fetch and deadlocking a delayed `CONNECTED` job
+     * on `blockedReasons=c0` (Fold 7 2026-12-22,
+     * `plans/261222-tap-forecast-refresh-survives-freecess.md`). Inside [WeatherWidgetWorker],
+     * `awaitInFlight` suspends until the inline fetch completes and exits with zero duplicate work.
+     *
+     * An unfinished non-stalled worker for the source is kept (`PENDING`, never cancelling a
+     * `RUNNING` worker). A `STALLED` worker (`ENQUEUED`, stopped by the OEM, never `RUNNING`) is
+     * safely replaced with a fresh immediate expedited request while still reporting `STALLED` so
+     * `FORCED_SYNC_STALLED` is logged.
      */
     fun armTapForecastFallback(
         context: Context,
         sourceId: String,
         reason: String,
         userRefresh: Boolean = false,
+        sdkInt: Int = Build.VERSION.SDK_INT,
     ): com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback {
+        val uniqueName = forcedWorkName(sourceId)
         val existing = WorkManager.getInstance(context)
-            .getWorkInfosForUniqueWork(testScopedWorkName(forcedWorkName(sourceId))).get(1, TimeUnit.SECONDS)
+            .getWorkInfosForUniqueWork(testScopedWorkName(uniqueName)).get(1, TimeUnit.SECONDS)
             .filterNot { it.state.isFinished }
-        existing.firstOrNull()?.let { return describeUnfinishedForced(it) }
-        enqueueForcedSync(
+        if (existing.isNotEmpty()) {
+            val described = describeUnfinishedForced(existing.first())
+            if (described.state == com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.STALLED &&
+                existing.none { it.state == androidx.work.WorkInfo.State.RUNNING }
+            ) {
+                enqueueTapFallbackWork(
+                    context = context,
+                    uniqueName = uniqueName,
+                    policy = ExistingWorkPolicy.REPLACE,
+                    sourceId = sourceId,
+                    reason = reason,
+                    userRefresh = userRefresh,
+                    sdkInt = sdkInt,
+                )
+            }
+            return described
+        }
+        enqueueTapFallbackWork(
             context = context,
-            reason = reason,
+            uniqueName = uniqueName,
             policy = ExistingWorkPolicy.KEEP,
-            initialDelayMs = com.weatherwidget.shared.util.TapForecastRefreshRun.FALLBACK_DELAY_MS,
-            targetSourceId = sourceId,
-            tapFallback = true,
+            sourceId = sourceId,
+            reason = reason,
             userRefresh = userRefresh,
+            sdkInt = sdkInt,
         )
         return com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback(
             com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.ARMED,
         )
     }
+
+    private fun enqueueTapFallbackWork(
+        context: Context,
+        uniqueName: String,
+        policy: ExistingWorkPolicy,
+        sourceId: String,
+        reason: String,
+        userRefresh: Boolean,
+        sdkInt: Int,
+    ): OneTimeWorkRequest =
+        enqueueFullSync(
+            context = context,
+            uniqueName = uniqueName,
+            policy = policy,
+            forceRefresh = true,
+            reason = reason,
+            initialDelayMs = com.weatherwidget.shared.util.TapForecastRefreshRun.FALLBACK_DELAY_MS,
+            targetSourceId = sourceId,
+            extraInput = {
+                putBoolean(WeatherWidgetWorker.KEY_TAP_FALLBACK, true)
+                if (userRefresh) putBoolean(WeatherWidgetWorker.KEY_USER_REFRESH, true)
+            },
+            constraints = Constraints.Builder().setRequiredNetworkType(NetworkType.CONNECTED).build(),
+            expedited = true,
+            sdkInt = sdkInt,
+        )
 
     /**
      * A waiting forced sync that has already run and been stopped by the system (an attempt counted,
@@ -787,9 +844,10 @@ object WidgetWorkScheduler {
         "$WORK_NAME_UI_DELAYED_PREFIX$appWidgetId"
 
     /**
-     * Zero-delay requests built here and in [buildUiRequest] intentionally remain ordinary work.
-     * Interactive refreshes already paint from cache directly, and expedited CoroutineWorker work
-     * requires a foreground-notification contract on Android versions before 12.
+     * Zero-delay requests built here and in [buildUiRequest] default to ordinary work. Callers that
+     * need an immediate OS unfreeze/network lease (e.g. [armTapForecastFallback]) opt into
+     * [expedited] on API 31+ (`Build.VERSION_CODES.S`), where WorkManager uses an expedited
+     * JobScheduler job without requiring a pre-API-31 foreground-service notification.
      */
     private fun enqueueFullSync(
         context: Context,
@@ -801,6 +859,8 @@ object WidgetWorkScheduler {
         targetSourceId: String? = null,
         extraInput: (Data.Builder.() -> Unit)? = null,
         constraints: Constraints? = null,
+        expedited: Boolean = false,
+        sdkInt: Int = Build.VERSION.SDK_INT,
     ): OneTimeWorkRequest {
         val data =
             Data.Builder()
@@ -815,6 +875,7 @@ object WidgetWorkScheduler {
                 }
                 .tagTestModeEnqueue()
                 .build()
+        val applyExpedited = expedited && initialDelayMs == 0L && sdkInt >= Build.VERSION_CODES.S
         val request =
             OneTimeWorkRequestBuilder<WeatherWidgetWorker>()
                 .setInputData(data)
@@ -824,6 +885,9 @@ object WidgetWorkScheduler {
                     if (initialDelayMs > 0L) {
                         setInitialDelay(initialDelayMs, TimeUnit.MILLISECONDS)
                     }
+                    if (applyExpedited) {
+                        setExpedited(OutOfQuotaPolicy.RUN_AS_NON_EXPEDITED_WORK_REQUEST)
+                    }
                 }
                 .build()
         val scopedName = testScopedWorkName(uniqueName)
@@ -832,7 +896,7 @@ object WidgetWorkScheduler {
         Log.d(
             TAG,
             "$syncKind enqueued name=$scopedName policy=$policy reason=$reason " +
-                "force=$forceRefresh delayMs=$initialDelayMs id=${request.id}",
+                "force=$forceRefresh delayMs=$initialDelayMs expedited=$applyExpedited id=${request.id}",
         )
         return request
     }

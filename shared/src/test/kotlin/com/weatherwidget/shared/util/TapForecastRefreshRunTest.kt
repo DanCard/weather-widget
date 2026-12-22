@@ -216,4 +216,30 @@ class TapForecastRefreshRunTest {
         assertEquals(false, withTimeout(5_000) { failAwaited.await() })
         assertEquals(null, run.awaitInFlight("SILURIAN"))
     }
+
+    @Test
+    fun `fallback starts immediately and sees the source already in flight when armFallback runs`() = runBlocking<Unit> {
+        assertEquals(0L, TapForecastRefreshRun.FALLBACK_DELAY_MS)
+        val run = TapForecastRefreshRun(now::get)
+        var inFlightDuringArm = false
+        val gate = CompletableDeferred<Boolean>()
+        val host = object : TapForecastRefreshRun.Host {
+            override fun armFallback(sourceId: String, reason: String): TapForecastRefreshRun.Fallback {
+                inFlightDuringArm = run.isInFlight(sourceId)
+                return TapForecastRefreshRun.Fallback(TapForecastRefreshRun.Fallback.State.ARMED)
+            }
+
+            override suspend fun fetch(sourceId: String, reason: String): Boolean = gate.await()
+
+            override fun log(tag: String, message: String, level: String) {
+                logs += "$tag|$level|$message"
+            }
+        }
+
+        run.request(host, runner, "TOMORROW_IO", "Tmrw", "stale_on_toggle_api")
+
+        assertTrue("immediate fallback worker must see inFlight before armFallback returns", inFlightDuringArm)
+        gate.complete(true)
+        withTimeout(5_000) { run.awaitInFlight("TOMORROW_IO") }
+    }
 }

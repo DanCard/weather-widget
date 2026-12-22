@@ -158,6 +158,115 @@ class WidgetWorkSchedulerCollisionTest {
         )
     }
 
+    @Test
+    @android.annotation.SuppressLint("RestrictedApi")
+    fun `armTapForecastFallback enqueues immediate expedited CONNECTED work on API 31+ and non-expedited on API 30`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val workDb = androidx.work.impl.WorkManagerImpl.getInstance(context).workDatabase
+        val workSpecDao = workDb.workSpecDao()
+
+        val armed35 = WidgetWorkScheduler.armTapForecastFallback(
+            context = context,
+            sourceId = WeatherSource.TOMORROW_IO.id,
+            reason = "stale_on_toggle_api",
+            userRefresh = true,
+            sdkInt = android.os.Build.VERSION_CODES.S,
+        )
+        assertEquals(com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.ARMED, armed35.state)
+
+        val tmrwInfo = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(WeatherSource.TOMORROW_IO.id))
+            .get(5, TimeUnit.SECONDS)
+            .single()
+        val tmrwSpec = requireNotNull(workSpecDao.getWorkSpec(tmrwInfo.id.toString()))
+        assertEquals("immediate so SystemJobService binds before Freecess freezes", 0L, tmrwSpec.initialDelay)
+        assertTrue("expedited on API 31+ to bypass Samsung job batching", tmrwSpec.expedited)
+        assertEquals(
+            "CONNECTED required so Android lifts blockedReasons=0x40",
+            androidx.work.NetworkType.CONNECTED,
+            tmrwSpec.constraints.requiredNetworkType,
+        )
+        val tmrwInput = WorkInput.from(tmrwSpec.input)
+        assertTrue(tmrwInput.tapFallback)
+        assertTrue(tmrwInput.forceRefresh)
+        assertTrue(tmrwInput.userRefresh)
+        assertEquals(WeatherSource.TOMORROW_IO.id, tmrwInput.targetSourceId)
+
+        val armed30 = WidgetWorkScheduler.armTapForecastFallback(
+            context = context,
+            sourceId = WeatherSource.NWS.id,
+            reason = "stale_on_toggle_api",
+            sdkInt = android.os.Build.VERSION_CODES.R,
+        )
+        assertEquals(com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.ARMED, armed30.state)
+        val nwsInfo = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(WeatherSource.NWS.id))
+            .get(5, TimeUnit.SECONDS)
+            .single()
+        val nwsSpec = requireNotNull(workSpecDao.getWorkSpec(nwsInfo.id.toString()))
+        assertEquals(0L, nwsSpec.initialDelay)
+        assertEquals("pre-API-31 has no getForegroundInfo notification", false, nwsSpec.expedited)
+        assertEquals(androidx.work.NetworkType.CONNECTED, nwsSpec.constraints.requiredNetworkType)
+    }
+
+    @Test
+    @android.annotation.SuppressLint("RestrictedApi")
+    fun `armTapForecastFallback replaces a STALLED ENQUEUED job with a fresh expedited one but never replaces RUNNING`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val workDb = androidx.work.impl.WorkManagerImpl.getInstance(context).workDatabase
+        val workSpecDao = workDb.workSpecDao()
+
+        // 1. STALLED (ENQUEUED, runAttemptCount=1, stopReason=11 — Samsung Olaf stop): replaced safely.
+        WidgetWorkScheduler.armTapForecastFallback(context, WeatherSource.TOMORROW_IO.id, "first_tap")
+        val stalledId = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(WeatherSource.TOMORROW_IO.id))
+            .get(5, TimeUnit.SECONDS)
+            .single().id
+        workDb.openHelper.writableDatabase.execSQL(
+            "UPDATE workspec SET run_attempt_count = 1, stop_reason = 11 WHERE id = ?",
+            arrayOf(stalledId.toString()),
+        )
+
+        val onStalled = WidgetWorkScheduler.armTapForecastFallback(
+            context = context,
+            sourceId = WeatherSource.TOMORROW_IO.id,
+            reason = "second_tap",
+            sdkInt = android.os.Build.VERSION_CODES.S,
+        )
+        assertEquals(
+            "still reports STALLED so FORCED_SYNC_STALLED is logged",
+            com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.STALLED,
+            onStalled.state,
+        )
+        val afterStalled = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(WeatherSource.TOMORROW_IO.id))
+            .get(5, TimeUnit.SECONDS)
+            .filterNot { it.state.isFinished }
+        assertEquals(1, afterStalled.size)
+        assertTrue("stalled work was replaced with a fresh work id", afterStalled.single().id != stalledId)
+        val replacementSpec = requireNotNull(workSpecDao.getWorkSpec(afterStalled.single().id.toString()))
+        assertEquals(0, replacementSpec.runAttemptCount)
+        assertEquals(0L, replacementSpec.initialDelay)
+        assertTrue(replacementSpec.expedited)
+
+        // 2. RUNNING: never cancelled or replaced (AGENTS.md Rule 5).
+        WidgetWorkScheduler.armTapForecastFallback(context, WeatherSource.NWS.id, "running_tap")
+        val runningId = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(WeatherSource.NWS.id))
+            .get(5, TimeUnit.SECONDS)
+            .single().id
+        workSpecDao.setState(WorkInfo.State.RUNNING, runningId.toString())
+
+        val onRunning = WidgetWorkScheduler.armTapForecastFallback(context, WeatherSource.NWS.id, "second_nws_tap")
+        assertEquals(com.weatherwidget.shared.util.TapForecastRefreshRun.Fallback.State.PENDING, onRunning.state)
+        val afterRunning = WorkManager.getInstance(context)
+            .getWorkInfosForUniqueWork(WidgetWorkScheduler.forcedWorkName(WeatherSource.NWS.id))
+            .get(5, TimeUnit.SECONDS)
+            .filterNot { it.state.isFinished }
+        assertEquals(listOf(runningId), afterRunning.map { it.id })
+        assertEquals(WorkInfo.State.RUNNING, afterRunning.single().state)
+    }
+
     /**
      * The backfill is the one carve-out from this class's APPEND_OR_REPLACE rule (plan 260820).
      *

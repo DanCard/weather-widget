@@ -42,8 +42,14 @@ slow tap, compare logcat's `InputReader` touch-up and `ActivityManager Received 
 Samsung Freecess: when a Samsung widget stops advancing with the screen on, check
 `adb logcat | grep -E "Freecess.*weatherwidget|due to freecess"` and
 `dumpsys connectivity | grep <uid>` (`blockedReasons=c0` = app-background + OEM deny). While frozen,
-alarms (wakeup and non-wakeup) are held and the uid's network is blocked; a tap, screen-on, widget
-broadcast or job start unfreezes it, which is why the screen-on UI tick is a job (`UFZ … reason:`). See `plans/261108-samsung-freecess-stalls-now-dot.md`.
+alarms (wakeup and non-wakeup) are held and the uid's network is blocked — which also makes
+`NetworkType.CONNECTED` jobs `Ready: false` (`Unsatisfied constraints: CONNECTIVITY`) until an
+unconstrained wake (`UFZ … reason:`) unfreezes the app, which is why the screen-on UI tick is an
+unconstrained job (`UiTickWorker`) and why tap forecast refreshes arm an immediate expedited
+`CONNECTED` lease/fallback job while the tap broadcast still has the process unfrozen
+([tap forecast refresh](forecast-and-observation-cadence.md#tap-forecast-refresh)).
+See `plans/261108-samsung-freecess-stalls-now-dot.md` and
+`plans/261222-tap-forecast-refresh-survives-freecess.md`.
 
 Samsung Olaf: `FreecessController restrictJobsByOlaf: restrict=true, uid=<uid>` and system
 `OlafRestriction: olaf state update: state=true` mean JobScheduler stops the app's running jobs and starts
@@ -161,7 +167,7 @@ A switch that refetches is a targeted forecast sync ([cadence](forecast-and-obse
 `TARGETED_SYNC stage=painted` marks the paint, and the next toggle's `SYNC_START` should follow within about a
 second on Android. Concurrent toggle syncs whose fetch coalesced under `syncMutex` (`NET_FETCH_COALESCED`)
 log `SYNC_PAINT_COALESCED target=… fetched=… ownerPainted=true` instead of repainting all widgets again, and
-any 8 s WorkManager fallback waking while its inline fetch is still live logs
+the immediate expedited WorkManager lease/fallback awaiting a live inline fetch logs
 `TAP_FORECAST_REFRESH … phase=fallback_skip cause=inline_succeeded`. Deferred `WEATHER_API_HISTORY` /
 `NWS_STATION_ACTUALS` follow-ups, the observation fill, and the recompute come later as one
 `POST_SYNC_ACTUALS_RUN` / `POST_SYNC_ACTUALS_RESULT changed= ms=` pair per burst;

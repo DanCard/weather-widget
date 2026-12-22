@@ -226,4 +226,51 @@ class WeatherWidgetWorkerTapFallbackTest {
             scope.coroutineContext[Job]!!.cancel()
         }
     }
+
+    @Test
+    fun `the retry awaits an active in-process tap fetch even during startup cooldown`() = runBlocking<Unit> {
+        // Active startup cooldown (cold process whose paint hasn't finished yet): awaiting an already
+        // running inline fetch must NOT defer via SYNC_DEFERRED_STARTUP, or Freecess freezes the fetch.
+        WeatherWidgetWorker.startupCooldownProvider = {
+            StartupCooldown(processStartElapsedMs = android.os.SystemClock.elapsedRealtime())
+        }
+        val requestedAt = System.currentTimeMillis() - 1_000L
+        markSilurianFetched(requestedAt - 60 * 60_000L)
+        val gate = CompletableDeferred<Boolean>()
+        val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+        val runner = com.weatherwidget.shared.util.UserRefreshRunner(scope) { _, _, _ -> }
+        val host = object : TapForecastRefreshRun.Host {
+            override fun armFallback(sourceId: String, reason: String) =
+                TapForecastRefreshRun.Fallback(TapForecastRefreshRun.Fallback.State.ARMED)
+            override suspend fun fetch(sourceId: String, reason: String) = gate.await()
+            override fun log(tag: String, message: String, level: String) = Unit
+        }
+        val awaiting = CompletableDeferred<Unit>()
+        AndroidTapForecastRefresher.run.onAwaitInFlightForTesting = {
+            if (it == WeatherSource.SILURIAN.id) awaiting.complete(Unit)
+        }
+        try {
+            AndroidTapForecastRefresher.run.request(host, runner, WeatherSource.SILURIAN.id, "Silur", "stale_on_toggle_api")
+            val workerDeferred = async(Dispatchers.IO) { worker(requestedAt).doWork() }
+            withTimeout(5_000) { awaiting.await() }
+            assertTrue("expedited lease awaits live inline fetch during startup cooldown", !workerDeferred.isCompleted)
+
+            gate.complete(true)
+            val result = withTimeout(5_000) { workerDeferred.await() }
+            assertEquals(ListenableWorker.Result.success(), result)
+            val allLogs = db.appLogDao().getRecentLogs(200)
+            assertTrue(
+                "must not defer to startup cooldown when awaiting inline fetch: $allLogs",
+                allLogs.none { it.tag == "SYNC_DEFERRED_STARTUP" },
+            )
+            assertEquals(
+                listOf("source=SILURIAN reason=stale_on_toggle_api phase=fallback_skip cause=inline_succeeded"),
+                tapLogs(),
+            )
+        } finally {
+            AndroidTapForecastRefresher.run.onAwaitInFlightForTesting = null
+            gate.complete(false)
+            scope.coroutineContext[Job]!!.cancel()
+        }
+    }
 }

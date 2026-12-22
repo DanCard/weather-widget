@@ -413,24 +413,31 @@ location changes have their own targeted scope. These paths do not make routine 
 equivalent to "fetch everything on every interaction."
 
 <a id="tap-forecast-refresh"></a>**A tap's one-source forecast refresh runs in-process at once** (both platforms; `:shared`
-`TapForecastRefreshRun`; `plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md`). The widget's
+`TapForecastRefreshRun`; `plans/261130-tap-forecast-refresh-survives-samsung-job-stop.md`,
+`plans/261222-tap-forecast-refresh-survives-freecess.md`). The widget's
 Refresh, a source toggle onto a stale source, and a viewing-stale tap start the forced fetch of that source
 on `UserRefreshRunner` (Android: the worker's own `FullSyncPipeline`, `SYNC_START … inline=true`; desktop:
 the daemon `FetchRequest`). One fetch per source at a time: a second tap on a source still fetching shows
 "in progress" and starts nothing; taps on different sources never wait on each other. Each logs
 `TAP_FORECAST_REFRESH source=… reason=… phase=start fallback=…`, then `phase=done|failed ms=…`.
-Android also arms a WorkManager retry of the same source, delayed 8 s
-(`TapForecastRefreshRun.FALLBACK_DELAY_MS`), under that source's own unique work
-(`weather_widget_forced_<SOURCE>`, `KEEP`, input `tap_fallback`). If the in-process fetch for that source
-is still running in this live process when the retry wakes, the retry awaits `TapForecastRefreshRun.awaitInFlight`
-and exits at once if it succeeds (`phase=fallback_skip cause=inline_succeeded`), or falls through to retry
-if it fails. Otherwise it ends at once if the source was already fetched since the tap
+Android also arms an immediate (`TapForecastRefreshRun.FALLBACK_DELAY_MS = 0`), expedited (API 31+)
+`NetworkType.CONNECTED` WorkManager lease/retry of the same source under that source's own unique work
+(`weather_widget_forced_<SOURCE>`, `KEEP`, input `tap_fallback`). Enqueuing it during the tap while the
+process is unfrozen and `CONNECTIVITY`-satisfied lets `SystemJobService` bind within milliseconds and keep
+the process out of Samsung Freecess with network access (`blockedReasons=0x40` lifted) after `goAsync()`
+releases (holding `goAsync()` would serialize subsequent taps in AMS, and a delayed `CONNECTED` job
+deadlocks once Freecess freezes the UID with `blockedReasons=c0`; Fold 7 2026-12-22). Because
+`TapForecastRefreshRun.request` registers `inFlight` before arming the worker, the worker immediately
+awaits `TapForecastRefreshRun.awaitInFlight` (before `deferForStartupCooldown`, with zero DB/network work)
+and exits as soon as the inline fetch succeeds (`phase=fallback_skip cause=inline_succeeded`), or falls
+through to retry if it fails. Otherwise it ends at once if the source was already fetched since the tap
 (`phase=fallback_skip cause=satisfied`), and runs the forced sync if not (`phase=fallback_run`, e.g. the
-process was frozen or killed mid-fetch). A retry already waiting for the source is kept; one the
-system stopped and never restarted (an attempt counted, a stop reason set, back to `ENQUEUED`) logs `FORCED_SYNC_STALLED`, and the
-tap's in-process fetch runs anyway. On the Fold 4 (2026-11-30) Samsung's Olaf restriction stopped the head of
-the old shared chain (`stop_reason=11`) and three later source taps sat `BLOCKED` behind it while their
-notices said "queued".
+process was killed mid-fetch). A non-stalled worker already waiting or running for the source is kept;
+one the system stopped and never restarted (`ENQUEUED` with an attempt counted and a stop reason set,
+never `RUNNING`) logs `FORCED_SYNC_STALLED` and is replaced with a fresh immediate expedited request
+while the tap's in-process fetch runs anyway. On the Fold 4 (2026-11-30) Samsung's Olaf restriction
+stopped the head of the old shared chain (`stop_reason=11`) and three later source taps sat `BLOCKED`
+behind it while their notices said "queued".
 
 A user location change (setup screen / location picker / previous-location toggle) shows the new site's
 cached graph at once when it has one. A move is not a look: on both platforms only the background cadence
