@@ -1,0 +1,1 @@
+Forecast Comparison's "All sources" table now matches the daily forecast view for preceding-evening night rain chances (8pm–8am), including sources with evening hourly forecasts past their daily horizon and stitched today/tomorrow nights, along with consistent today night-rain fallback and daily radar night coverage.
