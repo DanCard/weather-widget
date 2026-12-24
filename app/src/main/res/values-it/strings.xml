@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">massima probabilità oraria, 20–8</string>
     <string name="source_compare_legend_night_span">massima probabilità oraria, %1$s</string>
     <string name="source_compare_legend_amount">totale previsto, 8–20</string>
+    <string name="source_compare_legend_night_amount">totale previsto, 20–8</string>
+    <string name="source_compare_legend_night_amount_span">totale previsto, %1$s</string>
     <string name="source_compare_legend_cloud">copertura nuvolosa a mezzogiorno</string>
     <string name="source_compare_legend_cloud_at">copertura nuvolosa alle %1$s</string>
     <string name="source_compare_legend_age">da quando la fonte ha confermato questa previsione; grigio dopo 24 h</string>

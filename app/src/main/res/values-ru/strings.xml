@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">наибольшая почасовая вероятность, 20–8</string>
     <string name="source_compare_legend_night_span">наибольшая почасовая вероятность, %1$s</string>
     <string name="source_compare_legend_amount">прогноз суммы, 8–20</string>
+    <string name="source_compare_legend_night_amount">прогноз суммы, 20–8</string>
+    <string name="source_compare_legend_night_amount_span">прогноз суммы, %1$s</string>
     <string name="source_compare_legend_cloud">облачность в полдень</string>
     <string name="source_compare_legend_cloud_at">облачность в %1$s</string>
     <string name="source_compare_legend_age">с последнего подтверждения прогноза источником; серым после 24 ч</string>

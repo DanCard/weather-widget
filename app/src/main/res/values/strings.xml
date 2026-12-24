@@ -110,6 +110,8 @@
     <string name="source_compare_legend_night">highest hourly chance, 8pm–8am</string>
     <string name="source_compare_legend_night_span">highest hourly chance, %1$s</string>
     <string name="source_compare_legend_amount">forecast total, 8am–8pm</string>
+    <string name="source_compare_legend_night_amount">forecast total, 8pm–8am</string>
+    <string name="source_compare_legend_night_amount_span">forecast total, %1$s</string>
     <string name="source_compare_legend_cloud">cloud cover at noon</string>
     <string name="source_compare_legend_cloud_at">cloud cover at %1$s</string>
     <string name="source_compare_legend_age">time since the source last confirmed this forecast; grey after 24 h</string>

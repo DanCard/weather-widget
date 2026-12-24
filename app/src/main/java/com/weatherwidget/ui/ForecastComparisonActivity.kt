@@ -1333,7 +1333,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val names = listOf(
             R.string.source_compare_col_source, R.string.source_compare_col_high, R.string.source_compare_col_low,
             R.string.source_compare_col_now, R.string.source_compare_col_rain, R.string.source_compare_col_amount,
-            R.string.source_compare_col_peak, R.string.source_compare_col_night,
+            R.string.source_compare_col_peak, R.string.source_compare_col_night, R.string.source_compare_col_amount,
             R.string.source_compare_col_cloud, R.string.source_compare_col_fog, R.string.source_compare_col_age,
         ).map { getString(it) }
         val header = names.mapIndexed { i, name -> DaySourceComparison.headerLabel(name, DaySourceComparison.SortColumn.entries[i], sort) }
@@ -1376,6 +1376,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             showFog = layout.showFog,
             observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
             targetDate = date,
+            showNightAmount = layout.showNightAmount,
         )
     }
 
@@ -1430,11 +1431,13 @@ class ForecastComparisonActivity : AppCompatActivity() {
         showFog: Boolean = false,
         observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
         targetDate: LocalDate? = null,
+        showNightAmount: Boolean = false,
     ): CharSequence {
         val notes = mapOf(
             DaySourceComparison.SortColumn.DAY_RAIN to R.string.source_compare_legend_rain,
             DaySourceComparison.SortColumn.PEAK to R.string.source_compare_legend_peak,
             DaySourceComparison.SortColumn.NIGHT_RAIN to R.string.source_compare_legend_night,
+            DaySourceComparison.SortColumn.NIGHT_AMOUNT to R.string.source_compare_legend_night_amount,
             DaySourceComparison.SortColumn.AMOUNT to R.string.source_compare_legend_amount,
             DaySourceComparison.SortColumn.CLOUD to R.string.source_compare_legend_cloud,
             DaySourceComparison.SortColumn.FOG to R.string.source_compare_legend_fog,
@@ -1452,7 +1455,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             text.append(obsLine, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             hasLines = true
         }
-        DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog).forEach { column ->
+        DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount).forEach { column ->
             if (hasLines) text.append("\n")
             hasLines = true
             text.append(names[column.ordinal], android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -1461,6 +1464,14 @@ class ForecastComparisonActivity : AppCompatActivity() {
                 DaySourceComparison.SortColumn.NIGHT_RAIN -> if (targetDate != null) {
                     getString(
                         R.string.source_compare_legend_night_span,
+                        com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(targetDate, use24HourClock),
+                    )
+                } else {
+                    getString(notes.getValue(column))
+                }
+                DaySourceComparison.SortColumn.NIGHT_AMOUNT -> if (targetDate != null) {
+                    getString(
+                        R.string.source_compare_legend_night_amount_span,
                         com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(targetDate, use24HourClock),
                     )
                 } else {

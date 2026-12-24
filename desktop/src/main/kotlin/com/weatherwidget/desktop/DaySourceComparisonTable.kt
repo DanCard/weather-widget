@@ -166,6 +166,7 @@ internal fun DaySourceComparisonTable(
                         showFog = layout.showFog,
                         observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
                         targetDate = date,
+                        showNightAmount = layout.showNightAmount,
                     ),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
@@ -206,6 +207,7 @@ internal fun legendText(
     showFog: Boolean = false,
     observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
     targetDate: LocalDate? = null,
+    showNightAmount: Boolean = false,
 ): AnnotatedString = buildAnnotatedString {
     var hasLines = false
     if (observedDenseFog != null) {
@@ -214,7 +216,7 @@ internal fun legendText(
         append(observedDenseFog.clearedTimeText?.let { " (cleared $it)" } ?: " (active)")
         hasLines = true
     }
-    DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog).forEach { column ->
+    DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount).forEach { column ->
         if (hasLines) append("\n")
         hasLines = true
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(HEADERS[column.ordinal]) }
@@ -223,6 +225,7 @@ internal fun legendText(
             when (column) {
                 DaySourceComparison.SortColumn.HEADER_RAIN -> nowLegend(rainLookaheadHours)
                 DaySourceComparison.SortColumn.NIGHT_RAIN -> targetDate?.let { nightLegend(it, use24HourClock) } ?: LEGEND_TEXT.getValue(column)
+                DaySourceComparison.SortColumn.NIGHT_AMOUNT -> targetDate?.let { nightAmountLegend(it, use24HourClock) } ?: LEGEND_TEXT.getValue(column)
                 DaySourceComparison.SortColumn.CLOUD -> cloudLegend(cloudCoverHour, use24HourClock)
                 else -> LEGEND_TEXT.getValue(column)
             },
@@ -260,6 +263,12 @@ internal fun nightLegend(
     use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
 ): String = "highest hourly chance, ${com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(targetDate, use24HourClock)}"
 
+/** The Night Total column's note, naming the preceding-evening span (Android: `source_compare_legend_night_amount_span`). */
+internal fun nightAmountLegend(
+    targetDate: LocalDate,
+    use24HourClock: Boolean = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+): String = "forecast total, ${com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(targetDate, use24HourClock)}"
+
 /** The Cloud column's note, naming the configured measurement hour (Android: `source_compare_legend_cloud` / `_at`). */
 internal fun cloudLegend(
     cloudCoverHour: Int,
@@ -278,14 +287,15 @@ internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(
     DaySourceComparison.SortColumn.DAY_RAIN to "highest hourly chance, 8am–8pm",
     DaySourceComparison.SortColumn.PEAK to "hour of the highest daytime chance",
     DaySourceComparison.SortColumn.NIGHT_RAIN to "highest hourly chance, 8pm–8am",
+    DaySourceComparison.SortColumn.NIGHT_AMOUNT to "forecast total, 8pm–8am",
     DaySourceComparison.SortColumn.AMOUNT to "forecast total, 8am–8pm",
     DaySourceComparison.SortColumn.CLOUD to "cloud cover at noon",
     DaySourceComparison.SortColumn.FOG to "dense morning fog (< ¼ mi) and when it lifts",
     DaySourceComparison.SortColumn.AGE to "time since the source last confirmed this forecast; grey after 24 h",
 )
 
-/** Column headers in [DaySourceComparison.SortColumn] order; Now…Night sit under [RAIN_GROUP]. */
-internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Fog", "Age")
+/** Column headers in [DaySourceComparison.SortColumn] order; Now…Night Total sit under [RAIN_GROUP]. */
+internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Total", "Cloud", "Fog", "Age")
 
 /** One table row: [values] are the [layout]'s shown columns; cell tags and [onCellClick] use the shared column index. */
 @Composable

@@ -535,12 +535,21 @@ class ForecastComparisonSourcesRoboTest {
             val portraitTable = awaitTable(portrait)
             dump("portrait", portrait, portraitTable)
             val portraitHeader = cells(portraitTable, 0).map { it.text.toString() }
+            val totalHeader = context.getString(R.string.source_compare_col_amount)
             assertTrue("portrait: no room for Now $portraitHeader", nowHeader !in portraitHeader)
-            assertTrue("portrait keeps Total $portraitHeader", context.getString(R.string.source_compare_col_amount) in portraitHeader)
+            assertEquals("portrait keeps Day Total only (no room for Night Total): $portraitHeader", 1, portraitHeader.count { it == totalHeader })
             val portraitGroup = portrait.findViewById<android.widget.FrameLayout>(R.id.source_comparison_rain_group)
-            assertEquals("Rain group shown over Day..Total", 1, portraitGroup.childCount)
+            assertEquals("Rain group shown over Day..Night", 1, portraitGroup.childCount)
             val portraitLegend = portrait.findViewById<TextView>(R.id.source_comparison_legend).text.toString()
             assertTrue(portraitLegend, !portraitLegend.startsWith("$nowHeader "))
+            val expectedNightAmtSpan = context.getString(
+                R.string.source_compare_legend_night_amount_span,
+                com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(
+                    today,
+                    use24HourClock = android.text.format.DateFormat.is24HourFormat(portrait),
+                ),
+            )
+            assertTrue("portrait legend omits Night Total: $portraitLegend", !portraitLegend.contains("$totalHeader $expectedNightAmtSpan"))
 
             // Rotate: the manifest does not handle orientation, so the activity is recreated at the new width.
             org.robolectric.RuntimeEnvironment.setQualifiers("w891dp-h411dp-land-420dpi")
@@ -550,6 +559,8 @@ class ForecastComparisonSourcesRoboTest {
             dump("landscape", landscape, landscapeTable)
             val landscapeHeader = cells(landscapeTable, 0).map { it.text.toString() }
             assertEquals("landscape: Now right after Low $landscapeHeader", nowHeader, landscapeHeader[3])
+            assertEquals("landscape: both Day Total and Night Total fit $landscapeHeader", 2, landscapeHeader.count { it == totalHeader })
+            assertEquals("landscape: Night Total right after Night $landscapeHeader", totalHeader, landscapeHeader[8])
             val owm = cells(landscapeTable, (1 until landscapeTable.childCount).first { cells(landscapeTable, it)[0].text == "OWM" })
             assertEquals("OWM's Now = its header chance", "40%", owm[3].text.toString())
             val group = (landscape.findViewById<android.widget.FrameLayout>(R.id.source_comparison_rain_group).getChildAt(0) as LinearLayout)
@@ -560,9 +571,10 @@ class ForecastComparisonSourcesRoboTest {
             val groupEnd = groupStart + group.getChildAt(1).layoutParams.width
             println("ForecastComparisonSourcesRoboTest rain group start=$groupStart end=$groupEnd lowEnd=${headerViews.take(3).sumOf { it.layoutParams.width }}")
             assertTrue("group keeps clear of Low's text", groupStart > headerViews.take(3).sumOf { it.layoutParams.width })
-            assertEquals("group ends at Total's right edge", headerViews.take(8).sumOf { it.layoutParams.width }.toDouble(), groupEnd.toDouble(), 3.0)
+            assertEquals("group ends at Night Total's right edge", headerViews.take(9).sumOf { it.layoutParams.width }.toDouble(), groupEnd.toDouble(), 3.0)
             val landscapeLegend = landscape.findViewById<TextView>(R.id.source_comparison_legend).text.toString()
             assertTrue(landscapeLegend, landscapeLegend.startsWith("$nowHeader " + context.getString(R.string.source_compare_legend_now, 1)))
+            assertTrue("landscape legend includes Night Total: $landscapeLegend", landscapeLegend.contains("$totalHeader $expectedNightAmtSpan"))
 
             // A landscape camera cutout (Pixel 7 Pro): the root's fitsSystemWindows padding narrows the
             // card, and the table must narrow with it rather than push Age off the right edge.
@@ -578,6 +590,80 @@ class ForecastComparisonSourcesRoboTest {
             println("ForecastComparisonSourcesRoboTest cutout root=${root.width} table=$insetTable header=" + insetHeader.map { "${it.text}@${it.layoutParams.width}" })
             assertTrue("rows fit the inset card", insetHeader.sumOf { it.layoutParams.width } <= insetTable)
             assertEquals("Age still shown", context.getString(R.string.source_compare_col_age), insetHeader.last().text.toString())
+        } finally {
+            runBlocking { db.forecastDao().deleteForecastsAtSite(siteLat, siteLon) }
+            db.openHelper.writableDatabase.execSQL(
+                "DELETE FROM hourly_forecasts WHERE locationLat = ? AND locationLon = ?", arrayOf<Any>(siteLat, siteLon),
+            )
+        }
+    }
+
+    @Test
+    @Config(sdk = [35], qualifiers = "w411dp-h891dp-port-420dpi")
+    @GraphicsMode(GraphicsMode.Mode.NATIVE)
+    fun `portrait phone shows Night Total on a dry day with wet night and omits it when all night amounts are zero`() {
+        val siteLat = 40.215
+        val siteLon = -105.07
+        val tomorrow = LocalDate.now().plusDays(1)
+        val epoch = tomorrow.toEpochDay() * 86_400_000L
+        val now = System.currentTimeMillis()
+        val zone = java.time.ZoneId.systemDefault()
+        val sources = listOf(WeatherSource.OPEN_METEO, WeatherSource.NWS)
+        try {
+            runBlocking {
+                db.forecastDao().insertAll(
+                    sources.map { source ->
+                        ForecastEntity(
+                            targetDate = epoch, dateOfPrediction = LocalDate.now().toEpochDay() * 86_400_000L,
+                            locationLat = siteLat, locationLon = siteLon, highTemp = 58.2f, lowTemp = 47.4f,
+                            condition = "Cloudy", source = source.id, noonCloudPercent = 60, hourlyDayPrecipMax = 0,
+                            hourlyNightPrecipMax = 80, fetchedAt = now - 60_000L, lastConfirmedAt = now - 60_000L,
+                        )
+                    },
+                )
+                db.hourlyForecastDao().insertAll(
+                    (0 until 12).map { offset ->
+                        HourlyForecastEntity(
+                            dateTime = tomorrow.minusDays(1).atTime(20, 0).plusHours(offset.toLong()).atZone(zone).toInstant().toEpochMilli(),
+                            locationLat = siteLat, locationLon = siteLon, temperature = 48f, condition = "Rain",
+                            source = WeatherSource.OPEN_METEO.id, precipProbability = 80, precipAmountMm = 1.0f,
+                            fetchedAt = now - 60_000L,
+                        )
+                    },
+                )
+            }
+            WidgetStateManager(context).setVisibleSourcesOrder(sources)
+            WidgetStateManager(context).setSourceCompareSort(DaySourceComparison.Sort.DEFAULT.encode())
+            val intent = Intent(context, ForecastComparisonActivity::class.java).apply {
+                putExtra(ForecastComparisonActivity.EXTRA_TARGET_DATE, tomorrow.toString())
+                putExtra(ForecastComparisonActivity.EXTRA_LAT, siteLat)
+                putExtra(ForecastComparisonActivity.EXTRA_LON, siteLon)
+                putExtra(ForecastComparisonActivity.EXTRA_SOURCE, WeatherSource.NWS.displayName)
+            }
+            val controller = Robolectric.buildActivity(ForecastComparisonActivity::class.java, intent)
+            opened += controller
+            val activity = controller.get()
+            controller.setup()
+            val table = activity.findViewById<LinearLayout>(R.id.source_comparison_table)
+            val deadline = System.currentTimeMillis() + 10_000
+            while (table.childCount == 0 && System.currentTimeMillis() < deadline) {
+                Thread.sleep(20)
+                shadowOf(Looper.getMainLooper()).idle()
+            }
+            val header = (table.getChildAt(0) as LinearLayout).let { r -> (0 until r.childCount).map { (r.getChildAt(it) as TextView).text.toString() } }
+            val totalHeader = context.getString(R.string.source_compare_col_amount)
+            val nightHeader = context.getString(R.string.source_compare_col_night)
+            println("ForecastComparisonSourcesRoboTest dry-day wet-night header=$header")
+            assertEquals("Night Total sits right after Night when Day Total is absent", totalHeader, header[header.indexOf(nightHeader) + 1])
+            val legend = activity.findViewById<TextView>(R.id.source_comparison_legend).text.toString()
+            val expectedNightAmtSpan = context.getString(
+                R.string.source_compare_legend_night_amount_span,
+                com.weatherwidget.shared.graph.ForecastEvolutionGeometry.nightWindowSpanLabel(
+                    tomorrow,
+                    use24HourClock = android.text.format.DateFormat.is24HourFormat(activity),
+                ),
+            )
+            assertTrue("legend includes Night Total: $legend", legend.contains("$totalHeader $expectedNightAmtSpan"))
         } finally {
             runBlocking { db.forecastDao().deleteForecastsAtSite(siteLat, siteLon) }
             db.openHelper.writableDatabase.execSQL(

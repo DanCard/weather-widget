@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">प्रति घंटे सबसे अधिक संभावना, 20–8</string>
     <string name="source_compare_legend_night_span">प्रति घंटे सबसे अधिक संभावना, %1$s</string>
     <string name="source_compare_legend_amount">पूर्वानुमान कुल, 8–20</string>
+    <string name="source_compare_legend_night_amount">पूर्वानुमान कुल, 20–8</string>
+    <string name="source_compare_legend_night_amount_span">पूर्वानुमान कुल, %1$s</string>
     <string name="source_compare_legend_cloud">दोपहर 12 बजे बादल</string>
     <string name="source_compare_legend_cloud_at">%1$s पर बादल का आवरण</string>
     <string name="source_compare_legend_age">स्रोत द्वारा इस पूर्वानुमान की अंतिम पुष्टि से; 24 घंटे बाद धूसर</string>

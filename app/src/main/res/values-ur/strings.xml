@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">فی گھنٹہ سب سے زیادہ امکان، 20–8</string>
     <string name="source_compare_legend_night_span">فی گھنٹہ سب سے زیادہ امکان، %1$s</string>
     <string name="source_compare_legend_amount">پیشگوئی کا مجموعہ، 8–20</string>
+    <string name="source_compare_legend_night_amount">پیشگوئی کا مجموعہ، 20–8</string>
+    <string name="source_compare_legend_night_amount_span">پیشگوئی کا مجموعہ، %1$s</string>
     <string name="source_compare_legend_cloud">دوپہر 12 بجے بادل</string>
     <string name="source_compare_legend_cloud_at">%1$s پر بادلوں کی مقدار</string>
     <string name="source_compare_legend_age">ماخذ کی اس پیشگوئی کی آخری تصدیق سے؛ 24 گھنٹے بعد سرمئی</string>

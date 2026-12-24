@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">maior probabilidade horária, 20h–8h</string>
     <string name="source_compare_legend_night_span">maior probabilidade horária, %1$s</string>
     <string name="source_compare_legend_amount">total previsto, 8h–20h</string>
+    <string name="source_compare_legend_night_amount">total previsto, 20h–8h</string>
+    <string name="source_compare_legend_night_amount_span">total previsto, %1$s</string>
     <string name="source_compare_legend_cloud">nebulosidade ao meio-dia</string>
     <string name="source_compare_legend_cloud_at">cobertura de nuvens às %1$s</string>
     <string name="source_compare_legend_age">desde que a fonte confirmou esta previsão; cinza após 24 h</string>

@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">höchste stündliche Wahrscheinlichkeit, 20–8 Uhr</string>
     <string name="source_compare_legend_night_span">höchste stündliche Wahrscheinlichkeit, %1$s</string>
     <string name="source_compare_legend_amount">Prognosesumme, 8–20 Uhr</string>
+    <string name="source_compare_legend_night_amount">Prognosesumme, 20–8 Uhr</string>
+    <string name="source_compare_legend_night_amount_span">Prognosesumme, %1$s</string>
     <string name="source_compare_legend_cloud">Bewölkung um 12 Uhr</string>
     <string name="source_compare_legend_cloud_at">Bewölkung um %1$s</string>
     <string name="source_compare_legend_age">seit die Quelle diese Prognose zuletzt bestätigt hat; grau nach 24 h</string>

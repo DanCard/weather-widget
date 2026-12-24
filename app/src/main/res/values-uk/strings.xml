@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">найвища погодинна ймовірність, 20–8</string>
     <string name="source_compare_legend_night_span">найвища погодинна ймовірність, %1$s</string>
     <string name="source_compare_legend_amount">прогноз суми, 8–20</string>
+    <string name="source_compare_legend_night_amount">прогноз суми, 20–8</string>
+    <string name="source_compare_legend_night_amount_span">прогноз суми, %1$s</string>
     <string name="source_compare_legend_cloud">хмарність опівдні</string>
     <string name="source_compare_legend_cloud_at">хмарність о %1$s</string>
     <string name="source_compare_legend_age">від останнього підтвердження прогнозу джерелом; сірим після 24 год</string>

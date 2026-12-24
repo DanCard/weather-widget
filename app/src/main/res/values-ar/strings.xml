@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">أعلى احتمال لكل ساعة، 20–8</string>
     <string name="source_compare_legend_night_span">أعلى احتمال لكل ساعة، %1$s</string>
     <string name="source_compare_legend_amount">إجمالي التوقع، 8–20</string>
+    <string name="source_compare_legend_night_amount">إجمالي التوقع، 20–8</string>
+    <string name="source_compare_legend_night_amount_span">إجمالي التوقع، %1$s</string>
     <string name="source_compare_legend_cloud">الغطاء السحابي عند الظهر</string>
     <string name="source_compare_legend_cloud_at">الغطاء السحابي عند الساعة %1$s</string>
     <string name="source_compare_legend_age">منذ آخر تأكيد للمصدر لهذا التوقع؛ رمادي بعد 24 ساعة</string>

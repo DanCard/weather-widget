@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">每小时最高概率，20–8时</string>
     <string name="source_compare_legend_night_span">每小时最高概率，%1$s</string>
     <string name="source_compare_legend_amount">预报总量，8–20时</string>
+    <string name="source_compare_legend_night_amount">预报总量，20–8时</string>
+    <string name="source_compare_legend_night_amount_span">预报总量，%1$s</string>
     <string name="source_compare_legend_cloud">正午云量</string>
     <string name="source_compare_legend_cloud_at">%1$s 云量</string>
     <string name="source_compare_legend_age">距来源上次确认此预报的时间；超过24小时显示为灰色</string>

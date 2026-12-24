@@ -139,7 +139,11 @@ class DesktopForecastComparisonSourcesTest {
         assertTrue(legend, legend.contains("\nCloud cloud cover at noon\n"))
         assertTrue(legend, legend.endsWith("Age time since the source last confirmed this forecast; grey after 24 h\n$APPLY_ORDER_LABEL $APPLY_ORDER_NOTE"))
         assertTrue(legend, legend.endsWith("\nSet API order puts your weather sources in this table's order; the top one becomes your primary source."))
-        assertEquals("every legend column has text", DaySourceComparison.legendColumns(showAmount = true, showFog = true).toSet(), LEGEND_TEXT.keys)
+        assertEquals(
+            "every legend column has text",
+            DaySourceComparison.legendColumns(showAmount = true, showFog = true, showNightAmount = true).toSet(),
+            LEGEND_TEXT.keys,
+        )
     }
 
     @Test
@@ -407,5 +411,114 @@ class DesktopForecastComparisonSourcesTest {
         widthDp = 1000
         composeTestRule.waitForIdle()
         assertTrue("widened again: Now back", shown(nowTag))
+    }
+
+    @Test
+    fun `night rain amount column appears and disappears dynamically with width and hides when all zero or null`() {
+        val tomorrow = LocalDate.now().plusDays(1)
+        val zone = java.time.ZoneId.systemDefault()
+        val dao = DesktopWeatherDao(db)
+        val fetched = System.currentTimeMillis()
+        seed("NWS", 66.4f, 50.2f, ageMs = 3_600_000L, noonCloud = 80, dayMax = 60, dayOffset = 1)
+        seed("OPEN_METEO", 68.1f, 52.6f, ageMs = 2 * 3_600_000L, noonCloud = 40, dayMax = 70, dayOffset = 1)
+
+        // Both day (8am..7pm) and preceding night ((tomorrow-1) 8pm..tomorrow 7am) have positive rain for Open-Meteo,
+        // while NWS has 0 mm over the night.
+        val nightHours = (0 until 12).map {
+            tomorrow.minusDays(1).atTime(20, 0).plusHours(it.toLong()).atZone(zone).toInstant().toEpochMilli()
+        }
+        val dayHours = (8 until 20).map {
+            tomorrow.atTime(it, 0).atZone(zone).toInstant().toEpochMilli()
+        }
+        dao.upsertHourlyForecasts(
+            lat, lon, "OPEN_METEO",
+            nightHours.map {
+                com.weatherwidget.data.model.HourlyForecast(
+                    it, 52f, "Rain", precipProbability = 80, precipAmountMm = 1.0f,
+                    source = "OPEN_METEO", fetchedAt = fetched, locationLat = lat, locationLon = lon,
+                )
+            } + dayHours.map {
+                com.weatherwidget.data.model.HourlyForecast(
+                    it, 60f, "Rain", precipProbability = 70, precipAmountMm = 0.5f,
+                    source = "OPEN_METEO", fetchedAt = fetched, locationLat = lat, locationLon = lon,
+                )
+            },
+        )
+        dao.upsertHourlyForecasts(
+            lat, lon, "NWS",
+            nightHours.map {
+                com.weatherwidget.data.model.HourlyForecast(
+                    it, 52f, "Cloudy", precipProbability = 10, precipAmountMm = 0f,
+                    source = "NWS", fetchedAt = fetched, locationLat = lat, locationLon = lon,
+                )
+            },
+        )
+
+        var widthDp by mutableStateOf(700)
+        composeTestRule.setContent {
+            Box(Modifier.width(widthDp.dp)) {
+                ForecastComparisonContent(weatherDao = dao, config = config, initialDate = tomorrow, onClose = {}, ioDispatcher = ioDispatcher)
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Silur").fetchSemanticsNodes().isNotEmpty()
+        }
+        val nightAmtTag = "source_compare_header_${DaySourceComparison.NIGHT_AMOUNT_COLUMN}"
+        fun shown(tag: String) =
+            composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag(tag), useUnmergedTree = true).fetchSemanticsNodes().isNotEmpty()
+        fun legendTextNow(): String =
+            composeTestRule.onNodeWithTag("source_compare_legend", useUnmergedTree = true)
+                .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+
+        assertTrue("wide: Night Total shown", shown(nightAmtTag))
+        val expectedNightAmtLegend = "Total ${nightAmountLegend(tomorrow)}"
+        assertTrue("wide legend includes Night Total: ${legendTextNow()}", legendTextNow().contains(expectedNightAmtLegend))
+
+        // Narrow window: no room for both Day Total and Night Total -> Night Total and its legend line disappear.
+        widthDp = 360
+        composeTestRule.waitForIdle()
+        assertTrue("narrow: Night Total dropped", !shown(nightAmtTag))
+        assertTrue("narrow legend omits Night Total: ${legendTextNow()}", !legendTextNow().contains(expectedNightAmtLegend))
+
+        // Widening brings Night Total back.
+        widthDp = 700
+        composeTestRule.waitForIdle()
+        assertTrue("widened again: Night Total back", shown(nightAmtTag))
+        assertTrue("widened legend restores Night Total", legendTextNow().contains(expectedNightAmtLegend))
+    }
+
+    @Test
+    fun `night rain amount column stays hidden at wide width when all night amounts are zero or null`() {
+        val tomorrow = LocalDate.now().plusDays(1)
+        val zone = java.time.ZoneId.systemDefault()
+        val dao = DesktopWeatherDao(db)
+        val fetched = System.currentTimeMillis()
+        seed("NWS", 66.4f, 50.2f, ageMs = 3_600_000L, dayOffset = 1)
+        seed("OPEN_METEO", 68.1f, 52.6f, ageMs = 2 * 3_600_000L, dayOffset = 1)
+        val nightHours = (0 until 12).map {
+            tomorrow.minusDays(1).atTime(20, 0).plusHours(it.toLong()).atZone(zone).toInstant().toEpochMilli()
+        }
+        dao.upsertHourlyForecasts(
+            lat, lon, "NWS",
+            nightHours.map {
+                com.weatherwidget.data.model.HourlyForecast(
+                    it, 52f, "Clear", precipProbability = 0, precipAmountMm = 0f,
+                    source = "NWS", fetchedAt = fetched, locationLat = lat, locationLon = lon,
+                )
+            },
+        )
+        composeTestRule.setContent {
+            Box(Modifier.width(1000.dp)) {
+                ForecastComparisonContent(weatherDao = dao, config = config, initialDate = tomorrow, onClose = {}, ioDispatcher = ioDispatcher)
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Silur").fetchSemanticsNodes().isNotEmpty()
+        }
+        val nightAmtTag = "source_compare_header_${DaySourceComparison.NIGHT_AMOUNT_COLUMN}"
+        assertTrue(
+            "all zero/null -> Night Total never added",
+            composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag(nightAmtTag), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
+        )
     }
 }

@@ -100,6 +100,8 @@ object DaySourceComparison {
         val observedDenseFog: MorningFog? = null,
         /** Pre-formatted observed dense fog clear time ("10:35a"); null when ongoing or none. */
         val observedDenseFogClearedLabel: String? = null,
+        /** Total forecast rain (mm) over the preceding 8pm–8am night window; null if incomplete. */
+        val nightAmountMm: Float? = null,
     ) {
         val hasForecast: Boolean get() = lastConfirmedAt != null
     }
@@ -144,10 +146,12 @@ object DaySourceComparison {
         val peakIsDry: Boolean = false,
         /** The conditional Fog column ([Row.denseFogLabel]); blank when no dense fog forecast. */
         val fog: String = "",
+        /** The conditional Night Total column ([Row.nightAmountMm] > 0); blank when zero or null. */
+        val nightAmount: String = "",
     ) {
         /** The cells in column order ([SortColumn]), blanks as "—" (except Peak on a 0% day, which stays empty). */
         fun values(): List<String> =
-            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, cloud, fog, age)
+            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, nightAmount, cloud, fog, age)
                 .mapIndexed { i, text ->
                     if (i == SortColumn.PEAK.ordinal && peakIsDry) "" else text.ifEmpty { "—" }
                 }
@@ -261,7 +265,7 @@ object DaySourceComparison {
         val firstDescending: Boolean,
     ) {
         SOURCE(false), HIGH(true), LOW(false), HEADER_RAIN(true), DAY_RAIN(true), AMOUNT(true), PEAK(false),
-        NIGHT_RAIN(true), CLOUD(true), FOG(false), AGE(false),
+        NIGHT_RAIN(true), NIGHT_AMOUNT(true), CLOUD(true), FOG(false), AGE(false),
         ;
 
         /** Under the "Rain" group label ([Layout.rainGroupSpan]); contiguous in this order. */
@@ -269,7 +273,8 @@ object DaySourceComparison {
     }
 
     private val RAIN_COLUMNS = setOf(
-        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
+        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK,
+        SortColumn.NIGHT_RAIN, SortColumn.NIGHT_AMOUNT,
     )
 
     data class Sort(val column: SortColumn, val descending: Boolean) {
@@ -307,6 +312,8 @@ object DaySourceComparison {
         // Earliest peak first on the first tap.
         SortColumn.PEAK -> row.dayPeakAt
         SortColumn.NIGHT_RAIN -> row.nightRainPercent
+        // The cell is blank for a zero amount, so a zero sorts with the blanks.
+        SortColumn.NIGHT_AMOUNT -> row.nightAmountMm?.takeIf { it > 0f }
         // The cell is blank for a zero amount, so a zero sorts with the blanks.
         SortColumn.AMOUNT -> row.amountMm?.takeIf { it > 0f }
         SortColumn.CLOUD -> row.noonCloudPercent
@@ -474,6 +481,11 @@ object DaySourceComparison {
             hourly = sourceHourly, displaySourceId = source.id, centerLat = lat, centerLon = lon,
             targetDate = date, zoneId = zone,
         )
+        // The widget's preceding-night amount: summed over (date - 1) 8pm–date 8am, null unless covered.
+        val nightAmount = DailyRainLabels.nightForecastAmountMm(
+            hourly = sourceHourly, displaySourceId = source.id, centerLat = lat, centerLon = lon,
+            targetDate = date, zoneId = zone,
+        )
         val lastConfirmed = lastConfirmed(sited)
         val hasDayRainChance = (column.dayPrecipProbability ?: 0) > 0
         val peakAt = column.dayPrecipPeakAt?.takeIf { hasDayRainChance }
@@ -514,6 +526,7 @@ object DaySourceComparison {
             denseFogLabel = denseFogLabel,
             observedDenseFog = observedDenseFog,
             observedDenseFogClearedLabel = observedDenseCleared,
+            nightAmountMm = nightAmount,
         )
     }
 
@@ -577,6 +590,7 @@ object DaySourceComparison {
             headerRain = row.headerRainPercent?.let { "$it%" }.orEmpty(),
             peakIsDry = row.dayRainPercent == 0,
             fog = row.denseFogLabel.orEmpty(),
+            nightAmount = row.nightAmountMm?.takeIf { it > 0f }?.let { DailyRainLabels.formatPrecipAmount(it) }.orEmpty(),
         )
     }
 
@@ -594,6 +608,9 @@ object DaySourceComparison {
 
     /** Index of the Amount column in the shared column order ([SortColumn]). */
     val AMOUNT_COLUMN = SortColumn.AMOUNT.ordinal
+
+    /** Index of the Night Amount column in the shared column order ([SortColumn]). */
+    val NIGHT_AMOUNT_COLUMN = SortColumn.NIGHT_AMOUNT.ordinal
 
     /** Index of the Now column (header rain %) in the shared column order ([SortColumn]). */
     val HEADER_RAIN_COLUMN = SortColumn.HEADER_RAIN.ordinal
@@ -639,6 +656,8 @@ object DaySourceComparison {
         val contentWidths: List<Float> = emptyList(),
         /** True when the conditional dense-fog column is shown. */
         val showFog: Boolean = false,
+        /** True when the conditional nighttime rain amount column is shown. */
+        val showNightAmount: Boolean = false,
     ) {
         val showAmount: Boolean get() = step.showAmount
 
@@ -691,6 +710,7 @@ object DaySourceComparison {
     private data class LayoutAttempt(
         val step: FitStep,
         val withNow: Boolean,
+        val withNightAmount: Boolean,
         val withFog: Boolean,
         val needGap: Float,
     )
@@ -703,28 +723,41 @@ object DaySourceComparison {
         measure: (text: String, bold: Boolean) -> Float,
     ): Layout {
         val anyAmount = cells.any { it.amount.isNotEmpty() }
+        val anyNightAmount = cells.any { it.nightAmount.isNotEmpty() }
         val anyHeaderRain = cells.any { it.headerRain.isNotEmpty() }
         val anyFog = cells.any { it.fog.isNotEmpty() }
         val steps = FitStep.entries.filter { anyAmount || !it.showAmount }
-        // (step, with Now, with Fog, gap it needs): Now only on top of the widest step, at the wider gap.
-        // Fog shows whenever any source has dense fog, dropping only if even the narrowest step cannot fit it.
+        val plentyGap = minGap * HEADER_RAIN_MIN_GAP_DP / MIN_COLUMN_GAP_DP
+        // (step, with Now, with Night Total, with Fog, gap it needs):
+        // - Now only on top of the widest available step, at the wider plentyGap (drops first).
+        // - Night Total whenever any row has > 0 night rain, trying decimal then whole-degree lows
+        //   before dropping Night Total and stepping through Day Total / lows.
+        // - Fog shows whenever any source has dense fog, dropping only if even the narrowest step cannot fit it.
         val attempts = buildList {
             if (anyHeaderRain) {
-                add(LayoutAttempt(steps.first(), withNow = true, withFog = anyFog, needGap = minGap * HEADER_RAIN_MIN_GAP_DP / MIN_COLUMN_GAP_DP))
+                add(LayoutAttempt(steps.first(), withNow = true, withNightAmount = anyNightAmount, withFog = anyFog, needGap = plentyGap))
             }
-            steps.forEach { add(LayoutAttempt(it, withNow = false, withFog = anyFog, needGap = minGap)) }
+            if (anyNightAmount) {
+                steps.take(2).forEach {
+                    add(LayoutAttempt(it, withNow = false, withNightAmount = true, withFog = anyFog, needGap = minGap))
+                }
+            }
+            steps.forEach {
+                add(LayoutAttempt(it, withNow = false, withNightAmount = false, withFog = anyFog, needGap = minGap))
+            }
             if (anyFog) {
-                add(LayoutAttempt(steps.last(), withNow = false, withFog = false, needGap = minGap))
+                add(LayoutAttempt(steps.last(), withNow = false, withNightAmount = false, withFog = false, needGap = minGap))
             }
         }
         for ((n, attempt) in attempts.withIndex()) {
-            val (step, withNow, withFog, needGap) = attempt
+            val (step, withNow, withNightAmount, withFog, needGap) = attempt
             val columns = SortColumn.entries.indices.filter {
                 (step.showAmount || it != AMOUNT_COLUMN) &&
+                    (withNightAmount || it != NIGHT_AMOUNT_COLUMN) &&
                     (withNow || it != HEADER_RAIN_COLUMN) &&
                     (withFog || it != FOG_COLUMN)
             }
-            val draft = Layout(step, columns, emptyList(), withNow, showFog = withFog)
+            val draft = Layout(step, columns, emptyList(), withNow, showFog = withFog, showNightAmount = withNightAmount)
             val rows = cells.map { draft.values(it) }
             // Rows measured bold (the viewed source's row is), so switching source never re-lays out.
             val content = columns.indices.map { i ->
@@ -740,34 +773,40 @@ object DaySourceComparison {
                 content.map { it * tableWidth / content.sum() }
             }
             Log.v(TAG) {
-                "DAY_SOURCE_LAYOUT width=${"%.0f".format(Locale.US, tableWidth)} step=$step now=$withNow fog=$withFog fits=$fits " +
+                "DAY_SOURCE_LAYOUT width=${"%.0f".format(Locale.US, tableWidth)} step=$step now=$withNow nightAmt=$withNightAmount fog=$withFog fits=$fits " +
                     "gap=${"%.1f".format(Locale.US, slack / gaps)} " +
                     "content=${content.joinToString(",") { "%.0f".format(Locale.US, it) }}"
             }
-            return Layout(step, columns, widths, withNow, content, showFog = withFog)
+            return Layout(step, columns, widths, withNow, content, showFog = withFog, showNightAmount = withNightAmount)
         }
         error("no FitStep") // FitStep.entries always leaves the no-Amount steps.
     }
 
     /**
      * The legend under the table, both platforms: the columns whose header alone is ambiguous, in
-     * column order. Amount only while its column is shown. Source, High and Low need no note.
-     * The wording is per platform (desktop `LEGEND_TEXT`, Android `source_compare_legend_*`) and says
-     * exactly what each cell holds: Rain/Night are the windowed hourly max ([DailyRainLabels]), Amount
-     * the 8am–8pm hourly sum (as the widget's day label), Bias the 30-day mean high error as forecast − actual,
-     * Now the header's rain % over its lookahead (only while that column is shown), Fog the dense morning
-     * fog and lift hour (only while shown).
+     * column order. Day Amount and Night Amount appear only while their respective columns are shown.
+     * Source, High and Low need no note. The wording is per platform (desktop `LEGEND_TEXT`, Android
+     * `source_compare_legend_*`) and says exactly what each cell holds: Day/Night are the windowed
+     * hourly max ([DailyRainLabels]), Total beside Day is the 8am–8pm hourly sum, Total beside Night
+     * is the preceding-night 8pm–8am hourly sum, Now is the header's rain % over its lookahead, and
+     * Fog is the dense morning fog and lift hour (each optional column shown only when visible).
      */
-    fun legendColumns(showAmount: Boolean, showHeaderRain: Boolean = false, showFog: Boolean = false): List<SortColumn> =
+    fun legendColumns(
+        showAmount: Boolean,
+        showHeaderRain: Boolean = false,
+        showFog: Boolean = false,
+        showNightAmount: Boolean = false,
+    ): List<SortColumn> =
         LEGEND_COLUMNS.filter {
             (showAmount || it != SortColumn.AMOUNT) &&
+                (showNightAmount || it != SortColumn.NIGHT_AMOUNT) &&
                 (showHeaderRain || it != SortColumn.HEADER_RAIN) &&
                 (showFog || it != SortColumn.FOG)
         }
 
     private val LEGEND_COLUMNS = listOf(
-        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
-        SortColumn.CLOUD, SortColumn.FOG, SortColumn.AGE,
+        SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK,
+        SortColumn.NIGHT_RAIN, SortColumn.NIGHT_AMOUNT, SortColumn.CLOUD, SortColumn.FOG, SortColumn.AGE,
     )
 
     /** Signed bias in display units: "+2.1°", "−1.2°" (true minus), "0.0°". */

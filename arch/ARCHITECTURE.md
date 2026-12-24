@@ -77,14 +77,16 @@ Examples include:
   source as the display source (so the high, rain %, peak hour and daily cloud cover match the widget's daily
   view), sorted by high by default; a source with no row is listed last. Columns: short name, high, low,
   Now (today only: the widget header's rain % over `headerRainLookaheadHours`, by the header's own
-  `HeaderContent.headerRainProbability`, 0 % printed), Day rain %,
-  peak hour (every day chance's peak, with no threshold; the daily view's
-  `PEAK_HOUR_MIN_EXCLUSIVE_PERCENT` floor does not apply here), night rain, Total (8am–8pm hourly sum as on the widget; only when some row has one),
-  cloud cover (at `DisplaySettings.cloudCoverHour`, default noon), 30-day
-  high bias, and age since `lastConfirmedAt` (dimmed past 24 h). Hosts return every stored fetch and
-  the runner stitches them (`HourlyForecastStitcher.stitchBySource`), the header's read, so a started
-  hour keeps its pre-hour rain forecast in both (`DesktopHeaderRainParityTest`,
-  `HeaderRainParityRoboTest`). Hosts: `RoomDaySourceComparisonHost`,
+  `HeaderContent.headerRainProbability`, 0 % printed), Day rain %, Day Total (8am–8pm hourly sum as
+  on the widget; only when some row has a positive amount and width allows), peak hour (every day
+  chance's peak, with no threshold; the daily view's `PEAK_HOUR_MIN_EXCLUSIVE_PERCENT` floor does
+  not apply here), night rain %, Night Total (preceding `(date − 1) 8pm–date 8am` hourly sum via
+  `DailyRainLabels.nightForecastAmountMm`; dynamic — omitted when every row is zero or null, or when
+  width is insufficient), cloud cover (at `DisplaySettings.cloudCoverHour`, default noon),
+  conditional dense Fog (`100m →11a`), and age since `lastConfirmedAt` (dimmed past 24 h). Hosts
+  return every stored fetch and the runner stitches them (`HourlyForecastStitcher.stitchBySource`),
+  the header's read, so a started hour keeps its pre-hour rain forecast in both
+  (`DesktopHeaderRainParityTest`, `HeaderRainParityRoboTest`). Hosts: `RoomDaySourceComparisonHost`,
   `DesktopDaySourceComparisonHost`; `DAY_SOURCE_COMPARE` logs each build. Tapping a value row
   makes that source the current source: the pill's switch (counted as `COMPARISON`), straight to
   the row; the viewed (bold) row and sources outside the visible list do nothing
@@ -92,12 +94,15 @@ Examples include:
   Columns are sized to their widest text (`DaySourceComparison.layout`; each platform only measures
   text), spare width shared as even gaps. Now is offered first, on top of the widest step, and kept
   only with `HEADER_RAIN_MIN_GAP_DP` gaps ("plenty of width"); otherwise it goes before anything else.
-  A table too narrow for `MIN_COLUMN_GAP_DP` gaps then steps
-  down: whole-degree lows, then no Total, then both (`FitStep`; `DAY_SOURCE_LAYOUT` at VERBOSE).
+  Next, when any row has a positive night amount, Night Total is tried at `MIN_COLUMN_GAP_DP` with
+  decimal lows then whole-degree lows before dropping Night Total and stepping through the Day Total
+  / low-rounding fallback (`FitStep`: whole-degree lows, then no Day Total, then both;
+  `DAY_SOURCE_LAYOUT` at VERBOSE).
   Desktop lays out on every width change and Android on each render (rotation recreates the
-  activity), so Now comes and goes with the width. A two-level header puts "Rain" over the shown
-  rain columns, Now through Night, Total beside Day (`Layout.rainGroupBounds`).
-  plans/261120-all-sources-header-rain-column.md
+  activity), so Now and Night Total come and go dynamically with the width. A two-level header puts
+  "Rain" over the shown rain columns, Now through Night Total, with each Total beside its Day or
+  Night column (`Layout.rainGroupBounds`).
+  plans/261120-all-sources-header-rain-column.md, plans/261224-all-sources-night-rain-amount-column.md
   Clicking a column header sorts by it (`Sort.tapped`: same column flips, a new column starts
   descending except Source A–Z, Low lowest-first, Peak earliest-first, Fog densest-first and Age freshest-first); blanks stay last and ties keep the source
   order. The sort is remembered (`source_compare_sort` pref / `DesktopConfig.sourceCompareSort`);

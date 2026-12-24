@@ -235,10 +235,11 @@ class DaySourceComparisonTest {
         assertEquals("49°", c.low)
         assertEquals("30%", c.dayRain)
         assertEquals("1pm", c.peak)
-        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "45%", "—", "30m"), c.values())
+        assertEquals(listOf("Silur", "65°", "49°", "—", "30%", "—", "1pm", "20%", "—", "45%", "—", "30m"), c.values())
         assertEquals("20%", c.nightRain)
         assertEquals("45%", c.cloud)
         assertEquals("", c.amount)
+        assertEquals("", c.nightAmount)
     }
 
     @Test
@@ -281,12 +282,12 @@ class DaySourceComparisonTest {
 
     /** Every character 7 units wide, bold 8: the widths below are easy to count. */
     private val fakeMeasure: (String, Boolean) -> Float = { text, bold -> text.length * if (bold) 8f else 7f }
-    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Fog", "Age")
-    private val nonFogColumns = SortColumn.entries.indices.toList() - DaySourceComparison.FOG_COLUMN
+    private val layoutHeaders = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Total", "Cloud", "Fog", "Age")
+    private val nonFogColumns = SortColumn.entries.indices.toList() - DaySourceComparison.FOG_COLUMN - DaySourceComparison.NIGHT_AMOUNT_COLUMN
 
-    private fun layoutCells(amount: String = "0.25\"") = listOf(
-        DaySourceComparison.Cells("Google", "55.8°", "48.2°", "100%", "9am", "75%", amount, "99%", "0m", false, lowWhole = "48°"),
-        DaySourceComparison.Cells("NWS", "60°", "47°", "100%", "8am", "98%", "", "99%", "0m", false, lowWhole = "47°"),
+    private fun layoutCells(amount: String = "0.25\"", nightAmount: String = "") = listOf(
+        DaySourceComparison.Cells("Google", "55.8°", "48.2°", "100%", "9am", "75%", amount, "99%", "0m", false, lowWhole = "48°", nightAmount = nightAmount),
+        DaySourceComparison.Cells("NWS", "60°", "47°", "100%", "8am", "98%", "", "99%", "0m", false, lowWhole = "47°", nightAmount = ""),
     )
 
     /** Content widths with [fakeMeasure]: header vs bold cells, per shown column. */
@@ -526,11 +527,13 @@ class DaySourceComparisonTest {
         assertEquals("Rain ▾", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort))
         assertEquals("Rain ▴", DaySourceComparison.headerLabel("Rain", SortColumn.DAY_RAIN, sort.tapped(SortColumn.DAY_RAIN)))
         assertEquals("High", DaySourceComparison.headerLabel("High", SortColumn.HIGH, sort))
-        assertEquals(11, SortColumn.entries.size)
+        assertEquals(12, SortColumn.entries.size)
         assertEquals(5, DaySourceComparison.AMOUNT_COLUMN)
+        assertEquals(8, DaySourceComparison.NIGHT_AMOUNT_COLUMN)
         assertEquals(3, DaySourceComparison.HEADER_RAIN_COLUMN)
-        assertEquals(9, DaySourceComparison.FOG_COLUMN)
+        assertEquals(10, DaySourceComparison.FOG_COLUMN)
         assertEquals(DaySourceComparison.AMOUNT_COLUMN, SortColumn.AMOUNT.ordinal)
+        assertEquals(DaySourceComparison.NIGHT_AMOUNT_COLUMN, SortColumn.NIGHT_AMOUNT.ordinal)
     }
 
     @Test
@@ -546,6 +549,20 @@ class DaySourceComparisonTest {
         )
         assertEquals(all - SortColumn.AMOUNT, DaySourceComparison.legendColumns(showAmount = false))
         assertEquals(listOf(SortColumn.HEADER_RAIN) + all, DaySourceComparison.legendColumns(showAmount = true, showHeaderRain = true))
+        assertEquals(
+            listOf(
+                SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
+                SortColumn.NIGHT_AMOUNT, SortColumn.CLOUD, SortColumn.AGE,
+            ),
+            DaySourceComparison.legendColumns(showAmount = true, showNightAmount = true),
+        )
+        assertEquals(
+            listOf(
+                SortColumn.DAY_RAIN, SortColumn.PEAK, SortColumn.NIGHT_RAIN,
+                SortColumn.NIGHT_AMOUNT, SortColumn.CLOUD, SortColumn.AGE,
+            ),
+            DaySourceComparison.legendColumns(showAmount = false, showNightAmount = true),
+        )
     }
 
     // ---- Now column: the header's rain % (plans/261120-all-sources-header-rain-column.md) ----
@@ -954,7 +971,7 @@ class DaySourceComparisonTest {
 
     @Test
     fun `conditional Fog column appears only when a source has dense fog and sorts densest first`() {
-        val headers = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Cloud", "Fog", "Age")
+        val headers = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Total", "Cloud", "Fog", "Age")
         val measure: (String, Boolean) -> Float = { text, _ -> text.length * 7f }
         val nonDenseRows = listOf(
             DaySourceComparison.Row(WeatherSource.NWS, 60f, 44f, 0, 0, null, null, null, 40, 1000L, sourceOrder = 0),
@@ -988,5 +1005,165 @@ class DaySourceComparisonTest {
         // Sorting by FOG puts densest visibility first (Open-Meteo 0.0621 < Tomorrow.io 0.10) and blank NWS last.
         val sorted = DaySourceComparison.sort(denseRows, DaySourceComparison.Sort(DaySourceComparison.SortColumn.FOG, descending = false))
         assertEquals(listOf(WeatherSource.OPEN_METEO, WeatherSource.TOMORROW_IO, WeatherSource.NWS), sorted.map { it.source })
+    }
+
+    // ---- Dynamic Night Total column (plans/261224-all-sources-night-rain-amount-column.md) ----
+
+    @Test
+    fun `nightAmountMm sums preceding 8pm to 8am hourly amounts separately from daytime 8am to 8pm`() {
+        // Preceding night ((tomorrow - 1) 20:00 .. tomorrow 07:00): 12 hours * 0.5 mm = 6.0 mm.
+        // Daytime (tomorrow 08:00 .. 19:00): 12 hours * 0.25 mm = 3.0 mm.
+        // NWS: all 0.0 mm over the night -> nightAmountMm = 0f, formatted cell is blank.
+        val meteoNight = (0 until 12).map { offset ->
+            HourlyForecast(
+                tomorrow.minusDays(1).atTime(20, 0).plusHours(offset.toLong()).atZone(zone).toInstant().toEpochMilli(),
+                50f, "Rain", precipProbability = 80, precipAmountMm = 0.5f,
+                source = WeatherSource.OPEN_METEO.id, fetchedAt = nowMs, locationLat = lat, locationLon = lon,
+            )
+        }
+        val meteoDay = (8 until 20).map { h ->
+            HourlyForecast(
+                tomorrow.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                62f, "Rain", precipProbability = 60, precipAmountMm = 0.25f,
+                source = WeatherSource.OPEN_METEO.id, fetchedAt = nowMs, locationLat = lat, locationLon = lon,
+            )
+        }
+        val nwsNight = (0 until 12).map { offset ->
+            HourlyForecast(
+                tomorrow.minusDays(1).atTime(20, 0).plusHours(offset.toLong()).atZone(zone).toInstant().toEpochMilli(),
+                50f, "Clear", precipProbability = 0, precipAmountMm = 0f,
+                source = WeatherSource.NWS.id, fetchedAt = nowMs, locationLat = lat, locationLon = lon,
+            )
+        }
+        val rows = build(
+            listOf(WeatherSource.OPEN_METEO, WeatherSource.NWS, WeatherSource.SILURIAN),
+            listOf(
+                stored(WeatherSource.OPEN_METEO, 66f),
+                stored(WeatherSource.NWS, 65f),
+                stored(WeatherSource.SILURIAN, 64f),
+            ),
+            hourly = meteoNight + meteoDay + nwsNight,
+        )
+        val meteo = rows.first { it.source == WeatherSource.OPEN_METEO }
+        val nws = rows.first { it.source == WeatherSource.NWS }
+        val silur = rows.first { it.source == WeatherSource.SILURIAN }
+        assertEquals(3.0f, meteo.amountMm!!, 1e-4f)
+        assertEquals(6.0f, meteo.nightAmountMm!!, 1e-4f)
+        assertEquals(0f, nws.nightAmountMm!!, 1e-4f)
+        assertNull(silur.nightAmountMm)
+
+        assertTrue(DaySourceComparison.cells(meteo, nowMs, useCelsius = false).nightAmount.isNotEmpty())
+        assertEquals("zero night amount formats blank", "", DaySourceComparison.cells(nws, nowMs, useCelsius = false).nightAmount)
+        assertEquals("null night amount formats blank", "", DaySourceComparison.cells(silur, nowMs, useCelsius = false).nightAmount)
+    }
+
+    @Test
+    fun `layout omits Night Total when all rows are zero or null even at wide width`() {
+        val rows = listOf(
+            row(WeatherSource.NWS, 0, high = 64f, low = 48f).copy(nightAmountMm = 0f),
+            row(WeatherSource.OPEN_METEO, 1, high = 65f, low = 49f).copy(nightAmountMm = null),
+        )
+        val cells = rows.map { DaySourceComparison.cells(it, nowMs, useCelsius = false) }
+        val wide = DaySourceComparison.layout(1000f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertFalse(wide.showNightAmount)
+        assertFalse(DaySourceComparison.NIGHT_AMOUNT_COLUMN in wide.columns)
+    }
+
+    @Test
+    fun `layout steps down Night Total dynamically with both Day Total and Night Total`() {
+        val cells = layoutCells(amount = ".25in", nightAmount = ".40in")
+        val bothCols = SortColumn.entries.indices.toList() - DaySourceComparison.FOG_COLUMN - DaySourceComparison.HEADER_RAIN_COLUMN
+        val bothAll = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, bothCols, emptyList(), showNightAmount = true), cells)
+        val bothWhole = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.WHOLE_LOWS, bothCols, emptyList(), showNightAmount = true), cells)
+        val dayOnlyCols = bothCols - DaySourceComparison.NIGHT_AMOUNT_COLUMN
+        val dayOnlyAll = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.ALL, dayOnlyCols, emptyList()), cells)
+        val gapsBoth = bothCols.size - 1
+        val gapsDayOnly = dayOnlyCols.size - 1
+
+        // 1. Wide: both Day Total and Night Total shown with decimal lows; Rain group spans Day..Night Total.
+        val wide = DaySourceComparison.layout(bothAll + gapsBoth * 6f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertTrue(wide.showAmount)
+        assertTrue(wide.showNightAmount)
+        assertEquals(DaySourceComparison.FitStep.ALL, wide.step)
+        assertEquals(bothCols, wide.columns)
+        assertEquals("Rain spans Day..Night Total", 3..7, wide.rainGroupSpan())
+
+        // 2. Slightly narrower: rounds Low to whole degrees to keep both totals.
+        val whole = DaySourceComparison.layout(bothAll + gapsBoth * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertTrue(whole.showAmount)
+        assertTrue(whole.showNightAmount)
+        assertEquals(DaySourceComparison.FitStep.WHOLE_LOWS, whole.step)
+        assertEquals("48°", whole.values(cells[0])[2])
+
+        // 3. Too narrow for both totals even with whole lows: Night Total drops, Day Total stays, decimal lows return.
+        val dropNight = DaySourceComparison.layout(bothWhole + gapsBoth * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertTrue(dropNight.showAmount)
+        assertFalse(dropNight.showNightAmount)
+        assertEquals(DaySourceComparison.FitStep.ALL, dropNight.step)
+        assertFalse(DaySourceComparison.NIGHT_AMOUNT_COLUMN in dropNight.columns)
+        assertEquals("48.2°", dropNight.values(cells[0])[2])
+        assertEquals("Rain retracts to Day..Night", 3..6, dropNight.rainGroupSpan())
+
+        // 4. Even narrower: Day Total rounds lows then drops too; tiny width never includes Night Total.
+        val tiny = DaySourceComparison.layout(100f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertFalse(tiny.showNightAmount)
+        assertFalse(tiny.showAmount)
+        assertTrue(dayOnlyAll < bothAll)
+        assertTrue(gapsDayOnly < gapsBoth)
+    }
+
+    @Test
+    fun `layout with dry day and wet night shows Night Total when room allows and drops it when narrow`() {
+        val cells = layoutCells(amount = "", nightAmount = ".40in")
+        val nightOnlyCols = SortColumn.entries.indices.toList() - DaySourceComparison.FOG_COLUMN - DaySourceComparison.HEADER_RAIN_COLUMN - DaySourceComparison.AMOUNT_COLUMN
+        val nightAll = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.NO_AMOUNT, nightOnlyCols, emptyList(), showNightAmount = true), cells)
+        val nightWhole = contentSum(DaySourceComparison.Layout(DaySourceComparison.FitStep.NO_AMOUNT_WHOLE_LOWS, nightOnlyCols, emptyList(), showNightAmount = true), cells)
+        val gaps = nightOnlyCols.size - 1
+
+        // Wide enough for Night Total + decimal lows.
+        val wide = DaySourceComparison.layout(nightAll + gaps * 6f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertFalse(wide.showAmount)
+        assertTrue(wide.showNightAmount)
+        assertEquals(DaySourceComparison.FitStep.NO_AMOUNT, wide.step)
+        assertTrue(DaySourceComparison.NIGHT_AMOUNT_COLUMN in wide.columns)
+        assertEquals("48.2°", wide.values(cells[0])[2])
+        assertEquals("Rain spans Day..Night Total", 3..6, wide.rainGroupSpan())
+
+        // Slightly tighter: rounds Low to whole degrees to keep Night Total.
+        val whole = DaySourceComparison.layout(nightAll + gaps * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertTrue(whole.showNightAmount)
+        assertEquals(DaySourceComparison.FitStep.NO_AMOUNT_WHOLE_LOWS, whole.step)
+        assertEquals("48°", whole.values(cells[0])[2])
+
+        // Too narrow even with whole lows: Night Total drops and decimal lows return.
+        val dropped = DaySourceComparison.layout(nightWhole + gaps * 6f - 1f, 6f, layoutHeaders, cells, fakeMeasure)
+        assertFalse(dropped.showNightAmount)
+        assertEquals(DaySourceComparison.FitStep.NO_AMOUNT, dropped.step)
+        assertFalse(DaySourceComparison.NIGHT_AMOUNT_COLUMN in dropped.columns)
+        assertEquals("48.2°", dropped.values(cells[0])[2])
+        assertEquals("Rain retracts to Day..Night", 3..5, dropped.rainGroupSpan())
+    }
+
+    @Test
+    fun `Night Total sorts wettest first with zero and null last and round-trips its stored sort`() {
+        val rows = listOf(
+            row(WeatherSource.NWS, 0).copy(nightAmountMm = 0f),
+            row(WeatherSource.OPEN_METEO, 1).copy(nightAmountMm = 12.5f),
+            row(WeatherSource.GOOGLE_WEATHER, 2).copy(nightAmountMm = 3.2f),
+            row(WeatherSource.SILURIAN, 3).copy(nightAmountMm = null),
+        )
+        val firstTap = DaySourceComparison.Sort.DEFAULT.tapped(SortColumn.NIGHT_AMOUNT)
+        assertEquals(DaySourceComparison.Sort(SortColumn.NIGHT_AMOUNT, descending = true), firstTap)
+        assertEquals(
+            listOf(WeatherSource.OPEN_METEO, WeatherSource.GOOGLE_WEATHER, WeatherSource.NWS, WeatherSource.SILURIAN),
+            DaySourceComparison.sort(rows, firstTap).map { it.source },
+        )
+        val secondTap = firstTap.tapped(SortColumn.NIGHT_AMOUNT)
+        assertEquals(
+            listOf(WeatherSource.GOOGLE_WEATHER, WeatherSource.OPEN_METEO, WeatherSource.NWS, WeatherSource.SILURIAN),
+            DaySourceComparison.sort(rows, secondTap).map { it.source },
+        )
+        assertEquals(firstTap, DaySourceComparison.Sort.decode("NIGHT_AMOUNT:desc"))
+        assertEquals(secondTap, DaySourceComparison.Sort.decode("NIGHT_AMOUNT:asc"))
     }
 }

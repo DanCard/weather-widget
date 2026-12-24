@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">প্রতি ঘণ্টার সর্বোচ্চ সম্ভাবনা, 20–8</string>
     <string name="source_compare_legend_night_span">প্রতি ঘণ্টার সর্বোচ্চ সম্ভাবনা, %1$s</string>
     <string name="source_compare_legend_amount">পূর্বাভাসের মোট, 8–20</string>
+    <string name="source_compare_legend_night_amount">পূর্বাভাসের মোট, 20–8</string>
+    <string name="source_compare_legend_night_amount_span">পূর্বাভাসের মোট, %1$s</string>
     <string name="source_compare_legend_cloud">দুপুর 12টায় মেঘের আবরণ</string>
     <string name="source_compare_legend_cloud_at">%1$s-এ মেঘাচ্ছন্নতা</string>
     <string name="source_compare_legend_age">উৎস শেষবার এই পূর্বাভাস নিশ্চিত করার পর থেকে; 24 ঘণ্টা পরে ধূসর</string>

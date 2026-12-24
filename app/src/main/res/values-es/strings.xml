@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">mayor probabilidad horaria, 20–8 h</string>
     <string name="source_compare_legend_night_span">mayor probabilidad horaria, %1$s</string>
     <string name="source_compare_legend_amount">total previsto, 8–20 h</string>
+    <string name="source_compare_legend_night_amount">total previsto, 20–8 h</string>
+    <string name="source_compare_legend_night_amount_span">total previsto, %1$s</string>
     <string name="source_compare_legend_cloud">nubosidad al mediodía</string>
     <string name="source_compare_legend_cloud_at">nubosidad a las %1$s</string>
     <string name="source_compare_legend_age">desde que la fuente confirmó este pronóstico; gris tras 24 h</string>

@@ -379,6 +379,50 @@ abstract class DaySourceComparisonHostContract {
         }
     }
 
+    @Test
+    fun `preceding-night hourly amounts populate nightAmountMm when covered, 0 when dry, and null when partial`() = runBlocking {
+        val fetched = NOW_MS - HOUR
+        for (src in listOf("OPEN_METEO", "NWS", "SILURIAN")) {
+            forecast(ForecastSeed(src, 64f, 48f, fetchedAt = fetched, dayMax = 10, nightMax = 60))
+        }
+        // OPEN_METEO: full 12-hour preceding night ((DAY - 1) 20:00 .. DAY 07:00), 0.5 mm each = 6.0 mm.
+        // NWS: full 12-hour preceding night, all 0.0 mm -> 0.0f (formatted blank).
+        // SILURIAN: partial 4-hour preceding evening only (20:00..23:00) -> null (partial never passes as total).
+        for (offset in 0 until 12) {
+            val at = DAY.minusDays(1).atTime(20, 0).plusHours(offset.toLong()).atZone(ZONE).toInstant().toEpochMilli()
+            seed.hourly(
+                HourlyForecast(
+                    at, 50f, "Rain", precipProbability = 60, precipAmountMm = 0.5f,
+                    source = "OPEN_METEO", fetchedAt = fetched, locationLat = LAT, locationLon = LON,
+                ),
+            )
+            seed.hourly(
+                HourlyForecast(
+                    at, 50f, "Cloudy", precipProbability = 0, precipAmountMm = 0f,
+                    source = "NWS", fetchedAt = fetched, locationLat = LAT, locationLon = LON,
+                ),
+            )
+            if (offset < 4) {
+                seed.hourly(
+                    HourlyForecast(
+                        at, 50f, "Rain", precipProbability = 60, precipAmountMm = 1.0f,
+                        source = "SILURIAN", fetchedAt = fetched, locationLat = LAT, locationLon = LON,
+                    ),
+                )
+            }
+        }
+
+        val rows = DaySourceComparison.load(host, DAY, LAT, LON, NOW, ZONE, use24HourClock = false)
+        val meteo = rows.first { it.source == WeatherSource.OPEN_METEO }
+        val nws = rows.first { it.source == WeatherSource.NWS }
+        val silur = rows.first { it.source == WeatherSource.SILURIAN }
+        println("DaySourceComparisonHostContract nightAmount: meteo=${meteo.nightAmountMm} nws=${nws.nightAmountMm} silur=${silur.nightAmountMm}")
+        assertEquals(6.0f, meteo.nightAmountMm!!, 1e-4f)
+        assertEquals(0f, nws.nightAmountMm!!, 1e-4f)
+        assertEquals("", DaySourceComparison.cells(nws, NOW_MS, useCelsius = false).nightAmount)
+        assertEquals("partial night window stays null", null, silur.nightAmountMm)
+    }
+
     private fun forecast(row: ForecastSeed, today: Boolean) =
         seed.forecast(row, targetDate = (if (today) TODAY else DAY).toEpochDay() * DAY_MS, dateOfPrediction = TODAY.toEpochDay() * DAY_MS)
 

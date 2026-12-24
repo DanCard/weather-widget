@@ -109,6 +109,8 @@
     <string name="source_compare_legend_night">시간별 최고 확률, 20–8시</string>
     <string name="source_compare_legend_night_span">시간별 최고 확률, %1$s</string>
     <string name="source_compare_legend_amount">예보 총량, 8–20시</string>
+    <string name="source_compare_legend_night_amount">예보 총량, 20–8시</string>
+    <string name="source_compare_legend_night_amount_span">예보 총량, %1$s</string>
     <string name="source_compare_legend_cloud">정오 구름량</string>
     <string name="source_compare_legend_cloud_at">%1$s 구름량</string>
     <string name="source_compare_legend_age">출처가 이 예보를 마지막으로 확인한 후 경과 시간; 24시간 후 회색</string>
