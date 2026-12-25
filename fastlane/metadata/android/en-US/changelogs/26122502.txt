@@ -1,0 +1,1 @@
+Added an Upcoming rainfall card at the bottom of Forecast Comparison showing forecasted rainy days over the next 10 days, starring the wettest day by median across enabled sources with min–max bars and tap-to-inspect navigation; OpenWeatherMap now reports published forecast temperatures verbatim.

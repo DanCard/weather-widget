@@ -1,1 +1,1 @@
-Resizable weather widget showing forecast accuracy. Tested on folding phones.
+Compare weather forecasts with 30-day accuracy, hourly graphs & radar. No ads.
