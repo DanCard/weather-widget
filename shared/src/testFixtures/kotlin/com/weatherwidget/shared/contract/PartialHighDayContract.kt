@@ -311,24 +311,31 @@ abstract class PartialHighDayContract {
     }
 
     @Test
-    fun `overnight fetch with positive temp_kf stores the unshifted model low`() = runBlocking {
-        // Desktop 2026-12-07 01:45 PST replay: OWM slots 0..2 carry positive temp_kf (+2.5°C = +4.5°F)
-        // on the overnight low slots; stripping positive temp_kf via temp_min keeps the true model low.
+    fun `overnight fetch with non-zero temp_kf stores OWM published main_temp verbatim`() = runBlocking {
+        // Report what OWM publishes in `main.temp` without stripping its internal `temp_kf`.
         val platform = open()
         val overnight = today.atTime(1, 45)
+        val kfForSlot: (Int, LocalDateTime) -> Double = { idx, _ -> if (idx <= 2) 2.5 else 0.0 }
         val fixture = fetchAndPersist(
             platform,
             overnight,
-            tempKfC = { idx, _ -> if (idx <= 2) 2.5 else 0.0 },
+            tempKfC = kfForSlot,
         )
-        val todaySlots = fixture.slotTimes.map(fixture::local).filter { it.toLocalDate() == today }
-        val expectedLow = todaySlots.minOf { OwmForecastFixture.diurnal(it) }.toFloat()
-        val expectedHigh = todaySlots.maxOf { OwmForecastFixture.diurnal(it) }.toFloat()
+        val todayPublished = fixture.slotTimes.mapIndexedNotNull { idx, instant ->
+            val at = fixture.local(instant)
+            if (at.toLocalDate() == today) {
+                (OwmForecastFixture.diurnal(at) + kfForSlot(idx, at) * 1.8).toFloat()
+            } else {
+                null
+            }
+        }
+        val expectedLow = todayPublished.minOf { it }
+        val expectedHigh = todayPublished.maxOf { it }
 
         val raw = platform.rawDaily(LAT, LON, owm, today)
         println("raw today (01:45 +temp_kf): $raw")
         assertEquals(expectedHigh, raw.first().high!!, 0.01f)
-        assertEquals("positive temp_kf must not inflate today's low", expectedLow, raw.first().low!!, 0.01f)
+        assertEquals("published main.temp must be persisted verbatim", expectedLow, raw.first().low!!, 0.01f)
     }
 
     @Test

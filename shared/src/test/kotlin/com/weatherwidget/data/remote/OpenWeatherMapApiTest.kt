@@ -459,10 +459,9 @@ class OpenWeatherMapApiTest {
     }
 
     @Test
-    fun `positive temp_kf inflation is stripped via temp_min while negative, zero, and absent temp_kf keep temp`() {
-        // Live Mountain View 2026-12-08 shapes: positive temp_kf on slots 0..2 inflates main.temp
-        // above the unshifted model forecast in temp_min; negative temp_kf (e.g. Warsaw) has
-        // temp == temp_min < temp_max and keeps the cooler temp; absent temp_kf keeps temp.
+    fun `published main_temp is kept verbatim regardless of temp_kf sign or presence`() {
+        // Report OWM's published `main.temp` verbatim rather than reverse-engineering its internal
+        // `temp_kf` field against `temp_min` / `temp_max`.
         val body =
             """
             {
@@ -502,11 +501,11 @@ class OpenWeatherMapApiTest {
             }
             .map { it.temperature }
         assertEquals(
-            listOf(45.8f, 43.8f, 44.5f, 52.5f, 61.0f, 62.5f, 50.94f),
+            listOf(47.3f, 45.2f, 48.7f, 52.5f, 61.0f, 62.5f, 59.81f),
             slotTemps,
         )
         val day = forecast.daily.single()
-        assertEquals(43.8f, day.lowTemp!!, 0.01f)
+        assertEquals(45.2f, day.lowTemp!!, 0.01f)
         assertEquals(62.5f, day.highTemp!!, 0.01f)
     }
 

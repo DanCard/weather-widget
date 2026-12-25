@@ -511,13 +511,10 @@ One shared rule per step, both platforms (`plans/261124-partial-high-days-shared
   - a high and no low takes both values from the normal (`isClimateNormal`);
   - with no normals cached yet, a low-only day draws its low alone (`PartialForecastDays.isDrawableFuture`)
     until the normals repaint it.
-- **OpenWeatherMap's partial days and `temp_kf` inflation** (`OwmDailyCoverage`, `OpenWeatherMapApi`):
+- **OpenWeatherMap's partial days** (`OwmDailyCoverage`, `OpenWeatherMapApi`):
   the free `/2.5/forecast` is 40 forward-only three-hour slots from fetch time, so both ends of the
-  batch are cut off at a different hour on every fetch. On the first 1–3 slots, OWM also shifts
-  `main.temp` by an internal Kalman-filter bias `temp_kf` while keeping the unshifted model value in
-  `temp_min` (when `temp_kf > 0`); `OpenWeatherMapApi` strips positive `temp_kf` inflation by using
-  `minOf(temp, temp_min)` whenever `temp_kf > 0`, preventing +2–9°F spikes on near-term cooling and
-  overnight slots. Every date (including today) is classified by its local slot hour span
+  batch are cut off at a different hour on every fetch (`OpenWeatherMapApi` uses published `main.temp`
+  verbatim without stripping OWM's internal `temp_kf`). Every date (including today) is classified by its local slot hour span
   `[minHour..maxHour]` against the morning low (`minHour <= 6 && maxHour >= 5`, so no post-`06:00`
   fetch—including `06:00–06:59` in `01/04/07` PST/EST zones—can pass as `FULL`) and afternoon high
   (`15/16/17`, `minHour <= 17 && maxHour >= 15`) windows:
