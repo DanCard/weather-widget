@@ -116,6 +116,18 @@ Examples include:
   `source_compare_legend_star`). A failed refresh leaves tomorrow just as old, so it is never starred.
   The legend always ends with a line explaining the "Set API order" button (desktop `APPLY_ORDER_NOTE`,
   Android `source_compare_legend_apply_order`).
+- `UpcomingRainfall` & `UpcomingRainfallTable`: the multi-day "Upcoming rainfall" card at the bottom
+  of Forecast Comparison (after "Accuracy (last 30 days)" on both platforms; hidden when no upcoming
+  day reaches `MEASURABLE_MM` = 0.01 in). Aggregates `today .. today + HORIZON_DAYS` (10 days ahead)
+  across enabled non-gap sources (excluding climate normals): prefers each source's full local
+  calendar-day (`00:00–24:00`) stitched hourly `precipAmountMm` sum when covered (`historicalLeadMs = 0L`
+  so today includes elapsed morning rain and Google/Tomorrow.io shifted daily intervals align to local
+  midnight), falling back to the newest daily `precipAmountMm` beyond hourly reach. Keeps dry (`0.0`)
+  forecasts in each day's denominator/median, highlights the wettest day(s) by median with `★` (ties
+  within 0.01 in share it; falls back to max when all medians are 0), renders a shared proportional
+  median + min–max bar, highlights the currently viewed day, and navigates + scrolls to top when a
+  day row is tapped/clicked. Hosts: `RoomUpcomingRainfallHost`, `DesktopUpcomingRainfallHost`;
+  contract: `UpcomingRainfallHostContract` (`plans/261225-upcoming-rainfall-card-forecast-comparison.md`).
 - **Forecast Comparison evolution graphs** (`ForecastEvolutionGeometry`, `ForecastEvolutionCutoff`,
   `ForecastEvolutionStyle`, `ForecastComparisonViewLogic`): Android (`ForecastComparisonActivity` /
   `ForecastEvolutionRenderer`) and desktop (`ForecastComparisonWindow`) share bucketing (4 h),

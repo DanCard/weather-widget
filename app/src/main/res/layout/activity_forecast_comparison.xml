@@ -117,6 +117,7 @@
         android:textColor="@color/widget_text_secondary" />
 
     <ScrollView
+        android:id="@+id/history_scroll_view"
         android:layout_width="match_parent"
         android:layout_height="0dp"
         android:layout_weight="1"
@@ -663,6 +664,46 @@
                     android:layout_height="wrap_content"
                     android:text="@string/loading_accuracy_summary"
                     android:textSize="14sp"
+                    android:textColor="@color/widget_text_secondary" />
+            </LinearLayout>
+
+            <!-- Multi-day "Upcoming rainfall" card (shared UpcomingRainfall / UpcomingRainfallTable); hidden on dry weeks. -->
+            <LinearLayout
+                android:id="@+id/upcoming_rainfall_card"
+                android:layout_width="match_parent"
+                android:layout_height="wrap_content"
+                android:orientation="vertical"
+                android:padding="12dp"
+                android:background="@drawable/bg_surface_card"
+                android:layout_marginStart="12dp"
+                android:layout_marginEnd="12dp"
+                android:layout_marginBottom="6dp"
+                android:visibility="gone">
+
+                <TextView
+                    android:id="@+id/upcoming_rainfall_title"
+                    android:layout_width="wrap_content"
+                    android:layout_height="wrap_content"
+                    android:text="@string/upcoming_rainfall_title"
+                    android:textSize="17sp"
+                    android:textColor="@color/widget_text_primary"
+                    android:textStyle="bold"
+                    android:layout_marginBottom="6dp" />
+
+                <LinearLayout
+                    android:id="@+id/upcoming_rainfall_table"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="vertical" />
+
+                <TextView
+                    android:id="@+id/upcoming_rainfall_legend"
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="8dp"
+                    android:lineSpacingExtra="2dp"
+                    android:text="@string/upcoming_rainfall_legend"
+                    android:textSize="13sp"
                     android:textColor="@color/widget_text_secondary" />
             </LinearLayout>
 

@@ -601,4 +601,10 @@
     <string name="how_to_use_description">รับชมวิดีโอแนะนำ 2 นาทีเกี่ยวกับแท่งอุณหภูมิรายวัน กราฟรายชั่วโมง การสลับแหล่งข้อมูล เรดาร์ และความแม่นยำย้อนหลัง 30 วัน</string>
     <string name="watch_video_guide">ดูวิดีโอแนะนำ</string>
     <string name="config_watch_video_guide">ดูวิดีโอวิธีใช้งาน (2 นาที)</string>
+    <string name="upcoming_rainfall_title">ฝนที่คาดว่าจะตก</string>
+    <string name="upcoming_rainfall_col_day">วัน</string>
+    <string name="upcoming_rainfall_col_median">มัธยฐาน</string>
+    <string name="upcoming_rainfall_col_range">ช่วง</string>
+    <string name="upcoming_rainfall_col_sources">แหล่ง</string>
+    <string name="upcoming_rainfall_legend">★ วันที่ฝนตกมากที่สุดตามมัธยฐาน · แถบแสดงมัธยฐานและต่ำ–สูงสุด · แตะวันเพื่อดูรายละเอียด</string>
 </resources>

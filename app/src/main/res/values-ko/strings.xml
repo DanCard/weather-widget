@@ -601,4 +601,10 @@
     <string name="how_to_use_description">일별 막대, 시간별 곡선, 소스 전환, 레이더, 30일 정확도를 2분 만에 안내하는 동영상 가이드를 시청하세요.</string>
     <string name="watch_video_guide">동영상 가이드 보기</string>
     <string name="config_watch_video_guide">2분 사용법 동영상 보기</string>
+    <string name="upcoming_rainfall_title">예상 강수량</string>
+    <string name="upcoming_rainfall_col_day">날짜</string>
+    <string name="upcoming_rainfall_col_median">중앙값</string>
+    <string name="upcoming_rainfall_col_range">범위</string>
+    <string name="upcoming_rainfall_col_sources">출처</string>
+    <string name="upcoming_rainfall_legend">★ 중앙값 기준 최다 강수일 · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
 </resources>

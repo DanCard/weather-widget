@@ -601,4 +601,10 @@
     <string name="how_to_use_description">Tonton panduan 2 menit tentang batang harian, kurva per jam, penggantian sumber, radar, dan akurasi 30 hari.</string>
     <string name="watch_video_guide">Tonton Panduan Video</string>
     <string name="config_watch_video_guide">Tonton Video Panduan 2 Menit</string>
+    <string name="upcoming_rainfall_title">Hujan mendatang</string>
+    <string name="upcoming_rainfall_col_day">Hari</string>
+    <string name="upcoming_rainfall_col_median">Median</string>
+    <string name="upcoming_rainfall_col_range">Rentang</string>
+    <string name="upcoming_rainfall_col_sources">Smb</string>
+    <string name="upcoming_rainfall_legend">★ hari terbasah berdasarkan median · bilah menampilkan median dan min–maks · ketuk hari</string>
 </resources>

@@ -601,4 +601,10 @@
     <string name="how_to_use_description">দৈনিক বার, ঘণ্টাভিত্তিক গ্রাফ, উৎস পরিবর্তন, রাডার এবং ৩০ দিনের নির্ভুলতা নিয়ে ২ মিনিটের ভিডিও গাইড দেখুন।</string>
     <string name="watch_video_guide">ভিডিও গাইড দেখুন</string>
     <string name="config_watch_video_guide">২ মিনিটের ব্যবহারের ভিডিও দেখুন</string>
+    <string name="upcoming_rainfall_title">আসন্ন বৃষ্টিপাত</string>
+    <string name="upcoming_rainfall_col_day">দিন</string>
+    <string name="upcoming_rainfall_col_median">মধ্যমা</string>
+    <string name="upcoming_rainfall_col_range">পরিসর</string>
+    <string name="upcoming_rainfall_col_sources">উৎস</string>
+    <string name="upcoming_rainfall_legend">★ মধ্যমা অনুযায়ী সবচেয়ে বৃষ্টির দিন · বার মধ্যমা ও সর্বনিম্ন–সর্বোচ্চ দেখায় · দিন ট্যাপ করুন</string>
 </resources>

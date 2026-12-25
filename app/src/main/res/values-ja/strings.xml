@@ -601,4 +601,10 @@
     <string name="how_to_use_description">日別バー、時間別グラフ、データソース切替、レーダー、30日間の精度を2分で解説する動画ガイドをご覧ください。</string>
     <string name="watch_video_guide">動画ガイドを見る</string>
     <string name="config_watch_video_guide">2分の使い方動画を見る</string>
+    <string name="upcoming_rainfall_title">今後の降水量</string>
+    <string name="upcoming_rainfall_col_day">日</string>
+    <string name="upcoming_rainfall_col_median">中央値</string>
+    <string name="upcoming_rainfall_col_range">範囲</string>
+    <string name="upcoming_rainfall_col_sources">元</string>
+    <string name="upcoming_rainfall_legend">★ 中央値で最多の雨の日 · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
 </resources>

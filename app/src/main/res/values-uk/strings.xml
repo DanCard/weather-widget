@@ -588,4 +588,10 @@
     <string name="how_to_use_description">Перегляньте 2-хвилинний посібник про денні стовпчики, погодинні графіки, зміну джерел, радар і точність за 30 днів.</string>
     <string name="watch_video_guide">Дивитися відеопосібник</string>
     <string name="config_watch_video_guide">Дивитися 2-хв. відеоінструкцію</string>
+    <string name="upcoming_rainfall_title">Очікувані опади</string>
+    <string name="upcoming_rainfall_col_day">День</string>
+    <string name="upcoming_rainfall_col_median">Медіана</string>
+    <string name="upcoming_rainfall_col_range">Діапазон</string>
+    <string name="upcoming_rainfall_col_sources">Дж.</string>
+    <string name="upcoming_rainfall_legend">★ найдощовіший день за медіаною · смуга: медіана та мін–макс · торкніться дня</string>
 </resources>

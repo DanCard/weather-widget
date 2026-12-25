@@ -601,4 +601,10 @@
     <string name="how_to_use_description">Assista a um guia de 2 minutos sobre barras diárias, curvas horárias, troca de fontes, radar e precisão de 30 dias.</string>
     <string name="watch_video_guide">Assistir ao guia em vídeo</string>
     <string name="config_watch_video_guide">Assistir ao vídeo de uso (2 min)</string>
+    <string name="upcoming_rainfall_title">Chuva prevista</string>
+    <string name="upcoming_rainfall_col_day">Dia</string>
+    <string name="upcoming_rainfall_col_median">Mediana</string>
+    <string name="upcoming_rainfall_col_range">Faixa</string>
+    <string name="upcoming_rainfall_col_sources">Fnt</string>
+    <string name="upcoming_rainfall_legend">★ dia mais chuvoso por mediana · a barra mostra mediana e mín–máx · toque num dia para ver</string>
 </resources>

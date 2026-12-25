@@ -62,9 +62,11 @@ import com.weatherwidget.shared.graph.ForecastComparisonViewLogic
 import com.weatherwidget.shared.graph.ForecastComparisonViewLogic.ButtonMode
 import com.weatherwidget.shared.graph.ForecastComparisonViewLogic.GraphMode
 import com.weatherwidget.shared.graph.NiceAxisScale
+import com.weatherwidget.shared.graph.UpcomingRainfall
 import com.weatherwidget.shared.util.TempUtils
 import com.weatherwidget.stats.desktop.DesktopAccuracyCalculator
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.time.LocalDate
 import com.weatherwidget.shared.stats.RainAccuracyReport
@@ -101,6 +103,8 @@ private data class ComparisonData(
     val rainReport: RainAccuracyReport? = null,
     /** "All sources for <day>" (shared [DaySourceComparison]). */
     val sourceComparison: List<DaySourceComparison.Row> = emptyList(),
+    /** Multi-day "Upcoming rainfall" card at the bottom (shared [UpcomingRainfall]). */
+    val upcomingRainfall: List<UpcomingRainfall.DaySummary> = emptyList(),
 )
 
 /**
@@ -286,10 +290,13 @@ internal fun ForecastComparisonContent(
         loading = false
     }
 
+    val scrollState = rememberScrollState()
+    val coroutineScope = rememberCoroutineScope()
+
     MaterialTheme(colorScheme = WeatherDarkColorScheme, typography = WeatherTypography) {
         Surface(color = ObsStyle.background, contentColor = Color.White) {
             Box(Modifier.fillMaxSize()) {
-            Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(rememberScrollState())) {
+            Column(Modifier.fillMaxSize().padding(16.dp).verticalScroll(scrollState)) {
             Header(
                 targetDate = targetDate,
                 source = source,
@@ -340,6 +347,10 @@ internal fun ForecastComparisonContent(
                         DaySourceComparison.rowTapTarget(row, source.id, config.effectiveSources)?.let { target ->
                             DesktopSourceSwitch.switchTo(config, target.id, SourceViewTrigger.COMPARISON, saves.sourceSwitch)
                         }
+                    },
+                    onUpcomingDayTap = { clickedDate ->
+                        targetDate = clickedDate
+                        coroutineScope.launch { scrollState.animateScrollTo(0) }
                     },
                 )
             }
@@ -417,6 +428,7 @@ private fun Content(
     onSortTap: (DaySourceComparison.SortColumn) -> Unit,
     onApplyOrder: (List<DaySourceComparison.Row>) -> Unit,
     onRowTap: (DaySourceComparison.Row) -> Unit = {},
+    onUpcomingDayTap: (LocalDate) -> Unit = {},
 ) {
     val textMeasurer = rememberTextMeasurer()
     val buttonMode = ForecastComparisonViewLogic.graphModeButton(
@@ -547,6 +559,14 @@ private fun Content(
             viewedDate = targetDate,
             today = LocalDate.now(),
             viewedSource = source,
+        )
+    }
+    if (d.upcomingRainfall.isNotEmpty()) {
+        Spacer(Modifier.height(12.dp))
+        UpcomingRainfallCard(
+            rows = d.upcomingRainfall,
+            selectedDate = targetDate,
+            onDayClick = onUpcomingDayTap,
         )
     }
 }
@@ -1053,6 +1073,20 @@ private suspend fun loadComparison(
         cloudCoverHour = config.settings.cloudCoverHour,
     )
 
+    val upcomingRainfall = try {
+        UpcomingRainfall.load(
+            host = DesktopUpcomingRainfallHost(dao, visibleSources),
+            lat = lat,
+            lon = lon,
+            zone = zone,
+        )
+    } catch (e: kotlinx.coroutines.CancellationException) {
+        throw e
+    } catch (e: Exception) {
+        Log.e("ForecastComparisonWindow", "Error loading upcoming rainfall", e)
+        emptyList()
+    }
+
     return ComparisonData(
         points = points,
         apiHigh = apiHigh, apiLow = apiLow,
@@ -1063,6 +1097,7 @@ private suspend fun loadComparison(
         temperatureAccuracyRows = temperatureAccuracyRows,
         rainReport = rainReport,
         sourceComparison = sourceComparison,
+        upcomingRainfall = upcomingRainfall,
     )
 }
 

@@ -601,4 +601,10 @@
     <string name="how_to_use_description">Obejrzyj 2-minutowy przewodnik po słupkach dziennych, wykresach godzinowych, przełączaniu źródeł, radarze i dokładności z 30 dni.</string>
     <string name="watch_video_guide">Obejrzyj przewodnik wideo</string>
     <string name="config_watch_video_guide">Obejrzyj 2-min. film instruktażowy</string>
+    <string name="upcoming_rainfall_title">Nadchodzące opady</string>
+    <string name="upcoming_rainfall_col_day">Dzień</string>
+    <string name="upcoming_rainfall_col_median">Mediana</string>
+    <string name="upcoming_rainfall_col_range">Zakres</string>
+    <string name="upcoming_rainfall_col_sources">Źr.</string>
+    <string name="upcoming_rainfall_legend">★ najbardziej deszczowy dzień (mediana) · pasek pokazuje medianę i min–maks · stuknij dzień</string>
 </resources>

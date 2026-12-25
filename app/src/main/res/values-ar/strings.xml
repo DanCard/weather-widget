@@ -601,4 +601,10 @@
     <string name="how_to_use_description">شاهد شرحًا مدته دقيقتان يغطي الأعمدة اليومية والمنحنيات الساعية وتبديل المصادر والرادار ودقة 30 يومًا.</string>
     <string name="watch_video_guide">مشاهدة دليل الفيديو</string>
     <string name="config_watch_video_guide">مشاهدة فيديو الشرح (دقيقتان)</string>
+    <string name="upcoming_rainfall_title">الأمطار القادمة</string>
+    <string name="upcoming_rainfall_col_day">اليوم</string>
+    <string name="upcoming_rainfall_col_median">الوسيط</string>
+    <string name="upcoming_rainfall_col_range">النطاق</string>
+    <string name="upcoming_rainfall_col_sources">مصدر</string>
+    <string name="upcoming_rainfall_legend">★ أكثر الأيام مطراً حسب الوسيط · الشريط يعرض الوسيط والأدنى–الأقصى · اضغط على يوم للتفاصيل</string>
 </resources>

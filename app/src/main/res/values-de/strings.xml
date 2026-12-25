@@ -601,4 +601,10 @@
     <string name="how_to_use_description">Sieh dir eine 2-minütige Einführung zu Tagesbalken, Stundenkurven, Quellenwechsel, Radar und 30-Tage-Genauigkeit an.</string>
     <string name="watch_video_guide">Video-Anleitung ansehen</string>
     <string name="config_watch_video_guide">2-Min.-Anleitungsvideo ansehen</string>
+    <string name="upcoming_rainfall_title">Bevorstehender Regen</string>
+    <string name="upcoming_rainfall_col_day">Tag</string>
+    <string name="upcoming_rainfall_col_median">Median</string>
+    <string name="upcoming_rainfall_col_range">Spanne</string>
+    <string name="upcoming_rainfall_col_sources">Qll</string>
+    <string name="upcoming_rainfall_legend">★ regenreichster Tag (Median) · Balken zeigt Median und Min–Max · Tag antippen für Details</string>
 </resources>

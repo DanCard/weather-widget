@@ -601,4 +601,10 @@
     <string name="how_to_use_description">दैनिक बार, प्रति घंटा ग्राफ़, स्रोत बदलने, रडार और 30-दिन की सटीकता पर 2 मिनट का वीडियो गाइड देखें।</string>
     <string name="watch_video_guide">वीडियो गाइड देखें</string>
     <string name="config_watch_video_guide">2 मिनट का उपयोग वीडियो देखें</string>
+    <string name="upcoming_rainfall_title">आगामी वर्षा</string>
+    <string name="upcoming_rainfall_col_day">दिन</string>
+    <string name="upcoming_rainfall_col_median">माध्यिका</string>
+    <string name="upcoming_rainfall_col_range">सीमा</string>
+    <string name="upcoming_rainfall_col_sources">स्रोत</string>
+    <string name="upcoming_rainfall_legend">★ माध्यिका से सबसे अधिक बारिश वाला दिन · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
 </resources>

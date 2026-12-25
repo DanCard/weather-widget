@@ -204,6 +204,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
     /** The accuracy card's last-loaded sections; the rain day line follows [targetLocalDate] without reloading. */
     private var temperatureRows: List<TemperatureAccuracyTable.Row>? = null
     private var rainReport: RainAccuracyReport? = null
+    /** The bottom "Upcoming rainfall" multi-day rows; selected-day highlight follows [targetLocalDate]. */
+    private var upcomingRainfallRows: List<com.weatherwidget.shared.graph.UpcomingRainfall.DaySummary> = emptyList()
     private lateinit var targetDate: String
     private var targetLat: Double = 0.0
     private var targetLon: Double = 0.0
@@ -226,6 +228,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
     private var loadedAt: LocalDateTime = LocalDateTime.now()
     private var comparisonJob: Job? = null
     private var accuracyJob: Job? = null
+    private var upcomingRainfallJob: Job? = null
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -313,6 +316,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             requestedSource = checkNotNull(cachedRequestedSource),
         )
         loadAccuracySummary(targetLat, targetLon)
+        loadUpcomingRainfall(targetLat, targetLon)
         watchStoredData()
         if (savedInstanceState == null) {
             val source = checkNotNull(cachedRequestedSource)
@@ -344,6 +348,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
                     )
                     loadData(targetDate, targetLat, targetLon, targetLocalDate, cachedRequestedSource)
                     loadAccuracySummary(targetLat, targetLon)
+                    loadUpcomingRainfall(targetLat, targetLon)
                 }
             }
         }
@@ -369,6 +374,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         updateApiSourceButton()
         loadData(targetDate, targetLat, targetLon, targetLocalDate, cachedRequestedSource)
         loadAccuracySummary(targetLat, targetLon)
+        loadUpcomingRainfall(targetLat, targetLon)
     }
 
     /**
@@ -403,6 +409,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             requestedSource = cachedRequestedSource,
         )
         renderAccuracySummary()
+        renderUpcomingRainfall()
     }
 
     private fun updateTitle() {
@@ -1610,6 +1617,211 @@ class ForecastComparisonActivity : AppCompatActivity() {
     /** View tag of an "All sources" value row, for tests. */
     internal fun sourceCompareRowTag(source: WeatherSource): String = "source_compare_row_${source.id}"
 
+    /** View tag of an "Upcoming rainfall" row, for tests. */
+    internal fun upcomingRainfallRowTag(date: LocalDate): String = "upcoming_rainfall_row_$date"
+
+    private fun loadUpcomingRainfall(lat: Double, lon: Double) {
+        val sources = effectiveVisibleSources()
+        upcomingRainfallJob?.cancel()
+        upcomingRainfallJob = lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val rows = com.weatherwidget.shared.graph.UpcomingRainfall.load(
+                    host = RoomUpcomingRainfallHost(forecastDao, hourlyForecastHistoryDao, sources),
+                    lat = lat,
+                    lon = lon,
+                )
+                withContext(Dispatchers.Main) {
+                    upcomingRainfallRows = rows
+                    renderUpcomingRainfall()
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                Log.e(TAG, "Error loading upcoming rainfall summary", e)
+            }
+        }
+    }
+
+    private fun renderUpcomingRainfall() {
+        val card = findViewById<View>(R.id.upcoming_rainfall_card)
+        val table = findViewById<android.widget.LinearLayout>(R.id.upcoming_rainfall_table)
+        table.removeAllViews()
+        if (upcomingRainfallRows.isEmpty()) {
+            card.visibility = View.GONE
+            return
+        }
+        card.visibility = View.VISIBLE
+        val today = LocalDate.now()
+        val todayLabel = getString(R.string.today)
+        val locale = java.util.Locale.getDefault()
+        val cells = upcomingRainfallRows.map { row ->
+            com.weatherwidget.shared.graph.UpcomingRainfallTable.cells(
+                row = row,
+                today = today,
+                selectedDate = targetLocalDate,
+                todayLabel = todayLabel,
+                locale = locale,
+            )
+        }
+        val primary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_PRIMARY)
+        val secondary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
+        val dayHeader = getString(R.string.upcoming_rainfall_col_day)
+        val medianHeader = getString(R.string.upcoming_rainfall_col_median)
+        val rangeHeader = getString(R.string.upcoming_rainfall_col_range)
+        val sourcesHeader = getString(R.string.upcoming_rainfall_col_sources)
+        val density = resources.displayMetrics.density
+        val tableWidthPx = sourceCompareTableWidthPx().toFloat()
+        val layout = com.weatherwidget.shared.graph.UpcomingRainfallTable.layout(
+            tableWidth = tableWidthPx,
+            dayHeader = dayHeader,
+            medianHeader = medianHeader,
+            rangeHeader = rangeHeader,
+            sourcesHeader = sourcesHeader,
+            cells = cells,
+            minGap = com.weatherwidget.shared.graph.UpcomingRainfallTable.MIN_GAP_DP * density,
+            minBarWidth = com.weatherwidget.shared.graph.UpcomingRainfallTable.MIN_BAR_WIDTH_DP * density,
+            maxBarWidth = com.weatherwidget.shared.graph.UpcomingRainfallTable.MAX_BAR_WIDTH_DP * density,
+            measure = comparisonTextMeasurer(com.weatherwidget.shared.graph.UpcomingRainfallTable.TABLE_FONT_SP),
+        )
+        table.addView(
+            upcomingRainfallHeaderRow(dayHeader, medianHeader, rangeHeader, sourcesHeader, layout, secondary),
+        )
+        cells.forEach { cell ->
+            table.addView(
+                upcomingRainfallDataRow(cell, layout, primary).apply {
+                    tag = upcomingRainfallRowTag(cell.date)
+                },
+            )
+        }
+    }
+
+    private fun upcomingRainfallHeaderRow(
+        dayHeader: String,
+        medianHeader: String,
+        rangeHeader: String,
+        sourcesHeader: String,
+        layout: com.weatherwidget.shared.graph.UpcomingRainfallTable.Layout,
+        color: Int,
+    ): View {
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dpToPx(2), 0, dpToPx(3))
+        }
+        val gapPx = layout.gap.toInt()
+        row.addView(upcomingCell(dayHeader, layout.dayWidth.toInt(), color, bold = false, startAligned = true))
+        row.addView(upcomingCell(medianHeader, (layout.medianWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        row.addView(upcomingCell(rangeHeader, (layout.rangeWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        if (layout.showBar) {
+            row.addView(
+                View(this),
+                android.widget.LinearLayout.LayoutParams(layout.barWidth.toInt(), 1).apply { marginStart = gapPx },
+            )
+        }
+        row.addView(
+            upcomingCell(sourcesHeader, 0, color, bold = false, startAligned = false, fillRemaining = true),
+        )
+        return row
+    }
+
+    private fun upcomingRainfallDataRow(
+        cell: com.weatherwidget.shared.graph.UpcomingRainfallTable.Cells,
+        layout: com.weatherwidget.shared.graph.UpcomingRainfallTable.Layout,
+        primaryColor: Int,
+    ): View {
+        val bold = cell.isWettest || cell.isSelected
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            gravity = android.view.Gravity.CENTER_VERTICAL
+            setPadding(0, dpToPx(4), 0, dpToPx(4))
+            if (cell.isSelected) {
+                setBackgroundColor(com.weatherwidget.shared.graph.UpcomingRainfallTable.SELECTED_ROW_BG_ARGB)
+            } else {
+                val ripple = TypedValue()
+                context.theme.resolveAttribute(android.R.attr.selectableItemBackground, ripple, true)
+                setBackgroundResource(ripple.resourceId)
+            }
+            setOnClickListener {
+                navigateToDay(cell.date)
+                val scrollView = this@ForecastComparisonActivity
+                    .findViewById<android.widget.ScrollView>(R.id.history_scroll_view)
+                scrollView.post { scrollView.smoothScrollTo(0, 0) }
+            }
+        }
+        val gapPx = layout.gap.toInt()
+        row.addView(upcomingCell(cell.day, layout.dayWidth.toInt(), primaryColor, bold = bold, startAligned = true))
+        row.addView(upcomingCell(cell.median, (layout.medianWidth + layout.gap).toInt(), primaryColor, bold = bold, startAligned = false))
+        row.addView(upcomingCell(cell.range, (layout.rangeWidth + layout.gap).toInt(), primaryColor, bold = cell.isSelected, startAligned = false))
+        if (layout.showBar) {
+            val barH = (com.weatherwidget.shared.graph.UpcomingRainfallTable.BAR_HEIGHT_DP * resources.displayMetrics.density).toInt()
+            row.addView(
+                UpcomingRainfallBarView(this, cell),
+                android.widget.LinearLayout.LayoutParams(layout.barWidth.toInt(), barH).apply { marginStart = gapPx },
+            )
+        }
+        row.addView(
+            upcomingCell(cell.sources, 0, primaryColor, bold = cell.isSelected, startAligned = false, fillRemaining = true),
+        )
+        return row
+    }
+
+    private fun upcomingCell(
+        text: String,
+        widthPx: Int,
+        color: Int,
+        bold: Boolean,
+        startAligned: Boolean,
+        fillRemaining: Boolean = false,
+    ): TextView = TextView(this).apply {
+        this.text = text
+        setTextSize(TypedValue.COMPLEX_UNIT_SP, com.weatherwidget.shared.graph.UpcomingRainfallTable.TABLE_FONT_SP)
+        setTextColor(color)
+        if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
+        gravity = if (startAligned) android.view.Gravity.START else android.view.Gravity.END
+        isSingleLine = true
+        layoutParams = if (fillRemaining) {
+            android.widget.LinearLayout.LayoutParams(0, android.view.ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        } else {
+            android.widget.LinearLayout.LayoutParams(widthPx, android.view.ViewGroup.LayoutParams.WRAP_CONTENT)
+        }
+    }
+
+    private class UpcomingRainfallBarView(
+        context: android.content.Context,
+        private val cell: com.weatherwidget.shared.graph.UpcomingRainfallTable.Cells,
+    ) : View(context) {
+        private val trackPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = com.weatherwidget.shared.graph.UpcomingRainfallTable.BAR_TRACK_ARGB
+        }
+        private val rangePaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = com.weatherwidget.shared.graph.UpcomingRainfallTable.BAR_RANGE_ARGB
+        }
+        private val medianPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply {
+            color = if (cell.isWettest) {
+                com.weatherwidget.shared.graph.UpcomingRainfallTable.BAR_WETTEST_ARGB
+            } else {
+                com.weatherwidget.shared.graph.UpcomingRainfallTable.BAR_MEDIAN_ARGB
+            }
+        }
+
+        override fun onDraw(canvas: android.graphics.Canvas) {
+            val w = width.toFloat()
+            val h = height.toFloat()
+            if (w <= 0f || h <= 0f) return
+            val radius = h / 2f
+            canvas.drawRoundRect(0f, 0f, w, h, radius, radius, trackPaint)
+            val rangeStart = (cell.minBarFraction * w).coerceIn(0f, w)
+            val rangeEnd = (cell.maxBarFraction * w).coerceIn(rangeStart, w)
+            if (rangeEnd > rangeStart) {
+                canvas.drawRoundRect(rangeStart, 0f, rangeEnd, h, radius, radius, rangePaint)
+            }
+            val medEnd = (cell.barFraction * w).coerceIn(0f, w)
+            if (medEnd > 0f) {
+                canvas.drawRoundRect(0f, 0f, medEnd.coerceAtLeast(h * 0.4f), h, radius, radius, medianPaint)
+            }
+        }
+    }
+
     /** The Current Observations look, from the palette desktop shares ([DataScreenStyler]). */
     private fun applyDataScreenStyle() {
         DataScreenStyler.background(findViewById(R.id.history_root))
@@ -1621,6 +1833,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             R.id.actuals_legend_card,
             R.id.source_comparison_card,
             R.id.accuracy_card,
+            R.id.upcoming_rainfall_card,
             R.id.freshness_card,
         ).forEach { DataScreenStyler.card(findViewById(it)) }
         listOf(

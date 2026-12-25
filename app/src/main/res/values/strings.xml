@@ -623,4 +623,10 @@
     <string name="how_to_use_description">Watch a 2-minute walkthrough covering daily bars, hourly curves, source switching, radar, and 30-day accuracy.</string>
     <string name="watch_video_guide">Watch Video Guide</string>
     <string name="config_watch_video_guide">Watch 2-min How-To Video</string>
+    <string name="upcoming_rainfall_title">Upcoming rainfall</string>
+    <string name="upcoming_rainfall_col_day">Day</string>
+    <string name="upcoming_rainfall_col_median">Median</string>
+    <string name="upcoming_rainfall_col_range">Range</string>
+    <string name="upcoming_rainfall_col_sources">Src</string>
+    <string name="upcoming_rainfall_legend">★ wettest day by median · bar shows median and min–max across sources · tap a day to inspect</string>
 </resources>

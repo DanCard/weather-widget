@@ -204,8 +204,11 @@ object DailyRainLabels {
      * Formats a precip amount in mm as a compact string. US/GB locales get inches (".08in"),
      * everyone else gets millimeters ("3mm"). Leading zeros are trimmed.
      */
-    fun formatPrecipAmount(amountMm: Float): String {
-        val country = Locale.getDefault().country.uppercase(Locale.US)
+    fun formatPrecipAmount(amountMm: Float): String = formatPrecipAmount(amountMm, Locale.getDefault())
+
+    /** [formatPrecipAmount] for an explicit [locale]. */
+    fun formatPrecipAmount(amountMm: Float, locale: Locale): String {
+        val country = locale.country.uppercase(Locale.US)
         return if (country == "US" || country == "GB") {
             formatInches(amountMm / 25.4f)
         } else {

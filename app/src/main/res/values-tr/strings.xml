@@ -601,4 +601,10 @@
     <string name="how_to_use_description">Günlük çubuklar, saatlik eğriler, kaynak değiştirme, radar ve 30 günlük doğruluk hakkında 2 dakikalık rehberi izleyin.</string>
     <string name="watch_video_guide">Video Rehberi İzle</string>
     <string name="config_watch_video_guide">2 Dakikalık Kullanım Videosunu İzle</string>
+    <string name="upcoming_rainfall_title">Yaklaşan yağış</string>
+    <string name="upcoming_rainfall_col_day">Gün</string>
+    <string name="upcoming_rainfall_col_median">Medyan</string>
+    <string name="upcoming_rainfall_col_range">Aralık</string>
+    <string name="upcoming_rainfall_col_sources">Kyn</string>
+    <string name="upcoming_rainfall_legend">★ medyana göre en yağışlı gün · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
 </resources>
