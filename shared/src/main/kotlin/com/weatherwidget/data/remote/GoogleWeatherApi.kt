@@ -457,20 +457,22 @@ class GoogleWeatherApi(
 
     /**
      * Google's day runs 07:00 → 07:00 local (`interval`; raw reply 2026-10-10), so its `minTemperature`
-     * is the low of the night *after* `displayDate` — the next morning's. Every other source, and the
-     * observed actuals, pair a calendar day's high with its **own** morning low (NWS files a night's
-     * low under the date it ends, `NwsDailyMapper`). So day D takes Google day D−1's min: today gets no
-     * low from this fetch (that night began yesterday; the partial-today rule completes it from a stored
-     * row), and the last Google day's min — the morning after the horizon — is dropped. Only an
-     * adjacent previous day lends its low; a gap in the response leaves the next day without one.
+     * is the low of the night *after* `displayDate` — the next morning's. So past the hourly reach,
+     * day D takes Google day D−1's min: today gets no low from a daily-only fetch (that night began
+     * yesterday; the partial-today rule completes it from a stored row), and the last Google day's
+     * min — the morning after the horizon — is dropped. Only an adjacent previous day lends its low;
+     * a gap in the response leaves the next day without one.
      * `plans/261010-google-daily-low-filed-under-the-morning-it-ends.md`
      *
-     * That min covers the **whole** window, D−1's own 07:00 included: after a cold morning and a mild
-     * night it is D−1's morning (Wed 2026-10-21 showed Tue's 51°; the night's hourly min was 57.5°).
-     * So when the fetch's forecast [hourly] covers D 00:00–09:00 completely, D's low is that window's
-     * minimum; the shifted min is only the fallback past the hourly reach. Forecast hours start at the
-     * current hour, so today still gets no low from a fetch.
-     * `plans/261021-google-daily-low-from-hourly-morning.md`
+     * That shifted min covers D−1's own 07:00 (after a cold morning and mild night it reports D−1's
+     * morning), while a morning-only `00:00–09:00` window misses daytime/evening cold fronts (Fold 7
+     * 2026-12-25 for Sat Dec 26: 00:00–09:00 min 53.9° vs 22:00 46.2°). So when the fetch's forecast
+     * [hourly] covers D `00:00–24:00`, D's low is the full calendar-day hourly minimum
+     * ([DailyHourlySummaries.calendarDayRange]); when only `00:00–09:00` is covered (partial horizon
+     * end), it falls back to [DailyHourlySummaries.morningLow]; otherwise it uses the shifted D−1
+     * `minTemperature`. `highTemp` stays Google's `maxTemperature` so [GoogleHourPaging.decide] can
+     * detect daily high changes without downloading hour pages.
+     * `plans/261225-calendar-day-hourly-extremes-tomorrow-google.md`
      */
     internal fun lowsFiledUnderTheirMorning(
         days: List<DailyForecast>,
@@ -478,25 +480,34 @@ class GoogleWeatherApi(
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): List<DailyForecast> {
         val byDate = days.associateBy { it.date }
-        var fromHourly = 0
+        var fromDay = 0
+        var fromMorning = 0
         var shifted = 0
         val result = days.map { day ->
             val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
-            val morningLow = date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
+            val fullDayLow = date?.let { DailyHourlySummaries.calendarDayRange(it, hourly, zoneId)?.low }
+            val morningLow = if (fullDayLow == null) {
+                date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
+            } else {
+                null
+            }
             val previousDay = date?.minusDays(1)?.toString()?.let { byDate[it] }
             val previousLow = previousDay?.lowTemp
             val previousNightPop = previousDay?.nighttimePrecipProbability
             when {
-                morningLow != null -> fromHourly++
+                fullDayLow != null -> fromDay++
+                morningLow != null -> fromMorning++
                 previousLow != null -> shifted++
             }
             day.copy(
-                lowTemp = morningLow ?: previousLow,
+                lowTemp = fullDayLow ?: morningLow ?: previousLow,
                 nighttimePrecipProbability = previousNightPop,
                 precipProbability = listOfNotNull(day.daytimePrecipProbability, previousNightPop).maxOrNull(),
             )
         }
-        if (days.isNotEmpty()) Log.d(TAG, "GOOGLE_DAILY_LOW from_hourly=$fromHourly shifted=$shifted")
+        if (days.isNotEmpty()) {
+            Log.d(TAG, "GOOGLE_DAILY_LOW from_day=$fromDay from_morning=$fromMorning shifted=$shifted")
+        }
         return result
     }
 

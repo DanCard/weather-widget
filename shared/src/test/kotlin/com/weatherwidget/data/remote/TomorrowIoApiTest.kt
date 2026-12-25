@@ -472,11 +472,11 @@ class TomorrowIoApiTest {
     }
 
     @Test
-    fun `alignDailyLowsToMorning falls back to provider low when morning window is incomplete`() {
+    fun `alignDailyToCalendarDay falls back to provider values when morning window is incomplete`() {
         val zone = ZoneId.of("America/Los_Angeles")
         val api = TomorrowIoApi(HttpClient(MockEngine { respond("") }), json, zoneId = { zone }) { "test-key" }
         val day = com.weatherwidget.data.model.DailyForecast("2026-12-20", highTemp = 59.4f, lowTemp = 42.1f, condition = "Clear")
-        // Starts at 05:00 -> misses 00:00..04:00, so window is not covered.
+        // Starts at 05:00 -> misses 00:00..04:00, so neither full day nor morning window is covered.
         val partialHourly = (5..12).map { h ->
             com.weatherwidget.data.model.HourlyForecast(
                 dateTime = LocalDate.of(2026, 12, 20).atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
@@ -485,8 +485,67 @@ class TomorrowIoApiTest {
             )
         }
 
-        val aligned = api.alignDailyLowsToMorning(listOf(day), partialHourly, zone)
+        val aligned = api.alignDailyToCalendarDay(listOf(day), partialHourly, zone)
+        assertEquals(59.4f, aligned.single().highTemp!!, 0.01f)
         assertEquals(42.1f, aligned.single().lowTemp!!, 0.01f)
+    }
+
+    /**
+     * Fold 7 2026-12-25 (Sat Dec 26 cold front): warm overnight plateau (`04:00 = 56.77°`,
+     * `07:00 = 56.12°`, `09:00 = 56.44°`) followed by rain and cooling down to `46.63°` at `23:00`.
+     * Full-day hourly coverage must set `56.77 / 46.63` rather than `56.44 / 56.12`.
+     */
+    @Test
+    fun `alignDailyToCalendarDay uses full calendar day extremes on daytime cold front and avoids next-morning leak`() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val api = TomorrowIoApi(HttpClient(MockEngine { respond("") }), json, zoneId = { zone }) { "test-key" }
+        fun hour(date: LocalDate, h: Int, temp: Float) = com.weatherwidget.data.model.HourlyForecast(
+            dateTime = date.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+            temperature = temp,
+            condition = "Cloudy",
+        )
+
+        val sat = LocalDate.of(2026, 12, 26)
+        val sun = LocalDate.of(2026, 12, 27)
+        val mon = LocalDate.of(2026, 12, 28)
+
+        val satHourly = (0..23).map { h ->
+            val temp = when (h) {
+                4 -> 56.77f
+                7 -> 56.12f
+                9 -> 56.44f
+                23 -> 46.63f
+                else -> if (h < 10) 56.3f else 55.0f - (h - 10) * 0.6f
+            }
+            hour(sat, h, temp)
+        }
+        // Sun is cool (max 52.0°), then Mon warms to 58.0° at 04:00 — Sun's 06:00→06:00 1d high would
+        // leak Mon 04:00 (58.0°), while Mon only has 00:00..12:00 covered (morning-only fallback).
+        val sunHourly = (0..23).map { h ->
+            hour(sun, h, when (h) { 6 -> 39.1f; 14 -> 52.0f; else -> 46.0f })
+        }
+        val monHourly = (0..12).map { h ->
+            hour(mon, h, when (h) { 4 -> 58.0f; 7 -> 48.2f; else -> 51.0f })
+        }
+
+        val rawDays = listOf(
+            // Provider 1d (06:00..06:00): Sat high 56.44 (09:00), min 40.4 (Sun pre-dawn).
+            com.weatherwidget.data.model.DailyForecast("2026-12-26", highTemp = 56.44f, lowTemp = 40.4f, condition = "Rain"),
+            // Provider 1d (06:00..06:00): Sun high 58.0 (leaked Mon 04:00), min 48.2.
+            com.weatherwidget.data.model.DailyForecast("2026-12-27", highTemp = 58.0f, lowTemp = 48.2f, condition = "Fog"),
+            // Mon partial day (00:00..12:00 covered): low falls back to morningLow (48.2), high keeps 1d (64.5).
+            com.weatherwidget.data.model.DailyForecast("2026-12-28", highTemp = 64.5f, lowTemp = 41.0f, condition = "Clear"),
+        )
+
+        val aligned = api.alignDailyToCalendarDay(rawDays, satHourly + sunHourly + monHourly, zone)
+            .associateBy { it.date }
+
+        assertEquals(56.77f, aligned["2026-12-26"]!!.highTemp!!, 0.01f)
+        assertEquals(46.63f, aligned["2026-12-26"]!!.lowTemp!!, 0.01f)
+        assertEquals(52.0f, aligned["2026-12-27"]!!.highTemp!!, 0.01f)
+        assertEquals(39.1f, aligned["2026-12-27"]!!.lowTemp!!, 0.01f)
+        assertEquals(64.5f, aligned["2026-12-28"]!!.highTemp!!, 0.01f)
+        assertEquals(48.2f, aligned["2026-12-28"]!!.lowTemp!!, 0.01f)
     }
 
     @Test

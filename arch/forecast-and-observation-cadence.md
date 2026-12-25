@@ -18,6 +18,17 @@ for the source's full supported horizon; there is no shorter three-day forecast 
 
 - A fetch stores every returned daily row and appends up to eight days of hourly. Daily cloud/precipitation summaries are computed from the whole download before
   hourly trimming.
+- **Calendar-day hourly alignment for shifted-window providers (`DailyHourlySummaries.calendarDayRange`).**
+  Tomorrow.io (`06:00→06:00` local) and Google Weather (`07:00→07:00` local) emit daily windows
+  spanning two calendar days. When a fetch's hourly series covers a local calendar day (`00:00–24:00`),
+  `TomorrowIoApi.alignDailyToCalendarDay` replaces both `highTemp` and `lowTemp` with the calendar-day
+  hourly max/min (falling back to `00:00–09:00` `morningLow` for `lowTemp` on morning-only horizon
+  days, then provider `1d` values; log `TOMORROW_IO_DAILY_ALIGN`), and
+  `GoogleWeatherApi.lowsFiledUnderTheirMorning` sets `lowTemp` to the calendar-day hourly minimum
+  (falling back to `00:00–09:00` `morningLow`, then shifted D−1 `minTemperature`; log
+  `GOOGLE_DAILY_LOW`), keeping Google's `maxTemperature` intact so `GoogleHourPaging` still detects
+  daily high changes without downloading hour pages
+  ([plan](../plans/261225-calendar-day-hourly-extremes-tomorrow-google.md)).
 - **Google skips its hour pages when its daily forecast did not move.** A full Google fetch is 10
   calls: current conditions, `forecast/days` (10 days in one call) and 8 `forecast/hours` pages (24 h
   each). `forecast/days` is requested first; the hour pages follow only when a day from today through

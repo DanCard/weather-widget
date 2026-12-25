@@ -190,7 +190,7 @@ class TomorrowIoApi(
                 precipAmountMm = precipAccumIn?.let { it * 25.4f }
             )
         }
-        val dailyForecasts = alignDailyLowsToMorning(rawDailyForecasts, hourlyForecasts, zone)
+        val dailyForecasts = alignDailyToCalendarDay(rawDailyForecasts, hourlyForecasts, zone)
 
         return RawFetch(
             daily = dailyForecasts,
@@ -200,33 +200,48 @@ class TomorrowIoApi(
 
     /**
      * Tomorrow.io's `1d` interval spans `06:00` local day D to `06:00` day D+1 (verified live
-     * 2026-12-19 with and without `timezone`). On a cooling trend, day D's `temperatureMin` is
-     * therefore day D+1's pre-dawn low (e.g. Fold 7 2026-12-19: Dec 20 daily low 42.1° = Dec 21
-     * 03:00 while Dec 20's morning low was 45.3°). Because `1h` arrives in the same response
-     * (`nowMinus23h` through +120 h), replace each covered day's low with its own `00:00..09:00`
-     * hourly minimum; fall back to the provider's `temperatureMin` when that window is uncovered
-     * (e.g. daily-only fetches).
+     * 2026-12-19 with and without `timezone`). That causes two calendar-day artifacts:
+     * 1. On a cooling trend, `temperatureMin` leaks day D+1's pre-dawn low into day D.
+     * 2. On a daytime/evening cold front after a warm morning (Fold 7 2026-12-25 for Sat Dec 26:
+     *    04:00 = 56.77°, 07:00 = 56.12°, 09:00 = 56.44°, 23:00 = 46.63°), a morning-only
+     *    `00:00..09:00` override produced `56.44 / 56.12` while `06:00→06:00` `temperatureMax`
+     *    clipped the pre-06:00 peak (and can also leak D+1's pre-06:00 warming).
+     *
+     * Because `1h` arrives in the same response (`nowMinus23h` through +120 h):
+     * - When the full local calendar day (`00:00..24:00`) is covered, derive both `highTemp` and
+     *   `lowTemp` from [DailyHourlySummaries.calendarDayRange] (matching calendar-day actuals and
+     *   Open-Meteo / Silurian / WeatherAPI / OWM).
+     * - When only the morning (`00:00..09:00`) is covered (partial last horizon day), replace
+     *   `lowTemp` with [DailyHourlySummaries.morningLow] while keeping `temperatureMax`.
+     * - Otherwise (beyond hourly reach or daily-only fetches), keep the provider's `1d` values.
      */
-    internal fun alignDailyLowsToMorning(
+    internal fun alignDailyToCalendarDay(
         days: List<DailyForecast>,
         hourly: List<HourlyForecast>,
         zoneId: ZoneId = this.zoneId(),
     ): List<DailyForecast> {
-        var fromHourly = 0
+        var fromDay = 0
+        var fromMorning = 0
         var fallback = 0
         val result = days.map { day ->
             val date = runCatching { LocalDate.parse(day.date) }.getOrNull()
-            val morningLow = date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
-            if (morningLow != null) {
-                fromHourly++
-                day.copy(lowTemp = morningLow)
+            val fullDay = date?.let { DailyHourlySummaries.calendarDayRange(it, hourly, zoneId) }
+            if (fullDay != null) {
+                fromDay++
+                day.copy(highTemp = fullDay.high, lowTemp = fullDay.low)
             } else {
-                fallback++
-                day
+                val morningLow = date?.let { DailyHourlySummaries.morningLow(it, hourly, zoneId) }
+                if (morningLow != null) {
+                    fromMorning++
+                    day.copy(lowTemp = morningLow)
+                } else {
+                    fallback++
+                    day
+                }
             }
         }
         if (days.isNotEmpty()) {
-            Log.d(TAG, "TOMORROW_IO_DAILY_LOW from_hourly=$fromHourly fallback=$fallback")
+            Log.d(TAG, "TOMORROW_IO_DAILY_ALIGN from_day=$fromDay from_morning=$fromMorning fallback=$fallback")
         }
         return result
     }

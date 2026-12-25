@@ -38,6 +38,8 @@ object GoogleWeatherFixtures {
         hoursErrorBody: String? = null,
         /** Rewrites the `forecast/days` reply (after the time shift), for cases the recording lacks. */
         daysTransform: ((String) -> String)? = null,
+        /** Rewrites each `forecast/hours` page reply (after the time shift), for cases the recording lacks. */
+        hoursTransform: ((String) -> String)? = null,
     ): MockEngine {
         val shift = shiftFor(now)
         return MockEngine { request ->
@@ -53,7 +55,9 @@ object GoogleWeatherFixtures {
                 path.endsWith("forecast/hours:lookup") -> hoursPageFor(request.url.parameters["pageToken"])
                 else -> error("unexpected Google Weather path $path")
             }
-            val body = load(name, shift).let { if (name == "days" && daysTransform != null) daysTransform(it) else it }
+            val body = load(name, shift)
+                .let { if (name == "days" && daysTransform != null) daysTransform(it) else it }
+                .let { if (name.startsWith("hours") && hoursTransform != null) hoursTransform(it) else it }
             respond(body, HttpStatusCode.OK, headersOf(HttpHeaders.ContentType, "application/json"))
         }
     }

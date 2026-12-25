@@ -336,4 +336,63 @@ class DailyHourlySummariesTest {
         assertEquals(85, DailyHourlySummaries.forDate(rows, start, source, zone, cloudCoverHour = 15).noonCloudPercent)
         assertEquals(5, DailyHourlySummaries.forDate(rows, start, source, zone, cloudCoverHour = 22).noonCloudPercent)
     }
+
+    @Test
+    fun `calendarDayRange returns full 00_00-24_00 min and max when covered and null when partial`() {
+        val day = LocalDate.of(2026, 12, 26)
+        val fullDay = (0..23).map { h ->
+            val temp = when (h) {
+                4 -> 56.77f
+                7 -> 56.12f
+                9 -> 56.44f
+                23 -> 46.63f
+                else -> 55.0f
+            }
+            HourlyForecast(dateTime = at(day, h), temperature = temp, condition = "Cloudy")
+        }
+        val range = DailyHourlySummaries.calendarDayRange(day, fullDay, zone)
+        assertEquals(DailyHourlySummaries.DayTempRange(high = 56.77f, low = 46.63f), range)
+
+        // Missing start (00:00) or missing evening (23:00) -> not full calendar day.
+        assertNull(DailyHourlySummaries.calendarDayRange(day, fullDay.drop(1), zone))
+        assertNull(DailyHourlySummaries.calendarDayRange(day, fullDay.dropLast(1), zone))
+
+        // Non-finite temperatures are ignored while finite values still resolve.
+        val withNaN = fullDay.mapIndexed { idx, row -> if (idx == 12) row.copy(temperature = Float.NaN) else row }
+        assertEquals(DailyHourlySummaries.DayTempRange(high = 56.77f, low = 46.63f), DailyHourlySummaries.calendarDayRange(day, withNaN, zone))
+    }
+
+    @Test
+    fun `calendarDayRange handles DST spring-forward 23h and fall-back 25h days`() {
+        // America/Los_Angeles 2026: spring forward 2026-03-08 (23h), fall back 2026-11-01 (25h).
+        fun dstRows(day: LocalDate): List<HourlyForecast> {
+            val startMs = day.atStartOfDay(zone).toInstant().toEpochMilli()
+            val endMs = day.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val count = ((endMs - startMs) / 3_600_000L).toInt()
+            return (0 until count).map { i ->
+                HourlyForecast(
+                    dateTime = startMs + i * 3_600_000L,
+                    temperature = when (i) {
+                        0 -> 44.5f
+                        count - 1 -> 41.2f
+                        count / 2 -> 63.8f
+                        else -> 52.0f
+                    },
+                    condition = "Clear",
+                )
+            }
+        }
+
+        val spring = LocalDate.of(2026, 3, 8)
+        val springRows = dstRows(spring)
+        assertEquals(23, springRows.size)
+        assertEquals(DailyHourlySummaries.DayTempRange(high = 63.8f, low = 41.2f), DailyHourlySummaries.calendarDayRange(spring, springRows, zone))
+        assertNull(DailyHourlySummaries.calendarDayRange(spring, springRows.dropLast(1), zone))
+
+        val fall = LocalDate.of(2026, 11, 1)
+        val fallRows = dstRows(fall)
+        assertEquals(25, fallRows.size)
+        assertEquals(DailyHourlySummaries.DayTempRange(high = 63.8f, low = 41.2f), DailyHourlySummaries.calendarDayRange(fall, fallRows, zone))
+        assertNull(DailyHourlySummaries.calendarDayRange(fall, fallRows.dropLast(1), zone))
+    }
 }

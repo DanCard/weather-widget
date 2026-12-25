@@ -54,11 +54,19 @@ class GoogleWeatherFetchIntegrationTest {
 
     private var hoursErrorBody: String? = null
     private var daysTransform: ((String) -> String)? = null
+    private var hoursTransform: ((String) -> String)? = null
     private lateinit var widgetStateManager: WidgetStateManager
 
     private fun repository(): ForecastRepository {
         val google = GoogleWeatherApi(
-            HttpClient(GoogleWeatherFixtures.engine(requests, hoursErrorBody = hoursErrorBody, daysTransform = daysTransform)),
+            HttpClient(
+                GoogleWeatherFixtures.engine(
+                    requests,
+                    hoursErrorBody = hoursErrorBody,
+                    daysTransform = daysTransform,
+                    hoursTransform = hoursTransform,
+                ),
+            ),
             Json { ignoreUnknownKeys = true },
         ) { "test-key" }
         val nwsApi = mockk<NwsApi>()
@@ -141,26 +149,98 @@ class GoogleWeatherFetchIntegrationTest {
             .query("SELECT targetDate, lowTemp FROM forecasts WHERE source = ? AND lowTemp IS NOT NULL", arrayOf<Any>(source))
             .use { c -> buildList { while (c.moveToNext()) add(java.time.LocalDate.ofEpochDay(c.getLong(0) / 86_400_000L) to c.getFloat(1)) } }
 
-        var checked = 0
+        var checkedFull = 0
+        var checkedMorning = 0
         lows.forEach { (date, low) ->
-            val start = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            val end = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
-            val morning = hourly.filter { it.first in start until end }
-            // 00:00–09:00 is 9 hours, but 10 on a fall-back day and 8 on a spring-forward one
-            // (2026-11-01 ran with 9 of its 10 rows and took a partial morning for a covered one).
-            val morningHours = (end - start) / 3_600_000L
-            if (morning.size.toLong() == morningHours) {
-                // Stored at full precision on every day (plans/261105-store-full-precision-forecast-temps.md).
-                val expected = morning.minOf { it.second }
-                assertEquals("$date low vs its 00:00–09:00 hourly minimum", expected, low, 0.01f)
-                checked++
-            } else {
-                assertEquals("$date is past the hours: Google's shifted day minimum", 40f, low, 0.01f)
+            val dayStart = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val dayEnd = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val morningEnd = date.atTime(9, 0).atZone(zone).toInstant().toEpochMilli()
+            val fullDay = hourly.filter { it.first in dayStart until dayEnd }
+            val morning = hourly.filter { it.first in dayStart until morningEnd }
+            val fullDayHours = (dayEnd - dayStart) / 3_600_000L
+            val morningHours = (morningEnd - dayStart) / 3_600_000L
+            when {
+                fullDay.size.toLong() == fullDayHours -> {
+                    val expected = fullDay.minOf { it.second }
+                    assertEquals("$date low vs its 00:00–24:00 hourly minimum", expected, low, 0.01f)
+                    checkedFull++
+                }
+                morning.size.toLong() == morningHours -> {
+                    val expected = morning.minOf { it.second }
+                    assertEquals("$date low vs its 00:00–09:00 hourly minimum fallback", expected, low, 0.01f)
+                    checkedMorning++
+                }
+                else -> {
+                    assertEquals("$date is past the hours: Google's shifted day minimum", 40f, low, 0.01f)
+                }
             }
         }
-        // 72 forecast hours always hold at least two whole mornings.
-        assertTrue("expected ≥ 2 covered mornings, checked $checked", checked >= 2)
-        assertTrue("expected days past the hourly reach", lows.size > checked)
+        // 72 forecast hours always hold at least two full calendar days.
+        assertTrue("expected ≥ 2 fully covered days, checkedFull=$checkedFull checkedMorning=$checkedMorning", checkedFull >= 2)
+        assertTrue("expected days past the hourly reach", lows.size > checkedFull + checkedMorning)
+    }
+
+    /**
+     * plans/261225-calendar-day-hourly-extremes-tomorrow-google.md: on a cold-front day whose
+     * evening drops below the morning low, Google persists the full 00:00–24:00 hourly minimum into
+     * Room, and an unchanged follow-up fetch still skips `forecast/hours` via [GoogleHourPaging].
+     */
+    @Test
+    fun `cold-front day stores full calendar-day evening low and unchanged repeat fetch still skips hours`() = runTest {
+        val zone = java.time.ZoneId.systemDefault()
+        val tomorrow = java.time.LocalDate.now(zone).plusDays(1)
+        val coldEveningStart = tomorrow.atTime(22, 0).atZone(zone).toInstant().toString()
+        hoursTransform = { page ->
+            val root = Json.parseToJsonElement(page) as kotlinx.serialization.json.JsonObject
+            val forecastHours = root["forecastHours"] as? kotlinx.serialization.json.JsonArray
+            if (forecastHours == null) {
+                page
+            } else {
+                val updated = forecastHours.map { el ->
+                    val obj = el as kotlinx.serialization.json.JsonObject
+                    val startTime = (obj["interval"] as? kotlinx.serialization.json.JsonObject)
+                        ?.get("startTime")?.let { (it as? kotlinx.serialization.json.JsonPrimitive)?.content }
+                    if (startTime == coldEveningStart) {
+                        kotlinx.serialization.json.JsonObject(
+                            obj.toMutableMap().apply {
+                                put(
+                                    "temperature",
+                                    kotlinx.serialization.json.JsonObject(
+                                        mapOf(
+                                            "degrees" to kotlinx.serialization.json.JsonPrimitive(46.2),
+                                            "unit" to kotlinx.serialization.json.JsonPrimitive("FAHRENHEIT"),
+                                        ),
+                                    ),
+                                )
+                            },
+                        )
+                    } else {
+                        el
+                    }
+                }
+                Json.encodeToString(
+                    kotlinx.serialization.json.JsonElement.serializer(),
+                    kotlinx.serialization.json.JsonObject(root.toMutableMap().apply { put("forecastHours", kotlinx.serialization.json.JsonArray(updated)) }),
+                )
+            }
+        }
+
+        val repo = repository()
+        repo.getWeatherData(lat, lon, forceRefresh = true)
+
+        val tomorrowEpoch = tomorrow.toEpochDay() * 86_400_000L
+        val storedLow = db.openHelper.readableDatabase
+            .query("SELECT lowTemp FROM forecasts WHERE source = ? AND targetDate = ?", arrayOf<Any>(source, tomorrowEpoch))
+            .use { c -> assertTrue(c.moveToFirst()); c.getFloat(0) }
+        assertEquals("tomorrow low must reflect the 22:00 cold-front minimum", 46.2f, storedLow, 0.01f)
+
+        // Second fetch with unchanged daily reply must still skip all forecast/hours pages.
+        repo.getWeatherData(lat, lon, forceRefresh = true)
+        assertEquals(
+            "unchanged second fetch must keep 3 hour pages from first fetch only",
+            3,
+            requests.count { it.url.encodedPath.endsWith("forecast/hours:lookup") },
+        )
     }
 
     /** A daily high its own hourly never reaches is logged as DAILY_HOURLY_MISMATCH (WARN), per fetch. */

@@ -218,10 +218,39 @@ object DailyHourlySummaries {
         )
     }
 
+    /** Full local calendar-day (`00:00..24:00`) hourly extremes returned by [calendarDayRange]. */
+    data class DayTempRange(val high: Float, val low: Float)
+
+    /**
+     * Full local calendar-day (`00:00..24:00`) hourly max and min for [date] when [hourly] covers
+     * the entire day ([windowCovered]); null otherwise. Shared by providers whose native daily
+     * interval spans two local days (Google `07:00→07:00`, Tomorrow.io `06:00→06:00`), so
+     * daytime/evening cold fronts and pre-dawn warm peaks match the calendar-day actuals window.
+     */
+    fun calendarDayRange(
+        date: LocalDate,
+        hourly: List<HourlyForecast>,
+        zoneId: ZoneId = ZoneId.systemDefault(),
+    ): DayTempRange? {
+        val startMs = date.atStartOfDay(zoneId).toInstant().toEpochMilli()
+        val endMs = date.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli()
+        if (!windowCovered(hourly, startMs, endMs)) return null
+        var min = Float.POSITIVE_INFINITY
+        var max = Float.NEGATIVE_INFINITY
+        for (h in hourly) {
+            if (h.dateTime in startMs until endMs && h.temperature.isFinite()) {
+                if (h.temperature < min) min = h.temperature
+                if (h.temperature > max) max = h.temperature
+            }
+        }
+        return if (min.isFinite() && max.isFinite()) DayTempRange(high = max, low = min) else null
+    }
+
     /**
      * Minimum hourly temperature in [date] `00:00..09:00` local time when [hourly] covers that entire
-     * window ([windowCovered]); null otherwise. Shared by providers whose daily interval spans two
-     * mornings (Google `07:00→07:00`, Tomorrow.io `06:00→06:00`).
+     * window ([windowCovered]); null otherwise. Fallback for providers whose daily interval spans
+     * two mornings (Google `07:00→07:00`, Tomorrow.io `06:00→06:00`) when a day's morning is inside
+     * the hourly horizon but the rest of the day (`09:00..24:00`) is uncovered.
      */
     fun morningLow(
         date: LocalDate,

@@ -707,6 +707,38 @@ class GoogleWeatherApiTest {
         assertEquals(listOf(null, 57.5f), daily.map { it.lowTemp })
     }
 
+    /**
+     * Fold 7 2026-12-25 (Sat Dec 26 cold front): Google's 00:00–09:00 min is 53.9° (00:00) while
+     * the evening drops to 46.2° (22:00). Full calendar-day hourly coverage must set lowTemp = 46.2°,
+     * keeping highTemp from Google's maxTemperature; a partial last day (00:00–15:00) falls back to
+     * morningLow (00:00–09:00).
+     */
+    @Test
+    fun `full calendar day takes evening cold-front low while partial horizon day falls back to morning low`() {
+        val satTemps = listOf(
+            53.9f, 54.8f, 55.8f, 56.7f, 57.1f, 56.6f, 57.2f, 57.9f, 58.5f, 58.6f,
+            58.2f, 57.9f, 57.2f, 56.8f, 56.7f, 56.8f, 56.5f, 54.4f, 52.4f, 50.4f,
+            48.7f, 47.3f, 46.2f, 46.8f,
+        )
+        // Sun 00:00..15:00 only: full day uncovered, morning (00:00–09:00) covered -> min 41.7° (07:00).
+        val sunPartialTemps = listOf(
+            45.5f, 44.8f, 44.0f, 43.2f, 42.5f, 42.1f, 41.9f, 41.7f, 42.4f, 44.0f,
+            46.5f, 49.0f, 52.0f, 55.0f, 57.0f, 58.0f,
+        )
+        val daily = api().lowsFiledUnderTheirMorning(
+            listOf(
+                com.weatherwidget.data.model.DailyForecast("2026-12-26", highTemp = 58.6f, lowTemp = 41.7f, condition = "Rain"),
+                com.weatherwidget.data.model.DailyForecast("2026-12-27", highTemp = 59.2f, lowTemp = 38.0f, condition = "Clear"),
+                com.weatherwidget.data.model.DailyForecast("2026-12-28", highTemp = 60.0f, lowTemp = 40.0f, condition = "Clear"),
+            ),
+            hours("2026-12-26T00:00", satTemps + sunPartialTemps),
+            pacific,
+        )
+
+        assertEquals(listOf(58.6f, 59.2f, 60.0f), daily.map { it.highTemp })
+        assertEquals(listOf(46.2f, 41.7f, 38.0f), daily.map { it.lowTemp })
+    }
+
     // ---- Field-level parsing: handwritten replies, exact values ----
 
     private fun obj(text: String) = Json.parseToJsonElement(text).jsonObject
