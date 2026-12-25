@@ -1,0 +1,1 @@
+Tomorrow.io and Google Weather daily forecasts now use full local calendar-day (midnight-to-midnight) hourly extremes so daytime and evening cold fronts are accurately reflected alongside the daily high, and Forecast Comparison's "All sources" table adds a dynamic nighttime rain amount column whenever measurable overnight precipitation is forecast or observed.
