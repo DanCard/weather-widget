@@ -583,12 +583,42 @@ class CurrentObservationsActivity : AppCompatActivity() {
             .show()
     }
 
-    private fun cycleSource() {
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val handled = AndroidKeyShortcuts.dispatch(
+            event = event,
+            currentFocus = currentFocus,
+            resolveAction = { key, hasModifier ->
+                com.weatherwidget.shared.util.WidgetKeyShortcuts.resolveSourceWindow(
+                    key = key,
+                    allowHorizontal = false,
+                    hasModifier = hasModifier,
+                )
+            },
+            allowRepeat = { it is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.CycleSource },
+            onAction = { action ->
+                when (action) {
+                    com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.Close -> {
+                        finish()
+                        true
+                    }
+                    is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.CycleSource -> {
+                        cycleSource(forward = action.forward)
+                        true
+                    }
+                    is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.StepHorizontal -> false
+                }
+            },
+        )
+        return if (handled) true else super.dispatchKeyEvent(event)
+    }
+
+    private fun cycleSource(forward: Boolean = true) {
         val visibleSources = effectiveVisibleSources()
-        if (visibleSources.isEmpty()) return
-        
-        val currentIndex = visibleSources.indexOf(currentSource)
-        val nextIndex = (currentIndex + 1) % visibleSources.size
+        val nextIndex = com.weatherwidget.shared.util.WidgetKeyShortcuts.nextSourceIndex(
+            currentIndex = visibleSources.indexOf(currentSource),
+            size = visibleSources.size,
+            forward = forward,
+        ) ?: return
         currentSource = visibleSources[nextIndex]
         // The widget's source follows: the API button's switch (persist, paint, count, stale refresh),
         // which also paints the widget, so nothing is owed on exit for it.

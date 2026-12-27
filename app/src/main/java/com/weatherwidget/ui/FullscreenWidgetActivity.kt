@@ -580,21 +580,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             applyState(InteractiveWeatherController.applyHeaderLeftTap(state, HeaderTapRouting.Zone.PRECIP, isRainingNow))
         }
         btnHome.setOnClickListener {
-            dismissOverlay()
-            val visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id }
-            val prefAction = PreferredSourceHome.homeAction(displaySource.id, visibleIds, dailyTodayInView)
-            val outcome = InteractiveWeatherController.homeAction(
-                state = state,
-                homeDateOffset = dailyHomeDateOffset,
-                preferredSourceAction = prefAction,
-                preferredSourceId = PreferredSourceHome.preferredSourceId(visibleIds),
-            )
-            if (outcome.exitFullscreen) {
-                finish()
-                return@setOnClickListener
-            }
-            outcome.switchToSourceId?.let { switchSource(WeatherSource.fromId(it)) }
-            applyState(outcome.state)
+            performHomeAction()
         }
         btnObservations.setOnClickListener {
             dismissOverlay()
@@ -681,6 +667,69 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         }
     }
 
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val handled = AndroidKeyShortcuts.dispatch(
+            event = event,
+            currentFocus = currentFocus,
+            resolveAction = { key, hasModifier ->
+                com.weatherwidget.shared.util.WidgetKeyShortcuts.resolveMain(key, state.viewMode, hasModifier)
+            },
+            allowRepeat = { it is com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.Pan ||
+                it is com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.CycleSource },
+            onAction = { action -> handleKeyAction(action) },
+        )
+        return if (handled) true else super.dispatchKeyEvent(event)
+    }
+
+    internal fun handleKeyAction(action: com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction): Boolean =
+        when (action) {
+            com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.Close -> {
+                if (activeOverlay != ActiveOverlay.NONE) dismissOverlay() else finish()
+                true
+            }
+            is com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.Pan -> {
+                dismissOverlay()
+                stepNav(left = action.left)
+                true
+            }
+            is com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.CycleSource -> {
+                dismissOverlay()
+                cycleSource(forward = action.forward)
+                true
+            }
+            is com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.SetView -> {
+                dismissOverlay()
+                com.weatherwidget.shared.util.WidgetKeyShortcuts.logViewSwitch(TAG, action.keyName, state.viewMode, action.mode)
+                if (action.mode != state.viewMode || state.monthsView) {
+                    applyState(state.copy(viewMode = action.mode, monthsView = false))
+                }
+                true
+            }
+            com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.Home -> {
+                com.weatherwidget.shared.util.WidgetKeyShortcuts.logHomeKey(TAG, state.viewMode, state.dateOffset, displaySource.id)
+                performHomeAction()
+                true
+            }
+        }
+
+    private fun performHomeAction() {
+        dismissOverlay()
+        val visibleIds = widgetStateManager.getVisibleSourcesOrder().map { it.id }
+        val prefAction = PreferredSourceHome.homeAction(displaySource.id, visibleIds, dailyTodayInView)
+        val outcome = InteractiveWeatherController.homeAction(
+            state = state,
+            homeDateOffset = dailyHomeDateOffset,
+            preferredSourceAction = prefAction,
+            preferredSourceId = PreferredSourceHome.preferredSourceId(visibleIds),
+        )
+        if (outcome.exitFullscreen) {
+            finish()
+            return
+        }
+        outcome.switchToSourceId?.let { switchSource(WeatherSource.fromId(it)) }
+        applyState(outcome.state)
+    }
+
     private fun handleBack() {
         if (activeOverlay != ActiveOverlay.NONE) {
             dismissOverlay()
@@ -724,11 +773,14 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         }
     }
 
-    private fun cycleSource() {
+    private fun cycleSource(forward: Boolean = true) {
         val visible = widgetStateManager.getVisibleSourcesOrder()
-        if (visible.size <= 1) return
-        val idx = visible.indexOf(displaySource).let { if (it < 0) 0 else it }
-        switchSource(visible[(idx + 1) % visible.size])
+        val nextIdx = com.weatherwidget.shared.util.WidgetKeyShortcuts.nextSourceIndex(
+            currentIndex = visible.indexOf(displaySource),
+            size = visible.size,
+            forward = forward,
+        ) ?: return
+        switchSource(visible[nextIdx])
     }
 
     private fun switchSource(target: WeatherSource) {

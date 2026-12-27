@@ -465,15 +465,20 @@ API sources never shifts the date — and otherwise right-anchors against `effec
 left-cluster width changes never shift it either, dropping without narrowing buttons when room is
 short; Android renders it on canvas in Daily and via `header_date_center` on API 31+ in Hourly).
 
-Desktop main-window keys: Esc closes, ←/→ pan, ↑/↓ cycle the displayed source, and Space cycles the
-view `DAILY → TEMPERATURE → CLOUD_COVER → PRECIPITATION → DAILY` (`GraphSelector.nextWithDaily`, the
-header graph selector's order with Daily at both ends); `t`/`c`/`r` jump to temperature/cloud/rain
-(`GraphSelector.forKey`). They are handled in the window's
-`onPreviewKeyEvent` (`handlePopupPreviewKeyEvent`, `VIEW_KEY` log) so a focused header button does not
-take Space as a click (`DesktopPopupViewKeysTest`; `plans/261129-desktop-space-key-cycles-views.md`).
-Home does what the header's home button does: `WidgetHeader` builds one `homeClick` for both and
-registers it with the window (`onRegisterHomeKeyHandler`); with no home action the key is not consumed
-(`DesktopHomeKeyTest`).
+Hardware keyboard keys (`:shared` `WidgetKeyShortcuts`, both platforms;
+`plans/261129-desktop-space-key-cycles-views.md`, `plans/261227-android-keyboard-shortcuts.md`):
+main view (desktop popup & Android `FullscreenWidgetActivity`): Esc closes (or dismisses an active
+overlay on Android), ←/→ pan, ↑/↓ cycle the displayed source, Space cycles the view
+`DAILY → TEMPERATURE → CLOUD_COVER → PRECIPITATION → DAILY` (`GraphSelector.nextWithDaily`), `t`/`c`/`r`
+jump to temperature/cloud/rain (`GraphSelector.forKey`), and Home runs the header Home button action.
+Detail screens (`ForecastComparisonWindow` / `ForecastComparisonActivity` and
+`CurrentObservationsWindow` / `CurrentObservationsActivity`): Esc closes, ↑/↓ cycle the displayed
+source, and ←/→ step days in Forecast Comparison. Desktop intercepts view keys in
+`onPreviewKeyEvent` (`handlePopupPreviewKeyEvent`, `VIEW_KEY` log) and registers Home via
+`onRegisterHomeKeyHandler` (`DesktopPopupViewKeysTest`, `DesktopHomeKeyTest`); Android intercepts
+via `AndroidKeyShortcuts.dispatch` in `dispatchKeyEvent` (consuming both `ACTION_DOWN` and
+`ACTION_UP` so a focused button does not take Space as a click, while passing modifier combos and
+focused `EditText` input through untouched).
 
 Radar rain (`:shared` `RadarRain`, both platforms; `plans/261129-radar-observed-rain-history.md`): each
 `radar_frames` row is the strongest echo within 2 km of the site (`RadarArea`, the rain-now header icon's rule;

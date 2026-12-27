@@ -1960,7 +1960,40 @@ class ForecastComparisonActivity : AppCompatActivity() {
         sendUiOnlyWidgetRefresh(appContext, widgetId)
     }
 
-    private fun cycleApiSource() {
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        val handled = AndroidKeyShortcuts.dispatch(
+            event = event,
+            currentFocus = currentFocus,
+            resolveAction = { key, hasModifier ->
+                com.weatherwidget.shared.util.WidgetKeyShortcuts.resolveSourceWindow(
+                    key = key,
+                    allowHorizontal = true,
+                    hasModifier = hasModifier,
+                )
+            },
+            allowRepeat = { true },
+            onAction = { action ->
+                when (action) {
+                    com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.Close -> {
+                        finish()
+                        true
+                    }
+                    is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.CycleSource -> {
+                        cycleApiSource(forward = action.forward)
+                        true
+                    }
+                    is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.StepHorizontal -> {
+                        val deltaDays = if (action.left) -1L else 1L
+                        navigateToDay(targetLocalDate.plusDays(deltaDays))
+                        true
+                    }
+                }
+            },
+        )
+        return if (handled) true else super.dispatchKeyEvent(event)
+    }
+
+    private fun cycleApiSource(forward: Boolean = true) {
         val visibleSources = effectiveVisibleSources()
         if (visibleSources.isEmpty()) {
             return
@@ -1972,7 +2005,12 @@ class ForecastComparisonActivity : AppCompatActivity() {
             if (currentIndex == -1) {
                 visibleSources.first()
             } else {
-                visibleSources[(currentIndex + 1) % visibleSources.size]
+                val nextIndex = com.weatherwidget.shared.util.WidgetKeyShortcuts.nextSourceIndex(
+                    currentIndex = currentIndex,
+                    size = visibleSources.size,
+                    forward = forward,
+                ) ?: return
+                visibleSources[nextIndex]
             }
         switchToSource(nextSource)
     }

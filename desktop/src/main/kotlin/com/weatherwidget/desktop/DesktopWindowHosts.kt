@@ -374,9 +374,24 @@ internal fun PopupWindowHost(
     }
 }
 
+private fun Key.toSharedShortcutKey(): com.weatherwidget.shared.util.WidgetKeyShortcuts.Key? = when (this) {
+    Key.Escape -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.ESCAPE
+    Key.Spacebar -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.SPACE
+    Key.T -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.T
+    Key.C -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.C
+    Key.R -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.R
+    Key.MoveHome -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.HOME
+    Key.DirectionLeft -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.LEFT
+    Key.DirectionRight -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.RIGHT
+    Key.DirectionUp -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.UP
+    Key.DirectionDown -> com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.DOWN
+    else -> null
+}
+
 /**
  * Main popup view keys, taken before focused content sees them: Space cycles the view
- * ([GraphSelector.nextWithDaily]); `t`/`c`/`r` jump to temperature/cloud/rain ([GraphSelector.forKey]).
+ * ([GraphSelector.nextWithDaily]); `t`/`c`/`r` jump to temperature/cloud/rain ([GraphSelector.forKey]),
+ * via shared [com.weatherwidget.shared.util.WidgetKeyShortcuts].
  * Preview, because a focused header button would otherwise take Space as a click; the popup has no
  * text field (the location picker is its own window).
  */
@@ -386,30 +401,16 @@ internal fun handlePopupPreviewKeyEvent(
     config: DesktopConfig,
     onUpdateConfig: (DesktopConfig) -> Unit,
 ): Boolean {
-    val name: String
-    val next: ViewMode
-    when (key) {
-        Key.Spacebar -> { name = "space"; next = GraphSelector.nextWithDaily(config.viewMode) }
-        Key.T, Key.C, Key.R -> {
-            name = key.letter.toString()
-            next = GraphSelector.forKey(key.letter) ?: return false
-        }
-        else -> return false
-    }
+    val action = com.weatherwidget.shared.util.WidgetKeyShortcuts.resolveMain(
+        key = key.toSharedShortcutKey(),
+        currentView = config.viewMode,
+    ) as? com.weatherwidget.shared.util.WidgetKeyShortcuts.MainAction.SetView ?: return false
     // KeyUp too, so a focused button never sees the release half of the press.
     if (type != KeyEventType.KeyDown) return true
-    Log.d(TAG, "VIEW_KEY $name ${config.viewMode} -> $next")
-    if (next != config.viewMode) onUpdateConfig(config.copy(viewMode = next))
+    com.weatherwidget.shared.util.WidgetKeyShortcuts.logViewSwitch(TAG, action.keyName, config.viewMode, action.mode)
+    if (action.mode != config.viewMode) onUpdateConfig(config.copy(viewMode = action.mode))
     return true
 }
-
-private val Key.letter: Char
-    get() = when (this) {
-        Key.T -> 't'
-        Key.C -> 'c'
-        Key.R -> 'r'
-        else -> '?'
-    }
 
 internal fun handlePopupKeyEvent(
     key: Key,
@@ -420,21 +421,25 @@ internal fun handlePopupKeyEvent(
     arrowKeyHandler: ((left: Boolean) -> Boolean)?,
     /** The home button's action, registered by the header; the Home key does the same. */
     homeKeyHandler: (() -> Unit)? = null,
-): Boolean = if (key == Key.MoveHome && homeKeyHandler != null) {
-    if (type == KeyEventType.KeyDown) {
-        Log.d(TAG, "VIEW_KEY home ${config.viewMode} dateOffset=${config.dateOffset} source=${config.displaySource}")
-        homeKeyHandler()
+): Boolean {
+    val sharedKey = key.toSharedShortcutKey()
+    if (sharedKey == com.weatherwidget.shared.util.WidgetKeyShortcuts.Key.HOME && homeKeyHandler != null) {
+        if (type == KeyEventType.KeyDown) {
+            com.weatherwidget.shared.util.WidgetKeyShortcuts.logHomeKey(TAG, config.viewMode, config.dateOffset, config.displaySource)
+            homeKeyHandler()
+        }
+        return true
     }
-    true
-} else handleSourceWindowKeyEvent(
-    key = key,
-    type = type,
-    config = config,
-    onClose = onClose,
-    onUpdateConfig = onUpdateConfig,
-    sourceSwitchTrigger = SourceViewTrigger.TOGGLE,
-    arrowKeyHandler = arrowKeyHandler,
-)
+    return handleSourceWindowKeyEvent(
+        key = key,
+        type = type,
+        config = config,
+        onClose = onClose,
+        onUpdateConfig = onUpdateConfig,
+        sourceSwitchTrigger = SourceViewTrigger.TOGGLE,
+        arrowKeyHandler = arrowKeyHandler,
+    )
+}
 
 /**
  * Shared key handler for desktop windows that expose a weather-API source switcher (the main
@@ -452,21 +457,25 @@ internal fun handleSourceWindowKeyEvent(
     arrowKeyHandler: ((left: Boolean) -> Boolean)? = null,
 ): Boolean {
     if (type != KeyEventType.KeyDown) return false
-    return when (key) {
-        Key.Escape -> {
+    val action = com.weatherwidget.shared.util.WidgetKeyShortcuts.resolveSourceWindow(
+        key = key.toSharedShortcutKey(),
+        allowHorizontal = arrowKeyHandler != null,
+    ) ?: return false
+    return when (action) {
+        com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.Close -> {
             onClose()
             true
         }
-        Key.DirectionLeft -> arrowKeyHandler?.invoke(true) ?: false
-        Key.DirectionRight -> arrowKeyHandler?.invoke(false) ?: false
-        Key.DirectionDown -> {
-            cycleDisplaySource(config, forward = true, trigger = sourceSwitchTrigger, onUpdateConfig = onUpdateConfig)
+        is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.StepHorizontal ->
+            arrowKeyHandler?.invoke(action.left) ?: false
+        is com.weatherwidget.shared.util.WidgetKeyShortcuts.SourceWindowAction.CycleSource -> {
+            cycleDisplaySource(
+                config,
+                forward = action.forward,
+                trigger = sourceSwitchTrigger,
+                onUpdateConfig = onUpdateConfig,
+            )
             true
         }
-        Key.DirectionUp -> {
-            cycleDisplaySource(config, forward = false, trigger = sourceSwitchTrigger, onUpdateConfig = onUpdateConfig)
-            true
-        }
-        else -> false
     }
 }
