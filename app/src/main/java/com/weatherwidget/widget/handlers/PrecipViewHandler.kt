@@ -275,6 +275,10 @@ object PrecipViewHandler {
                 observedAt = observedAt,
             )
         val currentTemp = currentTempResolution.displayTemp
+        val headerFog = com.weatherwidget.widget.AndroidActiveFogLift.resolveHeaderState(
+            context, lat, lon, displaySource,
+            hourly = (currentTempHourlyForecasts + hourlyForecasts).map(HourlyForecastEntity::toHourlyForecast),
+        )
         // Icon, temp and rain %: the shared header rule (desktop draws the same content).
         val content = HeaderContent.build(
             view = HeaderContent.View.PRECIPITATION,
@@ -296,12 +300,10 @@ object PrecipViewHandler {
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             // From now, not the panned hour: the daily view's value (HeaderContent.nowRowsWindowMs).
             precipHourly = currentTempHourlyForecasts.map(HourlyForecastEntity::toHourlyForecast),
-            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
-                context, lat, lon, displaySource,
-                hourly = (currentTempHourlyForecasts + hourlyForecasts).map(HourlyForecastEntity::toHourlyForecast),
-            ),
+            activeFogLift = headerFog.lift,
             fogWord = context.getString(R.string.header_fog_word),
             fogStartWord = context.getString(R.string.source_compare_col_fog),
+            observedDenseFog = headerFog.observedDenseActive,
         )
         // Same line as the daily header and desktop's, so every view's header is checkable from logcat.
         Log.d(HeaderContent.LOG_TAG, "widget=$appWidgetId " + HeaderContent.logLine(displaySource.id, HeaderContent.View.PRECIPITATION, content))

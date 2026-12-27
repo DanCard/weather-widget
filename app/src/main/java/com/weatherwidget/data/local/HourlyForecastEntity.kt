@@ -38,6 +38,8 @@ data class HourlyForecastEntity(
     // Last time a fetch checked this row and judged it unchanged (Google's skipped hour pages). v92.
     // Only the stale-hour fade reads it (currentAt). plans/261128-google-hour-pages-skip-when-daily-unchanged.md
     val confirmedAt: Long? = null,
+    // Forecast dew point in Fahrenheit; null when unreported (e.g. Silurian) or pre-v96. v96.
+    val dewPointF: Float? = null,
 ) {
     /** Same as `HourlyForecast.madeAt`: issuance when known, never after the fetch. */
     val madeAt: Long get() = com.weatherwidget.data.model.HourlyForecast.madeAt(fetchedAt, issuedAt)
@@ -82,6 +84,7 @@ fun HourlyForecastEntity.toHourlyForecast() = com.weatherwidget.data.model.Hourl
     issuedAt = issuedAt,
     confirmedAt = confirmedAt,
     precipConfirmedAt = precipConfirmedAt,
+    dewPointF = dewPointF,
 )
 
 /**
@@ -115,6 +118,7 @@ fun com.weatherwidget.data.model.HourlyForecast.toEntity(
         visibilityMi = visibilityMi,
         issuedAt = issuedAt,
         confirmedAt = confirmedAt,
+        dewPointF = dewPointF,
     ).also {
         it.precipFetchedAt = precipFetchedAt
         it.precipConfirmedAt = precipConfirmedAt

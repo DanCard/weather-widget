@@ -175,6 +175,7 @@ object NwsForecastReply {
                 fetchedAt = nowMs,
                 visibilityMi = period.visibilityMi,
                 issuedAt = period.issuedAt,
+                dewPointF = period.dewPointF,
             )
         }
         val elapsedHourly = bundle.elapsedHourlyPeriods.map { period ->
@@ -188,6 +189,7 @@ object NwsForecastReply {
                 source = WeatherSource.NWS.id,
                 visibilityMi = period.visibilityMi,
                 issuedAt = period.issuedAt,
+                dewPointF = period.dewPointF,
             )
         }
         return hourly to elapsedHourly

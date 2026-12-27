@@ -117,6 +117,12 @@ object NwsObservationMapper {
             } else {
                 CloudVerticalKind.NONE
             },
+            dewPointF = (observation.dewpointCelsius ?: decodedMetar?.bestDewpointCelsius)?.let { dewC ->
+                com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                    celsiusToFahrenheit(dewC),
+                    celsiusToFahrenheit(tempCelsius),
+                )
+            },
         )
     }
 

@@ -593,6 +593,8 @@
     <string name="header_fog_word">Nevoeiro dissipa</string>
     <string name="source_compare_col_fog">Névoa</string>
     <string name="source_compare_legend_fog">nevoeiro matinal denso (&lt; ¼ mi) e horário de dissipação</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">temperatura atual menos ponto de orvalho; ≤ 1°C (1,8°F) está saturado (neblina/orvalho/geada)</string>
     <string name="source_compare_observed_fog_active">Nevoeiro denso observado: %1$s (ativo)</string>
     <string name="source_compare_observed_fog_cleared">Nevoeiro denso observado: %1$s (dissipado %2$s)</string>
 

@@ -60,6 +60,7 @@ data class ObservationEntity(
     val cloudEnvelopeBaseMeters: Int? = null,
     val cloudEnvelopeTopMeters: Int? = null,
     val cloudVerticalKind: CloudVerticalKind = CloudVerticalKind.NONE,
+    val dewPointF: Float? = null,
 )
 
 /**
@@ -130,6 +131,7 @@ fun com.weatherwidget.data.model.ObservationReading.toEntity() = ObservationEnti
     cloudEnvelopeBaseMeters = cloudEnvelopeBaseMeters,
     cloudEnvelopeTopMeters = cloudEnvelopeTopMeters,
     cloudVerticalKind = cloudVerticalKind,
+    dewPointF = dewPointF,
 )
 
 fun ObservationEntity.toReading() = com.weatherwidget.data.model.ObservationReading(
@@ -161,4 +163,5 @@ fun ObservationEntity.toReading() = com.weatherwidget.data.model.ObservationRead
     cloudEnvelopeBaseMeters = cloudEnvelopeBaseMeters,
     cloudEnvelopeTopMeters = cloudEnvelopeTopMeters,
     cloudVerticalKind = cloudVerticalKind,
+    dewPointF = dewPointF,
 )

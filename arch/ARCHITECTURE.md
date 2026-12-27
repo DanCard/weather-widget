@@ -623,6 +623,13 @@ Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-l
   compact header slot (9 dp / 8 sp, `#D0DAE2`, suppresses `"from yest"`, narrows buttons to
   `minButtonWidth` on phone widths, drops when it still cannot fit, strictly isolated to the
   displayed source):
+  - **Header icon precedence (`HeaderContent.build`, `plans/261227-dew-point-and-dense-fog-header-icon.md`):**
+    1. `RainNow` (live rain/drizzle/radar/gauge `Pxxxx` → blue raindrops, highest priority).
+    2. Live observed dense fog (`ActiveFogLift.resolveHeaderState(...).observedDenseActive`: nearest
+       fresh station in an active `≤ ¼ SM FG` run across all displayed sources) → `ic_weather_fog_dense`.
+    3. Forecast icon (`HeaderConditionIcon`), which also upgrades non-precipitation hourly rows with
+       `visibilityMi ≤ 0.25 mi` (e.g., OWM `"Clouds"` at 0.03 mi, Open-Meteo `"Light Fog"` at 0.06 mi)
+       to `ic_weather_fog_dense`. Clear saturated nights (`10SM CLR T==Td`) keep their clear icon.
   1. **Active dense-fog lift (`Kind.LIFT`, `"Fog lift 11a"`):** while the nearest fresh station
      reports dense fog (`≤ ¼ SM`, `≤ 75 min`, spike-filtered) — or remains in fog proper (`≤ 1 SM` /
      `FG`) within an uninterrupted dense-fog run (up to 6 h lookback; clears immediately once
@@ -660,7 +667,23 @@ Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-l
 - **Forecast Comparison (`DaySourceComparison`):** a conditional `Fog` column (`100m →11a`, `—`,
   sortable densest-first) appears only on days where at least one source forecasts dense fog, paired
   with a legend summary of observed dense fog (`Observed dense fog: 200m (active)` / `(cleared 10:35a)`)
-  backed by persisted `forecasts.fogClearedAt` and `daily_history.observedFogClearedAt`.
+  backed by persisted `forecasts.fogClearedAt` and `daily_history.observedFogClearedAt`; on **Today**
+  only, a lowest-priority `T−Td` column (`SortColumn.DEW_SPREAD`, drops first before `Now` when narrow,
+  sortable smallest-spread-first, tinted teal at `≤ 1.0 °C` / icy blue on frost) shows each source's
+  current interpolated temperature-minus-dew-point spread when width allows (`HEADER_RAIN_MIN_GAP_DP`).
+- **Hourly dew-point curve & saturation/frost halo (`DewPointSeries`, `DewPointMath`;
+  `plans/261227-dew-point-and-dense-fog-header-icon.md`):** always rendered on the Hourly Temperature
+  graph on both Android (`DewPointCurveRenderer`) and desktop (`TemperatureGraph`), **clipped strictly
+  to the temperature graph's own Y-axis** (never stretching `minTemp` downward on dry days). Past hours
+  read observed `observations.dewPointF` (with `rawMetar` fallback for pre-migration rows; nearest
+  official station + >75 min secondary gap fill, split across >3 h gaps) as a thin solid muted-teal line
+  (`#4DD0E1`); future hours read `hourly_forecasts.dewPointF` (ingested from all 7 sources: NWS,
+  Open-Meteo `dew_point_2m`, Silurian `dewpoint_temperature`, Tomorrow.io `dewPoint`, OWM
+  `main.humidity` via Magnus-Tetens, WeatherAPI `dewpoint_f`, Google `dewPoint`) as a short-dashed
+  teal line starting on the forecast curve at the latest observation timestamp (no vertical cliff). Wherever `T - Td ≤ 1.0 °C` (`1.8 °F`), a soft saturation halo draws behind
+  the overlapping curves (teal `#4DD0E1`, shifting to icy blue `#80D8FF` when `T ≤ 34 °F` for frost risk).
+  Desktop surfaces `DewPointMath.formatHoverReadout` (`Dew 48° · Saturated` / `Frost` / `Muggy`) in both
+  `NowDotStationsPopup` and a lightweight curve-hover pill.
 
 Android's `WeatherWidgetProvider` and interaction coordinators route widget actions, serialize
 interactions per widget, load cached state, and paint through the widget render pipeline. RemoteViews

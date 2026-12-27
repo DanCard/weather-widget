@@ -161,6 +161,7 @@ object HourlyForecastStitcher {
                 cloudCoverLow = base.cloudCoverLow ?: backfillPool.firstNotNullOfOrNull { it.cloudCoverLow },
                 cloudCoverMid = base.cloudCoverMid ?: backfillPool.firstNotNullOfOrNull { it.cloudCoverMid },
                 cloudCoverHigh = base.cloudCoverHigh ?: backfillPool.firstNotNullOfOrNull { it.cloudCoverHigh },
+                dewPointF = base.dewPointF ?: backfillPool.firstNotNullOfOrNull { it.dewPointF },
                 precipProbability = rainChanceRow?.precipProbability,
                 precipAmountMm = rainAmountRow?.precipAmountMm,
                 precipFetchedAt = rainFetchedAt?.takeIf { it != base.madeAt },

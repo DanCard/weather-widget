@@ -89,9 +89,9 @@ class OpenMeteoApi(
             const val DAILY_VARIABLES =
                 "temperature_2m_max,temperature_2m_min,weather_code,precipitation_probability_max,precipitation_sum"
             const val HOURLY_VARIABLES =
-                "temperature_2m,weather_code,precipitation_probability,precipitation,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"
+                "temperature_2m,dew_point_2m,weather_code,precipitation_probability,precipitation,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high,visibility"
             const val MINUTELY_15_VARIABLES =
-                "temperature_2m,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high"
+                "temperature_2m,dew_point_2m,precipitation,weather_code,cloud_cover,cloud_cover_low,cloud_cover_mid,cloud_cover_high"
 
             internal fun parseSubHourlyHistory(response: String): List<HourlyForecast> {
                 val root = Json.parseToJsonElement(response).jsonObject
@@ -105,6 +105,7 @@ class OpenMeteoApi(
                 val minutely = root["minutely_15"]?.jsonObject ?: return emptyList()
                 val times = minutely["time"]?.jsonArray ?: return emptyList()
                 val temperatures = minutely["temperature_2m"]?.jsonArray ?: return emptyList()
+                val dewPoints = minutely["dew_point_2m"]?.jsonArray
                 val codes = minutely["weather_code"]?.jsonArray
                 val precipitation = minutely["precipitation"]?.jsonArray
                 val totalCloud = minutely["cloud_cover"]?.jsonArray
@@ -135,6 +136,10 @@ class OpenMeteoApi(
                         cloudCoverHigh = highCloud?.getOrNull(index)?.jsonPrimitive?.intOrNull
                             ?.coerceIn(0, 100),
                         source = WeatherSource.OPEN_METEO.id,
+                        dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                            dewPoints?.getOrNull(index)?.jsonPrimitive?.floatOrNull,
+                            temperature,
+                        ),
                     )
                 }
             }
@@ -342,6 +347,10 @@ class OpenMeteoApi(
                 hourly?.get("temperature_2m")?.jsonArray?.map {
                     it.jsonPrimitive.content.toDoubleOrNull()?.toFloat()
                 } ?: emptyList()
+            val hourlyDewPoints =
+                hourly?.get("dew_point_2m")?.jsonArray?.map {
+                    it.jsonPrimitive.content.toDoubleOrNull()?.toFloat()
+                } ?: emptyList()
             val hourlyCodes =
                 hourly?.get("weather_code")?.jsonArray?.map {
                     it.jsonPrimitive.content.toIntOrNull() ?: 0
@@ -401,6 +410,10 @@ class OpenMeteoApi(
                             cloudCoverMid = hourlyCloudCoverMid.getOrNull(index)?.coerceIn(0, 100),
                             cloudCoverHigh = hourlyCloudCoverHigh.getOrNull(index)?.coerceIn(0, 100),
                             visibilityMi = hourlyVisibilityMi.getOrNull(index),
+                            dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                                hourlyDewPoints.getOrNull(index),
+                                temp,
+                            ),
                         )
                     } else {
                         null

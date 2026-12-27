@@ -593,6 +593,8 @@
     <string name="header_fog_word">دھند چھٹے گی</string>
     <string name="source_compare_col_fog">دھند</string>
     <string name="source_compare_legend_fog">صبح کی گھنی دھند (&lt; ¼ میل) اور چھٹنے کا وقت</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">موجودہ درجہ حرارت منفی نقطہ شبنم؛ ≤ 1°C (1.8°F) سیر شدہ ہے (دھند/شبنم/پالا)</string>
     <string name="source_compare_observed_fog_active">مشاہدہ شدہ گھنی دھند: %1$s (جاری)</string>
     <string name="source_compare_observed_fog_cleared">مشاہدہ شدہ گھنی دھند: %1$s (چھٹ گئی %2$s)</string>
 

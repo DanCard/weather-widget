@@ -102,8 +102,8 @@ internal fun WidgetHeader(
     val rainNow = remember(forecast.raw, forecast.sourceId, config.lat, config.lon, nowEpoch / 60_000L, dataUpdateCount) {
         desktopRainNow(forecast, config.lat, config.lon, nowEpoch)
     }
-    val activeFogLift = remember(forecast.raw, forecast.sourceId, nowEpoch / 60_000L, dataUpdateCount) {
-        com.weatherwidget.shared.fog.ActiveFogLift.resolve(
+    val headerFog = remember(forecast.raw, forecast.sourceId, nowEpoch / 60_000L, dataUpdateCount) {
+        com.weatherwidget.shared.fog.ActiveFogLift.resolveHeaderState(
             observations = forecast.raw.rawObservations,
             hourly = forecast.raw.hourly,
             displaySourceId = forecast.sourceId,
@@ -111,7 +111,7 @@ internal fun WidgetHeader(
             tafSnapshot = DesktopTaf.store.read(),
         )
     }
-    val content = remember(forecast.raw, forecast.sourceId, displaySource, displayTemp, deltaVal, nowLocal, targetHour, config.viewMode, config.lat, config.lon, config.settings.useCelsius, config.settings.headerRainLookaheadHours, headerWidthDp, rainNow, activeFogLift) {
+    val content = remember(forecast.raw, forecast.sourceId, displaySource, displayTemp, deltaVal, nowLocal, targetHour, config.viewMode, config.lat, config.lon, config.settings.useCelsius, config.settings.headerRainLookaheadHours, headerWidthDp, rainNow, headerFog) {
         desktopHeaderContent(
             forecast = forecast,
             // The label moves on the click; the rest waits for that source's snapshot.
@@ -128,7 +128,8 @@ internal fun WidgetHeader(
             widthDp = headerWidthDp,
             rainNow = rainNow,
             rainLookaheadHours = config.settings.headerRainLookaheadHours,
-            activeFogLift = activeFogLift,
+            activeFogLift = headerFog.lift,
+            observedDenseFog = headerFog.observedDenseActive,
         )
     }
 
@@ -720,6 +721,7 @@ internal fun desktopHeaderContent(
     labelSourceId: String = displaySourceId,
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
     activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
+    observedDenseFog: Boolean = false,
 ): HeaderContent.Content {
     val view = desktopHeaderView(viewMode)
     val today = forecast.raw.daily.firstOrNull { it.date == now.toLocalDate().toString() }
@@ -748,6 +750,7 @@ internal fun desktopHeaderContent(
         activeFogLift = activeFogLift,
         fogWord = "Fog lift",
         fogStartWord = "Fog",
+        observedDenseFog = observedDenseFog,
     )
     HeaderContentLog.changed(displaySourceId, view, content)
     return content

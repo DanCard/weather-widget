@@ -22,7 +22,7 @@ object HourlyForecastSql {
             "WHERE o.dateTime = hourly_forecasts.dateTime AND o.source = hourly_forecasts.source " +
             "AND o.locationLat = hourly_forecasts.locationLat AND o.locationLon = hourly_forecasts.locationLon " +
             "AND o.precipAmountMm IS NOT NULL ORDER BY o.fetchedAt DESC LIMIT 1)) AS precipAmountMm, " +
-            "fetchedAt, cloudCoverLow, cloudCoverMid, cloudCoverHigh, visibilityMi, issuedAt, confirmedAt"
+            "fetchedAt, cloudCoverLow, cloudCoverMid, cloudCoverHigh, visibilityMi, issuedAt, confirmedAt, dewPointF"
 
     /**
      * Confirms, without downloading, the forecast drawn for every hour of one source at one exact site

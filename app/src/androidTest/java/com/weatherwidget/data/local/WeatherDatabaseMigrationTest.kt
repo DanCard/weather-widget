@@ -1453,4 +1453,46 @@ class WeatherDatabaseMigrationTest {
         }
         db.close()
     }
+
+    /**
+     * plans/261227-dew-point-and-dense-fog-header-icon.md: adds dewPointF to hourly_forecasts and
+     * observations, preserving existing rows as NULL and round-tripping new values.
+     */
+    @Test
+    fun migrate95To96AddsDewPointColumns() {
+        helper.createDatabase(testDb, 95).use { db ->
+            db.execSQL(
+                "INSERT INTO hourly_forecasts (dateTime, locationLat, locationLon, temperature, condition, source, " +
+                    "fetchedAt, timestampToGroupPredictions) " +
+                    "VALUES (1798372800000, 37.417, -122.089, 48.0, 'Fog', 'NWS', 1000, 1000)",
+            )
+            db.execSQL(
+                "INSERT INTO observations (stationId, stationName, timestamp, temperature, condition, locationLat, " +
+                    "locationLon, distanceKm, stationType, fetchedAt, api, isWebFallback, qcFailed, isMetar, cloudVerticalKind) " +
+                    "VALUES ('KNUQ', 'Moffett', 1798372800000, 48.2, 'Fog', 37.417, -122.089, 3.8, 1, 1000, 'NWS', 0, 0, 1, 0)",
+            )
+        }
+        val db = helper.runMigrationsAndValidate(testDb, 96, true, WeatherDatabase.MIGRATION_95_96)
+        db.query("SELECT temperature, dewPointF FROM hourly_forecasts").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(48.0f, c.getFloat(0), 0.001f)
+            assertTrue(c.isNull(1))
+        }
+        db.query("SELECT temperature, dewPointF FROM observations").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(48.2f, c.getFloat(0), 0.001f)
+            assertTrue(c.isNull(1))
+        }
+        db.execSQL("UPDATE hourly_forecasts SET dewPointF = 47.8")
+        db.execSQL("UPDATE observations SET dewPointF = 48.1")
+        db.query("SELECT dewPointF FROM hourly_forecasts").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(47.8f, c.getFloat(0), 0.001f)
+        }
+        db.query("SELECT dewPointF FROM observations").use { c ->
+            assertTrue(c.moveToFirst())
+            assertEquals(48.1f, c.getFloat(0), 0.001f)
+        }
+        db.close()
+    }
 }

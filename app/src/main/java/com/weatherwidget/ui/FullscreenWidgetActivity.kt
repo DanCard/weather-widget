@@ -1029,8 +1029,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             AndroidRainNow.level(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, where = "fullscreen")
         }
         val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
-        val activeFogLift = withContext(Dispatchers.IO) {
-            AndroidActiveFogLift.resolve(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, sharedHourly)
+        val headerFog = withContext(Dispatchers.IO) {
+            AndroidActiveFogLift.resolveHeaderState(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, sharedHourly)
         }
         val todayRow = data.weatherByDate[data.today]
         val content = HeaderContent.build(
@@ -1052,9 +1052,10 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             rainNow = rainNow,
             rainLookaheadHours = widgetStateManager.getHeaderRainLookaheadHours(),
             precipHourly = sharedHourly,
-            activeFogLift = activeFogLift,
+            activeFogLift = headerFog.lift,
             fogWord = getString(R.string.header_fog_word),
             fogStartWord = getString(R.string.source_compare_col_fog),
+            observedDenseFog = headerFog.observedDenseActive,
         )
         isRainingNow = content.isRainingNow
 

@@ -615,6 +615,8 @@
     <string name="header_fog_word">Fog lift</string>
     <string name="source_compare_col_fog">Fog</string>
     <string name="source_compare_legend_fog">dense morning fog (&lt; ¼ mi) and when it lifts</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">current temp minus dew point; ≤ 1°C (1.8°F) is saturated (fog/dew/frost)</string>
     <string name="source_compare_observed_fog_active">Observed dense fog: %1$s (active)</string>
     <string name="source_compare_observed_fog_cleared">Observed dense fog: %1$s (cleared %2$s)</string>
 

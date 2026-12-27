@@ -22,6 +22,26 @@ internal object HourlyFogBandRenderer {
     private const val SECONDS_PER_HOUR = 3600f
     private const val OBS_CONTEXT_PAD_MS = 2 * 3_600_000L
 
+    suspend fun loadObservations(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        displaySource: WeatherSource,
+        windowStartMs: Long,
+        windowEndMs: Long,
+        nowMs: Long = System.currentTimeMillis(),
+    ): List<com.weatherwidget.data.model.ObservationReading> {
+        if (windowEndMs <= windowStartMs || windowStartMs >= nowMs) return emptyList()
+        val providerApi = ActualsProviderResolver.providerIdFor(displaySource)
+        return WeatherDatabase.getDatabase(context).observationDao().getObservationsInRange(
+            minOf(windowStartMs - OBS_CONTEXT_PAD_MS, nowMs - com.weatherwidget.shared.fog.ActiveFogLift.OBS_LOOKBACK_MS),
+            minOf(windowEndMs, nowMs) + OBS_CONTEXT_PAD_MS,
+            lat,
+            lon,
+            apis = com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS + providerApi,
+        ).map { it.toReading() }
+    }
+
     suspend fun loadSpans(
         context: Context,
         lat: Double,
@@ -34,18 +54,7 @@ internal object HourlyFogBandRenderer {
         zone: ZoneId = ZoneId.systemDefault(),
     ): List<HourlyFogBand.Span> {
         if (windowEndMs <= windowStartMs) return emptyList()
-        val providerApi = ActualsProviderResolver.providerIdFor(displaySource)
-        val obs = if (windowStartMs < nowMs) {
-            WeatherDatabase.getDatabase(context).observationDao().getObservationsInRange(
-                minOf(windowStartMs - OBS_CONTEXT_PAD_MS, nowMs - com.weatherwidget.shared.fog.ActiveFogLift.OBS_LOOKBACK_MS),
-                minOf(windowEndMs, nowMs) + OBS_CONTEXT_PAD_MS,
-                lat,
-                lon,
-                apis = com.weatherwidget.shared.fog.ActiveFogLift.STATION_APIS + providerApi,
-            ).map { it.toReading() }
-        } else {
-            emptyList()
-        }
+        val obs = loadObservations(context, lat, lon, displaySource, windowStartMs, windowEndMs, nowMs)
         return HourlyFogBand.spans(
             hourly = hourly,
             observations = obs,

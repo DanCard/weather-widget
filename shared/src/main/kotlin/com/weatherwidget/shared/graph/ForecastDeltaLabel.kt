@@ -214,7 +214,12 @@ object ForecastDeltaLabel {
         return "$sign${mag / 10}.${mag % 10}"
     }
 
-    fun colorArgb(currentTemp: Float): Int = TemperatureColorModel.tempToColorArgb(currentTemp)
+    /**
+     * Neutral white ([com.weatherwidget.shared.util.WeatherColors.FORECAST_NEUTRAL]), matching the
+     * forecast curve/labels and avoiding cold-blue (`#5AC8FA`) collisions with the cyan dew-point
+     * curve (`plans/261227-dew-point-and-dense-fog-header-icon.md`).
+     */
+    fun colorArgb(currentTemp: Float): Int = com.weatherwidget.shared.util.WeatherColors.FORECAST_NEUTRAL
 
     /** Text metrics from the platform's staleness paint. [ascent] is negative, [descent] positive. */
     data class Metrics(val width: Float, val ascent: Float, val descent: Float) {

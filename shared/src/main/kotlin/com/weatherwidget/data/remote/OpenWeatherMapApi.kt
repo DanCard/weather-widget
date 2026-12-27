@@ -105,6 +105,10 @@ class OpenWeatherMapApi(
                 Log.w(TAG, "OWM_PERIOD_NO_TEMP: dropped period dt=$dtSec")
                 return@mapNotNull null
             }
+            val humidity = mainObj.get("humidity")?.jsonPrimitive?.floatOrNull
+            val dewPointF = humidity?.let {
+                com.weatherwidget.shared.graph.DewPointMath.dewPointFromTempAndHumidityF(temp, it)
+            }
             val weatherObj = obj["weather"]?.jsonArray?.firstOrNull()?.jsonObject
             val condition = weatherObj?.get("main")?.jsonPrimitive?.content.orEmpty()
             val icon = weatherObj?.get("icon")?.jsonPrimitive?.content
@@ -118,6 +122,7 @@ class OpenWeatherMapApi(
             OwmPeriod(
                 dtMs = dtMs,
                 temp = temp,
+                dewPointF = dewPointF,
                 condition = condition,
                 icon = icon,
                 popPercent = pop,
@@ -159,6 +164,7 @@ class OpenWeatherMapApi(
                     cloudCover = current.cloudCover,
                     source = WeatherSource.OPEN_WEATHER_MAP.id,
                     visibilityMi = current.visibilityMi,
+                    dewPointF = current.dewPointF,
                 )
             )
 
@@ -166,6 +172,9 @@ class OpenWeatherMapApi(
             // chance and cloud are rounded to the nearest percent.
             if (next != null && next.dtMs - current.dtMs == 3 * 3600_000L) {
                 val tempDiff = next.temp - current.temp
+                val dewDiff = if (current.dewPointF != null && next.dewPointF != null) {
+                    next.dewPointF - current.dewPointF
+                } else null
                 val popDiff = if (current.popPercent != null && next.popPercent != null) {
                     next.popPercent - current.popPercent
                 } else null
@@ -173,23 +182,29 @@ class OpenWeatherMapApi(
                     next.cloudCover - current.cloudCover
                 } else null
 
+                val temp1 = current.temp + tempDiff * (1f / 3f)
                 result.add(
                     HourlyForecast(
                         dateTime = current.dtMs + 3600_000L,
-                        temperature = current.temp + tempDiff * (1f / 3f),
+                        temperature = temp1,
                         condition = current.condition,
                         precipProbability = popDiff?.let { current.popPercent!! + (it * (1f / 3f)).roundToInt() } ?: current.popPercent,
                         precipAmountMm = current.precipMm / 3f,
                         cloudCover = cloudDiff?.let { current.cloudCover!! + (it * (1f / 3f)).roundToInt() } ?: current.cloudCover,
                         source = WeatherSource.OPEN_WEATHER_MAP.id,
                         visibilityMi = current.visibilityMi,
+                        dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                            dewDiff?.let { current.dewPointF!! + it * (1f / 3f) } ?: current.dewPointF,
+                            temp1,
+                        ),
                     )
                 )
 
+                val temp2 = current.temp + tempDiff * (2f / 3f)
                 result.add(
                     HourlyForecast(
                         dateTime = current.dtMs + 2 * 3600_000L,
-                        temperature = current.temp + tempDiff * (2f / 3f),
+                        temperature = temp2,
                         condition = if (current.condition == "Clear" && next.condition != "Clear") next.condition else current.condition,
                         precipProbability = popDiff?.let { current.popPercent!! + (it * (2f / 3f)).roundToInt() } ?: next.popPercent ?: current.popPercent,
                         precipAmountMm = current.precipMm / 3f,
@@ -197,6 +212,10 @@ class OpenWeatherMapApi(
                         source = WeatherSource.OPEN_WEATHER_MAP.id,
                         // The lower of its neighbours: interpolating could invent clear air between fog.
                         visibilityMi = listOfNotNull(current.visibilityMi, next.visibilityMi).minOrNull(),
+                        dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                            dewDiff?.let { current.dewPointF!! + it * (2f / 3f) } ?: next.dewPointF ?: current.dewPointF,
+                            temp2,
+                        ),
                     )
                 )
             }
@@ -242,6 +261,7 @@ class OpenWeatherMapApi(
     private data class OwmPeriod(
         val dtMs: Long,
         val temp: Float,
+        val dewPointF: Float? = null,
         val condition: String,
         val icon: String?,
         val popPercent: Int?,

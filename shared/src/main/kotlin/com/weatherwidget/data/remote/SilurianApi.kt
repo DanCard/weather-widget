@@ -77,14 +77,20 @@ class SilurianApi(
             val obj = el.jsonObject
             val ts = obj["timestamp"]?.jsonPrimitive?.contentOrNull ?: return@mapNotNull null
             val epochMs = parseDateTimeMs(ts, hourlyOffsetSeconds) ?: return@mapNotNull null
+            val tempF = obj.floatOrNull("temperature") ?: return@mapNotNull null
+            val rawDewF = obj.floatOrNull("dewpoint_temperature")
+                ?: obj.floatOrNull("humidity")?.let { rh ->
+                    com.weatherwidget.shared.graph.DewPointMath.dewPointFromTempAndHumidityF(tempF, rh)
+                }
             HourlyForecast(
                 dateTime = epochMs,
-                temperature = obj.floatOrNull("temperature") ?: return@mapNotNull null,
+                temperature = tempF,
                 condition = weatherCodeToCondition(obj["weather_code"]?.jsonPrimitive?.contentOrNull),
                 precipProbability = obj.intOrNull("precipitation_probability"),
                 precipAmountMm = obj.floatOrNull("precipitation_accumulation")?.let { it * INCHES_TO_MM },
                 cloudCover = obj.intOrNull("cloud_cover"),
                 source = WeatherSource.SILURIAN.id,
+                dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(rawDewF, tempF),
             )
         }
 

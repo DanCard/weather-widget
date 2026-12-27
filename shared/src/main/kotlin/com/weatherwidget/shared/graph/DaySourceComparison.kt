@@ -102,6 +102,10 @@ object DaySourceComparison {
         val observedDenseFogClearedLabel: String? = null,
         /** Total forecast rain (mm) over the preceding 8pm–8am night window; null if incomplete. */
         val nightAmountMm: Float? = null,
+        /** Today only: current `T − Td` spread (°F, clamped `>= 0`) from this source's hourly dew point; null off today or when unreported. */
+        val currentDewSpreadF: Float? = null,
+        /** Today only: this source's current hourly temperature (°F) paired with [currentDewSpreadF] (for frost tinting). */
+        val currentTempF: Float? = null,
     ) {
         val hasForecast: Boolean get() = lastConfirmedAt != null
     }
@@ -148,10 +152,14 @@ object DaySourceComparison {
         val fog: String = "",
         /** The conditional Night Total column ([Row.nightAmountMm] > 0); blank when zero or null. */
         val nightAmount: String = "",
+        /** Today-only current `T − Td` spread ([Row.currentDewSpreadF]); blank off today or when unreported. */
+        val dewSpread: String = "",
+        /** Optional accent ARGB for [dewSpread] (teal when saturated `<= 1.0 °C`, icy blue on frost); null for default text color. */
+        val dewSpreadColorArgb: Int? = null,
     ) {
         /** The cells in column order ([SortColumn]), blanks as "—" (except Peak on a 0% day, which stays empty). */
         fun values(): List<String> =
-            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, nightAmount, cloud, fog, age)
+            listOf(source, high, low, headerRain, dayRain, amount, peak, nightRain, nightAmount, cloud, fog, dewSpread, age)
                 .mapIndexed { i, text ->
                     if (i == SortColumn.PEAK.ordinal && peakIsDry) "" else text.ifEmpty { "—" }
                 }
@@ -265,7 +273,7 @@ object DaySourceComparison {
         val firstDescending: Boolean,
     ) {
         SOURCE(false), HIGH(true), LOW(false), HEADER_RAIN(true), DAY_RAIN(true), AMOUNT(true), PEAK(false),
-        NIGHT_RAIN(true), NIGHT_AMOUNT(true), CLOUD(true), FOG(false), AGE(false),
+        NIGHT_RAIN(true), NIGHT_AMOUNT(true), CLOUD(true), FOG(false), DEW_SPREAD(false), AGE(false),
         ;
 
         /** Under the "Rain" group label ([Layout.rainGroupSpan]); contiguous in this order. */
@@ -319,6 +327,8 @@ object DaySourceComparison {
         SortColumn.CLOUD -> row.noonCloudPercent
         // Densest visibility first on the first tap.
         SortColumn.FOG -> row.denseFog?.let { it.visibilityMi ?: FogOpacity.FOG_200M_MI }
+        // Smallest (most saturated) spread first on the first tap.
+        SortColumn.DEW_SPREAD -> row.currentDewSpreadF
         // Newest confirmation = youngest age.
         SortColumn.AGE -> row.lastConfirmedAt?.let { -it }
     }
@@ -502,6 +512,7 @@ object DaySourceComparison {
         val observedDenseCleared = observedDenseFog?.clearedAtMs?.let {
             ActiveFogLift.formatCompactTime(it, zone, use24HourClock)
         }
+        val currentDew = if (date == today) currentDewSpread(sourceHourly, source.id, now, zone) else null
         return Row(
             source = source,
             high = high,
@@ -527,7 +538,47 @@ object DaySourceComparison {
             observedDenseFog = observedDenseFog,
             observedDenseFogClearedLabel = observedDenseCleared,
             nightAmountMm = nightAmount,
+            currentDewSpreadF = currentDew?.second,
+            currentTempF = currentDew?.first,
         )
+    }
+
+    /**
+     * Today's current `(tempF, spreadF)` for [sourceId] at [now], linearly interpolated across
+     * bracketing hourly rows of [sourceId] (never `GENERIC_GAP`) or falling back to the nearest
+     * row within 90 min. Returns null when the source carries no dew point near [now].
+     */
+    internal fun currentDewSpread(
+        hourly: List<HourlyForecast>,
+        sourceId: String,
+        now: LocalDateTime,
+        zone: ZoneId,
+    ): Pair<Float, Float>? {
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val own = hourly.asSequence()
+            .filter { (it.source == null || it.source == sourceId) && it.dewPointF != null && it.temperature.isFinite() }
+            .mapNotNull { row ->
+                val dew = DewPointMath.clampDewPointF(row.dewPointF, row.temperature) ?: return@mapNotNull null
+                Triple(row.dateTime, row.temperature, dew)
+            }
+            .sortedBy { it.first }
+            .toList()
+        if (own.isEmpty()) return null
+        val afterIdx = own.indexOfFirst { it.first >= nowMs }
+        if (afterIdx > 0) {
+            val prev = own[afterIdx - 1]
+            val next = own[afterIdx]
+            val span = next.first - prev.first
+            if (span in 1..(2 * HOUR_MS)) {
+                val t = ((nowMs - prev.first).toFloat() / span.toFloat()).coerceIn(0f, 1f)
+                val temp = prev.second + (next.second - prev.second) * t
+                val dew = (prev.third + (next.third - prev.third) * t).coerceAtMost(temp)
+                return temp to (temp - dew).coerceAtLeast(0f)
+            }
+        }
+        val nearest = own.minByOrNull { kotlin.math.abs(it.first - nowMs) } ?: return null
+        if (kotlin.math.abs(nearest.first - nowMs) > 90 * MINUTE_MS) return null
+        return nearest.second to (nearest.second - nearest.third).coerceAtLeast(0f)
     }
 
     /** As the newest-row-per-day reads: [source]'s own real forecasts with a temperature. */
@@ -591,7 +642,31 @@ object DaySourceComparison {
             peakIsDry = row.dayRainPercent == 0,
             fog = row.denseFogLabel.orEmpty(),
             nightAmount = row.nightAmountMm?.takeIf { it > 0f }?.let { DailyRainLabels.formatPrecipAmount(it) }.orEmpty(),
+            dewSpread = row.currentDewSpreadF?.let { formatDewSpread(it, useCelsius) }.orEmpty(),
+            dewSpreadColorArgb = dewSpreadColorArgb(row),
         )
+    }
+
+    /** Formats a non-negative `T − Td` spread in display units: 1 decimal below 10°, whole degrees at 10°+. */
+    fun formatDewSpread(spreadF: Float, useCelsius: Boolean): String {
+        val display = TempUtils.displayDelta(spreadF.coerceAtLeast(0f), useCelsius).toFloat()
+        return if (display < 9.95f) {
+            String.format(Locale.getDefault(), "%.1f°", display)
+        } else {
+            String.format(Locale.getDefault(), "%.0f°", display)
+        }
+    }
+
+    /** Accent color for the `T−Td` cell: icy blue on frost risk, cyan-teal when saturated (`<= 1.0 °C`), else null (default text color). */
+    fun dewSpreadColorArgb(row: Row): Int? {
+        val spread = row.currentDewSpreadF ?: return null
+        val temp = row.currentTempF
+        val dew = temp?.minus(spread)
+        return when {
+            temp != null && dew != null && DewPointMath.isFrostRisk(temp, dew) -> DewPointSeries.FROST_HALO_ARGB
+            spread <= DewPointMath.SATURATION_SPREAD_F + 0.02f -> DewPointSeries.LINE_ARGB
+            else -> null
+        }
     }
 
     /** Marks an Age the source can no longer advance ([Row.noLongerSent]); the legend's last line explains it. */
@@ -617,6 +692,9 @@ object DaySourceComparison {
 
     /** Index of the conditional Fog column in the shared column order ([SortColumn]). */
     val FOG_COLUMN = SortColumn.FOG.ordinal
+
+    /** Index of the Today-only `T−Td` column in the shared column order ([SortColumn]). */
+    val DEW_SPREAD_COLUMN = SortColumn.DEW_SPREAD.ordinal
 
     /** Index of the Low column in the shared column order ([SortColumn]). */
     private val LOW_COLUMN = SortColumn.LOW.ordinal
@@ -658,6 +736,8 @@ object DaySourceComparison {
         val showFog: Boolean = false,
         /** True when the conditional nighttime rain amount column is shown. */
         val showNightAmount: Boolean = false,
+        /** True when the Today-only `T−Td` dew-point spread column is shown. */
+        val showDewSpread: Boolean = false,
     ) {
         val showAmount: Boolean get() = step.showAmount
 
@@ -712,6 +792,7 @@ object DaySourceComparison {
         val withNow: Boolean,
         val withNightAmount: Boolean,
         val withFog: Boolean,
+        val withDewSpread: Boolean,
         val needGap: Float,
     )
 
@@ -726,38 +807,47 @@ object DaySourceComparison {
         val anyNightAmount = cells.any { it.nightAmount.isNotEmpty() }
         val anyHeaderRain = cells.any { it.headerRain.isNotEmpty() }
         val anyFog = cells.any { it.fog.isNotEmpty() }
+        val anyDewSpread = cells.any { it.dewSpread.isNotEmpty() }
         val steps = FitStep.entries.filter { anyAmount || !it.showAmount }
         val plentyGap = minGap * HEADER_RAIN_MIN_GAP_DP / MIN_COLUMN_GAP_DP
-        // (step, with Now, with Night Total, with Fog, gap it needs):
-        // - Now only on top of the widest available step, at the wider plentyGap (drops first).
+        // (step, with Now, with Night Total, with Fog, with T−Td, gap it needs):
+        // - T−Td is lowest priority (drops first, before Now), tried on top of the widest step at plentyGap.
+        // - Now only on top of the widest available step, at the wider plentyGap (drops before Low loses decimals or Amount drops).
         // - Night Total whenever any row has > 0 night rain, trying decimal then whole-degree lows
         //   before dropping Night Total and stepping through Day Total / lows.
         // - Fog shows whenever any source has dense fog, dropping only if even the narrowest step cannot fit it.
         val attempts = buildList {
+            if (anyHeaderRain && anyDewSpread) {
+                add(LayoutAttempt(steps.first(), withNow = true, withNightAmount = anyNightAmount, withFog = anyFog, withDewSpread = true, needGap = plentyGap))
+            }
             if (anyHeaderRain) {
-                add(LayoutAttempt(steps.first(), withNow = true, withNightAmount = anyNightAmount, withFog = anyFog, needGap = plentyGap))
+                add(LayoutAttempt(steps.first(), withNow = true, withNightAmount = anyNightAmount, withFog = anyFog, withDewSpread = false, needGap = plentyGap))
+            }
+            if (anyDewSpread) {
+                add(LayoutAttempt(steps.first(), withNow = false, withNightAmount = anyNightAmount, withFog = anyFog, withDewSpread = true, needGap = plentyGap))
             }
             if (anyNightAmount) {
                 steps.take(2).forEach {
-                    add(LayoutAttempt(it, withNow = false, withNightAmount = true, withFog = anyFog, needGap = minGap))
+                    add(LayoutAttempt(it, withNow = false, withNightAmount = true, withFog = anyFog, withDewSpread = false, needGap = minGap))
                 }
             }
             steps.forEach {
-                add(LayoutAttempt(it, withNow = false, withNightAmount = false, withFog = anyFog, needGap = minGap))
+                add(LayoutAttempt(it, withNow = false, withNightAmount = false, withFog = anyFog, withDewSpread = false, needGap = minGap))
             }
             if (anyFog) {
-                add(LayoutAttempt(steps.last(), withNow = false, withNightAmount = false, withFog = false, needGap = minGap))
+                add(LayoutAttempt(steps.last(), withNow = false, withNightAmount = false, withFog = false, withDewSpread = false, needGap = minGap))
             }
         }
         for ((n, attempt) in attempts.withIndex()) {
-            val (step, withNow, withNightAmount, withFog, needGap) = attempt
+            val (step, withNow, withNightAmount, withFog, withDewSpread, needGap) = attempt
             val columns = SortColumn.entries.indices.filter {
                 (step.showAmount || it != AMOUNT_COLUMN) &&
                     (withNightAmount || it != NIGHT_AMOUNT_COLUMN) &&
                     (withNow || it != HEADER_RAIN_COLUMN) &&
-                    (withFog || it != FOG_COLUMN)
+                    (withFog || it != FOG_COLUMN) &&
+                    (withDewSpread || it != DEW_SPREAD_COLUMN)
             }
-            val draft = Layout(step, columns, emptyList(), withNow, showFog = withFog, showNightAmount = withNightAmount)
+            val draft = Layout(step, columns, emptyList(), withNow, showFog = withFog, showNightAmount = withNightAmount, showDewSpread = withDewSpread)
             val rows = cells.map { draft.values(it) }
             // Rows measured bold (the viewed source's row is), so switching source never re-lays out.
             val content = columns.indices.map { i ->
@@ -773,11 +863,11 @@ object DaySourceComparison {
                 content.map { it * tableWidth / content.sum() }
             }
             Log.v(TAG) {
-                "DAY_SOURCE_LAYOUT width=${"%.0f".format(Locale.US, tableWidth)} step=$step now=$withNow nightAmt=$withNightAmount fog=$withFog fits=$fits " +
+                "DAY_SOURCE_LAYOUT width=${"%.0f".format(Locale.US, tableWidth)} step=$step now=$withNow nightAmt=$withNightAmount fog=$withFog dew=$withDewSpread fits=$fits " +
                     "gap=${"%.1f".format(Locale.US, slack / gaps)} " +
                     "content=${content.joinToString(",") { "%.0f".format(Locale.US, it) }}"
             }
-            return Layout(step, columns, widths, withNow, content, showFog = withFog, showNightAmount = withNightAmount)
+            return Layout(step, columns, widths, withNow, content, showFog = withFog, showNightAmount = withNightAmount, showDewSpread = withDewSpread)
         }
         error("no FitStep") // FitStep.entries always leaves the no-Amount steps.
     }
@@ -796,17 +886,20 @@ object DaySourceComparison {
         showHeaderRain: Boolean = false,
         showFog: Boolean = false,
         showNightAmount: Boolean = false,
+        showDewSpread: Boolean = false,
     ): List<SortColumn> =
         LEGEND_COLUMNS.filter {
             (showAmount || it != SortColumn.AMOUNT) &&
                 (showNightAmount || it != SortColumn.NIGHT_AMOUNT) &&
                 (showHeaderRain || it != SortColumn.HEADER_RAIN) &&
-                (showFog || it != SortColumn.FOG)
+                (showFog || it != SortColumn.FOG) &&
+                (showDewSpread || it != SortColumn.DEW_SPREAD)
         }
 
     private val LEGEND_COLUMNS = listOf(
         SortColumn.HEADER_RAIN, SortColumn.DAY_RAIN, SortColumn.AMOUNT, SortColumn.PEAK,
-        SortColumn.NIGHT_RAIN, SortColumn.NIGHT_AMOUNT, SortColumn.CLOUD, SortColumn.FOG, SortColumn.AGE,
+        SortColumn.NIGHT_RAIN, SortColumn.NIGHT_AMOUNT, SortColumn.CLOUD, SortColumn.FOG,
+        SortColumn.DEW_SPREAD, SortColumn.AGE,
     )
 
     /** Signed bias in display units: "+2.1°", "−1.2°" (true minus), "0.0°". */

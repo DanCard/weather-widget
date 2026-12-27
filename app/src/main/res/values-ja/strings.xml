@@ -593,6 +593,8 @@
     <string name="header_fog_word">霧解消</string>
     <string name="source_compare_col_fog">霧</string>
     <string name="source_compare_legend_fog">朝の濃霧（&lt; ¼マイル）と解消時刻</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">現在の気温と露点温度の差；1°C（1.8°F）以下で飽和（霧・露・霜）</string>
     <string name="source_compare_observed_fog_active">観測された濃霧: %1$s（継続中）</string>
     <string name="source_compare_observed_fog_cleared">観測された濃霧: %1$s（解消 %2$s）</string>
 

@@ -1341,7 +1341,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
             R.string.source_compare_col_source, R.string.source_compare_col_high, R.string.source_compare_col_low,
             R.string.source_compare_col_now, R.string.source_compare_col_rain, R.string.source_compare_col_amount,
             R.string.source_compare_col_peak, R.string.source_compare_col_night, R.string.source_compare_col_amount,
-            R.string.source_compare_col_cloud, R.string.source_compare_col_fog, R.string.source_compare_col_age,
+            R.string.source_compare_col_cloud, R.string.source_compare_col_fog, R.string.source_compare_col_dew_spread,
+            R.string.source_compare_col_age,
         ).map { getString(it) }
         val header = names.mapIndexed { i, name -> DaySourceComparison.headerLabel(name, DaySourceComparison.SortColumn.entries[i], sort) }
         // Rotation recreates the activity, so landscape lays out again at its wider width (the Now
@@ -1365,6 +1366,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             table.addView(
                 comparisonRow(
                     layout.values(c), layout, primary, bold = row.source == cachedRequestedSource, staleAge = c.ageIsStale,
+                    dewSpreadColor = c.dewSpreadColorArgb,
                     // A tapped row becomes the current source, as the pill does
                     // (plans/261212-all-sources-row-tap-switches-source.md).
                     onRowClick = {
@@ -1384,6 +1386,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
             targetDate = date,
             showNightAmount = layout.showNightAmount,
+            showDewSpread = layout.showDewSpread,
         )
     }
 
@@ -1439,6 +1442,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
         targetDate: LocalDate? = null,
         showNightAmount: Boolean = false,
+        showDewSpread: Boolean = false,
     ): CharSequence {
         val notes = mapOf(
             DaySourceComparison.SortColumn.DAY_RAIN to R.string.source_compare_legend_rain,
@@ -1448,6 +1452,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             DaySourceComparison.SortColumn.AMOUNT to R.string.source_compare_legend_amount,
             DaySourceComparison.SortColumn.CLOUD to R.string.source_compare_legend_cloud,
             DaySourceComparison.SortColumn.FOG to R.string.source_compare_legend_fog,
+            DaySourceComparison.SortColumn.DEW_SPREAD to R.string.source_compare_legend_dew_spread,
             DaySourceComparison.SortColumn.AGE to R.string.source_compare_legend_age,
         )
         val clampedCloudHour = com.weatherwidget.shared.settings.DisplaySettings.clampCloudCoverHour(cloudCoverHour)
@@ -1462,7 +1467,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             text.append(obsLine, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
             hasLines = true
         }
-        DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount).forEach { column ->
+        DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount, showDewSpread).forEach { column ->
             if (hasLines) text.append("\n")
             hasLines = true
             text.append(names[column.ordinal], android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
@@ -1572,6 +1577,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         color: Int,
         bold: Boolean,
         staleAge: Boolean,
+        dewSpreadColor: Int? = null,
         onCellClick: ((Int) -> Unit)? = null,
         onRowClick: (() -> Unit)? = null,
     ): View {
@@ -1589,11 +1595,18 @@ class ForecastComparisonActivity : AppCompatActivity() {
         values.forEachIndexed { i, v ->
             val column = layout.columns[i]
             val isAge = column == DaySourceComparison.SortColumn.AGE.ordinal
+            val isDewSpread = column == DaySourceComparison.SortColumn.DEW_SPREAD.ordinal
             row.addView(
                 TextView(this).apply {
                     text = v
                     setTextSize(TypedValue.COMPLEX_UNIT_SP, DaySourceComparison.TABLE_FONT_SP)
-                    setTextColor(if (isAge && staleAge) secondary else color)
+                    setTextColor(
+                        when {
+                            isAge && staleAge -> secondary
+                            isDewSpread && dewSpreadColor != null -> dewSpreadColor
+                            else -> color
+                        },
+                    )
                     if (bold) setTypeface(typeface, android.graphics.Typeface.BOLD)
                     gravity = if (i == 0) android.view.Gravity.START else android.view.Gravity.END
                     maxLines = 1

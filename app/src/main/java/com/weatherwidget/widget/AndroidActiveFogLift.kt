@@ -18,7 +18,7 @@ import java.time.ZoneId
  */
 object AndroidActiveFogLift {
 
-    suspend fun resolve(
+    suspend fun resolveHeaderState(
         context: Context,
         lat: Double,
         lon: Double,
@@ -26,7 +26,7 @@ object AndroidActiveFogLift {
         hourly: List<HourlyForecast>,
         nowMs: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
-    ): ActiveFogLift.Lift? {
+    ): ActiveFogLift.HeaderFogState {
         val providerApi = ActualsProviderResolver.providerIdFor(displaySource)
         val rows = WeatherDatabase.getDatabase(context).observationDao().getObservationsInRange(
             nowMs - ActiveFogLift.OBS_LOOKBACK_MS,
@@ -35,7 +35,7 @@ object AndroidActiveFogLift {
             lon,
             apis = ActiveFogLift.STATION_APIS + providerApi,
         )
-        return ActiveFogLift.resolve(
+        return ActiveFogLift.resolveHeaderState(
             observations = rows.map { it.toReading() },
             hourly = hourly,
             displaySourceId = displaySource.id,
@@ -44,4 +44,14 @@ object AndroidActiveFogLift {
             tafSnapshot = AndroidTafStore(context).read(),
         )
     }
+
+    suspend fun resolve(
+        context: Context,
+        lat: Double,
+        lon: Double,
+        displaySource: WeatherSource,
+        hourly: List<HourlyForecast>,
+        nowMs: Long = System.currentTimeMillis(),
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ActiveFogLift.Lift? = resolveHeaderState(context, lat, lon, displaySource, hourly, nowMs, zone).lift
 }

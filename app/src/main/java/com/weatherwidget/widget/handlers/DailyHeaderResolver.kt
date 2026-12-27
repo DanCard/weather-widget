@@ -68,6 +68,8 @@ internal object DailyHeaderResolver {
         rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
         /** Active dense-fog lift ([com.weatherwidget.widget.AndroidActiveFogLift]). */
         activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
+        /** Live observed dense fog (`<= ¼ SM FG`) for dense-fog header icon override. */
+        observedDenseFog: Boolean = false,
     ): HeaderResolution {
         val resolution = resolveState(
             context = context,
@@ -92,6 +94,7 @@ internal object DailyHeaderResolver {
             skipYesterday = skipYesterday,
             rainNow = rainNow,
             activeFogLift = activeFogLift,
+            observedDenseFog = observedDenseFog,
         )
         bind(
             context = context,
@@ -129,6 +132,7 @@ internal object DailyHeaderResolver {
         /** Rain falling now ([com.weatherwidget.widget.AndroidRainNow]): the icon becomes blue dots. */
         rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
         activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
+        observedDenseFog: Boolean = false,
     ): HeaderResolution {
         val today = now.toLocalDate()
 
@@ -167,6 +171,7 @@ internal object DailyHeaderResolver {
             activeFogLift = activeFogLift,
             fogWord = context.getString(R.string.header_fog_word),
             fogStartWord = context.getString(R.string.source_compare_col_fog),
+            observedDenseFog = observedDenseFog,
         )
         val iconRes = WeatherIconMapper.fromIconName(content.iconName ?: WeatherConditionResolver.IC_UNKNOWN)
         val formattedTemp = content.tempText

@@ -21,6 +21,8 @@ SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(dirname "$SCRIPT_DIR")"
 # shellcheck source=lib/emulator-cache.sh
 source "$SCRIPT_DIR/lib/emulator-cache.sh"
+# shellcheck source=lib/emulator-boot.sh
+source "$SCRIPT_DIR/lib/emulator-boot.sh"
 # shellcheck source=lib/test-lock.sh
 source "$SCRIPT_DIR/lib/test-lock.sh"
 DEFAULT_EMULATOR="Generic_Foldable_API36"
@@ -68,6 +70,40 @@ ensure_emulator_powered() {
     if [[ "$serial" == emulator-* ]]; then
         "$ADB_BIN" -s "$serial" emu power ac on >/dev/null 2>&1 || true
     fi
+}
+
+# Sync emulator wall clock to host time when quick-boot snapshot drift exceeds 60s.
+# Quick-boot snapshots preserve a stale telephony NITZ time suggestion that outranks NTP
+# (`mOriginPriorities=[telephony,network]`), leaving the emulator stuck days in the past.
+# Injecting a telephony time suggestion via `cmd time_detector` works without root on Google Play
+# `user` builds while keeping automatic time detection enabled. Best-effort so older API 28/30
+# AVDs without `get_time_state` are unaffected.
+sync_emulator_clock() {
+    local serial="$1"
+    [[ "$serial" == emulator-* ]] || return 0
+    local emu_sec host_ms host_sec drift
+    emu_sec=$("$ADB_BIN" -s "$serial" shell date +%s 2>/dev/null | tr -d '\r\n')
+    [[ "$emu_sec" =~ ^[0-9]+$ ]] || return 0
+    host_ms=$(date +%s%3N)
+    host_sec=$((host_ms / 1000))
+    drift=$((host_sec - emu_sec))
+    [ "$drift" -lt 0 ] && drift=$((-drift))
+    [ "$drift" -le 60 ] && return 0
+
+    local state elapsed
+    state=$("$ADB_BIN" -s "$serial" shell cmd time_detector get_time_state 2>/dev/null | tr -d '\r')
+    elapsed=$(printf '%s' "$state" | sed -n 's/.*mElapsedRealtimeMillis=\([0-9]*\).*/\1/p')
+    if [[ "$elapsed" =~ ^[0-9]+$ ]]; then
+        host_ms=$(date +%s%3N)
+        if "$ADB_BIN" -s "$serial" shell cmd time_detector suggest_telephony_time \
+            --slot_index 0 --elapsed_realtime "$elapsed" --unix_epoch_time "$host_ms" >/dev/null 2>&1; then
+            debug_log "clock sync on $serial: corrected ${drift}s drift"
+            echo -e "${BLUE}Synced $serial clock (drift was ${drift}s)${NC}"
+            return 0
+        fi
+    fi
+    debug_log "clock sync skipped on $serial (drift=${drift}s, time_detector unavailable)"
+    return 0
 }
 
 recover_widget_ui() {
@@ -185,7 +221,7 @@ if [ "$SHOW_HELP" = true ]; then
     echo "  -q             Run headless (no GUI window, default: visible)"
     echo "  -v             Verbose output (default: condensed)"
     echo "  -u             Allow APK uninstall after tests (default: preserve installed APKs)"
-    echo "  -e EMULATOR    Use specific emulator (default: $DEFAULT_EMULATOR)"
+    echo "  -e EMULATOR    Use specific emulator (default: rotates installed API 36 AVDs, fallback $DEFAULT_EMULATOR)"
     echo "  -c CLASS       Run specific test class (e.g., com.weatherwidget.WidgetSizeCalculatorTest)"
     echo "  -d DURATION    Test timeout (default: ${TEST_TIMEOUT}s; accepts 300, 90s, 10m, 1h)"
     echo "  -b             Boot only: exit once emulator is ready (no tests)"
@@ -356,31 +392,6 @@ if [ "$VERBOSE_MODE" = true ]; then
 fi
 debug_log "script start: pid=$$ args='$*' sdk_root=$SDK_ROOT"
 
-# List available emulators if none specified
-if [ -z "$EMULATOR_NAME" ]; then
-    if [ "$VERBOSE_MODE" = true ]; then
-        echo -en "${YELLOW}Available emulators:${NC} "
-        $EMU_BIN -list-avds | while read -r avd; do
-            if [ "$avd" = "$DEFAULT_EMULATOR" ]; then
-                echo -n " * $avd (default) "
-            else
-                echo -n "   $avd "
-            fi
-        done
-    fi
-    
-    EMULATOR_NAME="$DEFAULT_EMULATOR"
-    
-    # Check if default exists
-    if ! $EMU_BIN -list-avds | grep -q "^${EMULATOR_NAME}$"; then
-        echo -e "${RED}Error: Default emulator '$EMULATOR_NAME' not found${NC}"
-        echo "Use -e flag to specify an emulator from the list above"
-        exit 1
-    fi
-fi
-
-echo -en "${BLUE}Selected: $EMULATOR_NAME${NC}  "
-
 # Kill a backgrounded job together with the processes it forked.
 #
 # The children MUST be enumerated BEFORE the parent is signalled: the kernel reparents
@@ -456,9 +467,38 @@ if [ -n "$EXISTING_EMU" ]; then
     fi
     USE_EXISTING=true
     EMULATOR_SERIAL="$EXISTING_EMU"
+    if [ -z "$EMULATOR_NAME" ]; then
+        RUNNING_AVD=$(get_emulator_avd "$EXISTING_EMU" "$ADB_BIN")
+        if [ -n "$RUNNING_AVD" ] && [ "$RUNNING_AVD" != "Unknown" ]; then
+            EMULATOR_NAME="$RUNNING_AVD"
+        else
+            EMULATOR_NAME="$DEFAULT_EMULATOR"
+        fi
+    fi
 else
     USE_EXISTING=false
+    if [ -z "$EMULATOR_NAME" ]; then
+        if [ "$VERBOSE_MODE" = true ]; then
+            echo -en "${YELLOW}Available emulators:${NC} "
+            $EMU_BIN -list-avds | while read -r avd; do
+                echo -n "   $avd "
+            done
+        fi
+
+        # Rotate across installed BOOT_AVDS (shared with staggered-tests.sh / verify-apk-dex.sh)
+        # only when actually booting an emulator with no explicit -e flag.
+        pick_boot_avd "$ADB_BIN"
+        EMULATOR_NAME="${BOOT_AVD:-$DEFAULT_EMULATOR}"
+
+        if ! $EMU_BIN -list-avds | grep -q "^${EMULATOR_NAME}$"; then
+            echo -e "${RED}Error: Default emulator '$EMULATOR_NAME' not found${NC}"
+            echo "Use -e flag to specify an emulator from the list above"
+            exit 1
+        fi
+    fi
 fi
+
+echo -en "${BLUE}Selected: $EMULATOR_NAME${NC}  "
 
 # Start emulator if needed
 if [ "$USE_EXISTING" = false ]; then
@@ -590,6 +630,7 @@ while [ "$($TIMEOUT_CMD $ADB_BIN -s "$EMULATOR_SERIAL" shell getprop sys.user.0.
 done
 
 ensure_emulator_powered "$EMULATOR_SERIAL"
+sync_emulator_clock "$EMULATOR_SERIAL"
 
 if [ "$BOOT_ONLY" = true ]; then
     echo -e "${GREEN}Boot complete — exiting${NC}"
@@ -663,6 +704,9 @@ if [ -z "${EMULATOR_TESTS_TARGET_SERIAL:-}" ] && [ "$EMULATOR_NAME_EXPLICIT" = f
         _run_on_emulator() {
             local serial="$1"
             local emu_log="$2"
+
+            ensure_emulator_powered "$serial"
+            sync_emulator_clock "$serial"
 
             if [ "$VERBOSE_MODE" = true ]; then echo "Pre-test cleanup on $serial"; fi
             $ADB_BIN -s "$serial" shell am force-stop com.weatherwidget          >/dev/null 2>&1 || true

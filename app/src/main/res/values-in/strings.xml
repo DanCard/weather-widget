@@ -593,6 +593,8 @@
     <string name="header_fog_word">Kabut hilang</string>
     <string name="source_compare_col_fog">Kabut</string>
     <string name="source_compare_legend_fog">kabut pagi tebal (&lt; ¼ mil) dan waktu menghilang</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">suhu saat ini dikurangi titik embun; ≤ 1°C (1,8°F) jenuh (kabut/embun/embun beku)</string>
     <string name="source_compare_observed_fog_active">Kabut tebal teramati: %1$s (aktif)</string>
     <string name="source_compare_observed_fog_cleared">Kabut tebal teramati: %1$s (hilang %2$s)</string>
 

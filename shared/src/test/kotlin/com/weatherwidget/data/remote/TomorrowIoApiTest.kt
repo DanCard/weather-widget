@@ -350,7 +350,7 @@ class TomorrowIoApiTest {
                             {"startTime":"2026-08-21T21:10:00Z","values":{"temperature":68.8,"weatherCode":1101,"cloudCover":55.1}},
                             {"startTime":"not-a-time","values":{"temperature":99.0}},
                             {"startTime":"2026-08-21T21:12:00Z","values":{}},
-                            {"startTime":"2026-08-21T21:15:00Z","values":{"temperature":69.1,"weatherCode":1101,"cloudCover":56.4,"cloudBase":1.0,"cloudCeiling":3.0}}
+                            {"startTime":"2026-08-21T21:15:00Z","values":{"temperature":69.1,"dewPoint":60.4,"weatherCode":1101,"cloudCover":56.4,"cloudBase":1.0,"cloudCeiling":3.0}}
                           ]
                         }]
                       }
@@ -373,10 +373,11 @@ class TomorrowIoApiTest {
         assertEquals("2026-08-21T21:15:00Z", capturedEnd)
         assertEquals("imperial", capturedUnits)
         assertEquals(listOf("5m"), capturedTimesteps)
-        assertEquals("temperature,weatherCode,cloudCover,cloudBase,cloudCeiling", capturedFields)
+        assertEquals("temperature,dewPoint,weatherCode,cloudCover,cloudBase,cloudCeiling", capturedFields)
         assertEquals(2, result.subHourly.size)
         assertEquals(1787346600000L, result.subHourly[0].dateTime)
         assertEquals(1787346900000L, result.subHourly[1].dateTime)
+        assertEquals(60.4f, result.subHourly[1].dewPointF!!, 0.01f)
         assertEquals(69.1f, result.providerCurrentTemp!!, 0.01f)
         assertEquals("Partly Cloudy", result.providerCurrentCondition)
         assertEquals(56, result.providerCurrentCloudCover)

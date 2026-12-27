@@ -593,6 +593,8 @@
     <string name="header_fog_word">কুয়াশা কাটবে</string>
     <string name="source_compare_col_fog">কুয়াশা</string>
     <string name="source_compare_legend_fog">ঘন সকালের কুয়াশা (&lt; ¼ মাইল) ও কেটে যাওয়ার সময়</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">বর্তমান তাপমাত্রা বিয়োগ শিশিরাঙ্ক; ≤ ১°সে (১.৮°ফা) সম্পৃক্ত (কুয়াশা/শিশির/তুষার)</string>
     <string name="source_compare_observed_fog_active">পর্যবেক্ষিত ঘন কুয়াশা: %1$s (সক্রিয়)</string>
     <string name="source_compare_observed_fog_cleared">পর্যবেক্ষিত ঘন কুয়াশা: %1$s (কেটেছে %2$s)</string>
 

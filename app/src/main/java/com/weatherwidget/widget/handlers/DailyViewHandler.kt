@@ -246,6 +246,11 @@ object DailyViewHandler : WidgetViewHandler {
         // Taken with the observation that anchors it (`:shared` CurrentTempRun.observe).
         val deltaFromYesterday = observationData.deltaFromYesterday
 
+        val headerFog = com.weatherwidget.widget.AndroidActiveFogLift.resolveHeaderState(
+            context, lat, lon, displaySource,
+            hourly = hourlyForecasts.map { it.toHourlyForecast() },
+            nowMs = nowMs,
+        )
         val headerResolution = DailyHeaderResolver.resolveAndBind(
             context = context,
             views = views,
@@ -269,11 +274,8 @@ object DailyViewHandler : WidgetViewHandler {
             dateOffset = dateOffset,
             skipYesterday = skipYesterday,
             rainNow = com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "daily", nowMs = nowMs),
-            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
-                context, lat, lon, displaySource,
-                hourly = hourlyForecasts.map { it.toHourlyForecast() },
-                nowMs = nowMs,
-            ),
+            activeFogLift = headerFog.lift,
+            observedDenseFog = headerFog.observedDenseActive,
         )
 
         val currentTemp = headerResolution.state.currentTemp

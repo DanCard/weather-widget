@@ -32,6 +32,8 @@ internal object TemperatureHeaderStateBuilder {
         appWidgetId: Int? = null,
         /** Active dense-fog lift ([com.weatherwidget.widget.AndroidActiveFogLift]). */
         activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
+        /** Live observed dense fog (`<= ¼ SM FG`) for dense-fog header icon override. */
+        observedDenseFog: Boolean = false,
         /** Localized lift prefix for the active fog lift tag (`R.string.header_fog_word`). */
         fogWord: String? = null,
         /** Localized upcoming-start prefix (`R.string.source_compare_col_fog`). */
@@ -62,6 +64,7 @@ internal object TemperatureHeaderStateBuilder {
             activeFogLift = activeFogLift,
             fogWord = fogWord,
             fogStartWord = fogStartWord,
+            observedDenseFog = observedDenseFog,
         )
         // Same line as the daily header and desktop's, so every view's header is checkable from logcat.
         android.util.Log.d(

@@ -89,6 +89,40 @@ object ActiveFogLift {
         val kind: Kind = Kind.LIFT,
     )
 
+    /** Header fog inputs resolved in one pass over observations: optional lift/start tag + live dense-fog icon flag. */
+    data class HeaderFogState(
+        val lift: Lift? = null,
+        val observedDenseActive: Boolean = false,
+    )
+
+    /** True when the nearest fresh official station currently reports active dense fog (`<= ¼ SM FG` with hysteresis). */
+    fun isObservedDenseActive(
+        observations: List<ObservationReading>,
+        displaySourceId: String,
+        nowMs: Long,
+    ): Boolean = activeObservedDenseRun(observations, displaySourceId, nowMs) != null
+
+    fun resolveHeaderState(
+        observations: List<ObservationReading>,
+        hourly: List<HourlyForecast>,
+        displaySourceId: String,
+        nowMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        tafSnapshot: TafSnapshot? = null,
+    ): HeaderFogState {
+        val activeRun = activeObservedDenseRun(observations, displaySourceId, nowMs)
+        val lift = resolveWithActiveDense(
+            activeRun = activeRun,
+            observations = observations,
+            hourly = hourly,
+            displaySourceId = displaySourceId,
+            nowMs = nowMs,
+            zone = zone,
+            tafSnapshot = tafSnapshot,
+        )
+        return HeaderFogState(lift = lift, observedDenseActive = activeRun != null)
+    }
+
     fun resolve(
         observations: List<ObservationReading>,
         hourly: List<HourlyForecast>,
@@ -96,8 +130,17 @@ object ActiveFogLift {
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
         tafSnapshot: TafSnapshot? = null,
+    ): Lift? = resolveHeaderState(observations, hourly, displaySourceId, nowMs, zone, tafSnapshot).lift
+
+    private fun resolveWithActiveDense(
+        activeRun: ActiveObservedRun?,
+        observations: List<ObservationReading>,
+        hourly: List<HourlyForecast>,
+        displaySourceId: String,
+        nowMs: Long,
+        zone: ZoneId,
+        tafSnapshot: TafSnapshot?,
     ): Lift? {
-        val activeRun = activeObservedDenseRun(observations, displaySourceId, nowMs)
         if (activeRun != null) {
             val hourlyLift = forecastLiftTimeMs(hourly, displaySourceId, nowMs, zone)
             if (hourlyLift != null) {

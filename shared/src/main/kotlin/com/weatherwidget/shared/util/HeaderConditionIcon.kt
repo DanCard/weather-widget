@@ -59,7 +59,7 @@ object HeaderConditionIcon {
      */
     fun iconName(row: HourlyForecast, now: LocalDateTime, lat: Double?, lon: Double?, withTwilight: Boolean = false): String {
         val sun = SunPositionUtils.getSunInfoOrUnknown(now, lat, lon)
-        return WeatherConditionResolver.resolveIconName(
+        val resolved = WeatherConditionResolver.resolveIconName(
             condition = row.condition,
             isNight = sun.isNight,
             cloudCover = row.cloudCover,
@@ -67,6 +67,15 @@ object HeaderConditionIcon {
             isTwilight = withTwilight && sun.phase == SunPhase.TWILIGHT,
             isSunBoundary = withTwilight && sun.isSunBoundary,
         )
+        // Providers like OpenWeatherMap ("Clouds", 0.03 mi) and Open-Meteo ("Light Fog", 0.06 mi)
+        // omit "Dense Fog" from their text labels even at advisory-level visibility (<= 1/4 mi).
+        val vis = row.visibilityMi
+        if (vis != null && vis <= com.weatherwidget.shared.fog.ActiveFogLift.DENSE_ADVISORY_MAX_MI &&
+            !WeatherConditionResolver.isPrecipitation(resolved)
+        ) {
+            return WeatherConditionResolver.IC_FOG_DENSE
+        }
+        return resolved
     }
 
     fun iconName(condition: String?, cloudCover: Int?, precipProbability: Int?, isNight: Boolean): String =

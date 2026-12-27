@@ -34,6 +34,7 @@ data class DesktopObservationEntity(
     val cloudEnvelopeBaseMeters: Int? = null,
     val cloudEnvelopeTopMeters: Int? = null,
     val cloudVerticalKind: CloudVerticalKind = CloudVerticalKind.NONE,
+    val dewPointF: Float? = null,
 )
 
 fun DesktopObservationEntity.toReading() = ObservationReading(
@@ -65,6 +66,7 @@ fun DesktopObservationEntity.toReading() = ObservationReading(
     cloudEnvelopeBaseMeters = cloudEnvelopeBaseMeters,
     cloudEnvelopeTopMeters = cloudEnvelopeTopMeters,
     cloudVerticalKind = cloudVerticalKind,
+    dewPointF = dewPointF,
 )
 
 fun ObservationReading.toEntity(fetchedAt: Long) = DesktopObservationEntity(
@@ -96,6 +98,7 @@ fun ObservationReading.toEntity(fetchedAt: Long) = DesktopObservationEntity(
     cloudEnvelopeBaseMeters = cloudEnvelopeBaseMeters,
     cloudEnvelopeTopMeters = cloudEnvelopeTopMeters,
     cloudVerticalKind = cloudVerticalKind,
+    dewPointF = dewPointF,
 )
 
 /** A persistent app-log row (desktop analogue of the Android app_logs table). */

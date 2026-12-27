@@ -118,7 +118,7 @@ For individual layers:
 ./scripts/staggered-tests.sh --fresh       # force fresh unit and emulator test execution
 ```
 
-With no arguments, `unit-tests.sh` includes all four app categories and runs `:shared:test` and `:desktop:test`. Selecting one or more categories runs only those app categories. Both `unit-tests.sh` and `emulator-tests.sh` (and `staggered-tests.sh`) report cached results when code and test inputs are unchanged; use `--fresh` to force execution. Emulator logs go to `logs/emulator-tests/`; emulators remain running after the script exits.
+With no arguments, `unit-tests.sh` includes all four app categories and runs `:shared:test` and `:desktop:test`. Selecting one or more categories runs only those app categories. Both `unit-tests.sh` and `emulator-tests.sh` (and `staggered-tests.sh`) report cached results when code and test inputs are unchanged; use `--fresh` to force execution. When no emulator is running and `-e` is omitted, `emulator-tests.sh` rotates across the installed API 36 AVDs via `scripts/lib/emulator-boot.sh` (shared with `staggered-tests.sh` and `verify-apk-dex.sh`), enables virtual AC power, and syncs the emulator clock to host time when quick-boot snapshot drift exceeds 60 s (`cmd time_detector suggest_telephony_time`). Emulator logs go to `logs/emulator-tests/`; emulators remain running after the script exits.
 
 Before instrumenting, the gate's per-emulator path (`emulator-tests.sh`'s `verify_app_dex`) ART-verifies
 the app APK with `scripts/verify-apk-dex.sh` (dex2oat `--compiler-filter=verify` on a pushed copy) and

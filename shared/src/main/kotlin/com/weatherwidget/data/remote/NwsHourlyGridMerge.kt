@@ -33,12 +33,24 @@ object NwsHourlyGridMerge {
         qpfIntervals: List<NwsApi.QuantitativePrecipitationInterval>,
         /** Grid visibility (statute miles) keyed by the hour's epoch ms; fills `visibilityMi`. */
         visibilityByHour: Map<Long, Float> = emptyMap(),
+        /** Grid dew point (°F) keyed by the hour's epoch ms; fills `dewPointF` when absent on the period. */
+        dewPointByHour: Map<Long, Float> = emptyMap(),
     ): List<NwsApi.HourlyForecastPeriod> =
         applySkyCoverAndQpf(rawHourlyPeriods, skyCoverByHour, qpfIntervals).let { periods ->
-            if (visibilityByHour.isEmpty()) {
+            if (visibilityByHour.isEmpty() && dewPointByHour.isEmpty()) {
                 periods
             } else {
-                periods.map { p -> visibilityByHour[p.startTime]?.let { p.copy(visibilityMi = it) } ?: p }
+                periods.map { p ->
+                    val vis = visibilityByHour[p.startTime] ?: p.visibilityMi
+                    val dew = p.dewPointF ?: dewPointByHour[p.startTime]?.let {
+                        com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(it, p.temperature)
+                    }
+                    if (vis != p.visibilityMi || dew != p.dewPointF) {
+                        p.copy(visibilityMi = vis, dewPointF = dew)
+                    } else {
+                        p
+                    }
+                }
             }
         }
 

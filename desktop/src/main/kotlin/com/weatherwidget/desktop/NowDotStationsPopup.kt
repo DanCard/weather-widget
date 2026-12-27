@@ -427,6 +427,7 @@ fun NowDotStationsPopup(
     scale: Float,
     nowMs: Long,
     useCelsius: Boolean,
+    currentDewPoint: com.weatherwidget.shared.graph.DewPointSeries.Point? = null,
 ) {
     if (hovered.value != TemperatureGraphHover.NOW_DOT || cards == null) return
     val dotX = target.centerX ?: return
@@ -451,6 +452,18 @@ fun NowDotStationsPopup(
                     .padding(horizontal = 4.dp, vertical = 6.dp)
                     .testTag(NOW_DOT_POPUP_TAG),
             ) {
+                currentDewPoint?.let { dp ->
+                    androidx.compose.material3.Text(
+                        text = com.weatherwidget.shared.graph.DewPointMath.formatHoverReadout(
+                            tempF = dp.tempF,
+                            dewPointF = dp.dewPointF,
+                            useCelsius = useCelsius,
+                        ),
+                        color = Color(com.weatherwidget.shared.graph.DewPointSeries.LINE_ARGB),
+                        fontSize = (11f * fontScale).sp,
+                        modifier = Modifier.padding(horizontal = 6.dp, vertical = 2.dp),
+                    )
+                }
                 cards.shown.forEach { obs ->
                     ObservationCard(
                         obs = obs,

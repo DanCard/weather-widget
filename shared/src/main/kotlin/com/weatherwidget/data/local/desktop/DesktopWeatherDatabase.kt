@@ -197,6 +197,7 @@ class DesktopWeatherDatabase(
                     addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_CONFIRMED_AT_COLUMN, "INTEGER")
                     addNativeDailyHighColumns(stmt)
                     addFogClearedAtColumns(stmt)
+                    addDewPointColumns(stmt)
                     stmt.execute("PRAGMA user_version = $SCHEMA_VERSION")
                 } else {
                     migrate(conn, currentVersion, SCHEMA_VERSION)
@@ -713,6 +714,11 @@ class DesktopWeatherDatabase(
             if (from < 47) {
                 addFogClearedAtColumns(stmt)
             }
+            // v48: dew point (°F) on hourly_forecasts and observations. Room MIGRATION_95_96.
+            // plans/261227-dew-point-and-dense-fog-header-icon.md
+            if (from < 48) {
+                addDewPointColumns(stmt)
+            }
             stmt.execute("PRAGMA user_version = $to")
         }
     }
@@ -742,6 +748,11 @@ class DesktopWeatherDatabase(
 
     private fun addDailyHistoryExtremeTimeColumns(stmt: java.sql.Statement) {
         DAILY_HISTORY_EXTREME_TIME_COLUMNS.forEach { addColumnIfMissing(stmt, "daily_history", it, "INTEGER") }
+    }
+
+    private fun addDewPointColumns(stmt: java.sql.Statement) {
+        addColumnIfMissing(stmt, "hourly_forecasts", HOURLY_DEW_POINT_COLUMN, "REAL")
+        addColumnIfMissing(stmt, "observations", OBSERVATION_DEW_POINT_COLUMN, "REAL")
     }
 
     private fun addDailyHistoryPriorForecastColumns(stmt: java.sql.Statement) {
@@ -889,7 +900,7 @@ class DesktopWeatherDatabase(
          * the v24 bump, even though that test is about the v22 cloud columns and not about the
          * version number at all.
          */
-        const val SCHEMA_VERSION = 47
+        const val SCHEMA_VERSION = 48
         private const val HOURLY_TABLE_MERGE_VERSION = 36
 
         /** Room's `HourlyActualEntity` declares the same columns (MIGRATION_84_85). */
@@ -981,6 +992,9 @@ class DesktopWeatherDatabase(
         const val HOURLY_VISIBILITY_COLUMN = "visibilityMi"
         const val HOURLY_ISSUED_AT_COLUMN = "issuedAt"
         const val HOURLY_CONFIRMED_AT_COLUMN = "confirmedAt"
+        /** Forecast and observed dew point (°F). Desktop v48, Room MIGRATION_95_96. */
+        const val HOURLY_DEW_POINT_COLUMN = "dewPointF"
+        const val OBSERVATION_DEW_POINT_COLUMN = "dewPointF"
 
         /**
          * NWS native daily `MaxT` preserved alongside the hourly-max `highTemp` / `forecastHighTemp`

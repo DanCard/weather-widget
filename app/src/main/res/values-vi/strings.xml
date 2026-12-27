@@ -593,6 +593,8 @@
     <string name="header_fog_word">Sương tan</string>
     <string name="source_compare_col_fog">Sương mù</string>
     <string name="source_compare_legend_fog">sương mù sáng dày đặc (&lt; ¼ dặm) và giờ tan</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">nhiệt độ hiện tại trừ điểm sương; ≤ 1°C (1,8°F) là bão hòa (sương mù/sương/sương giá)</string>
     <string name="source_compare_observed_fog_active">Sương mù dày quan trắc: %1$s (đang có)</string>
     <string name="source_compare_observed_fog_cleared">Sương mù dày quan trắc: %1$s (tan lúc %2$s)</string>
 

@@ -141,7 +141,7 @@ class DesktopForecastComparisonSourcesTest {
         assertTrue(legend, legend.endsWith("\nSet API order puts your weather sources in this table's order; the top one becomes your primary source."))
         assertEquals(
             "every legend column has text",
-            DaySourceComparison.legendColumns(showAmount = true, showFog = true, showNightAmount = true).toSet(),
+            DaySourceComparison.legendColumns(showAmount = true, showFog = true, showNightAmount = true, showDewSpread = true).toSet(),
             LEGEND_TEXT.keys,
         )
     }

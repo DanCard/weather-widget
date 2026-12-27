@@ -125,16 +125,21 @@ class WeatherApi(
                 val hourObj = hourElement.jsonObject
                 val timeEpoch = hourObj["time_epoch"]?.jsonPrimitive?.longOrNull ?: continue
 
+                val tempF = hourObj["temp_f"]?.jsonPrimitive?.floatOrNull ?: 0f
                 hourlyForecasts.add(
                     HourlyForecast(
                         dateTime = timeEpoch * 1000,
-                        temperature = hourObj["temp_f"]?.jsonPrimitive?.floatOrNull ?: 0f,
+                        temperature = tempF,
                         condition = hourObj["condition"]?.jsonObject?.get("text")?.jsonPrimitive?.content ?: "",
                         precipProbability = hourObj["chance_of_rain"]?.jsonPrimitive?.intOrNull
                             ?: hourObj["chance_of_snow"]?.jsonPrimitive?.intOrNull,
                         precipAmountMm = hourObj["precip_mm"]?.jsonPrimitive?.floatOrNull,
                         cloudCover = hourObj["cloud"]?.jsonPrimitive?.intOrNull,
                         visibilityMi = com.weatherwidget.shared.fog.VisibilityUnits.miles(hourObj["vis_miles"]?.jsonPrimitive?.content?.toDoubleOrNull()),
+                        dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                            hourObj["dewpoint_f"]?.jsonPrimitive?.floatOrNull,
+                            tempF,
+                        ),
                     )
                 )
             }

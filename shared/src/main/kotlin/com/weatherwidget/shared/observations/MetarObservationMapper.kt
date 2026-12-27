@@ -99,6 +99,9 @@ object MetarObservationMapper {
             } else {
                 CloudVerticalKind.NONE
             },
+            dewPointF = (row.dewpointCelsius ?: decoded?.bestDewpointCelsius)?.let { dewC ->
+                com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(celsiusToFahrenheit(dewC), temperatureF)
+            },
         )
     }
 

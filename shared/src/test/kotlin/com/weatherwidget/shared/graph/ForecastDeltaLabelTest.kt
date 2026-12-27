@@ -75,8 +75,15 @@ class ForecastDeltaLabelTest {
     }
 
     @Test
-    fun `color comes from the thermostat model at current temp`() {
-        assertEquals(TemperatureColorModel.tempToColorArgb(72f), ForecastDeltaLabel.colorArgb(72f))
+    fun `color uses neutral white so cold mornings do not clash with dew-point curve`() {
+        assertEquals(
+            com.weatherwidget.shared.util.WeatherColors.FORECAST_NEUTRAL,
+            ForecastDeltaLabel.colorArgb(47f),
+        )
+        assertEquals(
+            com.weatherwidget.shared.util.WeatherColors.FORECAST_NEUTRAL,
+            ForecastDeltaLabel.colorArgb(72f),
+        )
     }
 
     @Test

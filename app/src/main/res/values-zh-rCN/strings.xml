@@ -593,6 +593,8 @@
     <string name="header_fog_word">雾散</string>
     <string name="source_compare_col_fog">雾</string>
     <string name="source_compare_legend_fog">早晨浓雾（&lt; ¼英里）及消散时间</string>
+    <string name="source_compare_col_dew_spread">T−Td</string>
+    <string name="source_compare_legend_dew_spread">当前气温减露点温度；≤ 1°C（1.8°F）即饱和（雾/露/霜）</string>
     <string name="source_compare_observed_fog_active">实测浓雾：%1$s（持续中）</string>
     <string name="source_compare_observed_fog_cleared">实测浓雾：%1$s（%2$s消散）</string>
 

@@ -153,6 +153,7 @@ internal fun DaySourceComparisonTable(
                         color = Color.White,
                         bold = sorted[i].source == viewedSource,
                         staleAge = c.ageIsStale,
+                        dewSpreadColor = c.dewSpreadColorArgb?.let(::Color),
                         onRowClick = { onRowTap(sorted[i]) },
                     )
                 }
@@ -167,6 +168,7 @@ internal fun DaySourceComparisonTable(
                         observedDenseFog = DaySourceComparison.observedDenseFogSummary(sorted),
                         targetDate = date,
                         showNightAmount = layout.showNightAmount,
+                        showDewSpread = layout.showDewSpread,
                     ),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
@@ -208,6 +210,7 @@ internal fun legendText(
     observedDenseFog: DaySourceComparison.ObservedFogSummary? = null,
     targetDate: LocalDate? = null,
     showNightAmount: Boolean = false,
+    showDewSpread: Boolean = false,
 ): AnnotatedString = buildAnnotatedString {
     var hasLines = false
     if (observedDenseFog != null) {
@@ -216,7 +219,7 @@ internal fun legendText(
         append(observedDenseFog.clearedTimeText?.let { " (cleared $it)" } ?: " (active)")
         hasLines = true
     }
-    DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount).forEach { column ->
+    DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount, showDewSpread).forEach { column ->
         if (hasLines) append("\n")
         hasLines = true
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append(HEADERS[column.ordinal]) }
@@ -291,11 +294,12 @@ internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(
     DaySourceComparison.SortColumn.AMOUNT to "forecast total, 8am–8pm",
     DaySourceComparison.SortColumn.CLOUD to "cloud cover at noon",
     DaySourceComparison.SortColumn.FOG to "dense morning fog (< ¼ mi) and when it lifts",
+    DaySourceComparison.SortColumn.DEW_SPREAD to "current temp minus dew point; ≤ 1°C (1.8°F) is saturated (fog/dew/frost)",
     DaySourceComparison.SortColumn.AGE to "time since the source last confirmed this forecast; grey after 24 h",
 )
 
 /** Column headers in [DaySourceComparison.SortColumn] order; Now…Night Total sit under [RAIN_GROUP]. */
-internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Total", "Cloud", "Fog", "Age")
+internal val HEADERS = listOf("Source", "High", "Low", "Now", "Day", "Total", "Peak", "Night", "Total", "Cloud", "Fog", "T−Td", "Age")
 
 /** One table row: [values] are the [layout]'s shown columns; cell tags and [onCellClick] use the shared column index. */
 @Composable
@@ -306,6 +310,7 @@ private fun TableRow(
     color: Color,
     bold: Boolean,
     staleAge: Boolean,
+    dewSpreadColor: Color? = null,
     onCellClick: ((Int) -> Unit)? = null,
     onRowClick: (() -> Unit)? = null,
 ) {
@@ -322,11 +327,16 @@ private fun TableRow(
         values.forEachIndexed { i, v ->
             val column = layout.columns[i]
             val isAge = column == DaySourceComparison.SortColumn.AGE.ordinal
+            val isDewSpread = column == DaySourceComparison.SortColumn.DEW_SPREAD.ordinal
             Text(
                 v,
                 modifier = Modifier.width(layout.widths[i].dp)
                     .then(if (onCellClick != null) Modifier.clickable { onCellClick(column) }.testTag("${tag}_$column") else Modifier),
-                color = if (isAge && staleAge) ObsStyle.textSecondary else color,
+                color = when {
+                    isAge && staleAge -> ObsStyle.textSecondary
+                    isDewSpread && dewSpreadColor != null -> dewSpreadColor
+                    else -> color
+                },
                 fontSize = DaySourceComparison.TABLE_FONT_SP.sp,
                 fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
                 textAlign = if (i == 0) TextAlign.Start else TextAlign.End,

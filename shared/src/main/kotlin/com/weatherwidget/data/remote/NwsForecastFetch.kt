@@ -88,6 +88,7 @@ object NwsForecastFetch {
             gridpoints.skyCoverByHour,
             gridpoints.qpfIntervals,
             gridpoints.visibilityByHour,
+            gridpoints.dewPointByHour,
         )
 
         NwsForecastBundle(
@@ -127,6 +128,10 @@ object NwsForecastFetch {
                     cloudCover = cover,
                     visibilityMi = gridpoints.visibilityByHour[hourMs],
                     issuedAt = gridpoints.updateTime,
+                    dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                        gridpoints.dewPointByHour[hourMs],
+                        tempF,
+                    ),
                 )
             }
     }

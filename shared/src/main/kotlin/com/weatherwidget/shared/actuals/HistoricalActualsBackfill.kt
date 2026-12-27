@@ -108,6 +108,10 @@ object HistoricalActualsBackfill {
                             CloudVerticalKind.TOTAL_ENVELOPE
                         else -> CloudVerticalKind.NONE
                     },
+                    dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                        hour.dewPointF,
+                        hour.temperature,
+                    ),
                 )
             }
     }

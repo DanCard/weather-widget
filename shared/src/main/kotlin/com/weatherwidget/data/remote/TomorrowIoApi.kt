@@ -91,7 +91,7 @@ class TomorrowIoApi(
             parameter("location", "$lat,$lon")
             parameter(
                 "fields",
-                "temperature,temperatureMax,temperatureMin,weatherCode,precipitationProbability," +
+                "temperature,temperatureMax,temperatureMin,dewPoint,weatherCode,precipitationProbability," +
                     "precipitationAccumulation,cloudCover,cloudBase,cloudCeiling,visibility",
             )
             if (parts.hourly) url.parameters.append("timesteps", "1h")
@@ -165,6 +165,10 @@ class TomorrowIoApi(
                 cloudEnvelopeTopMeters = ceilingMeters,
                 // Miles: the request asks for imperial units.
                 visibilityMi = com.weatherwidget.shared.fog.VisibilityUnits.miles(values["visibility"]?.jsonPrimitive?.doubleOrNull),
+                dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                    values["dewPoint"]?.jsonPrimitive?.floatOrNull,
+                    temp,
+                ),
             )
         }
 
@@ -284,7 +288,7 @@ class TomorrowIoApi(
                 // Tomorrow.io rejects precipitationAccumulation for timestep=5m (400001).
                 // Keep this actuals request to fields the provider supports at five-minute
                 // resolution; precipitation remains supplied by the unchanged forecast request.
-                "temperature,weatherCode,cloudCover,cloudBase,cloudCeiling",
+                "temperature,dewPoint,weatherCode,cloudCover,cloudBase,cloudCeiling",
             )
             parameter("timesteps", "5m")
             parameter("units", "imperial")
@@ -326,6 +330,10 @@ class TomorrowIoApi(
                 cloudEnvelopeBaseMeters = baseMeters,
                 cloudEnvelopeTopMeters = ceilingMeters,
                 source = WeatherSource.TOMORROW_IO.id,
+                dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                    values["dewPoint"]?.jsonPrimitive?.floatOrNull,
+                    temperature,
+                ),
             )
         }.sortedBy { it.dateTime }
         val latest = history.lastOrNull()

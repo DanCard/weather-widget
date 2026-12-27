@@ -59,6 +59,8 @@ data class HourlyForecast(
     val confirmedAt: Long? = null,
     /** Transport-only: [confirmedAt] of the row the stitched rain fields came from, beside [precipFetchedAt]. */
     val precipConfirmedAt: Long? = null,
+    /** Forecast dew point in Fahrenheit; null when the provider omits dew point (e.g. Silurian) or for pre-migration rows. */
+    val dewPointF: Float? = null,
 ) {
     /**
      * When this forecast was made: the issuance when known (never after the fetch, against clock
@@ -282,6 +284,8 @@ data class ObservationReading(
     val cloudEnvelopeBaseMeters: Int? = null,
     val cloudEnvelopeTopMeters: Int? = null,
     val cloudVerticalKind: CloudVerticalKind = CloudVerticalKind.NONE,
+    /** Observed dew point in Fahrenheit; null when unreported or for pre-migration rows (METAR rows also carry it in [rawMetar]). */
+    val dewPointF: Float? = null,
 )
 
 data class RawFetch(

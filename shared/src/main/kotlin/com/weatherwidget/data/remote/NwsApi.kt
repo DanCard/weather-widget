@@ -141,6 +141,7 @@ class NwsApi
                 // true for every 5-minute row, against the column's own documented contract.
                 val rawMessage = props["rawMessage"]?.jsonPrimitive?.contentOrNull?.takeIf { it.isNotBlank() }
                 val isMetar = !rawMessage.isNullOrBlank()
+                val dewpointCelsius = parseTemperatureCelsius(props["dewpoint"]?.jsonObject)
 
                 return Observation(
                     timestamp = timestamp,
@@ -154,7 +155,19 @@ class NwsApi
                     cloudLayers = cloudLayers,
                     isMetar = isMetar,
                     rawMessage = rawMessage,
+                    dewpointCelsius = dewpointCelsius,
                 )
+            }
+
+            internal fun parseTemperatureCelsius(obj: JsonObject?): Float? {
+                if (obj == null) return null
+                val raw = (obj["value"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content?.toDoubleOrNull()
+                    ?: return null
+                val unitCode = (obj["unitCode"] as? JsonPrimitive)?.takeIf { it !is JsonNull }?.content
+                return when (unitCode) {
+                    "wmoUnit:degF" -> com.weatherwidget.shared.util.TempUtils.fahrenheitToCelsius(raw.toFloat())
+                    else -> raw.toFloat()
+                }
             }
 
             private val warnedBaseUnits = java.util.Collections.synchronizedSet(mutableSetOf<String>())
@@ -478,6 +491,12 @@ class NwsApi
                     } else {
                         temperature.toFloat()
                     }
+                val dewPointF = parseTemperatureCelsius(obj["dewpoint"]?.jsonObject)?.let { dewC ->
+                    com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                        com.weatherwidget.shared.util.TempUtils.celsiusToFahrenheit(dewC),
+                        tempF,
+                    )
+                }
 
                 HourlyForecastPeriod(
                     startTime = startTime,
@@ -488,6 +507,7 @@ class NwsApi
                     precipProbability = precipProbability,
                     precipAmountMm = precipAmountMm,
                     issuedAt = issuedAt,
+                    dewPointF = dewPointF,
                 )
             }
         }
@@ -518,11 +538,12 @@ class NwsApi
             val visibilityByHour = parseGridHourlySeries(properties["visibility"]?.jsonObject)
                 .mapNotNull { (hour, meters) -> com.weatherwidget.shared.fog.VisibilityUnits.metersToMiles(meters)?.let { hour to it } }
                 .toMap()
+            val dewPointByHour = parseGridDewPointByHour(properties)
 
             Log.d(
                 TAG,
                 "getGridpointsBundle: skyCover=${skyCoverByHour.size}h qpf=${qpfIntervals.size} " +
-                    "temp=${temperatureByHour.size}h maxDays=${maxByDate.size} minDays=${minByDate.size} rejected=${rejectedTemps.size}",
+                    "temp=${temperatureByHour.size}h dew=${dewPointByHour.size}h maxDays=${maxByDate.size} minDays=${minByDate.size} rejected=${rejectedTemps.size}",
             )
             return GridpointsBundle(
                 skyCoverByHour,
@@ -532,6 +553,7 @@ class NwsApi
                 precipProbabilityByHour = precipProbabilityByHour,
                 visibilityByHour = visibilityByHour,
                 updateTime = parseUpdateTime(properties),
+                dewPointByHour = dewPointByHour,
             )
         }
 
@@ -554,6 +576,19 @@ class NwsApi
                     }
                 }
                 .filterValues { NwsTemperaturePlausibility.isPlausibleF(it) }
+        }
+
+        internal fun parseGridDewPointByHour(properties: JsonObject): Map<Long, Float> {
+            val node = properties["dewpoint"]?.jsonObject ?: return emptyMap()
+            val unitCode = node["uom"]?.jsonPrimitive?.contentOrNull
+            return parseGridHourlySeries(node)
+                .mapValues { (_, raw) ->
+                    when (unitCode) {
+                        "wmoUnit:degF" -> raw.toFloat()
+                        else -> (raw.toFloat() * 1.8f) + 32f
+                    }
+                }
+                .filterValues { it.isFinite() && it >= -120f && it <= 120f }
         }
 
         /**
@@ -817,6 +852,7 @@ class NwsApi
              */
             val isMetar: Boolean = false,
             val rawMessage: String? = null,
+            val dewpointCelsius: Float? = null,
         )
 
         /** One METAR sky-condition layer. Percent is derived from [amount] alone (see MetarSkyCover). */
@@ -836,6 +872,7 @@ class NwsApi
             val cloudCover: Int? = null, // Sky cover percentage (0-100)
             val visibilityMi: Float? = null, // From the grid's visibility layer (statute miles)
             val issuedAt: Long? = null, // The product's updateTime (issuance), epoch ms
+            val dewPointF: Float? = null, // Fahrenheit
         )
 
         data class QuantitativePrecipitationInterval(
@@ -863,6 +900,8 @@ class NwsApi
             val visibilityByHour: Map<Long, Float> = emptyMap(),
             /** The grid's `updateTime`: when this issuance was made (epoch ms). */
             val updateTime: Long? = null,
+            /** Hourly dew point (°F) keyed like [temperatureByHour]. */
+            val dewPointByHour: Map<Long, Float> = emptyMap(),
         )
 
         /** A product's `properties.updateTime` (its issuance) as epoch ms; null when absent or unparsable. */

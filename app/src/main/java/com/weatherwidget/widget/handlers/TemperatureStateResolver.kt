@@ -364,6 +364,10 @@ internal object TemperatureStateResolver {
         val lon = blendCentre.lon
         // 5. Header State Resolution
         val useCelsius = stateManager.useCelsius()
+        val headerFog = com.weatherwidget.widget.AndroidActiveFogLift.resolveHeaderState(
+            context, lat, lon, displaySource,
+            hourly = (currentTempHourlyForecasts + hourlyForecasts).map { it.toHourlyForecast() },
+        )
         val (headerState, headerPrecipProbability) = TemperatureHeaderStateBuilder.buildHeaderState(
             currentTempResolution = currentTempResolution,
             deltaFromYesterday = deltaFromYesterday,
@@ -380,10 +384,8 @@ internal object TemperatureStateResolver {
             rainNow = com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "temperature"),
             rainLookaheadHours = stateManager.getHeaderRainLookaheadHours(),
             appWidgetId = appWidgetId,
-            activeFogLift = com.weatherwidget.widget.AndroidActiveFogLift.resolve(
-                context, lat, lon, displaySource,
-                hourly = (currentTempHourlyForecasts + hourlyForecasts).map { it.toHourlyForecast() },
-            ),
+            activeFogLift = headerFog.lift,
+            observedDenseFog = headerFog.observedDenseActive,
             fogWord = context.getString(com.weatherwidget.R.string.header_fog_word),
             fogStartWord = context.getString(com.weatherwidget.R.string.source_compare_col_fog),
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {
@@ -615,20 +617,40 @@ internal object TemperatureStateResolver {
         )
 
         val fogZone = java.time.ZoneId.systemDefault()
-        val fogSpans = if (graphHours.size >= 2) {
-            com.weatherwidget.widget.HourlyFogBandRenderer.loadSpans(
+        val (fogSpans, dewPointSeries) = if (graphHours.size >= 2) {
+            val sharedHourly = hourlyForecasts.map { it.toHourlyForecast() }
+            val windowStartMs = graphHours.first().dateTime.atZone(fogZone).toInstant().toEpochMilli()
+            val windowEndMs = graphHours.last().dateTime.atZone(fogZone).toInstant().toEpochMilli()
+            val nowMs = now.atZone(fogZone).toInstant().toEpochMilli()
+            val overlayObs = com.weatherwidget.widget.HourlyFogBandRenderer.loadObservations(
                 context = context,
                 lat = lat,
                 lon = lon,
                 displaySource = displaySource,
-                hourly = hourlyForecasts.map { it.toHourlyForecast() },
-                windowStartMs = graphHours.first().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
-                windowEndMs = graphHours.last().dateTime.atZone(fogZone).toInstant().toEpochMilli(),
-                nowMs = now.atZone(fogZone).toInstant().toEpochMilli(),
+                windowStartMs = windowStartMs,
+                windowEndMs = windowEndMs,
+                nowMs = nowMs,
+            )
+            val spans = com.weatherwidget.shared.fog.HourlyFogBand.spans(
+                hourly = sharedHourly,
+                observations = overlayObs,
+                displaySourceId = displaySource.id,
+                windowStartMs = windowStartMs,
+                windowEndMs = windowEndMs,
+                nowMs = nowMs,
                 zone = fogZone,
             )
+            val dew = com.weatherwidget.shared.graph.DewPointSeries.build(
+                hourly = sharedHourly,
+                observations = overlayObs,
+                displaySourceId = displaySource.id,
+                nowMs = nowMs,
+                windowStartMs = windowStartMs,
+                windowEndMs = windowEndMs,
+            )
+            spans to dew
         } else {
-            emptyList()
+            emptyList<com.weatherwidget.shared.fog.HourlyFogBand.Span>() to com.weatherwidget.shared.graph.DewPointSeries.Series.EMPTY
         }
         val renderStartMs = System.currentTimeMillis()
         bitmap = renderOrNull(
@@ -668,6 +690,7 @@ internal object TemperatureStateResolver {
                 actualsSourceLabel = actualsSourceLabel,
                 headerBandBottomPx = headerBandBottomPx,
                 fogSpans = fogSpans,
+                dewPointSeries = dewPointSeries,
             )
         }
         bitmap?.let { drawn ->

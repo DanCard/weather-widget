@@ -442,6 +442,10 @@ class GoogleWeatherApi(
             cloudCover = obj.int("cloudCover"),
             source = WeatherSource.GOOGLE_WEATHER.id,
             visibilityMi = visibilityMiles(obj),
+            dewPointF = com.weatherwidget.shared.graph.DewPointMath.clampDewPointF(
+                obj.degrees("dewPoint"),
+                temperature,
+            ),
         )
     }
 

@@ -110,6 +110,8 @@ object HeaderContent {
         fogWord: String? = null,
         /** Localized upcoming-start prefix for [fogLiftText] (Android passes `R.string.source_compare_col_fog`, desktop passes `"Fog"`). */
         fogStartWord: String? = null,
+        /** Live observed dense fog (`<= ¼ SM FG` at nearest fresh station): upgrades icon to `ic_weather_fog_dense` when not raining now. */
+        observedDenseFog: Boolean = false,
     ): Content {
         val precip = precipitation(precipHourly, displaySourceId, fallbackDailyPrecip, now, rainLookaheadHours)
         val precipText = precip.probability?.let { "$it%" }
@@ -123,7 +125,9 @@ object HeaderContent {
             }
         }
         return Content(
-            iconName = rainNowIcon(rainNow) ?: iconName(view, iconHourly, displaySourceId, dailyFallback, now, lat, lon, zone),
+            iconName = rainNowIcon(rainNow)
+                ?: WeatherConditionResolver.IC_FOG_DENSE.takeIf { observedDenseFog }
+                ?: iconName(view, iconHourly, displaySourceId, dailyFallback, now, lat, lon, zone),
             isRainingNow = rainNow != null,
             tempText = currentTemp?.let {
                 CurrentTemperatureResolver.formatDisplayTemperature(it, numColumns, isStaleEstimate, useCelsius)

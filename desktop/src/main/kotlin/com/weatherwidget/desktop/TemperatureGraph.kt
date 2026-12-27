@@ -1,11 +1,15 @@
 package com.weatherwidget.desktop
 
 import androidx.compose.foundation.Canvas
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.padding
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.MutableState
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.geometry.Size
@@ -298,10 +302,36 @@ fun TemperatureGraph(
             zone = zoneId,
         )
     }
+    val dewPointSeries = remember(hourly, observations, displaySourceId, start, cutoff, now) {
+        com.weatherwidget.shared.graph.DewPointSeries.build(
+            hourly = hourly,
+            observations = observations,
+            displaySourceId = displaySourceId,
+            nowMs = now,
+            windowStartMs = start,
+            windowEndMs = cutoff,
+        )
+    }
+    val dewHoverState = remember { mutableStateOf<Offset?>(null) }
+    val dewGeometry = remember { DewPointPlotGeometry() }
     Box(modifier.semantics { set(HourlyDominantStationId, dominantStationId) }) {
     DominantStationCursorBox(hovered = hoverTarget, modifier = Modifier.fillMaxSize()) {
     Canvas(
         modifier = Modifier.fillMaxSize()
+            .pointerInput(Unit) {
+                awaitPointerEventScope {
+                    while (true) {
+                        val event = awaitPointerEvent()
+                        when (event.type) {
+                            androidx.compose.ui.input.pointer.PointerEventType.Move ->
+                                dewHoverState.value = event.changes.firstOrNull()?.position
+                            androidx.compose.ui.input.pointer.PointerEventType.Exit ->
+                                dewHoverState.value = null
+                            else -> Unit
+                        }
+                    }
+                }
+            }
             .temperatureGraphHoverInput(
                 nowDotTarget,
                 fetchDotAgeTarget,
@@ -504,6 +534,75 @@ fun TemperatureGraph(
                             color = Color(oval.argb),
                             topLeft = Offset(oval.left, oval.top),
                             size = Size(oval.right - oval.left, oval.bottom - oval.top),
+                        )
+                    }
+                }
+            }
+        }
+
+        // Dew-point curve and saturation/frost halo (shared DewPointSeries, clipped to temperature Y-axis).
+        dewGeometry.update(
+            widthPx = w,
+            topPx = top,
+            bottomPx = graphBottom,
+            minTemp = minTemp,
+            tempRange = range,
+            dataStartMs = dataStart,
+            dataSpanMs = dataSpan.toLong(),
+            dragResidualPx = dragResidualPx,
+        )
+        if (!dewPointSeries.isEmpty) {
+            clipRect(left = 0f, top = top, right = w, bottom = graphBottom) {
+                val haloWidthPx = com.weatherwidget.shared.graph.DewPointSeries.HALO_STROKE_DP.dp.toPx() * scale
+                dewPointSeries.saturationRuns.forEach { run ->
+                    val haloColor = Color(
+                        if (run.isFrost) com.weatherwidget.shared.graph.DewPointSeries.FROST_HALO_ARGB
+                        else com.weatherwidget.shared.graph.DewPointSeries.SATURATION_HALO_ARGB,
+                    ).copy(
+                        alpha = if (run.isFrost) com.weatherwidget.shared.graph.DewPointSeries.FROST_HALO_ALPHA
+                        else com.weatherwidget.shared.graph.DewPointSeries.SATURATION_HALO_ALPHA,
+                    )
+                    val runCoords = run.points.map { pt -> Offset(xAtTime(pt.timeMs), yAt((pt.tempF + pt.dewPointF) / 2f)) }
+                    if (runCoords.size == 1) {
+                        drawCircle(color = haloColor, radius = haloWidthPx / 2f, center = runCoords[0])
+                    } else if (runCoords.size >= 2) {
+                        drawPath(
+                            path = buildMonotoneDewPath(runCoords),
+                            color = haloColor,
+                            style = Stroke(width = haloWidthPx, cap = StrokeCap.Round, join = StrokeJoin.Round),
+                        )
+                    }
+                }
+                val obsColor = Color(com.weatherwidget.shared.graph.DewPointSeries.LINE_ARGB)
+                    .copy(alpha = com.weatherwidget.shared.graph.DewPointSeries.OBSERVED_ALPHA)
+                val obsStroke = Stroke(
+                    width = com.weatherwidget.shared.graph.DewPointSeries.OBSERVED_STROKE_DP.dp.toPx() * scale,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                )
+                dewPointSeries.observedSegments.forEach { seg ->
+                    if (seg.size >= 2) {
+                        drawPath(
+                            path = buildMonotoneDewPath(seg.map { pt -> Offset(xAtTime(pt.timeMs), yAt(pt.dewPointF)) }),
+                            color = obsColor,
+                            style = obsStroke,
+                        )
+                    }
+                }
+                val fcstColor = Color(com.weatherwidget.shared.graph.DewPointSeries.LINE_ARGB)
+                    .copy(alpha = com.weatherwidget.shared.graph.DewPointSeries.FORECAST_ALPHA)
+                val fcstStroke = Stroke(
+                    width = com.weatherwidget.shared.graph.DewPointSeries.FORECAST_STROKE_DP.dp.toPx() * scale,
+                    cap = StrokeCap.Round,
+                    join = StrokeJoin.Round,
+                    pathEffect = PathEffect.dashPathEffect(floatArrayOf(3.dp.toPx() * scale, 3.dp.toPx() * scale)),
+                )
+                dewPointSeries.forecastSegments.forEach { seg ->
+                    if (seg.size >= 2) {
+                        drawPath(
+                            path = buildMonotoneDewPath(seg.map { pt -> Offset(xAtTime(pt.timeMs), yAt(pt.dewPointF)) }),
+                            color = fcstColor,
+                            style = fcstStroke,
                         )
                     }
                 }
@@ -952,7 +1051,7 @@ fun TemperatureGraph(
         )
 
         // "+0.4 from forecast" label: the resolver's delta, the same one the daily view shows, in
-        // empty space, at the staleness/age font size and shadow, in thermostat color. Placement +
+        // empty space, at the staleness/age font size and shadow, in neutral white. Placement +
         // gate + format are shared with Android (ForecastDeltaLabel). Two runs, one baseline: the
         // value keeps the base size, the caption is 30% smaller so it reads as a caption.
         val deltaCurrentTemp = fetchDotPoint?.actualTemp
@@ -1420,6 +1519,9 @@ fun TemperatureGraph(
     // Siblings of the Canvas, never inside it: the popups read the hover state, the Canvas must not.
     // The cards and newest-station attribution are built from the same `observations` the blend above consumed.
     val weatherSource = WeatherSource.fromId(displaySourceId)
+    val currentDewPoint = remember(dewPointSeries, currentObservedAt, now) {
+        com.weatherwidget.shared.graph.DewPointSeries.pointAt(dewPointSeries, currentObservedAt ?: now)
+    }
     NowDotStationsPopup(
         hovered = hoverTarget,
         cards = nowDotStationCards(
@@ -1431,6 +1533,16 @@ fun TemperatureGraph(
         scale = scale,
         nowMs = now,
         useCelsius = useCelsius,
+        currentDewPoint = currentDewPoint,
+    )
+    DewPointHoverPill(
+        pointer = dewHoverState,
+        hovered = hoverTarget,
+        series = dewPointSeries,
+        geometry = dewGeometry,
+        scale = scale,
+        useCelsius = useCelsius,
+        zoneId = zoneId,
     )
     FetchDotAgePopup(
         hovered = hoverTarget,
@@ -1502,6 +1614,14 @@ private fun computeTangents(coords: List<Offset>): List<Offset> = DesktopGraphUt
 
 private fun buildCurve(coords: List<Offset>): Path = DesktopGraphUtils.buildCurve(coords)
 
+private fun buildMonotoneDewPath(coords: List<Offset>): Path = Path().apply {
+    if (coords.isEmpty()) return@apply
+    moveTo(coords[0].x, coords[0].y)
+    for (seg in com.weatherwidget.shared.graph.DewPointSeries.monotoneCubics(coords.map { it.x to it.y })) {
+        cubicTo(seg.cp1x, seg.cp1y, seg.cp2x, seg.cp2y, seg.x1, seg.y1)
+    }
+}
+
 /** Fill under the expected curve: the neutral forecast colour fading out downward (was a temperature gradient). */
 private fun DrawScope.drawFill(coords: List<Offset>, graphBottom: Float) {
     val fill = Path().apply {
@@ -1532,3 +1652,79 @@ private fun DrawScope.drawActualLine(coords: List<Offset>, scale: Float) {
 }
 
 private fun List<HourlyForecast>.indexOfByClosestTime(targetTime: Long): Int = DesktopGraphUtils.run { indexOfByClosestTime(targetTime) }
+
+private class DewPointPlotGeometry {
+    var widthPx: Float = 0f
+    var topPx: Float = 0f
+    var bottomPx: Float = 0f
+    var minTemp: Float = 0f
+    var tempRange: Float = 1f
+    var dataStartMs: Long = 0L
+    var dataSpanMs: Long = 1L
+    var dragResidualPx: Float = 0f
+
+    fun update(
+        widthPx: Float,
+        topPx: Float,
+        bottomPx: Float,
+        minTemp: Float,
+        tempRange: Float,
+        dataStartMs: Long,
+        dataSpanMs: Long,
+        dragResidualPx: Float,
+    ) {
+        this.widthPx = widthPx
+        this.topPx = topPx
+        this.bottomPx = bottomPx
+        this.minTemp = minTemp
+        this.tempRange = tempRange.coerceAtLeast(0.01f)
+        this.dataStartMs = dataStartMs
+        this.dataSpanMs = dataSpanMs.coerceAtLeast(1L)
+        this.dragResidualPx = dragResidualPx
+    }
+
+    fun msAtX(x: Float): Long? {
+        if (widthPx <= 0f) return null
+        return dataStartMs + (((x - dragResidualPx) / widthPx) * dataSpanMs).toLong()
+    }
+
+    fun yAt(tempF: Float): Float {
+        val graphHeight = (bottomPx - topPx).coerceAtLeast(1f)
+        return topPx + graphHeight * (1f - (tempF - minTemp) / tempRange)
+    }
+}
+
+@Composable
+private fun DewPointHoverPill(
+    pointer: MutableState<Offset?>,
+    hovered: MutableState<TemperatureGraphHover>,
+    series: com.weatherwidget.shared.graph.DewPointSeries.Series,
+    geometry: DewPointPlotGeometry,
+    scale: Float,
+    useCelsius: Boolean,
+    zoneId: ZoneId,
+) {
+    if (hovered.value != TemperatureGraphHover.NONE || series.isEmpty) return
+    val pos = pointer.value ?: return
+    if (pos.y < geometry.topPx || pos.y > geometry.bottomPx) return
+    val ms = geometry.msAtX(pos.x) ?: return
+    val pt = com.weatherwidget.shared.graph.DewPointSeries.pointAt(series, ms) ?: return
+    val dewY = geometry.yAt(pt.dewPointF)
+    val slopPx = with(LocalDensity.current) { (18f * scale).dp.toPx() }
+    if (kotlin.math.abs(pos.y - dewY) > slopPx) return
+
+    val hourText = formatHourLabel(Instant.ofEpochMilli(ms).atZone(zoneId).hour)
+    val label = "$hourText · ${com.weatherwidget.shared.graph.DewPointMath.formatHoverReadout(pt.tempF, pt.dewPointF, useCelsius)}"
+    Box(modifier = Modifier.fillMaxSize()) {
+        androidx.compose.material3.Text(
+            text = label,
+            color = Color(com.weatherwidget.shared.graph.DewPointSeries.LINE_ARGB),
+            fontSize = (11f * scale).sp,
+            modifier = Modifier
+                .align(androidx.compose.ui.Alignment.BottomEnd)
+                .padding(end = (8f * scale).dp, bottom = (26f * scale).dp)
+                .background(Color(0xDD1C1C1E), androidx.compose.foundation.shape.RoundedCornerShape(6.dp))
+                .padding(horizontal = (6f * scale).dp, vertical = (2f * scale).dp),
+        )
+    }
+}
