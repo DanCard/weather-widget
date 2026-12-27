@@ -112,6 +112,8 @@ object HeaderContent {
         fogStartWord: String? = null,
         /** Live observed dense fog (`<= ¼ SM FG` at nearest fresh station): upgrades icon to `ic_weather_fog_dense` when not raining now. */
         observedDenseFog: Boolean = false,
+        /** Live blended observed cloud cover (0–100 %, [com.weatherwidget.shared.actuals.MetarCloudBlender.latestObservedCloudCover]): acts as a cloudiness floor for sky/chance-rain icons. */
+        observedCloudCover: Int? = null,
     ): Content {
         val precip = precipitation(precipHourly, displaySourceId, fallbackDailyPrecip, now, rainLookaheadHours)
         val precipText = precip.probability?.let { "$it%" }
@@ -127,7 +129,7 @@ object HeaderContent {
         return Content(
             iconName = rainNowIcon(rainNow)
                 ?: WeatherConditionResolver.IC_FOG_DENSE.takeIf { observedDenseFog }
-                ?: iconName(view, iconHourly, displaySourceId, dailyFallback, now, lat, lon, zone),
+                ?: iconName(view, iconHourly, displaySourceId, dailyFallback, now, lat, lon, zone, observedCloudCover),
             isRainingNow = rainNow != null,
             tempText = currentTemp?.let {
                 CurrentTemperatureResolver.formatDisplayTemperature(it, numColumns, isStaleEstimate, useCelsius)
@@ -230,12 +232,22 @@ object HeaderContent {
         lat: Double,
         lon: Double,
         zone: ZoneId = ZoneId.systemDefault(),
+        observedCloudCover: Int? = null,
     ): String? {
         val row = HeaderConditionIcon.pickRow(hourly, displaySourceId, now, preferNextHour = !view.isHourly, zone = zone)
-        if (row != null) return HeaderConditionIcon.iconName(row, now, lat, lon, withTwilight = view.isHourly)
+        if (row != null) {
+            return HeaderConditionIcon.iconName(
+                row = row,
+                now = now,
+                lat = lat,
+                lon = lon,
+                withTwilight = view.isHourly,
+                observedCloudCover = observedCloudCover,
+            )
+        }
         if (view.isHourly) return null
         val daily = dailyFallback ?: return WeatherConditionResolver.IC_UNKNOWN
-        return DailyIconName.resolve(
+        val resolved = DailyIconName.resolve(
             sourceId = daily.sourceId,
             nativeToken = daily.nativeToken,
             condition = daily.condition,
@@ -245,6 +257,8 @@ object HeaderContent {
             latitude = lat,
             longitude = lon,
         )
+        val isNight = com.weatherwidget.util.SunPositionUtils.getSunInfoOrUnknown(now, lat, lon).isNight
+        return HeaderConditionIcon.applyObservedCloudFloor(resolved, observedCloudCover, isNight)
     }
 
     /** The rain-now teardrops for [now]'s drop count; null when it is not raining now (the forecast icon applies). */

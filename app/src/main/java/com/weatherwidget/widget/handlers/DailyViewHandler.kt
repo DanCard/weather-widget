@@ -276,6 +276,7 @@ object DailyViewHandler : WidgetViewHandler {
             rainNow = com.weatherwidget.widget.AndroidRainNow.level(context, lat, lon, displaySource, where = "daily", nowMs = nowMs),
             activeFogLift = headerFog.lift,
             observedDenseFog = headerFog.observedDenseActive,
+            observedCloudCover = headerFog.observedCloudCover,
         )
 
         val currentTemp = headerResolution.state.currentTemp

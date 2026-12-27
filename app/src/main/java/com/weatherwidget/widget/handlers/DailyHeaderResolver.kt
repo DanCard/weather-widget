@@ -70,6 +70,8 @@ internal object DailyHeaderResolver {
         activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
         /** Live observed dense fog (`<= ¼ SM FG`) for dense-fog header icon override. */
         observedDenseFog: Boolean = false,
+        /** Live blended observed cloud cover (0–100 %) for sky-icon cloudiness floor. */
+        observedCloudCover: Int? = null,
     ): HeaderResolution {
         val resolution = resolveState(
             context = context,
@@ -95,6 +97,7 @@ internal object DailyHeaderResolver {
             rainNow = rainNow,
             activeFogLift = activeFogLift,
             observedDenseFog = observedDenseFog,
+            observedCloudCover = observedCloudCover,
         )
         bind(
             context = context,
@@ -133,6 +136,7 @@ internal object DailyHeaderResolver {
         rainNow: com.weatherwidget.shared.observations.RainNow.Now?,
         activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
         observedDenseFog: Boolean = false,
+        observedCloudCover: Int? = null,
     ): HeaderResolution {
         val today = now.toLocalDate()
 
@@ -172,6 +176,7 @@ internal object DailyHeaderResolver {
             fogWord = context.getString(R.string.header_fog_word),
             fogStartWord = context.getString(R.string.source_compare_col_fog),
             observedDenseFog = observedDenseFog,
+            observedCloudCover = observedCloudCover,
         )
         val iconRes = WeatherIconMapper.fromIconName(content.iconName ?: WeatherConditionResolver.IC_UNKNOWN)
         val formattedTemp = content.tempText

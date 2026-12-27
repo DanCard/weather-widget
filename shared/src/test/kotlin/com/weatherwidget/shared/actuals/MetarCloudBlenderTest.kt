@@ -759,4 +759,25 @@ class MetarCloudBlenderTest {
         assertEquals(hour + 15 * min, dominant.lastReadingMs)
         assertFalse(dominant.isSynthetic)
     }
+
+    @Test
+    fun `latestObservedCloudCover blends fresh NWS and METAR reports and ignores stale or cloud-less rows`() {
+        val nowMs = hour + 40 * min
+        val fresh = listOf(
+            reading("KNUQ", hour + 15 * min, cloudLow = 100, distanceKm = 3.8f, api = WeatherSource.NWS.id),
+            reading("KPAO", hour - 13 * min, cloudLow = 100, distanceKm = 6.1f, api = WeatherSource.METAR.id),
+            reading("AW020", hour + 30 * min, cloudLow = null, distanceKm = 2.2f, api = WeatherSource.NWS.id),
+        )
+        assertEquals(100, MetarCloudBlender.latestObservedCloudCover(fresh, nowMs))
+
+        val stale = listOf(
+            reading("KNUQ", nowMs - 80 * min, cloudLow = 100, distanceKm = 3.8f, api = WeatherSource.NWS.id),
+        )
+        assertEquals(null, MetarCloudBlender.latestObservedCloudCover(stale, nowMs))
+
+        val noCloud = listOf(
+            reading("AW020", hour + 30 * min, cloudLow = null, distanceKm = 2.2f, api = WeatherSource.NWS.id),
+        )
+        assertEquals(null, MetarCloudBlender.latestObservedCloudCover(noCloud, nowMs))
+    }
 }

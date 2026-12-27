@@ -264,4 +264,97 @@ class DailyHeaderFogRoboTest {
         assertEquals(expectedNws, nwsHeader.state.fogLiftText)
         assertTrue("400dp daily header should fit NWS TAF fog lift tag", nwsHeader.state.fit.showFogLift)
     }
+
+    @Test
+    fun androidRoomObservedOvercastUpgradesDailyMostlySunnyHeaderIconToCloudy() = kotlinx.coroutines.runBlocking {
+        val zone = ZoneId.systemDefault()
+        val now = LocalDateTime.of(2026, 12, 27, 10, 40)
+        fun at(h: Int, m: Int = 0) = now.withHour(h).withMinute(m).atZone(zone).toInstant().toEpochMilli()
+
+        val db = com.weatherwidget.data.local.WeatherDatabase.getDatabase(context)
+        db.observationDao().insertAll(
+            listOf(
+                com.weatherwidget.data.local.ObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    timestamp = at(10, 15),
+                    temperature = 48.2f,
+                    condition = "Fog",
+                    locationLat = lat,
+                    locationLon = lon,
+                    distanceKm = 3.8f,
+                    stationType = com.weatherwidget.data.model.StationType.OFFICIAL,
+                    fetchedAt = at(10, 20),
+                    api = WeatherSource.NWS.id,
+                    cloudCoverLow = 100,
+                    isMetar = true,
+                    rawMetar = "METAR KNUQ 271815Z AUTO 02004KT 1/2SM FG OVC003 09/09 A3028 RMK AO2",
+                    cloudBaseLowMeters = 91,
+                ),
+            ),
+        )
+        val nwsRows = listOf(
+            HourlyForecastEntity(
+                dateTime = at(11),
+                locationLat = lat,
+                locationLon = lon,
+                temperature = 52f,
+                condition = "Patchy Fog",
+                source = WeatherSource.NWS.id,
+                cloudCover = 40,
+                precipProbability = 0,
+                fetchedAt = at(9, 10),
+            ),
+            HourlyForecastEntity(
+                dateTime = at(12),
+                locationLat = lat,
+                locationLon = lon,
+                temperature = 57f,
+                condition = "Mostly Sunny",
+                source = WeatherSource.NWS.id,
+                cloudCover = 44,
+                precipProbability = 0,
+                fetchedAt = at(9, 10),
+            ),
+        )
+
+        val headerFog = com.weatherwidget.widget.AndroidActiveFogLift.resolveHeaderState(
+            context = context,
+            lat = lat,
+            lon = lon,
+            displaySource = WeatherSource.NWS,
+            hourly = nwsRows.map(HourlyForecastEntity::toHourlyForecast),
+            nowMs = at(10, 40),
+            zone = zone,
+        )
+        assertEquals(100, headerFog.observedCloudCover)
+
+        val resolution = DailyHeaderResolver.resolveState(
+            context = context,
+            displaySource = WeatherSource.NWS,
+            now = now,
+            lat = lat,
+            lon = lon,
+            weatherByDate = emptyMap(),
+            hourlyForecasts = nwsRows,
+            currentTempHourlyForecasts = nwsRows,
+            lastObservedTemp = 48.2f,
+            observedAt = at(10, 15),
+            dimensions = WidgetDimensions(cols = 5, rows = 2, widthDp = 400, heightDp = 180, isIconWidth = false),
+            stateManager = stateManager,
+            appWidgetId = appWidgetId,
+            numColumns = 5,
+            numRows = 2,
+            useGraph = true,
+            sunInfo = SunPositionUtils.getSunInfoOrUnknown(now, lat, lon),
+            deltaFromYesterday = -8.6f,
+            dateOffset = 0,
+            skipYesterday = false,
+            rainNow = null,
+            activeFogLift = headerFog.lift,
+            observedDenseFog = headerFog.observedDenseActive,
+            observedCloudCover = headerFog.observedCloudCover,
+        )
+        assertEquals(com.weatherwidget.R.drawable.ic_weather_cloudy, resolution.state.iconRes)
+    }
 }

@@ -130,6 +130,7 @@ internal fun WidgetHeader(
             rainLookaheadHours = config.settings.headerRainLookaheadHours,
             activeFogLift = headerFog.lift,
             observedDenseFog = headerFog.observedDenseActive,
+            observedCloudCover = headerFog.observedCloudCover,
         )
     }
 
@@ -722,6 +723,7 @@ internal fun desktopHeaderContent(
     rainLookaheadHours: Int = com.weatherwidget.shared.settings.DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
     activeFogLift: com.weatherwidget.shared.fog.ActiveFogLift.Lift? = null,
     observedDenseFog: Boolean = false,
+    observedCloudCover: Int? = null,
 ): HeaderContent.Content {
     val view = desktopHeaderView(viewMode)
     val today = forecast.raw.daily.firstOrNull { it.date == now.toLocalDate().toString() }
@@ -751,6 +753,7 @@ internal fun desktopHeaderContent(
         fogWord = "Fog lift",
         fogStartWord = "Fog",
         observedDenseFog = observedDenseFog,
+        observedCloudCover = observedCloudCover,
     )
     HeaderContentLog.changed(displaySourceId, view, content)
     return content

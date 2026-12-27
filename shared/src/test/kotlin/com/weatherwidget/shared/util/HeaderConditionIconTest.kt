@@ -84,4 +84,45 @@ class HeaderConditionIconTest {
         val night = LocalDateTime.of(2026, 10, 21, 22, 0)
         assertEquals(IC_NIGHT, HeaderConditionIcon.iconName(row(night, "Clear", 0), night, lat, lon))
     }
+
+    @Test
+    fun observedCloudCoverUpgradesOptimisticSkyIconsAsFloor() {
+        val mostlySunny = row(morning.withHour(12).withMinute(0), "Mostly Sunny", 44, source = "NWS")
+        assertEquals(IC_CLOUDY, HeaderConditionIcon.iconName(mostlySunny, morning, lat, lon, observedCloudCover = 100))
+        assertEquals(
+            WeatherConditionResolver.IC_MOSTLY_CLOUDY,
+            HeaderConditionIcon.iconName(mostlySunny, morning, lat, lon, observedCloudCover = 80),
+        )
+        assertEquals(
+            WeatherConditionResolver.IC_PARTLY_CLOUDY,
+            HeaderConditionIcon.iconName(mostlySunny, morning, lat, lon, observedCloudCover = 50),
+        )
+        // Observed 0% (e.g. AUTO CLR blind spot) never downgrades an overcast forecast or clears a sunny one.
+        val overcast = row(morning.withHour(10).withMinute(0), "Cloudy", 99)
+        assertEquals(IC_CLOUDY, HeaderConditionIcon.iconName(overcast, morning, lat, lon, observedCloudCover = 0))
+        val clear = row(morning.withHour(10).withMinute(0), "Clear", 0)
+        assertEquals(IC_CLEAR, HeaderConditionIcon.iconName(clear, morning, lat, lon, observedCloudCover = 0))
+    }
+
+    @Test
+    fun observedCloudCoverUpgradesNightClearAndChanceRainWithoutReplacingFogOrRain() {
+        val night = LocalDateTime.of(2026, 10, 21, 22, 0)
+        assertEquals(IC_CLOUDY, HeaderConditionIcon.iconName(row(night, "Clear", 0), night, lat, lon, observedCloudCover = 100))
+        assertEquals(
+            WeatherConditionResolver.IC_PARTLY_CLOUDY_NIGHT,
+            HeaderConditionIcon.iconName(row(night, "Clear", 0), night, lat, lon, observedCloudCover = 50),
+        )
+        assertEquals(
+            WeatherConditionResolver.IC_FOG_LIGHT,
+            HeaderConditionIcon.iconName(row(morning, "Patchy Fog", 40, source = "NWS"), morning, lat, lon, observedCloudCover = 100),
+        )
+        assertEquals(
+            WeatherConditionResolver.IC_RAIN,
+            HeaderConditionIcon.iconName(row(morning, "Rain", 20, precip = 90), morning, lat, lon, observedCloudCover = 100),
+        )
+        assertEquals(
+            WeatherConditionResolver.IC_CLOUDY_SLIGHT_CHANCE_RAIN,
+            HeaderConditionIcon.iconName(row(morning, "Slight Chance Rain", 20, precip = 30), morning, lat, lon, observedCloudCover = 100),
+        )
+    }
 }

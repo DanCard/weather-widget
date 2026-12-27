@@ -89,10 +89,11 @@ object ActiveFogLift {
         val kind: Kind = Kind.LIFT,
     )
 
-    /** Header fog inputs resolved in one pass over observations: optional lift/start tag + live dense-fog icon flag. */
+    /** Header observation inputs resolved in one pass: optional lift/start tag, dense-fog flag, and live observed cloud cover. */
     data class HeaderFogState(
         val lift: Lift? = null,
         val observedDenseActive: Boolean = false,
+        val observedCloudCover: Int? = null,
     )
 
     /** True when the nearest fresh official station currently reports active dense fog (`<= ¼ SM FG` with hysteresis). */
@@ -120,7 +121,15 @@ object ActiveFogLift {
             zone = zone,
             tafSnapshot = tafSnapshot,
         )
-        return HeaderFogState(lift = lift, observedDenseActive = activeRun != null)
+        val observedCloudCover = com.weatherwidget.shared.actuals.MetarCloudBlender.latestObservedCloudCover(
+            observations = observations,
+            nowMs = nowMs,
+        )
+        return HeaderFogState(
+            lift = lift,
+            observedDenseActive = activeRun != null,
+            observedCloudCover = observedCloudCover,
+        )
     }
 
     fun resolve(

@@ -53,16 +53,58 @@ object HeaderConditionIcon {
         return candidateHourKeys(now, preferNextHour, zone).firstNotNullOfOrNull { byTime[it] }
     }
 
+    private val SKY_CLOUD_RANK = mapOf(
+        WeatherConditionResolver.IC_CLEAR to 0,
+        WeatherConditionResolver.IC_NIGHT to 0,
+        WeatherConditionResolver.IC_HORIZON_SUN to 0,
+        WeatherConditionResolver.IC_MOSTLY_CLEAR to 1,
+        WeatherConditionResolver.IC_PARTLY_CLOUDY to 2,
+        WeatherConditionResolver.IC_PARTLY_CLOUDY_NIGHT to 2,
+        WeatherConditionResolver.IC_MOSTLY_CLOUDY to 3,
+        WeatherConditionResolver.IC_MOSTLY_CLOUDY_NIGHT to 3,
+        WeatherConditionResolver.IC_CLOUDY to 4,
+    )
+
+    /**
+     * Upgrades a sky-only icon when fresh [observedCloudCover] is cloudier than the forecast icon
+     * (floor only, so an automated station's 12,000 ft `CLR` blind spot cannot erase high overcast).
+     * Rain, storm, snow, fog, and wind icons pass through unchanged.
+     */
+    fun applyObservedCloudFloor(iconName: String, observedCloudCover: Int?, isNight: Boolean): String {
+        val obs = observedCloudCover?.coerceIn(0, 100) ?: return iconName
+        if (obs <= 25) return iconName
+        val currentRank = SKY_CLOUD_RANK[iconName] ?: return iconName
+        val observedIcon = WeatherConditionResolver.getCloudCoverIcon(isNight, obs)
+        val observedRank = SKY_CLOUD_RANK[observedIcon] ?: return iconName
+        return if (observedRank > currentRank) observedIcon else iconName
+    }
+
     /**
      * Icon name for [row]; night from the sun at [now] (unknown location → day). Hourly headers also
-     * draw twilight and the sunrise/sunset hour ([withTwilight]); the daily header does not.
+     * draw twilight and the sunrise/sunset hour ([withTwilight]); the daily header does not. When
+     * [observedCloudCover] is present, it acts as a cloudiness floor so real observed overcast
+     * overrides an optimistic sunny/partly-cloudy forecast without letting an `AUTO CLR` blind spot
+     * erase high clouds.
      */
-    fun iconName(row: HourlyForecast, now: LocalDateTime, lat: Double?, lon: Double?, withTwilight: Boolean = false): String {
+    fun iconName(
+        row: HourlyForecast,
+        now: LocalDateTime,
+        lat: Double?,
+        lon: Double?,
+        withTwilight: Boolean = false,
+        observedCloudCover: Int? = null,
+    ): String {
         val sun = SunPositionUtils.getSunInfoOrUnknown(now, lat, lon)
+        val obsCloud = observedCloudCover?.coerceIn(0, 100)
+        val effectiveCloud = when {
+            obsCloud == null -> row.cloudCover
+            row.cloudCover == null -> obsCloud
+            else -> maxOf(row.cloudCover, obsCloud)
+        }
         val resolved = WeatherConditionResolver.resolveIconName(
             condition = row.condition,
             isNight = sun.isNight,
-            cloudCover = row.cloudCover,
+            cloudCover = effectiveCloud,
             precipProbability = row.precipProbability,
             isTwilight = withTwilight && sun.phase == SunPhase.TWILIGHT,
             isSunBoundary = withTwilight && sun.isSunBoundary,
@@ -75,7 +117,7 @@ object HeaderConditionIcon {
         ) {
             return WeatherConditionResolver.IC_FOG_DENSE
         }
-        return resolved
+        return applyObservedCloudFloor(resolved, obsCloud, sun.isNight)
     }
 
     fun iconName(condition: String?, cloudCover: Int?, precipProbability: Int?, isNight: Boolean): String =

@@ -386,6 +386,7 @@ internal object TemperatureStateResolver {
             appWidgetId = appWidgetId,
             activeFogLift = headerFog.lift,
             observedDenseFog = headerFog.observedDenseActive,
+            observedCloudCover = headerFog.observedCloudCover,
             fogWord = context.getString(com.weatherwidget.R.string.header_fog_word),
             fogStartWord = context.getString(com.weatherwidget.R.string.source_compare_col_fog),
             allApiSourceLabels = stateManager.getVisibleSourcesOrder().map {

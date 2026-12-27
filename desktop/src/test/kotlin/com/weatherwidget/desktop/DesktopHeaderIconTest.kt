@@ -156,4 +156,107 @@ class DesktopHeaderIconTest {
         assertEquals(expected8a, headerAt(morning.withHour(7).withMinute(59)).fogLiftText)
         assertNull(headerAt(morning.withHour(8).withMinute(0)).fogLiftText)
     }
+
+    @Test
+    fun observedOvercastUpgradesMostlySunnyWhileAutoClearKeepsForecastOvercast() {
+        val zone = ZoneId.systemDefault()
+        val lateMorning = LocalDateTime.of(2026, 12, 27, 10, 40)
+        fun epoch(h: Int, m: Int = 0) = lateMorning.withHour(h).withMinute(m).atZone(zone).toInstant().toEpochMilli()
+
+        val overcastObs = com.weatherwidget.data.model.ObservationReading(
+            stationId = "KNUQ",
+            stationName = "Moffett Field",
+            timestamp = epoch(10, 15),
+            temperature = 48.2f,
+            condition = "Fog",
+            locationLat = lat,
+            locationLon = lon,
+            distanceKm = 3.8f,
+            stationType = com.weatherwidget.data.model.StationType.OFFICIAL,
+            api = "NWS",
+            isMetar = true,
+            rawMetar = "METAR KNUQ 271815Z AUTO 02004KT 1/2SM FG OVC003 09/09 A3028 RMK AO2",
+            cloudCoverLow = 100,
+            cloudBaseLowMeters = 91,
+        )
+        val nwsHourly = listOf(
+            HourlyForecast(epoch(11), 52f, "Patchy Fog", source = "NWS", cloudCover = 40, fetchedAt = 1L, locationLat = lat, locationLon = lon),
+            HourlyForecast(epoch(12), 57f, "Mostly Sunny", source = "NWS", cloudCover = 44, fetchedAt = 1L, locationLat = lat, locationLon = lon),
+        )
+        val overcastSnap = ForecastSnapshot(
+            sourceId = "NWS",
+            raw = RawFetch(hourly = nwsHourly, rawObservations = listOf(overcastObs)),
+            resolved = ResolvedView(currentTemp = 49.9f, currentCondition = "Fog"),
+        )
+        val fogState = com.weatherwidget.shared.fog.ActiveFogLift.resolveHeaderState(
+            observations = overcastSnap.raw.rawObservations,
+            hourly = overcastSnap.raw.hourly,
+            displaySourceId = "NWS",
+            nowMs = epoch(10, 40),
+            zone = zone,
+        )
+        val dailyContent = desktopHeaderContent(
+            forecast = overcastSnap,
+            displaySourceId = "NWS",
+            viewMode = ViewMode.DAILY,
+            currentTemp = 49.9f,
+            deltaFromYesterday = -8.6f,
+            now = lateMorning,
+            centerTime = lateMorning,
+            lat = lat,
+            lon = lon,
+            useCelsius = false,
+            widthDp = 900,
+            rainNow = null,
+            activeFogLift = fogState.lift,
+            observedDenseFog = fogState.observedDenseActive,
+            observedCloudCover = fogState.observedCloudCover,
+        )
+        assertEquals(IC_CLOUDY, dailyContent.iconName)
+
+        // AUTO CLR (0%) must not downgrade a 99% forecast overcast.
+        val autoClrObs = overcastObs.copy(
+            condition = "Clear",
+            rawMetar = "KNUQ 271815Z AUTO 00000KT 10SM CLR 09/02 A3028 RMK AO2",
+            cloudCoverLow = 0,
+            cloudBaseLowMeters = null,
+        )
+        val cloudySnap = ForecastSnapshot(
+            sourceId = "GOOGLE_WEATHER",
+            raw = RawFetch(
+                hourly = listOf(
+                    HourlyForecast(epoch(11), 55f, "Cloudy", source = "GOOGLE_WEATHER", cloudCover = 99, fetchedAt = 1L, locationLat = lat, locationLon = lon),
+                    HourlyForecast(epoch(12), 56f, "Cloudy", source = "GOOGLE_WEATHER", cloudCover = 99, fetchedAt = 1L, locationLat = lat, locationLon = lon),
+                ),
+                rawObservations = listOf(autoClrObs),
+            ),
+            resolved = ResolvedView(currentTemp = 55f, currentCondition = "Clear"),
+        )
+        val clrState = com.weatherwidget.shared.fog.ActiveFogLift.resolveHeaderState(
+            observations = cloudySnap.raw.rawObservations,
+            hourly = cloudySnap.raw.hourly,
+            displaySourceId = "GOOGLE_WEATHER",
+            nowMs = epoch(10, 40),
+            zone = zone,
+        )
+        assertEquals(0, clrState.observedCloudCover)
+        val cloudyContent = desktopHeaderContent(
+            forecast = cloudySnap,
+            displaySourceId = "GOOGLE_WEATHER",
+            viewMode = ViewMode.DAILY,
+            currentTemp = 55f,
+            deltaFromYesterday = null,
+            now = lateMorning,
+            centerTime = lateMorning,
+            lat = lat,
+            lon = lon,
+            useCelsius = false,
+            widthDp = 900,
+            rainNow = null,
+            activeFogLift = clrState.lift,
+            observedDenseFog = clrState.observedDenseActive,
+            observedCloudCover = clrState.observedCloudCover,
+        )
+        assertEquals(IC_CLOUDY, cloudyContent.iconName)
+    }
 }

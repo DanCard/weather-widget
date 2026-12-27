@@ -218,4 +218,105 @@ class HeaderDenseFogIconTest {
         )
         assertTrue(WeatherConditionResolver.isPrecipitation(rainContent.iconName!!))
     }
+
+    @Test
+    fun `observed 100 percent overcast upgrades Daily Mostly Sunny to IC_CLOUDY while Hourly keeps fog`() {
+        // Replays 2026-12-27 10:40 PST Mountain View: KNUQ 1/2SM FG OVC003 (100% low cloud),
+        // KPAO 1SM FG OVC003, KSJC 3SM BR OVC005. Dense fog is inactive (> 1/4 SM), but live
+        // observed cloud cover is 100%, so Daily view's 12:00 "Mostly Sunny" (44%) must draw
+        // cloudy rather than sunny, while Hourly view's 11:00 "Patchy Fog" keeps its fog icon.
+        val lateMorning = LocalDateTime.of(2026, 12, 27, 10, 40)
+        val lateMorningMs = lateMorning.atZone(zone).toInstant().toEpochMilli()
+        val obs = listOf(
+            knuqObs(10, 15, "METAR KNUQ 271815Z AUTO 02004KT 1/2SM FG OVC003 09/09 A3028 RMK AO2")
+                .copy(cloudCoverLow = 100, cloudBaseLowMeters = 91),
+            knuqObs(9, 47, "KPAO 271747Z 03004KT 1SM FG OVC003 09/09 A3029")
+                .copy(stationId = "KPAO", distanceKm = 6.1f, cloudCoverLow = 100, cloudBaseLowMeters = 90),
+            knuqObs(9, 53, "KSJC 271753Z 00000KT 3SM BR OVC005 09/09 A3028 RMK AO2")
+                .copy(stationId = "KSJC", distanceKm = 15.9f, cloudCoverLow = 100, cloudBaseLowMeters = 150),
+        )
+        val nwsHourly = listOf(
+            hourlyRow("NWS", 10, "Patchy Fog", null, cloud = 44),
+            hourlyRow("NWS", 11, "Patchy Fog", null, cloud = 40),
+            hourlyRow("NWS", 12, "Mostly Sunny", null, cloud = 44),
+        )
+        val fogState = ActiveFogLift.resolveHeaderState(obs, nwsHourly, "NWS", lateMorningMs, zone)
+        assertFalse(fogState.observedDenseActive)
+        assertEquals(100, fogState.observedCloudCover)
+
+        val dailyContent = HeaderContent.build(
+            view = HeaderContent.View.DAILY,
+            hourly = nwsHourly,
+            displaySourceId = "NWS",
+            dailyFallback = null,
+            fallbackDailyPrecip = null,
+            currentTemp = 49.9f,
+            isStaleEstimate = false,
+            numColumns = 4,
+            deltaFromYesterday = -8.6f,
+            now = lateMorning,
+            centerTime = lateMorning,
+            lat = 37.417,
+            lon = -122.089,
+            useCelsius = false,
+            widthDp = 400,
+            rainNow = null,
+            zone = zone,
+            activeFogLift = fogState.lift,
+            fogWord = "Fog lift",
+            fogStartWord = "Fog",
+            observedDenseFog = fogState.observedDenseActive,
+            observedCloudCover = fogState.observedCloudCover,
+        )
+        assertEquals(WeatherConditionResolver.IC_CLOUDY, dailyContent.iconName)
+
+        val hourlyContent = HeaderContent.build(
+            view = HeaderContent.View.CLOUD_COVER,
+            hourly = nwsHourly,
+            displaySourceId = "NWS",
+            dailyFallback = null,
+            fallbackDailyPrecip = null,
+            currentTemp = 49.9f,
+            isStaleEstimate = false,
+            numColumns = 4,
+            deltaFromYesterday = null,
+            now = lateMorning,
+            centerTime = lateMorning,
+            lat = 37.417,
+            lon = -122.089,
+            useCelsius = false,
+            widthDp = 400,
+            rainNow = null,
+            zone = zone,
+            activeFogLift = fogState.lift,
+            fogWord = "Fog lift",
+            fogStartWord = "Fog",
+            observedDenseFog = fogState.observedDenseActive,
+            observedCloudCover = fogState.observedCloudCover,
+        )
+        assertEquals(WeatherConditionResolver.IC_FOG_LIGHT, hourlyContent.iconName)
+
+        // Daily fallback (empty hourly) also honors observedCloudCover as a floor.
+        val fallbackContent = HeaderContent.build(
+            view = HeaderContent.View.DAILY,
+            hourly = emptyList(),
+            displaySourceId = "NWS",
+            dailyFallback = HeaderContent.DailyFallback("NWS", null, "Patchy Fog then Mostly Sunny", 0),
+            fallbackDailyPrecip = 0,
+            currentTemp = 49.9f,
+            isStaleEstimate = false,
+            numColumns = 4,
+            deltaFromYesterday = -8.6f,
+            now = lateMorning,
+            centerTime = lateMorning,
+            lat = 37.417,
+            lon = -122.089,
+            useCelsius = false,
+            widthDp = 400,
+            rainNow = null,
+            zone = zone,
+            observedCloudCover = fogState.observedCloudCover,
+        )
+        assertEquals(WeatherConditionResolver.IC_CLOUDY, fallbackContent.iconName)
+    }
 }

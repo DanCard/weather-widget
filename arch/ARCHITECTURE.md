@@ -628,13 +628,18 @@ Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-l
   compact header slot (9 dp / 8 sp, `#D0DAE2`, suppresses `"from yest"`, narrows buttons to
   `minButtonWidth` on phone widths, drops when it still cannot fit, strictly isolated to the
   displayed source):
-  - **Header icon precedence (`HeaderContent.build`, `plans/261227-dew-point-and-dense-fog-header-icon.md`):**
+  - **Header icon precedence (`HeaderContent.build`, `plans/261227-dew-point-and-dense-fog-header-icon.md`, `plans/261227-header-icon-observed-cloud-cover.md`):**
     1. `RainNow` (live rain/drizzle/radar/gauge `Pxxxx` → blue raindrops, highest priority).
     2. Live observed dense fog (`ActiveFogLift.resolveHeaderState(...).observedDenseActive`: nearest
        fresh station in an active `≤ ¼ SM FG` run across all displayed sources) → `ic_weather_fog_dense`.
     3. Forecast icon (`HeaderConditionIcon`), which also upgrades non-precipitation hourly rows with
        `visibilityMi ≤ 0.25 mi` (e.g., OWM `"Clouds"` at 0.03 mi, Open-Meteo `"Light Fog"` at 0.06 mi)
-       to `ic_weather_fog_dense`. Clear saturated nights (`10SM CLR T==Td`) keep their clear icon.
+       to `ic_weather_fog_dense`, and applies fresh blended station cloud cover
+       (`MetarCloudBlender.latestObservedCloudCover`, via `HeaderFogState.observedCloudCover`) as a
+       cloudiness floor on sky-only and chance-of-rain icons (`max(forecast, observed)`) so real
+       observed overcast overrides an optimistic sunny/partly-cloudy forecast without letting an
+       `AUTO CLR` blind spot erase high clouds. Clear saturated nights (`10SM CLR T==Td`) keep their
+       clear icon.
   1. **Active dense-fog lift (`Kind.LIFT`, `"Fog lift 11a"`):** while the nearest fresh station
      reports dense fog (`≤ ¼ SM`, `≤ 75 min`, spike-filtered) — or remains in fog proper (`≤ 1 SM` /
      `FG`) within an uninterrupted dense-fog run (up to 6 h lookback; clears immediately once

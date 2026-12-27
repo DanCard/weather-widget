@@ -139,6 +139,29 @@ object MetarCloudBlender {
         Result(hours, Stats(0, 0, emptyMap()), isMetarBlend = false, dominantContribution = null, bands = bands)
 
     /**
+     * Latest fresh blended station cloud cover (0–100 %) around [nowMs], or `null` when no fresh
+     * station reported sky cover. Reuses [blend] (`NWS` + supplemental `METAR`) so the header icon
+     * sees the same IDW, [VisibleCloudCover], QC, and [CeilometerBlindSpot] rules as the cloud graph.
+     */
+    fun latestObservedCloudCover(
+        observations: List<ObservationReading>,
+        nowMs: Long,
+        maxAgeMs: Long = com.weatherwidget.shared.observations.RainNow.STATION_MAX_AGE_MS,
+    ): Int? {
+        if (observations.isEmpty()) return null
+        val startMs = nowMs - maxAgeMs + 1L
+        val endMs = nowMs + com.weatherwidget.shared.observations.RainNow.FUTURE_SKEW_MS + 1L
+        val blended = blend(
+            readings = observations,
+            startMs = startMs,
+            endMs = endMs,
+            providerApi = WeatherSource.NWS.id,
+            supplementalProviderApis = setOf(WeatherSource.METAR.id),
+        )
+        return blended.hours.maxByOrNull { it.key }?.value
+    }
+
+    /**
      * The shared source-aware half of the cloud-actuals read, so the Android and desktop DAOs
      * cannot disagree about which rows back an hour:
      *  - **NWS** blends its real METAR stations' own rows at read time ([blend]); nothing is ever

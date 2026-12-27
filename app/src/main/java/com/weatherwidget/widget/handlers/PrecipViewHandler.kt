@@ -304,6 +304,7 @@ object PrecipViewHandler {
             fogWord = context.getString(R.string.header_fog_word),
             fogStartWord = context.getString(R.string.source_compare_col_fog),
             observedDenseFog = headerFog.observedDenseActive,
+            observedCloudCover = headerFog.observedCloudCover,
         )
         // Same line as the daily header and desktop's, so every view's header is checkable from logcat.
         Log.d(HeaderContent.LOG_TAG, "widget=$appWidgetId " + HeaderContent.logLine(displaySource.id, HeaderContent.View.PRECIPITATION, content))

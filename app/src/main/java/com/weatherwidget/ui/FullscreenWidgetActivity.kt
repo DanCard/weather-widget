@@ -1108,6 +1108,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             fogWord = getString(R.string.header_fog_word),
             fogStartWord = getString(R.string.source_compare_col_fog),
             observedDenseFog = headerFog.observedDenseActive,
+            observedCloudCover = headerFog.observedCloudCover,
         )
         isRainingNow = content.isRainingNow
 
