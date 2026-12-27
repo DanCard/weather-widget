@@ -4,9 +4,13 @@ import com.weatherwidget.data.local.LocationMatch
 import com.weatherwidget.data.model.DailyForecast
 import com.weatherwidget.data.model.DailyForecastSnapshot
 import com.weatherwidget.data.model.DailyHistory
+import com.weatherwidget.data.model.HistoricalDataKind
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.HourlyForecastStitcher
+import com.weatherwidget.data.model.ObservationReading
+import com.weatherwidget.data.model.StationType
 import com.weatherwidget.data.model.WeatherSource
+import com.weatherwidget.shared.actuals.ObservedPrecip
 import com.weatherwidget.shared.daily.DailyColumnBuilder
 import com.weatherwidget.shared.fog.ActiveFogLift
 import com.weatherwidget.shared.fog.FogLevel
@@ -14,6 +18,7 @@ import com.weatherwidget.shared.fog.FogOpacity
 import com.weatherwidget.shared.fog.ForecastMorningFog
 import com.weatherwidget.shared.fog.MorningFog
 import com.weatherwidget.shared.fog.MorningFogWindow
+import com.weatherwidget.shared.observations.NwsBlend
 import com.weatherwidget.shared.settings.DisplaySettings
 import com.weatherwidget.shared.stats.AccuracyBreakdown
 import com.weatherwidget.shared.util.DailyDayValueResolver
@@ -56,6 +61,9 @@ object DaySourceComparison {
      * so an older row missed at least one scheduled fetch.
      */
     const val STALE_AGE_MS = 24L * HOUR_MS
+
+    /** Freshness window for the Today-only `Observed T−Td` ground-truth line above the legend. */
+    const val OBSERVED_DEW_MAX_AGE_MS = 2L * HOUR_MS
 
     /** One stored `forecasts` row for the day: the shared models of it plus its storage-key site. */
     data class StoredRow(
@@ -106,9 +114,34 @@ object DaySourceComparison {
         val currentDewSpreadF: Float? = null,
         /** Today only: this source's current hourly temperature (°F) paired with [currentDewSpreadF] (for frost tinting). */
         val currentTempF: Float? = null,
+        /** Today only: freshest nearby observed `T − Td` reading (station ground truth for the legend); null off today or when unavailable. */
+        val observedDewSpread: ObservedDewSpread? = null,
     ) {
         val hasForecast: Boolean get() = lastConfirmedAt != null
     }
+
+    /** Today-only observed `T − Td` reading from the nearest fresh station, shown above the legend. */
+    data class ObservedDewSpread(
+        val tempF: Float,
+        val dewPointF: Float,
+        /** Real weather station ID (e.g. `"KNUQ"`), or null when falling back to a provider-native analysis row. */
+        val stationLabel: String?,
+        val timestampMs: Long,
+    ) {
+        val spreadF: Float get() = (tempF - dewPointF).coerceAtLeast(0f)
+        val isSaturated: Boolean get() = DewPointMath.isSaturated(tempF, dewPointF)
+        val isFrost: Boolean get() = DewPointMath.isFrostRisk(tempF, dewPointF)
+    }
+
+    /** Shared formatted fields for the `Observed T−Td` legend line on both Android and desktop. */
+    data class ObservedDewSpreadDisplay(
+        /** Formatted spread, e.g. `"0.0°"`. */
+        val spreadText: String,
+        /** Context inside parentheses, e.g. `"KNUQ 50°/50°"` or `"52°/51°"`. */
+        val detailText: String,
+        /** Accent ARGB for [spreadText] when saturated/frost; null for default text color. */
+        val accentColorArgb: Int?,
+    )
 
     /** Observed dense fog summary shown in the table legend when stations observed dense fog. */
     data class ObservedFogSummary(
@@ -125,6 +158,98 @@ object DaySourceComparison {
         return ObservedFogSummary(
             visibilityText = ActiveFogLift.formatVisibilityMeters(best.second.visibilityMi),
             clearedTimeText = best.first.observedDenseFogClearedLabel,
+        )
+    }
+
+    /** Freshest observed `T − Td` summary carried on [rows] (Today only), or null when unavailable. */
+    fun observedDewSpreadSummary(rows: List<Row>): ObservedDewSpread? =
+        rows.firstNotNullOfOrNull { it.observedDewSpread }
+
+    /**
+     * Show the `Observed T−Td` ground-truth line whenever the `T−Td` column is visible (so users can
+     * compare every source's forecast spread against live station truth), or when the air is
+     * saturated even on a narrow screen where the column was dropped.
+     */
+    fun shouldShowObservedDewSpread(observed: ObservedDewSpread?, showDewSpread: Boolean): Boolean =
+        observed != null && (showDewSpread || observed.isSaturated)
+
+    /** Shared display formatting for [ObservedDewSpread] across Android and desktop. */
+    fun formatObservedDewSpread(obs: ObservedDewSpread, useCelsius: Boolean): ObservedDewSpreadDisplay {
+        val spreadText = formatDewSpread(obs.spreadF, useCelsius)
+        val tText = TempUtils.formatDayTemp(obs.tempF, useCelsius, wholeDegrees = true).orEmpty()
+        val tdText = TempUtils.formatDayTemp(obs.dewPointF, useCelsius, wholeDegrees = true).orEmpty()
+        val temps = "$tText/$tdText"
+        val detail = obs.stationLabel?.takeIf { it.isNotBlank() }?.let { "$it $temps" } ?: temps
+        val accent = when {
+            obs.isFrost -> DewPointSeries.FROST_HALO_ARGB
+            obs.isSaturated -> DewPointSeries.LINE_ARGB
+            else -> null
+        }
+        return ObservedDewSpreadDisplay(spreadText = spreadText, detailText = detail, accentColorArgb = accent)
+    }
+
+    /**
+     * Picks the best fresh observed `T − Td` reading within [OBSERVED_DEW_MAX_AGE_MS] of [nowMs]:
+     * 1. Nearest official weather station (NWS / METAR / Synoptic within 25 km), newest reading;
+     * 2. Nearest non-official station (PWS/CWOP within 25 km), newest reading;
+     * 3. Newest provider-native analysis row with dew point (when no local station reports one).
+     */
+    internal fun resolveObservedDewSpread(
+        observations: List<ObservationReading>,
+        nowMs: Long,
+    ): ObservedDewSpread? {
+        val minTs = nowMs - OBSERVED_DEW_MAX_AGE_MS
+        data class Candidate(
+            val tier: Int,
+            val distanceKm: Float,
+            val stationId: String,
+            val stationLabel: String?,
+            val timestampMs: Long,
+            val tempF: Float,
+            val dewPointF: Float,
+        )
+        val candidates = observations.mapNotNull { obs ->
+            if (obs.qcFailed) return@mapNotNull null
+            if (obs.timestamp !in minTs..nowMs) return@mapNotNull null
+            if (obs.stationId == NwsBlend.STATION_ID) return@mapNotNull null
+            if (!obs.temperature.isFinite()) return@mapNotNull null
+            val dewF = DewPointSeries.resolveObservationDewPointF(obs) ?: return@mapNotNull null
+            val isStationApi = WeatherSource.fromId(obs.api).historicalDataKind == HistoricalDataKind.STATION_OBSERVATION
+            val tier = when {
+                isStationApi && obs.stationType == StationType.OFFICIAL && obs.distanceKm <= ObservedPrecip.MAX_STATION_KM -> 0
+                isStationApi && obs.distanceKm <= ObservedPrecip.MAX_STATION_KM -> 1
+                !isStationApi -> 2
+                else -> return@mapNotNull null
+            }
+            Candidate(
+                tier = tier,
+                distanceKm = obs.distanceKm,
+                stationId = obs.stationId,
+                stationLabel = if (isStationApi) obs.stationId else null,
+                timestampMs = obs.timestamp,
+                tempF = obs.temperature,
+                dewPointF = dewF,
+            )
+        }
+        if (candidates.isEmpty()) return null
+
+        val best = candidates
+            .groupBy { it.tier to it.stationId }
+            .values
+            .map { group ->
+                val newest = group.maxBy { it.timestampMs }
+                newest.copy(distanceKm = group.minOf { it.distanceKm })
+            }
+            .minWith(
+                compareBy<Candidate> { it.tier }
+                    .thenBy { if (it.tier < 2) it.distanceKm else 0f }
+                    .thenByDescending { it.timestampMs },
+            )
+        return ObservedDewSpread(
+            tempF = best.tempF,
+            dewPointF = best.dewPointF,
+            stationLabel = best.stationLabel,
+            timestampMs = best.timestampMs,
         )
     }
 
@@ -180,6 +305,9 @@ object DaySourceComparison {
          * source and site: [load] reduces them with [HourlyForecastStitcher], as the widget and header do.
          */
         suspend fun hourly(startMs: Long, endMs: Long, lat: Double, lon: Double, sourceIds: List<String>): List<HourlyForecast>
+
+        /** Recent observations in `[startMs, endMs]` near `(lat, lon)` (Today only, for `Observed T−Td`). */
+        suspend fun recentObservations(startMs: Long, endMs: Long, lat: Double, lon: Double): List<ObservationReading> = emptyList()
     }
 
     suspend fun load(
@@ -221,11 +349,22 @@ object DaySourceComparison {
         // One row per hour by the widget's and header's rule: a started hour keeps its pre-hour rain
         // forecast rather than a later hindcast (desktop 2026-11-20: header 13 % vs Now 0 % for Tmrw,
         // whose 10:42 fetch hindcast 0 % for the 10am hour the 09:02 fetch had at 47 %).
-        val hourly = HourlyForecastStitcher.stitchBySource(fetched, lat, lon, now.atZone(zone).toInstant().toEpochMilli())
-        // Today: tomorrow's rows tell a dropped day from a failed refresh ([Row.noLongerSent]).
-        val nextDay = if (date == now.toLocalDate()) host.forecastRows(targetEpoch + MS_IN_A_DAY, lat, lon) else emptyList()
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val hourly = HourlyForecastStitcher.stitchBySource(fetched, lat, lon, nowMs)
+        // Today: tomorrow's rows tell a dropped day from a failed refresh ([Row.noLongerSent]),
+        // and recent observations supply the `Observed T−Td` ground-truth line above the legend.
+        val isToday = date == now.toLocalDate()
+        val nextDay = if (isToday) host.forecastRows(targetEpoch + MS_IN_A_DAY, lat, lon) else emptyList()
+        val observations = if (isToday) {
+            host.recentObservations(nowMs - OBSERVED_DEW_MAX_AGE_MS, nowMs, lat, lon)
+        } else {
+            emptyList()
+        }
         val clampedCloudHour = DisplaySettings.clampCloudCoverHour(cloudCoverHour)
-        val rows = build(date, now, lat, lon, sources, stored, history, hourly, use24HourClock, zone, nextDay, rainLookaheadHours, clampedCloudHour)
+        val rows = build(
+            date, now, lat, lon, sources, stored, history, hourly, use24HourClock, zone,
+            nextDay, rainLookaheadHours, clampedCloudHour, observations,
+        )
         Log.d(
             TAG,
             "DAY_SOURCE_COMPARE date=$date site=%.4f,%.4f rows=${rows.size} stored=${stored.size} hourly=${hourly.size}/${fetched.size} order=${rows.joinToString(",") { it.source.id }} missing=${rows.filterNot { it.hasForecast }.joinToString(",") { it.source.id }.ifEmpty { "none" }} headerRain=${rows.filter { it.headerRainPercent != null }.joinToString(",") { "${it.source.id}:${it.headerRainPercent}" }.ifEmpty { "none" }}@${rainLookaheadHours}h cloudHour=$clampedCloudHour noLongerSent=${rows.filter { it.noLongerSent }.joinToString(",") { it.source.id }.ifEmpty { "none" }}"
@@ -251,8 +390,15 @@ object DaySourceComparison {
         rainLookaheadHours: Int = DisplaySettings.HEADER_RAIN_LOOKAHEAD.default,
         /** Settings → Daily cloud cover measurement hour (0..23, default 12 / noon). */
         cloudCoverHour: Int = DisplaySettings.DEFAULT_CLOUD_COVER_HOUR,
+        /** Recent site observations; read only when [date] is today ([Row.observedDewSpread]). */
+        observations: List<ObservationReading> = emptyList(),
     ): List<Row> {
         val today = now.toLocalDate()
+        val observedDew = if (date == today) {
+            resolveObservedDewSpread(observations, now.atZone(zone).toInstant().toEpochMilli())
+        } else {
+            null
+        }
         val rows = sources.filter { it != WeatherSource.GENERIC_GAP }.mapIndexed { index, source ->
             val row = rowFor(source, date, today, now, lat, lon, stored, history, hourly, use24HourClock, zone, rainLookaheadHours, cloudCoverHour)
             val todayConfirmed = row.lastConfirmedAt
@@ -261,6 +407,7 @@ object DaySourceComparison {
                 sourceOrder = index,
                 noLongerSent = todayConfirmed != null && nextConfirmed != null &&
                     nextConfirmed - todayConfirmed > NO_LONGER_SENT_SLACK_MS,
+                observedDewSpread = observedDew,
             )
         }
         // Highest high first; no high last; ties keep the user's source order.

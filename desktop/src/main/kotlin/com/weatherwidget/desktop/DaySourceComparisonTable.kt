@@ -36,8 +36,10 @@ import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
+import com.weatherwidget.data.local.desktop.toReading
 import com.weatherwidget.data.model.DailyHistory
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.DataScreenStyle
 import com.weatherwidget.shared.graph.DaySourceComparison
@@ -62,6 +64,9 @@ internal class DesktopDaySourceComparisonHost(
     // pre-hour forecast), as the header's settled read does.
     override suspend fun hourly(startMs: Long, endMs: Long, lat: Double, lon: Double, sourceIds: List<String>): List<HourlyForecast> =
         dao.getHourlyHistorySnapshots(lat, lon, source = null, startMs, endMs + 1).filter { it.source in sourceIds }
+
+    override suspend fun recentObservations(startMs: Long, endMs: Long, lat: Double, lon: Double): List<ObservationReading> =
+        dao.getObservationsInRange(startMs, endMs, lat, lon).map { it.toReading() }
 }
 
 /**
@@ -169,6 +174,8 @@ internal fun DaySourceComparisonTable(
                         targetDate = date,
                         showNightAmount = layout.showNightAmount,
                         showDewSpread = layout.showDewSpread,
+                        observedDewSpread = DaySourceComparison.observedDewSpreadSummary(sorted),
+                        useCelsius = useCelsius,
                     ),
                     modifier = Modifier.padding(top = 5.dp).testTag("source_compare_legend"),
                     color = ObsStyle.textSecondary,
@@ -211,12 +218,24 @@ internal fun legendText(
     targetDate: LocalDate? = null,
     showNightAmount: Boolean = false,
     showDewSpread: Boolean = false,
+    observedDewSpread: DaySourceComparison.ObservedDewSpread? = null,
+    useCelsius: Boolean = false,
 ): AnnotatedString = buildAnnotatedString {
     var hasLines = false
     if (observedDenseFog != null) {
         withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Observed dense fog: ") }
         append(observedDenseFog.visibilityText)
         append(observedDenseFog.clearedTimeText?.let { " (cleared $it)" } ?: " (active)")
+        hasLines = true
+    }
+    if (DaySourceComparison.shouldShowObservedDewSpread(observedDewSpread, showDewSpread)) {
+        val display = DaySourceComparison.formatObservedDewSpread(observedDewSpread!!, useCelsius)
+        if (hasLines) append("\n")
+        withStyle(SpanStyle(fontWeight = FontWeight.Bold)) { append("Observed T−Td: ") }
+        val spreadStyle = display.accentColorArgb?.let { SpanStyle(color = Color(it), fontWeight = FontWeight.Bold) }
+            ?: SpanStyle(fontWeight = FontWeight.Bold)
+        withStyle(spreadStyle) { append(display.spreadText) }
+        append(" (${display.detailText})")
         hasLines = true
     }
     DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount, showDewSpread).forEach { column ->
@@ -294,7 +313,7 @@ internal val LEGEND_TEXT: Map<DaySourceComparison.SortColumn, String> = mapOf(
     DaySourceComparison.SortColumn.AMOUNT to "forecast total, 8am–8pm",
     DaySourceComparison.SortColumn.CLOUD to "cloud cover at noon",
     DaySourceComparison.SortColumn.FOG to "dense morning fog (< ¼ mi) and when it lifts",
-    DaySourceComparison.SortColumn.DEW_SPREAD to "current temp minus dew point; ≤ 1°C (1.8°F) is saturated (fog/dew/frost)",
+    DaySourceComparison.SortColumn.DEW_SPREAD to "forecast temp minus forecast dew point now; ≤ 1°C (1.8°F) is saturated (fog/dew/frost)",
     DaySourceComparison.SortColumn.AGE to "time since the source last confirmed this forecast; grey after 24 h",
 )
 

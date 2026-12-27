@@ -521,4 +521,59 @@ class DesktopForecastComparisonSourcesTest {
             composeTestRule.onAllNodes(androidx.compose.ui.test.hasTestTag(nightAmtTag), useUnmergedTree = true).fetchSemanticsNodes().isEmpty(),
         )
     }
+
+    @Test
+    fun `today table shows forecast T-Td legend wording and Observed T-Td ground truth line`() {
+        val today = LocalDate.now()
+        val zone = java.time.ZoneId.systemDefault()
+        val now = java.time.LocalDateTime.now()
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val h0 = now.truncatedTo(java.time.temporal.ChronoUnit.HOURS).atZone(zone).toInstant().toEpochMilli()
+        val h1 = h0 + 3_600_000L
+        val dao = DesktopWeatherDao(db)
+        seed("NWS", 61f, 40f, ageMs = 180_000L, dayOffset = 0)
+        seed("OPEN_METEO", 58.3f, 46.5f, ageMs = 120_000L, dayOffset = 0)
+        dao.upsertHourlyForecasts(
+            lat, lon, "NWS",
+            listOf(
+                com.weatherwidget.data.model.HourlyForecast(h0, 54f, "Fog", precipProbability = 0, source = "NWS", fetchedAt = nowMs - 60_000L, locationLat = lat, locationLon = lon, dewPointF = 51f),
+                com.weatherwidget.data.model.HourlyForecast(h1, 57f, "Clear", precipProbability = 0, source = "NWS", fetchedAt = nowMs - 60_000L, locationLat = lat, locationLon = lon, dewPointF = 53f),
+            ),
+        )
+        dao.upsertObservations(
+            listOf(
+                com.weatherwidget.data.local.desktop.DesktopObservationEntity(
+                    stationId = "KNUQ",
+                    stationName = "Moffett Field",
+                    timestamp = nowMs - 15 * 60_000L,
+                    temperature = 50.0f,
+                    condition = "Overcast",
+                    locationLat = lat,
+                    locationLon = lon,
+                    distanceKm = 3.8f,
+                    stationType = com.weatherwidget.data.model.StationType.OFFICIAL,
+                    fetchedAt = nowMs - 10 * 60_000L,
+                    api = "NWS",
+                    dewPointF = 50.0f,
+                ),
+            ),
+        )
+
+        composeTestRule.setContent {
+            Box(Modifier.width(1000.dp)) {
+                ForecastComparisonContent(weatherDao = dao, config = config, initialDate = today, onClose = {}, ioDispatcher = ioDispatcher)
+            }
+        }
+        composeTestRule.waitUntil(timeoutMillis = 10_000) {
+            composeTestRule.onAllNodesWithText("Silur").fetchSemanticsNodes().isNotEmpty()
+        }
+        val legend = composeTestRule.onNodeWithTag("source_compare_legend", useUnmergedTree = true)
+            .fetchSemanticsNode().config[SemanticsProperties.Text].joinToString()
+        println("DesktopForecastComparisonSourcesTest today legend:\n$legend")
+        assertTrue("Expected Observed T−Td line in:\n$legend", legend.contains("Observed T−Td: 0.0° (KNUQ 50°/50°)"))
+        assertTrue(
+            "Expected explicit forecast wording in T−Td legend:\n$legend",
+            legend.contains("T−Td forecast temp minus forecast dew point now"),
+        )
+    }
 }

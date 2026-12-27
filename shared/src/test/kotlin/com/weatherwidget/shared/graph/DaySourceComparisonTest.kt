@@ -1234,4 +1234,106 @@ class DaySourceComparisonTest {
         assertFalse(mid.showDewSpread)
         assertFalse(DaySourceComparison.DEW_SPREAD_COLUMN in mid.columns)
     }
+
+    @Test
+    fun `resolveObservedDewSpread ranks nearest fresh official station ahead of provider analysis and formats display`() {
+        val now = LocalDateTime.of(2026, 12, 27, 11, 55)
+        val zone = ZoneId.of("America/Los_Angeles")
+        val nowMs = now.atZone(zone).toInstant().toEpochMilli()
+        val min = 60_000L
+
+        fun obs(
+            stationId: String,
+            api: String,
+            ageMin: Long,
+            tempF: Float,
+            dewF: Float?,
+            distanceKm: Float,
+            stationType: com.weatherwidget.data.model.StationType = com.weatherwidget.data.model.StationType.OFFICIAL,
+            qcFailed: Boolean = false,
+            rawMetar: String? = null,
+        ) = com.weatherwidget.data.model.ObservationReading(
+            stationId = stationId,
+            stationName = stationId,
+            timestamp = nowMs - ageMin * min,
+            temperature = tempF,
+            condition = "Overcast",
+            locationLat = 37.417,
+            locationLon = -122.089,
+            distanceKm = distanceKm,
+            stationType = stationType,
+            api = api,
+            qcFailed = qcFailed,
+            rawMetar = rawMetar,
+            dewPointF = dewF,
+        )
+
+        // Real 2026-12-27 Fold 7 mix: OPEN_METEO_MAIN has distanceKm=0 and OFFICIAL stationType,
+        // AW020 PWS is closer (2.2 km), KPAO is newer (8m ago) but farther (6.1 km), KNUQ has two
+        // rows with slight distanceKm jitter (older 40m ago @ 3.80 km, newer 20m ago @ 3.82 km).
+        val pool = listOf(
+            obs("OPEN_METEO_MAIN", "OPEN_METEO", ageMin = 10, tempF = 52.1f, dewF = 50.5f, distanceKm = 0f),
+            obs("TOMORROW_IO_5M_HISTORY", "TOMORROW_IO", ageMin = 5, tempF = 50.6f, dewF = 49.3f, distanceKm = 0f),
+            obs("AW020", "NWS", ageMin = 60, tempF = 49.0f, dewF = 47.6f, distanceKm = 2.2f, stationType = com.weatherwidget.data.model.StationType.PERSONAL),
+            obs("KNUQ", "NWS", ageMin = 40, tempF = 49.0f, dewF = 48.0f, distanceKm = 3.80f),
+            obs("KNUQ", "NWS", ageMin = 20, tempF = 50.0f, dewF = 50.0f, distanceKm = 3.82f),
+            obs("KPAO", "NWS", ageMin = 8, tempF = 51.8f, dewF = 51.8f, distanceKm = 6.1f),
+            obs("NWS_BLEND", "NWS", ageMin = 1, tempF = 50.4f, dewF = 50.4f, distanceKm = 0f),
+            obs("KXXX", "NWS", ageMin = 5, tempF = 50.0f, dewF = 45.0f, distanceKm = 1.0f, qcFailed = true),
+        )
+        val picked = DaySourceComparison.resolveObservedDewSpread(pool, nowMs)!!
+        assertEquals("KNUQ", picked.stationLabel)
+        assertEquals(50.0f, picked.tempF, 0.01f)
+        assertEquals(50.0f, picked.dewPointF, 0.01f)
+        assertEquals(0.0f, picked.spreadF, 0.01f)
+        assertEquals(nowMs - 20 * min, picked.timestampMs)
+
+        // Formatting: saturated -> teal, frost -> icy blue, dry -> default (null); °C supported.
+        val dispF = DaySourceComparison.formatObservedDewSpread(picked, useCelsius = false)
+        assertEquals("0.0°", dispF.spreadText)
+        assertEquals("KNUQ 50°/50°", dispF.detailText)
+        assertEquals(DewPointSeries.LINE_ARGB, dispF.accentColorArgb)
+
+        val dispC = DaySourceComparison.formatObservedDewSpread(picked, useCelsius = true)
+        assertEquals("0.0°", dispC.spreadText)
+        assertEquals("KNUQ 10°/10°", dispC.detailText)
+
+        val frostObs = DaySourceComparison.ObservedDewSpread(tempF = 32f, dewPointF = 31f, stationLabel = "KPAO", timestampMs = nowMs)
+        assertEquals(DewPointSeries.FROST_HALO_ARGB, DaySourceComparison.formatObservedDewSpread(frostObs, useCelsius = false).accentColorArgb)
+
+        val dryObs = DaySourceComparison.ObservedDewSpread(tempF = 72f, dewPointF = 50f, stationLabel = "KNUQ", timestampMs = nowMs)
+        val dispDry = DaySourceComparison.formatObservedDewSpread(dryObs, useCelsius = false)
+        assertEquals("22°", dispDry.spreadText)
+        assertEquals(null, dispDry.accentColorArgb)
+
+        // Visibility rule: shown whenever column is visible, or on narrow screens when saturated.
+        assertTrue(DaySourceComparison.shouldShowObservedDewSpread(dryObs, showDewSpread = true))
+        assertFalse(DaySourceComparison.shouldShowObservedDewSpread(dryObs, showDewSpread = false))
+        assertTrue(DaySourceComparison.shouldShowObservedDewSpread(picked, showDewSpread = false))
+        assertFalse(DaySourceComparison.shouldShowObservedDewSpread(null, showDewSpread = true))
+
+        // Stale official station (> 2 h) falls back to fresh PWS; rawMetar fallback works; provider-native drops synthetic stationId.
+        val pwsFallback = DaySourceComparison.resolveObservedDewSpread(
+            listOf(
+                obs("KNUQ", "NWS", ageMin = 150, tempF = 50f, dewF = 50f, distanceKm = 3.8f),
+                obs("AW020", "NWS", ageMin = 30, tempF = 49f, dewF = 47.6f, distanceKm = 2.2f, stationType = com.weatherwidget.data.model.StationType.PERSONAL),
+            ),
+            nowMs,
+        )!!
+        assertEquals("AW020", pwsFallback.stationLabel)
+
+        val metarFallback = DaySourceComparison.resolveObservedDewSpread(
+            listOf(obs("KNUQ", "METAR", ageMin = 15, tempF = 50f, dewF = null, distanceKm = 3.8f, rawMetar = "KNUQ 271935Z AUTO 00000KT 7SM OVC005 10/10 A3025")),
+            nowMs,
+        )!!
+        assertEquals("KNUQ", metarFallback.stationLabel)
+        assertEquals(0.0f, metarFallback.spreadF, 0.05f)
+
+        val providerFallback = DaySourceComparison.resolveObservedDewSpread(
+            listOf(obs("OPEN_METEO_MAIN", "OPEN_METEO", ageMin = 10, tempF = 52.1f, dewF = 50.5f, distanceKm = 0f)),
+            nowMs,
+        )!!
+        assertEquals(null, providerFallback.stationLabel)
+        assertEquals("52°/51°", DaySourceComparison.formatObservedDewSpread(providerFallback, useCelsius = false).detailText)
+    }
 }

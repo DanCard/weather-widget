@@ -83,7 +83,7 @@ class HeaderRainParityRoboTest {
     private fun nowColumn(lookahead: Int): Int? = runBlocking {
         DaySourceComparison.load(
             RoomDaySourceComparisonHost(
-                db.forecastDao(), db.dailyHistoryDao(), db.hourlyForecastHistoryDao(), listOf(source),
+                db.forecastDao(), db.dailyHistoryDao(), db.hourlyForecastHistoryDao(), db.observationDao(), listOf(source),
             ),
             today, lat, lon, now, zone, use24HourClock = false, rainLookaheadHours = lookahead,
         ).single().headerRainPercent

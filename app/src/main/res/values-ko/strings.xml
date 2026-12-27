@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">안개</string>
     <string name="source_compare_legend_fog">짙은 아침 안개(&lt; ¼마일) 및 해소 시각</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">현재 기온에서 이슬점을 뺀 값; 1°C(1.8°F) 이하는 포화(안개/이슬/서리)</string>
+    <string name="source_compare_legend_dew_spread">현재 예보 기온에서 예보 이슬점을 뺀 값; 1°C(1.8°F) 이하는 포화(안개/이슬/서리)</string>
     <string name="source_compare_observed_fog_active">관측된 짙은 안개: %1$s (진행 중)</string>
     <string name="source_compare_observed_fog_cleared">관측된 짙은 안개: %1$s (해소 %2$s)</string>
+    <string name="source_compare_observed_dew_spread">관측된 T−Td: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">사용 방법</string>

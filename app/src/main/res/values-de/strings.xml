@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">Nebel</string>
     <string name="source_compare_legend_fog">dichter Morgennebel (&lt; ¼ Meile) und Auflösungszeit</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">aktuelle Temperatur minus Taupunkt; ≤ 1°C (1,8°F) ist gesättigt (Nebel/Tau/Frost)</string>
+    <string name="source_compare_legend_dew_spread">vorhergesagte Temperatur minus vorhergesagter Taupunkt jetzt; ≤ 1°C (1,8°F) ist gesättigt (Nebel/Tau/Frost)</string>
     <string name="source_compare_observed_fog_active">Beobachteter dichter Nebel: %1$s (aktiv)</string>
     <string name="source_compare_observed_fog_cleared">Beobachteter dichter Nebel: %1$s (aufgelöst %2$s)</string>
+    <string name="source_compare_observed_dew_spread">Beobachteter T−Td: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">Anleitung</string>

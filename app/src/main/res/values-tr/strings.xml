@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">Sis</string>
     <string name="source_compare_legend_fog">yoğun sabah sisi (&lt; ¼ mil) ve dağılma saati</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">mevcut sıcaklık eksi çiğ noktası; ≤ 1°C (1,8°F) doymuştur (sis/çiğ/kırağı)</string>
+    <string name="source_compare_legend_dew_spread">şu anki tahmini sıcaklık eksi tahmini çiğ noktası; ≤ 1°C (1,8°F) doymuştur (sis/çiğ/kırağı)</string>
     <string name="source_compare_observed_fog_active">Gözlenen yoğun sis: %1$s (aktif)</string>
     <string name="source_compare_observed_fog_cleared">Gözlenen yoğun sis: %1$s (dağıldı %2$s)</string>
+    <string name="source_compare_observed_dew_spread">Gözlenen T−Td: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">Nasıl Kullanılır</string>

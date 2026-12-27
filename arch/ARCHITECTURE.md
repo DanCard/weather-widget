@@ -680,7 +680,10 @@ Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-l
   backed by persisted `forecasts.fogClearedAt` and `daily_history.observedFogClearedAt`; on **Today**
   only, a lowest-priority `T−Td` column (`SortColumn.DEW_SPREAD`, drops first before `Now` when narrow,
   sortable smallest-spread-first, tinted teal at `≤ 1.0 °C` / icy blue on frost) shows each source's
-  current interpolated temperature-minus-dew-point spread when width allows (`HEADER_RAIN_MIN_GAP_DP`).
+  interpolated forecast temperature-minus-dew-point spread now when width allows (`HEADER_RAIN_MIN_GAP_DP`),
+  paired with a ground-truth `Observed T−Td` summary line (`Observed T−Td: 0.0° (KNUQ 50°/50°)`) from
+  the nearest fresh observation (`OBSERVED_DEW_MAX_AGE_MS`, 2 h; shown whenever the column is visible or
+  observed air is saturated).
 - **Hourly dew-point curve & saturation/frost halo (`DewPointSeries`, `DewPointMath`;
   `plans/261227-dew-point-and-dense-fog-header-icon.md`):** always rendered on the Hourly Temperature
   graph on both Android (`DewPointCurveRenderer`) and desktop (`TemperatureGraph`), **clipped strictly

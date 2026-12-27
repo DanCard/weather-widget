@@ -581,9 +581,10 @@
     <string name="source_compare_col_fog">Brouillard</string>
     <string name="source_compare_legend_fog">brouillard matinal dense (&lt; ¼ mi) et heure de dissipation</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">température actuelle moins point de rosée ; ≤ 1°C (1,8°F) est saturé (brouillard/rosée/gel)</string>
+    <string name="source_compare_legend_dew_spread">température prévue moins point de rosée prévu maintenant ; ≤ 1°C (1,8°F) est saturé (brouillard/rosée/gel)</string>
     <string name="source_compare_observed_fog_active">Brouillard dense observé : %1$s (actif)</string>
     <string name="source_compare_observed_fog_cleared">Brouillard dense observé : %1$s (dissipé %2$s)</string>
+    <string name="source_compare_observed_dew_spread">T−Td observé : %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">Mode d\'emploi</string>

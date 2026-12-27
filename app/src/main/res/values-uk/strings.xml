@@ -581,9 +581,10 @@
     <string name="source_compare_col_fog">Туман</string>
     <string name="source_compare_legend_fog">густий ранковий туман (&lt; ¼ милі) і час розсіювання</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">поточна температура мінус точка роси; ≤ 1°C (1,8°F) — насичення (туман/роса/іній)</string>
+    <string name="source_compare_legend_dew_spread">прогнозна температура мінус прогнозна точка роси зараз; ≤ 1°C (1,8°F) — насичення (туман/роса/іній)</string>
     <string name="source_compare_observed_fog_active">Спостережуваний густий туман: %1$s (активний)</string>
     <string name="source_compare_observed_fog_cleared">Спостережуваний густий туман: %1$s (розсіявся %2$s)</string>
+    <string name="source_compare_observed_dew_spread">Спостережувана T−Td: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">Як користуватися</string>

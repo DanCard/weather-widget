@@ -84,6 +84,9 @@ class ForecastComparisonActivity : AppCompatActivity() {
     lateinit var hourlyForecastHistoryDao: com.weatherwidget.data.local.HourlyForecastHistoryDao
 
     @Inject
+    lateinit var observationDao: com.weatherwidget.data.local.ObservationDao
+
+    @Inject
     lateinit var accuracyCalculator: AccuracyCalculator
 
     @Inject
@@ -1285,7 +1288,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
             try {
                 val rows = DaySourceComparison.load(
                     host = RoomDaySourceComparisonHost(
-                        forecastDao, dailyHistoryDao, hourlyForecastHistoryDao, sources,
+                        forecastDao, dailyHistoryDao, hourlyForecastHistoryDao, observationDao, sources,
                     ),
                     date = date,
                     lat = lat,
@@ -1387,6 +1390,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
             targetDate = date,
             showNightAmount = layout.showNightAmount,
             showDewSpread = layout.showDewSpread,
+            observedDewSpread = DaySourceComparison.observedDewSpreadSummary(sorted),
+            useCelsius = useCelsius,
         )
     }
 
@@ -1443,6 +1448,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
         targetDate: LocalDate? = null,
         showNightAmount: Boolean = false,
         showDewSpread: Boolean = false,
+        observedDewSpread: DaySourceComparison.ObservedDewSpread? = null,
+        useCelsius: Boolean = false,
     ): CharSequence {
         val notes = mapOf(
             DaySourceComparison.SortColumn.DAY_RAIN to R.string.source_compare_legend_rain,
@@ -1465,6 +1472,25 @@ class ForecastComparisonActivity : AppCompatActivity() {
                 getString(R.string.source_compare_observed_fog_active, observedDenseFog.visibilityText)
             }
             text.append(obsLine, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            hasLines = true
+        }
+        if (DaySourceComparison.shouldShowObservedDewSpread(observedDewSpread, showDewSpread)) {
+            val display = DaySourceComparison.formatObservedDewSpread(observedDewSpread!!, useCelsius)
+            if (hasLines) text.append("\n")
+            val lineStart = text.length
+            val obsLine = getString(R.string.source_compare_observed_dew_spread, display.spreadText, display.detailText)
+            text.append(obsLine, android.text.style.StyleSpan(android.graphics.Typeface.BOLD), android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            display.accentColorArgb?.let { color ->
+                val spreadStart = obsLine.indexOf(display.spreadText)
+                if (spreadStart >= 0) {
+                    text.setSpan(
+                        android.text.style.ForegroundColorSpan(color),
+                        lineStart + spreadStart,
+                        lineStart + spreadStart + display.spreadText.length,
+                        android.text.Spanned.SPAN_EXCLUSIVE_EXCLUSIVE,
+                    )
+                }
+            }
             hasLines = true
         }
         DaySourceComparison.legendColumns(showAmount, showHeaderRain, showFog, showNightAmount, showDewSpread).forEach { column ->

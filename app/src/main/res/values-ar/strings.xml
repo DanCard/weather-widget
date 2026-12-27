@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">ضباب</string>
     <string name="source_compare_legend_fog">ضباب صباحي كثيف (&lt; ¼ ميل) ووقت انقشاعه</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">الحرارة الحالية ناقص نقطة الندى؛ ≤ 1°م (1.8°ف) مشبعة (ضباب/ندى/صقيع)</string>
+    <string name="source_compare_legend_dew_spread">الحرارة المتوقعة ناقص نقطة الندى المتوقعة الآن؛ ≤ 1°م (1.8°ف) مشبعة (ضباب/ندى/صقيع)</string>
     <string name="source_compare_observed_fog_active">ضباب كثيف مرصود: %1$s (نشط)</string>
     <string name="source_compare_observed_fog_cleared">ضباب كثيف مرصود: %1$s (انقشع %2$s)</string>
+    <string name="source_compare_observed_dew_spread">T−Td المرصودة: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">كيفية الاستخدام</string>

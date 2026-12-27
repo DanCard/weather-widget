@@ -194,6 +194,7 @@ class CloudCoverHourPersistenceIntegrationTest : RobolectricTest() {
             db.forecastDao(),
             db.dailyHistoryDao(),
             db.hourlyForecastHistoryDao(),
+            db.observationDao(),
             listOf(source),
         )
         val compare3pm = DaySourceComparison.load(

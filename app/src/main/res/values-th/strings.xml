@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">หมอก</string>
     <string name="source_compare_legend_fog">หมอกหนาตอนเช้า (&lt; ¼ ไมล์) และเวลาที่จางลง</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">อุณหภูมิปัจจุบันลบจุดน้ำค้าง; ≤ 1°C (1.8°F) อิ่มตัว (หมอก/น้ำค้าง/น้ำค้างแข็ง)</string>
+    <string name="source_compare_legend_dew_spread">อุณหภูมิพยากรณ์ลบจุดน้ำค้างพยากรณ์ตอนนี้; ≤ 1°C (1.8°F) อิ่มตัว (หมอก/น้ำค้าง/น้ำค้างแข็ง)</string>
     <string name="source_compare_observed_fog_active">หมอกหนาที่ตรวจวัดได้: %1$s (กำลังเกิด)</string>
     <string name="source_compare_observed_fog_cleared">หมอกหนาที่ตรวจวัดได้: %1$s (จางเมื่อ %2$s)</string>
+    <string name="source_compare_observed_dew_spread">T−Td ที่ตรวจวัดได้: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">วิธีใช้งาน</string>

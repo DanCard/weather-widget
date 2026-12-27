@@ -3,6 +3,7 @@ package com.weatherwidget.desktop
 import com.weatherwidget.data.local.desktop.DesktopWeatherDao
 import com.weatherwidget.data.local.desktop.DesktopWeatherDatabase
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.contract.DaySourceComparisonHostContract
 import com.weatherwidget.shared.graph.DaySourceComparison
@@ -45,6 +46,13 @@ class DesktopDaySourceComparisonHostContractTest : DaySourceComparisonHostContra
                 "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
             row.dateTime, row.locationLat, row.locationLon, row.temperature, row.condition, row.source, row.precipProbability,
             row.precipAmountMm, row.cloudCover, row.fetchedAt, row.fetchedAt,
+        )
+
+        override fun observation(obs: ObservationReading, lat: Double, lon: Double) = insert(
+            "INSERT OR REPLACE INTO observations (stationId, stationName, timestamp, temperature, condition, locationLat, locationLon, distanceKm, stationType, fetchedAt, api, qcFailed, rawMetar, dewPointF) " +
+                "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            obs.stationId, obs.stationName, obs.timestamp, obs.temperature, obs.condition, lat, lon, obs.distanceKm,
+            obs.stationType.dbCode, obs.timestamp, obs.api, if (obs.qcFailed) 1 else 0, obs.rawMetar, obs.dewPointF,
         )
 
         private fun insert(sql: String, vararg args: Any?) {

@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">कोहरा</string>
     <string name="source_compare_legend_fog">घना सुबह का कोहरा (&lt; ¼ मील) और छंटने का समय</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">वर्तमान तापमान घटा ओसांक; ≤ 1°C (1.8°F) संतृप्त है (कोहरा/ओस/पाला)</string>
+    <string name="source_compare_legend_dew_spread">अभी का पूर्वानुमानित तापमान घटा पूर्वानुमानित ओसांक; ≤ 1°C (1.8°F) संतृप्त है (कोहरा/ओस/पाला)</string>
     <string name="source_compare_observed_fog_active">देखा गया घना कोहरा: %1$s (सक्रिय)</string>
     <string name="source_compare_observed_fog_cleared">देखा गया घना कोहरा: %1$s (छंटा %2$s)</string>
+    <string name="source_compare_observed_dew_spread">देखा गया T−Td: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">उपयोग कैसे करें</string>

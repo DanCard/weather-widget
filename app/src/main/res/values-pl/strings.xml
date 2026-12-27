@@ -594,9 +594,10 @@
     <string name="source_compare_col_fog">Mgła</string>
     <string name="source_compare_legend_fog">gęsta poranna mgła (&lt; ¼ mili) i godzina ustąpienia</string>
     <string name="source_compare_col_dew_spread">T−Td</string>
-    <string name="source_compare_legend_dew_spread">bieżąca temperatura minus punkt rosy; ≤ 1°C (1,8°F) oznacza nasycenie (mgła/rosa/szron)</string>
+    <string name="source_compare_legend_dew_spread">prognozowana temperatura minus prognozowany punkt rosy teraz; ≤ 1°C (1,8°F) oznacza nasycenie (mgła/rosa/szron)</string>
     <string name="source_compare_observed_fog_active">Zaobserwowana gęsta mgła: %1$s (aktywna)</string>
     <string name="source_compare_observed_fog_cleared">Zaobserwowana gęsta mgła: %1$s (ustąpiła %2$s)</string>
+    <string name="source_compare_observed_dew_spread">Zaobserwowane T−Td: %1$s (%2$s)</string>
 
     <!-- How to Use video guide strings -->
     <string name="how_to_use_title">Jak używać</string>

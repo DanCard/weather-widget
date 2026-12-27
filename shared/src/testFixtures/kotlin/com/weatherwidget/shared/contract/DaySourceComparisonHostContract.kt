@@ -1,6 +1,8 @@
 package com.weatherwidget.shared.contract
 
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.data.model.ObservationReading
+import com.weatherwidget.data.model.StationType
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.DaySourceComparison
 import kotlinx.coroutines.runBlocking
@@ -39,6 +41,7 @@ abstract class DaySourceComparisonHostContract {
     interface Seed {
         fun forecast(row: ForecastSeed, targetDate: Long, dateOfPrediction: Long)
         fun hourly(row: HourlyForecast)
+        fun observation(obs: ObservationReading, lat: Double = LAT, lon: Double = LON)
     }
 
     /** The platform's host over a fresh, empty database, showing [sources]. */
@@ -421,6 +424,48 @@ abstract class DaySourceComparisonHostContract {
         assertEquals(0f, nws.nightAmountMm!!, 1e-4f)
         assertEquals("", DaySourceComparison.cells(nws, NOW_MS, useCelsius = false).nightAmount)
         assertEquals("partial night window stays null", null, silur.nightAmountMm)
+    }
+
+    @Test
+    fun `today loads observed T-Td from nearest fresh official station while future days omit it`() = runBlocking {
+        val now = TODAY.atTime(11, 55)
+        val nowMs = now.atZone(ZONE).toInstant().toEpochMilli()
+        seed.forecast(
+            ForecastSeed("NWS", 61f, 40f, fetchedAt = nowMs - 3 * MINUTE),
+            targetDate = TODAY.toEpochDay() * DAY_MS,
+            dateOfPrediction = TODAY.toEpochDay() * DAY_MS,
+        )
+        seed.observation(
+            ObservationReading(
+                stationId = "OPEN_METEO_MAIN", stationName = "Open-Meteo", timestamp = nowMs - 10 * MINUTE,
+                temperature = 52.1f, condition = "Overcast", locationLat = LAT, locationLon = LON,
+                distanceKm = 0f, stationType = StationType.OFFICIAL, api = "OPEN_METEO", dewPointF = 50.5f,
+            ),
+        )
+        seed.observation(
+            ObservationReading(
+                stationId = "KNUQ", stationName = "Moffett Field", timestamp = nowMs - 20 * MINUTE,
+                temperature = 50.0f, condition = "Overcast", locationLat = LAT, locationLon = LON,
+                distanceKm = 3.8f, stationType = StationType.OFFICIAL, api = "NWS", dewPointF = 50.0f,
+            ),
+        )
+        seed.observation(
+            ObservationReading(
+                stationId = "KPAO", stationName = "Palo Alto", timestamp = nowMs - 8 * MINUTE,
+                temperature = 51.8f, condition = "Mostly Cloudy", locationLat = LAT, locationLon = LON,
+                distanceKm = 6.1f, stationType = StationType.OFFICIAL, api = "NWS", dewPointF = 51.8f,
+            ),
+        )
+
+        val todayRows = DaySourceComparison.load(host, TODAY, LAT, LON, now, ZONE, use24HourClock = false)
+        val observed = DaySourceComparison.observedDewSpreadSummary(todayRows)
+        println("DaySourceComparisonHostContract observedDewSpread=$observed")
+        assertEquals("KNUQ", observed?.stationLabel)
+        assertEquals(0.0f, observed!!.spreadF, 0.01f)
+        assertEquals(50.0f, observed.tempF, 0.01f)
+
+        val tomorrowRows = DaySourceComparison.load(host, DAY, LAT, LON, now, ZONE, use24HourClock = false)
+        assertEquals("non-today must not attach observed T-Td", null, DaySourceComparison.observedDewSpreadSummary(tomorrowRows))
     }
 
     private fun forecast(row: ForecastSeed, today: Boolean) =

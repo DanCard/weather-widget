@@ -2,8 +2,10 @@ package com.weatherwidget.ui
 
 import com.weatherwidget.data.local.ForecastEntity
 import com.weatherwidget.data.local.HourlyForecastEntity
+import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.data.local.WeatherDatabase
 import com.weatherwidget.data.model.HourlyForecast
+import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.contract.DaySourceComparisonHostContract
 import com.weatherwidget.shared.graph.DaySourceComparison
@@ -27,7 +29,7 @@ class RoomDaySourceComparisonHostContractTest : DaySourceComparisonHostContract(
     override fun open(sources: List<WeatherSource>): Pair<DaySourceComparison.Host, Seed> {
         val db = TestDatabase.create().also { databases.add(it) }
         val host = RoomDaySourceComparisonHost(
-            db.forecastDao(), db.dailyHistoryDao(), db.hourlyForecastHistoryDao(), sources,
+            db.forecastDao(), db.dailyHistoryDao(), db.hourlyForecastHistoryDao(), db.observationDao(), sources,
         )
         return host to RoomSeed(db)
     }
@@ -58,6 +60,20 @@ class RoomDaySourceComparisonHostContractTest : DaySourceComparisonHostContract(
                         temperature = row.temperature, condition = row.condition, source = row.source!!,
                         precipProbability = row.precipProbability, precipAmountMm = row.precipAmountMm, cloudCover = row.cloudCover,
                         fetchedAt = row.fetchedAt,
+                    ),
+                ),
+            )
+        }
+
+        override fun observation(obs: ObservationReading, lat: Double, lon: Double) = runBlocking {
+            db.observationDao().insertAll(
+                listOf(
+                    ObservationEntity(
+                        stationId = obs.stationId, stationName = obs.stationName, timestamp = obs.timestamp,
+                        temperature = obs.temperature, condition = obs.condition,
+                        locationLat = lat, locationLon = lon, distanceKm = obs.distanceKm,
+                        stationType = obs.stationType, fetchedAt = obs.timestamp, api = obs.api,
+                        qcFailed = obs.qcFailed, rawMetar = obs.rawMetar, dewPointF = obs.dewPointF,
                     ),
                 ),
             )
