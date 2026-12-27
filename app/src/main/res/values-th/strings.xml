@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">ช่วง</string>
     <string name="upcoming_rainfall_col_sources">แหล่ง</string>
     <string name="upcoming_rainfall_legend">★ วันที่ฝนตกมากที่สุดตามมัธยฐาน · แถบแสดงมัธยฐานและต่ำ–สูงสุด · แตะวันเพื่อดูรายละเอียด</string>
+    <string name="dew_point_legend">จุดน้ำค้าง</string>
 </resources>

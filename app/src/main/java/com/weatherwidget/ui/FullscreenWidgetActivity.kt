@@ -1529,20 +1529,39 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 displaySource = data.source,
                 drawsActuals = built.hours.any { it.isActual },
             )
-            val tempFogSpans = if (built.hours.size >= 2) {
-                HourlyFogBandRenderer.loadSpans(
+            val (tempFogSpans, tempDewPointSeries) = if (built.hours.size >= 2) {
+                val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+                val windowStartMs = built.hours.first().dateTime.atZone(zone).toInstant().toEpochMilli()
+                val windowEndMs = built.hours.last().dateTime.atZone(zone).toInstant().toEpochMilli()
+                val overlayObs = HourlyFogBandRenderer.loadObservations(
                     context = this@FullscreenWidgetActivity,
                     lat = data.lat,
                     lon = data.lon,
                     displaySource = data.source,
-                    hourly = data.hourlyRows.map { it.toHourlyForecast() },
-                    windowStartMs = built.hours.first().dateTime.atZone(zone).toInstant().toEpochMilli(),
-                    windowEndMs = built.hours.last().dateTime.atZone(zone).toInstant().toEpochMilli(),
+                    windowStartMs = windowStartMs,
+                    windowEndMs = windowEndMs,
+                    nowMs = nowMs,
+                )
+                val spans = com.weatherwidget.shared.fog.HourlyFogBand.spans(
+                    hourly = sharedHourly,
+                    observations = overlayObs,
+                    displaySourceId = data.source.id,
+                    windowStartMs = windowStartMs,
+                    windowEndMs = windowEndMs,
                     nowMs = nowMs,
                     zone = zone,
                 )
+                val dew = com.weatherwidget.shared.graph.DewPointSeries.build(
+                    hourly = sharedHourly,
+                    observations = overlayObs,
+                    displaySourceId = data.source.id,
+                    nowMs = nowMs,
+                    windowStartMs = windowStartMs,
+                    windowEndMs = windowEndMs,
+                )
+                spans to dew
             } else {
-                emptyList()
+                emptyList<com.weatherwidget.shared.fog.HourlyFogBand.Span>() to com.weatherwidget.shared.graph.DewPointSeries.Series.EMPTY
             }
             var dotDebug: FetchDotDebug? = null
             var deltaDebug: ForecastDeltaDebug? = null
@@ -1575,6 +1594,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 headerBandBottomPx = 0f,
                 hasHeaderOverlay = false,
                 fogSpans = tempFogSpans,
+                dewPointSeries = tempDewPointSeries,
             )
             TempRenderOut(bmp, dotDebug, deltaDebug, domDebug, actualsSourceDebug, built.breakdowns, built.dominantStation)
         }

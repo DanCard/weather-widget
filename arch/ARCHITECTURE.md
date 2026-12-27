@@ -682,8 +682,12 @@ Fog/low-stratus lift/start time and hourly ground fog (`plans/261215-dense-fog-l
   `main.humidity` via Magnus-Tetens, WeatherAPI `dewpoint_f`, Google `dewPoint`) as a short-dashed
   teal line starting on the forecast curve at the latest observation timestamp (no vertical cliff). Wherever `T - Td ≤ 1.0 °C` (`1.8 °F`), a soft saturation halo draws behind
   the overlapping curves (teal `#4DD0E1`, shifting to icy blue `#80D8FF` when `T ≤ 34 °F` for frost risk).
-  Desktop surfaces `DewPointMath.formatHoverReadout` (`Dew 48° · Saturated` / `Frost` / `Muggy`) in both
-  `NowDotStationsPopup` and a lightweight curve-hover pill.
+  Desktop surfaces `DewPointMath.formatHoverReadout` / `formatHoverPill` (`Dew 55° · 1pm` /
+  `Dew 48° · Saturated · 8am`) in both `NowDotStationsPopup` and the curve-hover pill. On tall /
+  fullscreen canvases (`plotHeightDp >= DewPointLegend.MIN_PLOT_HEIGHT_DP`, 180 dp) where the
+  dew-point curve enters the visible Y-axis, shared `DewPointLegend` places a tiny muted-teal
+  `— Dew point` legend last via `GraphEmptySpaceFinder` (omitted on compact 1–2 row widgets, dry
+  days, or crowded plots; `plans/261227-hourly-dew-point-legend.md`).
 
 Android's `WeatherWidgetProvider` and interaction coordinators route widget actions, serialize
 interactions per widget, load cached state, and paint through the widget render pipeline. RemoteViews

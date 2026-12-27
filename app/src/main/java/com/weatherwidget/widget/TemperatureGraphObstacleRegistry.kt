@@ -14,6 +14,7 @@ enum class TemperatureGraphObstacleType {
     DOMINANT_STATION,
     GHOST_LABEL,
     ACTUALS_SOURCE,
+    DEW_POINT_LEGEND,
 }
 
 data class TemperatureGraphObstacle(

@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">Rentang</string>
     <string name="upcoming_rainfall_col_sources">Smb</string>
     <string name="upcoming_rainfall_legend">★ hari terbasah berdasarkan median · bilah menampilkan median dan min–maks · ketuk hari</string>
+    <string name="dew_point_legend">Titik embun</string>
 </resources>

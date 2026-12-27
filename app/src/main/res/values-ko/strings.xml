@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">범위</string>
     <string name="upcoming_rainfall_col_sources">출처</string>
     <string name="upcoming_rainfall_legend">★ 중앙값 기준 최다 강수일 · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
+    <string name="dew_point_legend">이슬점</string>
 </resources>

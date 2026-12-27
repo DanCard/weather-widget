@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">النطاق</string>
     <string name="upcoming_rainfall_col_sources">مصدر</string>
     <string name="upcoming_rainfall_legend">★ أكثر الأيام مطراً حسب الوسيط · الشريط يعرض الوسيط والأدنى–الأقصى · اضغط على يوم للتفاصيل</string>
+    <string name="dew_point_legend">نقطة الندى</string>
 </resources>

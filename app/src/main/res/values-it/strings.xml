@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">Intervallo</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
     <string name="upcoming_rainfall_legend">★ giorno più piovoso per mediana · la barra mostra mediana e min–max · tocca un giorno</string>
+    <string name="dew_point_legend">Punto di rugiada</string>
 </resources>

@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">范围</string>
     <string name="upcoming_rainfall_col_sources">来源</string>
     <string name="upcoming_rainfall_legend">★ 中位数最大降雨日 · 条形显示中位数及最小–最大 · 点击日期查看详情</string>
+    <string name="dew_point_legend">露点</string>
 </resources>

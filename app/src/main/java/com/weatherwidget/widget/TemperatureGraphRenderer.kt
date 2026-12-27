@@ -145,6 +145,7 @@ object TemperatureGraphRenderer {
         onDominantStationPlaced: ((DominantStationDebug) -> Unit)? = null,
         onActualsSourcePlaced: ((ActualsSourceDebug) -> Unit)? = null,
         onForecastDeltaPlaced: ((ForecastDeltaDebug) -> Unit)? = null,
+        onDewPointLegendPlaced: ((com.weatherwidget.shared.graph.DewPointLegend.Placement?) -> Unit)? = null,
         fogSpans: List<com.weatherwidget.shared.fog.HourlyFogBand.Span> = emptyList(),
         dewPointSeries: com.weatherwidget.shared.graph.DewPointSeries.Series = com.weatherwidget.shared.graph.DewPointSeries.Series.EMPTY,
     ): Bitmap {
@@ -382,6 +383,7 @@ object TemperatureGraphRenderer {
                 onDominantStationPlaced = onDominantStationPlaced,
                 onActualsSourcePlaced = onActualsSourcePlaced,
                 onForecastDeltaPlaced = onForecastDeltaPlaced,
+                onDewPointLegendPlaced = onDewPointLegendPlaced,
                 headerBandBottomPx = headerBandBottomPx,
                 hasHeaderOverlay = hasHeaderOverlay,
             )
@@ -474,6 +476,11 @@ object TemperatureGraphRenderer {
             annotationInput,
             hours,
             actualsSourceLabel,
+        )
+        TemperatureGraphAnnotationRenderer.placeDewPointLegend(
+            annotationInput,
+            hours,
+            dewPointSeries,
         )
 
         HourlyIndicatorRenderer.drawNowIndicator(

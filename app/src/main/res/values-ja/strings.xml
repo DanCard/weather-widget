@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">範囲</string>
     <string name="upcoming_rainfall_col_sources">元</string>
     <string name="upcoming_rainfall_legend">★ 中央値で最多の雨の日 · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
+    <string name="dew_point_legend">露点</string>
 </resources>

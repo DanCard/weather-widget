@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">Разброс</string>
     <string name="upcoming_rainfall_col_sources">Ист</string>
     <string name="upcoming_rainfall_legend">★ самый дождливый день по медиане · полоса: медиана и мин–макс · нажмите день для деталей</string>
+    <string name="dew_point_legend">Точка росы</string>
 </resources>

@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">Spanne</string>
     <string name="upcoming_rainfall_col_sources">Qll</string>
     <string name="upcoming_rainfall_legend">★ regenreichster Tag (Median) · Balken zeigt Median und Min–Max · Tag antippen für Details</string>
+    <string name="dew_point_legend">Taupunkt</string>
 </resources>

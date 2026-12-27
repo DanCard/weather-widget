@@ -87,4 +87,23 @@ object DewPointMath {
         }
         return if (note != null) "$base · $note" else base
     }
+
+    /**
+     * Curve-hover pill text with the value first and the hovered clock time after (rounded to the
+     * nearest 15 min so whole hours read `"1pm"` and mid-hour hovers read `"1:30pm"`):
+     * e.g. `"Dew 55° · 1pm"` or `"Dew 48° · Saturated · 8am"`.
+     */
+    fun formatHoverPill(
+        tempF: Float,
+        dewPointF: Float,
+        timeMs: Long,
+        useCelsius: Boolean,
+        use24HourClock: Boolean,
+        zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+    ): String {
+        val roundedMs = ((timeMs + 450_000L) / 900_000L) * 900_000L
+        val time = java.time.Instant.ofEpochMilli(roundedMs).atZone(zoneId).toLocalTime()
+        val timeText = com.weatherwidget.shared.util.DailyRainLabels.formatClockTime(time, use24HourClock)
+        return "${formatHoverReadout(tempF, dewPointF, useCelsius)} · $timeText"
+    }
 }

@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">Faixa</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
     <string name="upcoming_rainfall_legend">★ dia mais chuvoso por mediana · a barra mostra mediana e mín–máx · toque num dia para ver</string>
+    <string name="dew_point_legend">Ponto de orvalho</string>
 </resources>

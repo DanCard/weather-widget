@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">Aralık</string>
     <string name="upcoming_rainfall_col_sources">Kyn</string>
     <string name="upcoming_rainfall_legend">★ medyana göre en yağışlı gün · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
+    <string name="dew_point_legend">Çiy noktası</string>
 </resources>

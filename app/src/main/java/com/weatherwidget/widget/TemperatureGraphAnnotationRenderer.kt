@@ -6,6 +6,8 @@ import android.graphics.Paint
 import android.graphics.RectF
 import android.util.Log
 import com.weatherwidget.R
+import com.weatherwidget.shared.graph.DewPointLegend
+import com.weatherwidget.shared.graph.DewPointSeries
 import com.weatherwidget.shared.graph.DominantStationLabel
 import com.weatherwidget.shared.graph.GhostLineLabel
 import com.weatherwidget.shared.graph.GraphLabelArea
@@ -84,6 +86,7 @@ internal object TemperatureGraphAnnotationRenderer {
         val onDominantStationPlaced: ((DominantStationDebug) -> Unit)? = null,
         val onActualsSourcePlaced: ((ActualsSourceDebug) -> Unit)? = null,
         val onForecastDeltaPlaced: ((ForecastDeltaDebug) -> Unit)? = null,
+        val onDewPointLegendPlaced: ((DewPointLegend.Placement?) -> Unit)? = null,
         /**
          * Bitmap px from the top that the RemoteViews header row covers. Context annotations,
          * day-of-week labels, and displaced/stacked temperature labels stay below it when
@@ -719,6 +722,88 @@ internal object TemperatureGraphAnnotationRenderer {
                     } ?: ""),
             )
         }
+    }
+
+    /**
+     * Tiny `— Dew point` legend for tall / fullscreen graphs (`plans/261227-hourly-dew-point-legend.md`).
+     * Lowest priority: placed last via shared [DewPointLegend.place], gated by plot height
+     * (`>= 180 dp`) and visible dew-point curve inside `[minTemp, maxTemp]`.
+     */
+    fun placeDewPointLegend(
+        input: Input,
+        hours: List<HourData>,
+        dewPointSeries: DewPointSeries.Series,
+    ) {
+        if (hours.size < 2 || dewPointSeries.isEmpty) {
+            input.onDewPointLegendPlaced?.invoke(null)
+            return
+        }
+        val zone = java.time.ZoneId.systemDefault()
+        val windowStartMs = hours.first().dateTime.atZone(zone).toInstant().toEpochMilli()
+        val windowEndMs = hours.last().dateTime.atZone(zone).toInstant().toEpochMilli()
+        val maxTemp = input.minTemp + input.tempRange
+        val plotHeightDp = input.graphHeight / (input.density * input.bitmapScale).coerceAtLeast(0.01f)
+        val labelText = input.context.getString(R.string.dew_point_legend)
+
+        val alphaInt = (DewPointLegend.ALPHA * 255f).roundToInt().coerceIn(0, 255)
+        val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            textAlign = Paint.Align.LEFT
+            textSize = DewPointLegend.FONT_SIZE_SP * input.unitScalePx
+            color = DewPointSeries.LINE_ARGB
+            alpha = alphaInt
+            setShadowLayer(2f * input.unitScalePx, 0f, 1f * input.unitScalePx, 0xB3000000.toInt())
+        }
+        val ghostVisible = ghostLineVisible(input, hours)
+        val spanMs = (windowEndMs - windowStartMs).coerceAtLeast(1L)
+        val widthF = input.widthPx.toFloat().coerceAtLeast(1f)
+        val placed = DewPointLegend.place(
+            text = labelText,
+            series = dewPointSeries,
+            plotHeightDp = plotHeightDp,
+            windowStartMs = windowStartMs,
+            windowEndMs = windowEndMs,
+            minTemp = input.minTemp,
+            maxTemp = maxTemp,
+            plot = input.contextLabelArea(),
+            drawnBounds = input.graphObstacles(),
+            curveYsAt = { x ->
+                val baseYs = visibleCurveYs(input, x, ghostVisible)
+                val ms = windowStartMs + ((x / widthF) * spanMs).toLong()
+                val dewY = DewPointSeries.pointAt(dewPointSeries, ms)?.let { pt ->
+                    val y = input.tempToY(pt.dewPointF)
+                    y.takeIf { it in input.graphTop..input.graphBottom }
+                }
+                if (dewY != null) baseYs + dewY else baseYs
+            },
+            textMetrics = GraphEmptySpaceFinder.Metrics(
+                width = textPaint.measureText(labelText),
+                ascent = TemperatureGraphStyle.fontAscent(textPaint),
+                descent = TemperatureGraphStyle.fontDescent(textPaint),
+            ),
+            swatchWidthPx = input.scaledDpToPx(DewPointLegend.SWATCH_WIDTH_DP),
+            swatchGapPx = input.scaledDpToPx(DewPointLegend.SWATCH_GAP_DP),
+            padPx = input.scaledDpToPx(DewPointLegend.PAD_DP),
+            vetoBounds = input.labelVetoBounds(),
+        )
+        if (placed != null) {
+            val swatchPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                style = Paint.Style.STROKE
+                strokeWidth = input.scaledDpToPx(DewPointLegend.SWATCH_STROKE_DP)
+                strokeCap = Paint.Cap.ROUND
+                color = DewPointSeries.LINE_ARGB
+                alpha = alphaInt
+            }
+            input.canvas.drawLine(
+                placed.swatchStartX,
+                placed.swatchY,
+                placed.swatchEndX,
+                placed.swatchY,
+                swatchPaint,
+            )
+            input.canvas.drawText(placed.text, placed.textLeftX, placed.textBaselineY, textPaint)
+            input.obstacles.add(TemperatureGraphObstacleType.DEW_POINT_LEGEND, placed.box.toRectF())
+        }
+        input.onDewPointLegendPlaced?.invoke(placed)
     }
 
     private fun dayPaint(

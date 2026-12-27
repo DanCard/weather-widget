@@ -609,4 +609,5 @@
     <string name="upcoming_rainfall_col_range">পরিসর</string>
     <string name="upcoming_rainfall_col_sources">উৎস</string>
     <string name="upcoming_rainfall_legend">★ মধ্যমা অনুযায়ী সবচেয়ে বৃষ্টির দিন · বার মধ্যমা ও সর্বনিম্ন–সর্বোচ্চ দেখায় · দিন ট্যাপ করুন</string>
+    <string name="dew_point_legend">শিশিরাঙ্ক</string>
 </resources>

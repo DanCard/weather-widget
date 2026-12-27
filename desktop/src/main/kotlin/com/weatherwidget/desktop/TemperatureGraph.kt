@@ -1457,6 +1457,66 @@ fun TemperatureGraph(
             }
         }
 
+        // Tiny `— Dew point` legend on tall/normal windows when the dew-point curve enters the plot
+        // (`plans/261227-hourly-dew-point-legend.md`). Placed last via shared DewPointLegend.
+        if (!dewPointSeries.isEmpty) {
+            val dewLegendStyle = TextStyle(
+                fontSize = (com.weatherwidget.shared.graph.DewPointLegend.FONT_SIZE_SP * scale).sp,
+                color = Color(com.weatherwidget.shared.graph.DewPointSeries.LINE_ARGB)
+                    .copy(alpha = com.weatherwidget.shared.graph.DewPointLegend.ALPHA),
+                shadow = androidx.compose.ui.graphics.Shadow(
+                    color = Color.Black.copy(alpha = 0.7f),
+                    offset = Offset(0f, 1f * scale),
+                    blurRadius = 2f * scale,
+                ),
+            )
+            val dewLegendMeasured = textMeasurer.measure("Dew point", dewLegendStyle)
+            val dewLegendPlaced = com.weatherwidget.shared.graph.DewPointLegend.place(
+                text = "Dew point",
+                series = dewPointSeries,
+                plotHeightDp = (graphBottom - top) / density,
+                windowStartMs = dataStart,
+                windowEndMs = dataEnd,
+                minTemp = minTemp,
+                maxTemp = maxTemp,
+                plot = GraphLabelArea.rect(w, graphBottom),
+                drawnBounds = drawnLabels.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+                curveYsAt = { x ->
+                    val baseYs = visibleCurveYsAt(x)
+                    val dewY = dewGeometry.msAtX(x)
+                        ?.let { com.weatherwidget.shared.graph.DewPointSeries.pointAt(dewPointSeries, it) }
+                        ?.let { yAt(it.dewPointF) }
+                        ?.takeIf { it in top..graphBottom }
+                    if (dewY != null) baseYs + dewY else baseYs
+                },
+                textMetrics = GraphEmptySpaceFinder.Metrics(
+                    width = dewLegendMeasured.size.width.toFloat(),
+                    ascent = -dewLegendMeasured.size.height.toFloat(),
+                    descent = 0f,
+                ),
+                swatchWidthPx = com.weatherwidget.shared.graph.DewPointLegend.SWATCH_WIDTH_DP.dp.toPx() * scale,
+                swatchGapPx = com.weatherwidget.shared.graph.DewPointLegend.SWATCH_GAP_DP.dp.toPx() * scale,
+                padPx = com.weatherwidget.shared.graph.DewPointLegend.PAD_DP.dp.toPx() * scale,
+                vetoBounds = labelVeto,
+            )
+            if (dewLegendPlaced != null) {
+                drawLine(
+                    color = Color(com.weatherwidget.shared.graph.DewPointSeries.LINE_ARGB)
+                        .copy(alpha = com.weatherwidget.shared.graph.DewPointLegend.ALPHA),
+                    start = Offset(dewLegendPlaced.swatchStartX, dewLegendPlaced.swatchY),
+                    end = Offset(dewLegendPlaced.swatchEndX, dewLegendPlaced.swatchY),
+                    strokeWidth = com.weatherwidget.shared.graph.DewPointLegend.SWATCH_STROKE_DP.dp.toPx() * scale,
+                    cap = StrokeCap.Round,
+                )
+                drawText(
+                    dewLegendMeasured,
+                    topLeft = Offset(dewLegendPlaced.textLeftX, dewLegendPlaced.textTopY),
+                )
+                val box = dewLegendPlaced.box
+                drawnLabels.add(Rect(box.left, box.top, box.right, box.bottom))
+            }
+        }
+
         // Mid-window temperature: the value on the drawn line at the horizontal centre of the plot,
         // where the left/right high-low labels leave room. Best effort: skipped on any collision.
         // Only when the engine placed nothing but far-left/far-right labels (shared gate): any
@@ -1713,8 +1773,14 @@ private fun DewPointHoverPill(
     val slopPx = with(LocalDensity.current) { (18f * scale).dp.toPx() }
     if (kotlin.math.abs(pos.y - dewY) > slopPx) return
 
-    val hourText = formatHourLabel(Instant.ofEpochMilli(ms).atZone(zoneId).hour)
-    val label = "$hourText · ${com.weatherwidget.shared.graph.DewPointMath.formatHoverReadout(pt.tempF, pt.dewPointF, useCelsius)}"
+    val label = com.weatherwidget.shared.graph.DewPointMath.formatHoverPill(
+        tempF = pt.tempF,
+        dewPointF = pt.dewPointF,
+        timeMs = ms,
+        useCelsius = useCelsius,
+        use24HourClock = com.weatherwidget.shared.util.DailyRainLabels.localeUses24HourClock(),
+        zoneId = zoneId,
+    )
     Box(modifier = Modifier.fillMaxSize()) {
         androidx.compose.material3.Text(
             text = label,

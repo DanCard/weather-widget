@@ -62,4 +62,26 @@ class DewPointMathTest {
         assertEquals("Dew 68° · Muggy", DewPointMath.formatHoverReadout(84f, 68f, useCelsius = false))
         assertEquals("Dew 42°", DewPointMath.formatHoverReadout(70f, 42f, useCelsius = false))
     }
+
+    @Test
+    fun `hover pill puts dew point first and compact am-pm clock time after`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val day = java.time.LocalDate.of(2026, 12, 27)
+        val at1pm = day.atTime(13, 2).atZone(zone).toInstant().toEpochMilli()
+        val at130pm = day.atTime(13, 28).atZone(zone).toInstant().toEpochMilli()
+        val at8am = day.atTime(8, 0).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(
+            "Dew 55° · 1pm",
+            DewPointMath.formatHoverPill(62f, 55f, at1pm, useCelsius = false, use24HourClock = false, zoneId = zone),
+        )
+        assertEquals(
+            "Dew 55° · 1:30pm",
+            DewPointMath.formatHoverPill(62f, 55f, at130pm, useCelsius = false, use24HourClock = false, zoneId = zone),
+        )
+        assertEquals(
+            "Dew 48° · Saturated · 8am",
+            DewPointMath.formatHoverPill(48f, 48f, at8am, useCelsius = false, use24HourClock = false, zoneId = zone),
+        )
+    }
 }

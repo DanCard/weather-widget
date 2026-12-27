@@ -163,4 +163,89 @@ class DewPointCurveRendererRoboTest {
         // Clipped below graphBottom: no cyan pixels leak into the plot
         assertEquals(0, countCyanTintedPixels(withDryDew))
     }
+
+    @Test
+    fun `places dew-point legend only on tall or fullscreen plots with a visible curve`() {
+        val start = LocalDateTime.of(2026, 12, 27, 0, 0)
+        val hours = buildHours(start, tempF = 48f)
+        val fogHourly = hours.map { h ->
+            HourlyForecast(
+                dateTime = h.dateTime.atZone(zone).toInstant().toEpochMilli(),
+                temperature = h.temperature,
+                condition = "Fog",
+                source = "NWS",
+                dewPointF = h.temperature - 1f,
+            )
+        }
+        val fogSeries = DewPointSeries.build(
+            hourly = fogHourly,
+            observations = emptyList(),
+            displaySourceId = "NWS",
+            nowMs = start.plusHours(4).atZone(zone).toInstant().toEpochMilli(),
+            windowStartMs = fogHourly.first().dateTime,
+            windowEndMs = fogHourly.last().dateTime,
+        )
+        val dryHourly = hours.map { h ->
+            HourlyForecast(
+                dateTime = h.dateTime.atZone(zone).toInstant().toEpochMilli(),
+                temperature = 85f,
+                condition = "Sunny",
+                source = "NWS",
+                dewPointF = 20f,
+            )
+        }
+        val drySeries = DewPointSeries.build(
+            hourly = dryHourly,
+            observations = emptyList(),
+            displaySourceId = "NWS",
+            nowMs = start.plusHours(4).atZone(zone).toInstant().toEpochMilli(),
+            windowStartMs = dryHourly.first().dateTime,
+            windowEndMs = dryHourly.last().dateTime,
+        )
+
+        // Compact 2-row widget (140px at Robolectric 1.0 density -> plotHeightDp < 180) omits legend
+        var compactPlacement: com.weatherwidget.shared.graph.DewPointLegend.Placement? = null
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 600,
+            heightPx = 140,
+            currentTime = start.plusHours(4),
+            useCelsius = false,
+            dewPointSeries = fogSeries,
+            onDewPointLegendPlaced = { compactPlacement = it },
+        )
+        assertEquals(null, compactPlacement)
+
+        // Tall / fullscreen plot (400px at 1.0 density -> plotHeightDp >= 180) places "Dew point"
+        var tallPlacement: com.weatherwidget.shared.graph.DewPointLegend.Placement? = null
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = hours,
+            widthPx = 900,
+            heightPx = 400,
+            currentTime = start.plusHours(4),
+            useCelsius = false,
+            hasHeaderOverlay = false,
+            dewPointSeries = fogSeries,
+            onDewPointLegendPlaced = { tallPlacement = it },
+        )
+        assertTrue("Expected Dew point legend on tall/fullscreen plot", tallPlacement != null)
+        assertEquals("Dew point", tallPlacement!!.text)
+
+        // Dry day on tall plot (dew point clipped below minTemp) omits legend
+        var dryTallPlacement: com.weatherwidget.shared.graph.DewPointLegend.Placement? = null
+        TemperatureGraphRenderer.renderGraph(
+            context = context,
+            hours = buildHours(start, tempF = 85f),
+            widthPx = 900,
+            heightPx = 400,
+            currentTime = start.plusHours(4),
+            useCelsius = false,
+            hasHeaderOverlay = false,
+            dewPointSeries = drySeries,
+            onDewPointLegendPlaced = { dryTallPlacement = it },
+        )
+        assertEquals(null, dryTallPlacement)
+    }
 }

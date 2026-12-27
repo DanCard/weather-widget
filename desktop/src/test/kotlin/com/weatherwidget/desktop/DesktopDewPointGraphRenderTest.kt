@@ -29,9 +29,14 @@ class DesktopDewPointGraphRenderTest {
     private val day = LocalDate.of(2026, 12, 27)
     private fun at(h: Int) = day.atTime(h, 0).atZone(zone).toInstant().toEpochMilli()
 
-    private fun renderGraph(hourly: List<HourlyForecast>, observations: List<ObservationReading>, source: String = "NWS") {
+    private fun renderGraph(
+        hourly: List<HourlyForecast>,
+        observations: List<ObservationReading>,
+        source: String = "NWS",
+        heightDp: Int = 260,
+    ) {
         composeTestRule.setContent {
-            Box(Modifier.requiredSize(640.dp, 260.dp)) {
+            Box(Modifier.requiredSize(640.dp, heightDp.dp)) {
                 TemperatureGraph(
                     hourly = hourly,
                     observations = observations,
@@ -44,7 +49,7 @@ class DesktopDewPointGraphRenderTest {
                     useCelsius = false,
                     personalStationWeight = 0.05,
                     nowMs = at(4),
-                    modifier = Modifier.requiredSize(640.dp, 260.dp),
+                    modifier = Modifier.requiredSize(640.dp, heightDp.dp),
                 )
             }
         }
@@ -92,7 +97,8 @@ class DesktopDewPointGraphRenderTest {
                 dewPointF = 32.5f,
             ),
         )
-        renderGraph(saturatedHourly, obs, "NWS")
+        renderGraph(saturatedHourly, obs, "NWS", heightDp = 320)
+        renderGraph(saturatedHourly, obs, "NWS", heightDp = 140)
 
         val silurianHourly = (0..18).map { h ->
             HourlyForecast(
