@@ -235,7 +235,7 @@ object DailyForecastGraphRenderer {
         val nowHour: Int? = null,
         /**
          * The left ("yesterday's forecast") bar is a stand-in — drawn dashed (StandInBarStyle): today's
-         * pick last confirmed over a day before its anchor, or a past day's side fetched after it.
+         * or a future day's pick last confirmed over 48 h before its anchor, or a past day's side fetched after it.
          */
         override val snapshotIsStale: Boolean = false,
         /** Shared DailyColumn.futurePriorBarDrawn: a future column draws its "forecast from 24 h ago" left bar. */

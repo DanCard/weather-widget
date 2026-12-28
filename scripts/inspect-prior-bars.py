@@ -47,7 +47,7 @@ SOURCE_ALIASES = {
     "GOOGLE_WEATHER": "GOOGLE_WEATHER",
 }
 
-STALE_SLACK_MS = 24 * 3600 * 1000
+STALE_SLACK_MS = 48 * 3600 * 1000
 MAX_PICK_AGE_MS = 48 * 3600 * 1000
 FUTURE_LOOKBACK_MS = 24 * 3600 * 1000
 SITE_MATCH_RADIUS_KM = 2.0
@@ -414,8 +414,8 @@ def print_prior_bars(
                 lo_stale = lo_cut - lr[3] > STALE_SLACK_MS
                 status = "DASHED" if (hi_stale or lo_stale) else "SOLID"
                 notes = [
-                    f"hi:{hm}@{fmt_short(hr[2], tz)}/conf {fmt_short(hr[3], tz)}" + (" (stale>24h)" if hi_stale else ""),
-                    f"lo:{lm}@{fmt_short(lr[2], tz)}/conf {fmt_short(lr[3], tz)}" + (" (stale>24h)" if lo_stale else ""),
+                    f"hi:{hm}@{fmt_short(hr[2], tz)}/conf {fmt_short(hr[3], tz)}" + (" (stale>48h)" if hi_stale else ""),
+                    f"lo:{lm}@{fmt_short(lr[2], tz)}/conf {fmt_short(lr[3], tz)}" + (" (stale>48h)" if lo_stale else ""),
                 ]
                 print(f"  {str(d):<10} {'TODAY':<6} {status:<10} {fmt_temp(hr[0])+'/'+fmt_temp(lr[1]):<12} {len(site_fcst):<4} {'; '.join(notes)}")
             else:
@@ -434,7 +434,7 @@ def print_prior_bars(
                 if hr[2] == lr[2] and hr[3] == lr[3]:
                     age_h = max(0.0, (future_cutoff_ms - hr[3]) / 3_600_000.0)
                     detail = f"at {fmt_short(hr[2], tz)} / conf {fmt_short(hr[3], tz)}" + (
-                        f" ({age_h:.1f}h before cutoff > 24h)" if (hi_stale or lo_stale) else ""
+                        f" ({age_h:.1f}h before cutoff > 48h)" if (hi_stale or lo_stale) else ""
                     )
                 else:
                     detail = f"hi@{fmt_short(hr[2], tz)}, lo@{fmt_short(lr[2], tz)}"

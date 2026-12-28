@@ -247,7 +247,8 @@ A daily column's left slot is the forecast from a day earlier (`:shared` `PriorD
   both platforms). They use the newest row first seen before now − 24 h, judged per side, however old
   (no 48 h limit: drawn live, never frozen), and no fallback to a later row (`PriorDayForecast.selectAsOf`).
   The bar is drawn at the past-day width and touches the unmoved forecast bar. It is dashed when that
-  row was last confirmed over 24 h before the cutoff, e.g. after days without a fetch.
+  row was last confirmed over 48 h before the cutoff (`PriorDayForecast.STALE_SLACK_HOURS`, i.e. over
+  72 h before now), e.g. after days without a fetch (the same 48 h slack applies to today's fixed anchors).
 
 The y-axis (`DailyAxisTemps`) and the rain-label cap read the same `PriorBarSlot.drawn` rule.
 

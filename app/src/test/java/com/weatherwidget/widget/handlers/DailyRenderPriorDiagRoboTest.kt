@@ -80,7 +80,7 @@ class DailyRenderPriorDiagRoboTest {
 
     @Test
     fun owmGapLogsOnceSuppressesTickSpamAndPersistsTransitionAfterCutoffCrosses() = runTest {
-        val dec2At0442 = localMs(LocalDate.of(2026, 12, 2), 4, 42)
+        val dec1At0442 = localMs(LocalDate.of(2026, 12, 1), 4, 42)
         val dec3At1357 = localMs(LocalDate.of(2026, 12, 3), 13, 57)
         val dec3At1636 = localMs(LocalDate.of(2026, 12, 3), 16, 36)
         val dec4At0542 = localMs(LocalDate.of(2026, 12, 4), 5, 42)
@@ -102,19 +102,19 @@ class DailyRenderPriorDiagRoboTest {
             d9 to owmRow(d9, 58.0f, 45.0f, dec4At0542, source = WeatherSource.GENERIC_GAP.id, isClimateNormal = true),
         )
         val snapshots = mapOf(
-            d3 to listOf(owmRow(d3, 57.5f, 53.6f, dec2At0442)),
+            d3 to listOf(owmRow(d3, 57.5f, 53.6f, dec1At0442)),
             d4 to listOf(
-                owmRow(d4, 57.1f, 52.0f, dec2At0442),
+                owmRow(d4, 57.1f, 52.0f, dec1At0442),
                 owmRow(d4, 58.0f, 50.2f, dec3At1357, dec3At1636),
                 owmRow(d4, 54.3f, 46.7f, dec4At0542),
             ),
             d5 to listOf(
-                owmRow(d5, 58.1f, 49.0f, dec2At0442),
+                owmRow(d5, 58.1f, 49.0f, dec1At0442),
                 owmRow(d5, 58.2f, 47.3f, dec3At1357, dec3At1636),
                 owmRow(d5, 55.8f, 48.6f, dec4At0542),
             ),
             d6 to listOf(
-                owmRow(d6, 55.3f, 46.4f, dec2At0442),
+                owmRow(d6, 55.3f, 46.4f, dec1At0442),
                 owmRow(d6, 57.2f, 48.7f, dec3At1357, dec3At1636),
                 owmRow(d6, 56.7f, 47.7f, dec4At0542),
             ),
@@ -181,17 +181,17 @@ class DailyRenderPriorDiagRoboTest {
             return days
         }
 
-        // 1. First render at 05:45 — Dec 7 & 8 missing, Dec 4/5/6 dashed.
+        // 1. First render at 05:45 — Dec 7 & 8 missing, Dec 5/6 dashed (Dec 1 04:42 is > 48h before cutoff).
         val days0545 = renderAt(today.atTime(5, 45))
         val rollup0545 = DailyRenderLogger.buildPriorBarDiagnostic(days0545, showFuturePriorBar = true)
         println("DailyRenderPriorDiagRoboTest 05:45 rollup=$rollup0545")
-        assertEquals("prior=4/6(dashed=3,missing=2026-12-07(d3),2026-12-08(d4))", rollup0545)
+        assertEquals("prior=4/6(dashed=2,missing=2026-12-07(d3),2026-12-08(d4))", rollup0545)
         assertTrue(days0545.single { it.date == d7 }.priorBarDiag!!.contains("earliest=12-03T13:57>cutoff=12-03T05:45"))
 
         val logsAfterFirst = db.appLogDao().getRecentLogs(50).filter { it.tag == PriorBarDiag.LOG_TAG }
         assertEquals(1, logsAfterFirst.size)
         assertEquals("INFO", logsAfterFirst.single().level)
-        assertTrue(logsAfterFirst.single().message.contains("widget=392 source=OPEN_WEATHER_MAP prior=4/6(dashed=3,missing=2026-12-07(d3),2026-12-08(d4))"))
+        assertTrue(logsAfterFirst.single().message.contains("widget=392 source=OPEN_WEATHER_MAP prior=4/6(dashed=2,missing=2026-12-07(d3),2026-12-08(d4))"))
         assertTrue(logsAfterFirst.single().message.contains("2026-12-07:none(earliest=12-03T13:57>cutoff=12-03T05:45)"))
 
         // 2. Repeat render 2 minutes later (05:47) — cutoff ticks, structural signature unchanged -> NO new app_logs row.
@@ -203,12 +203,12 @@ class DailyRenderPriorDiagRoboTest {
         val days1400 = renderAt(today.atTime(14, 0))
         val rollup1400 = DailyRenderLogger.buildPriorBarDiagnostic(days1400, showFuturePriorBar = true)
         println("DailyRenderPriorDiagRoboTest 14:00 rollup=$rollup1400")
-        assertEquals("prior=6/6(dashed=1)", rollup1400)
+        assertEquals("prior=6/6", rollup1400)
         assertFalse(days1400.single { it.date == d7 }.snapshotIsStale)
         assertTrue(days1400.single { it.date == d7 }.futurePriorBarDrawn)
 
         val logsAfterTransition = db.appLogDao().getRecentLogs(50).filter { it.tag == PriorBarDiag.LOG_TAG }
         assertEquals("state transition must persist a second DAILY_PRIOR_BARS row", 2, logsAfterTransition.size)
-        assertTrue(logsAfterTransition.first().message.contains("prior=6/6(dashed=1)"))
+        assertTrue(logsAfterTransition.first().message.contains("prior=6/6"))
     }
 }

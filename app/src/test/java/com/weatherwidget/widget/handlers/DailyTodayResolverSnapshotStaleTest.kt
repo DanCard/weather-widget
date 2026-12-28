@@ -60,10 +60,15 @@ class DailyTodayResolverSnapshotStaleTest {
     }
 
     @Test
-    fun `not re-confirmed within a day of the anchor is stale`() {
-        // First seen 09-27 (over 48 h before the anchors), last confirmed 09-29 05:00: still picked —
-        // aged by its last confirmation — and stale, 25h before the 09-30 06:00 low anchor.
-        assertTrue(stale(row(fetchedAt = at(27, 8), confirmedAt = at(29, 5))))
+    fun `re-confirmed within 48h of the anchor is not stale`() {
+        // First seen 09-27, last confirmed 09-29 05:00 (26h before the 09-30 07:00 low anchor): solid.
+        assertFalse(stale(row(fetchedAt = at(27, 8), confirmedAt = at(29, 5))))
+    }
+
+    @Test
+    fun `not re-confirmed within 48h of the anchor is stale`() {
+        // First seen 09-27, last confirmed 09-28 06:00 (49h before the 09-30 07:00 low anchor): dashed.
+        assertTrue(stale(row(fetchedAt = at(27, 8), confirmedAt = at(28, 6))))
     }
 
     @Test

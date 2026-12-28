@@ -111,7 +111,7 @@ data class DailyColumn(
     val nowHour: Int? = null,
     /** Today's low is settled ([com.weatherwidget.shared.util.TodayLowSettle]) — print the observed actual. */
     val lowSettled: Boolean = false,
-    /** Today's left bar was last confirmed more than a day before its anchor — drawn dashed (StandInBarStyle). Mirrors Android. */
+    /** Today's or a future column's left bar was last confirmed over 48 h before its anchor — drawn dashed (StandInBarStyle). Mirrors Android. */
     val snapshotIsStale: Boolean = false,
     /** This past day's actuals were measured at a previous site (PreviousSiteHistory) — drawn dashed. */
     val actualsFromOtherSite: Boolean = false,

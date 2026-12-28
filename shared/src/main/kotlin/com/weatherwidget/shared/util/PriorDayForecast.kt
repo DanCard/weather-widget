@@ -22,16 +22,16 @@ object PriorDayForecast {
 
     /**
      * How long before its cutoff a picked forecast may have been last confirmed before the bar is
-     * drawn dashed: the same 24h of slack the old `now − 48h` rule gave a `now − 24h` pick.
+     * drawn dashed (48h before the cutoff — i.e., 72h total on future days).
      */
-    const val STALE_SLACK_HOURS = 24L
+    const val STALE_SLACK_HOURS = 48L
 
     /**
      * How long before its cutoff a forecast may have been last confirmed and still count as
-     * "yesterday's forecast". Between [STALE_SLACK_HOURS] and this the pick stands but draws dashed;
-     * older never qualifies — it is never frozen into history (a site first fetched a week earlier
-     * froze that week-old 90/74 as Oct 9's prior forecast, Pixel 2026-10-09) — but the live bar
-     * shows it as a dashed stand-in rather than nothing ([select], user 2026-09-25 and 2026-10-23).
+     * "yesterday's forecast". Older never qualifies — it is never frozen into history (a site
+     * first fetched a week earlier froze that week-old 90/74 as Oct 9's prior forecast, Pixel
+     * 2026-10-09) — but the live bar shows it as a dashed stand-in rather than nothing
+     * ([select], user 2026-09-25 and 2026-10-23).
      */
     const val MAX_PICK_AGE_HOURS = 48L
 
@@ -207,7 +207,7 @@ object PriorDayForecast {
 
     /**
      * True when a picked row was last confirmed more than [STALE_SLACK_HOURS] before its cutoff —
-     * the device fetched nothing in the day before the anchor. Drawn dashed, never hidden
+     * the device fetched nothing in the two days before the anchor. Drawn dashed, never hidden
      * ([com.weatherwidget.shared.graph.StandInBarStyle]). A fallback row fetched after its cutoff is
      * not stale.
      *

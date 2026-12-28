@@ -172,11 +172,11 @@ class PriorDayForecastTest {
     }
 
     @Test
-    fun `stale when last confirmed more than 24h before the cutoff`() {
+    fun `stale when last confirmed more than 48h before the cutoff`() {
         val cutoff = PriorDayForecast.highCutoffMs(day, zone)
-        assertFalse(PriorDayForecast.isStale(cutoff - 23 * hour - 59 * 60_000L, cutoff))
-        assertFalse(PriorDayForecast.isStale(cutoff - 24 * hour, cutoff))
-        assertTrue(PriorDayForecast.isStale(cutoff - 24 * hour - 60_000L, cutoff))
+        assertFalse(PriorDayForecast.isStale(cutoff - 47 * hour - 59 * 60_000L, cutoff))
+        assertFalse(PriorDayForecast.isStale(cutoff - 48 * hour, cutoff))
+        assertTrue(PriorDayForecast.isStale(cutoff - 48 * hour - 60_000L, cutoff))
         // A fallback row fetched after its cutoff is not stale.
         assertFalse(PriorDayForecast.isStale(cutoff + 5 * hour, cutoff))
     }
@@ -268,18 +268,22 @@ class PriorDayForecastTest {
     }
 
     @Test
-    fun `future pick re-confirmed since first sighting is fresh, an unconfirmed one is stale`() {
+    fun `future pick re-confirmed since first sighting is fresh, an unconfirmed one is stale past 48h before cutoff`() {
         val reconfirmed = Seen(now - 60 * hour, 70f, 50f, confirmedAt = now - 2 * hour)
         val fresh = asOf(listOf(reconfirmed))
         assertEquals(70f, fresh.highRow!!.high)
         assertFalse(PriorDayForecast.isFuturePickStale(fresh, now) { it.confirmedAt })
 
-        // Last confirmed 30 h before the cutoff (54 h ago): still the version then current, drawn dashed.
-        val old = asOf(listOf(Seen(now - 54 * hour, 70f, 50f)))
-        assertEquals(70f, old.highRow!!.high)
-        assertTrue(PriorDayForecast.isFuturePickStale(old, now) { it.confirmedAt })
+        // Last confirmed 30 h or 48 h before the cutoff (54 h / 72 h ago): within 48 h slack, solid.
+        val midGap = asOf(listOf(Seen(now - 54 * hour, 70f, 50f)))
+        assertEquals(70f, midGap.highRow!!.high)
+        assertFalse(PriorDayForecast.isFuturePickStale(midGap, now) { it.confirmedAt })
 
-        // Over 48 h before the cutoff still qualifies, dashed: drawn live, never frozen into history.
+        val atBoundary = asOf(listOf(Seen(now - 72 * hour, 70f, 50f)))
+        assertEquals(70f, atBoundary.highRow!!.high)
+        assertFalse(PriorDayForecast.isFuturePickStale(atBoundary, now) { it.confirmedAt })
+
+        // Over 48 h before the cutoff (73 h ago) still qualifies, dashed: drawn live, never frozen into history.
         val veryOld = asOf(listOf(Seen(now - 73 * hour, 70f, 50f)))
         assertEquals(70f, veryOld.highRow!!.high)
         assertTrue(PriorDayForecast.isFuturePickStale(veryOld, now) { it.confirmedAt })

@@ -397,10 +397,14 @@ settings = DesktopSettings(weatherSource = "NWS"),
             now = now,
         ).days
 
-        // 50 h before 07:00 = 35 h before the 16:00 anchor: past STALE_SLACK_HOURS, inside MAX_PICK_AGE_HOURS.
-        val flagged = build(snapshotAgeHours = 50, borrowedKm = 460.0)
+        // 73 h before 07:00 = 49 h before the 07:00 low anchor: past STALE_SLACK_HOURS (48 h).
+        val flagged = build(snapshotAgeHours = 73, borrowedKm = 460.0)
         assertTrue(flagged.first { it.date == LocalDate.parse("2026-06-02") }.actualsFromOtherSite)
         assertTrue(flagged.first { it.isToday }.snapshotIsStale)
+
+        // 50 h before 07:00 = 26 h before the 07:00 low anchor: inside STALE_SLACK_HOURS (48 h) -> solid.
+        val insideSlack = build(snapshotAgeHours = 50, borrowedKm = null)
+        assertTrue(!insideSlack.first { it.isToday }.snapshotIsStale)
 
         // A week-old fetch is never frozen as one (2026-10-09), but with nothing newer today shows it,
         // dashed, rather than no bar (user, 2026-10-23).

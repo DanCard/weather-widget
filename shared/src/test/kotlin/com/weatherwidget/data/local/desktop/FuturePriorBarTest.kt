@@ -81,6 +81,24 @@ class FuturePriorBarTest {
     }
 
     /**
+     * Emulator 2026-12-28: 45 h fetch gap left the last pre-cutoff forecast ~44.8 h before the
+     * cutoff (~69 h ago). Within the 48 h stale slack, so it draws solid rather than dashed.
+     */
+    @Test
+    fun `within 48h before cutoff the last older forecast draws solid`() {
+        write(68, 59f, 49f)
+        write(2, 58f, 47f)
+
+        val c = column(show = true)
+        println("FuturePriorBarTest mid-gap: drawn=${c.futurePriorBarDrawn} ${c.snapshotHigh}/${c.snapshotLow} stale=${c.snapshotIsStale}")
+
+        assertTrue(c.futurePriorBarDrawn)
+        assertEquals(59f, c.snapshotHigh)
+        assertEquals(49f, c.snapshotLow)
+        assertFalse(c.snapshotIsStale)
+    }
+
+    /**
      * Emulator 2026-11-30: no fetch for ~2.6 days, every source's last pre-gap forecast 49 h before the
      * cutoff, so no column drew a bar. Now the last pre-gap forecast stands, dashed
      * (plans/261130-future-prior-bar-no-max-age.md).
