@@ -113,7 +113,7 @@ class DailyHourlySummariesTest {
     }
 
     @Test
-    fun `noon is the visible cloud — weighted sum of bands, else total — as DailyNoonCloudCover reads it`() {
+    fun `noon is the visible cloud — opacity-weighted max of bands, else total — as DailyNoonCloudCover reads it`() {
         val withTotalAndBands = series(at(start, 0), at(start.plusDays(1), 0), cloudLow = { 15 }, cloud = { 90 })
         assertEquals(15, DailyHourlySummaries.forDate(withTotalAndBands, start, source, zone).noonCloudPercent)
         val bandOnly = series(at(start, 0), at(start.plusDays(1), 0), cloudLow = { 15 }, cloud = { null })

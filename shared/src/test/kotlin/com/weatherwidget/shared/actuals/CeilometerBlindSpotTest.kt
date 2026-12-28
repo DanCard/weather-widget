@@ -22,6 +22,9 @@ class CeilometerBlindSpotTest {
         lowBase: Int? = null,
         midBase: Int? = null,
         highBase: Int? = null,
+        lowCover: Int? = null,
+        midCover: Int? = null,
+        highCover: Int? = null,
     ) = ObservationReading(
         stationId = station,
         stationName = station,
@@ -35,6 +38,9 @@ class CeilometerBlindSpotTest {
         api = WeatherSource.NWS.id,
         rawMetar = raw,
         isMetar = isMetar,
+        cloudCoverLow = lowCover,
+        cloudCoverMid = midCover,
+        cloudCoverHigh = highCover,
         cloudBaseLowMeters = lowBase,
         cloudBaseMidMeters = midBase,
         cloudBaseHighMeters = highBase,
@@ -126,14 +132,45 @@ class CeilometerBlindSpotTest {
     }
 
     @Test
-    fun `the ceiling boundary is exclusive`() {
+    fun `the ceiling boundary is exclusive for scattered mid layers`() {
         fun at(base: Int) = filter(
             reading("KNUQ", distanceKm = 3.8f, isMetar = false) to 0,
-            reading("KPAO", distanceKm = 6.1f, raw = "KPAO BKN", midBase = base) to 75,
+            reading("KPAO", distanceKm = 6.1f, raw = "KPAO SCT", midBase = base, midCover = 44) to 44,
         ).size
 
-        assertEquals("a layer exactly at the ceiling is visible to the ceilometer", 2, at(CeilometerBlindSpot.ASOS_CEILING_M))
+        assertEquals("a scattered layer exactly at the ceiling is visible to the ceilometer", 2, at(CeilometerBlindSpot.ASOS_CEILING_M))
         assertEquals("one metre above it is not", 1, at(CeilometerBlindSpot.ASOS_CEILING_M + 1))
+    }
+
+    /**
+     * Measured 2026-12-28: KSJC reported `OVC110` (3,350 m) and `BKN100` (3,050 m) while KNUQ
+     * (`AUTO`) reported `CLR` for over an hour. A solid mid deck near the 12k ft ceiling drops
+     * `AUTO CLR`; low decks (< 3,000 m) or low BKN + mid FEW do not.
+     */
+    @Test
+    fun `near-ceiling mid BKN or OVC drops automated CLR while low BKN plus mid FEW does not`() {
+        val knuq = reading("KNUQ", distanceKm = 3.8f, raw = "KNUQ 281555Z AUTO 10SM CLR") to 0
+        val ksjcOvc110 = reading(
+            "KSJC", distanceKm = 15.9f, raw = "KSJC 281553Z 10SM FEW028 SCT050 OVC110",
+            lowBase = 1520, lowCover = 44, midBase = 3350, midCover = 100,
+        ) to 100
+        val ksjcBkn100 = reading(
+            "KSJC", distanceKm = 15.9f, raw = "KSJC 281453Z 10SM FEW048 BKN100",
+            lowBase = 1460, lowCover = 19, midBase = 3050, midCover = 75,
+        ) to 75
+        val ksjcLowBknMidFew = reading(
+            "KSJC", distanceKm = 15.9f, raw = "KSJC 10SM BKN020 FEW100",
+            lowBase = 610, lowCover = 75, midBase = 3050, midCover = 19,
+        ) to 75
+        val ksjcBelowMidFloor = reading(
+            "KSJC", distanceKm = 15.9f, raw = "KSJC 10SM OVC095",
+            lowBase = 2896, lowCover = 100,
+        ) to 100
+
+        assertEquals(listOf(ksjcOvc110), filter(knuq, ksjcOvc110))
+        assertEquals(listOf(ksjcBkn100), filter(knuq, ksjcBkn100))
+        assertEquals("low BKN + mid FEW must not trigger near-ceiling filter", listOf(knuq, ksjcLowBknMidFew), filter(knuq, ksjcLowBknMidFew))
+        assertEquals("decks below 3,000 m keep AUTO CLR weighted", listOf(knuq, ksjcBelowMidFloor), filter(knuq, ksjcBelowMidFloor))
     }
 
     /** A degraded answer beats no answer: the bucket must never be emptied. */

@@ -64,8 +64,8 @@ class DailyNoonCloudCoverTest {
     }
 
     @Test
-    fun reportsWeightedSumWhenOpenMeteoBandsArePresent() {
-        // Computes weighted sum: 0.50 * 0 + 0.25 * 100 + 0.25 * 100 = 50
+    fun reportsOpacityWeightedMaxWhenOpenMeteoBandsArePresent() {
+        // max(low=0, mid=100, high=100*0.40) = 100
         val hourly = listOf(
             hour(12, 100, WeatherSource.OPEN_METEO.id).copy(
                 cloudCoverLow = 0,
@@ -74,8 +74,8 @@ class DailyNoonCloudCoverTest {
             ),
         )
 
-        assertEquals(50, resolve(hourly, WeatherSource.OPEN_METEO.id))
-        assertEquals(50, resolveMeasured(hourly, WeatherSource.OPEN_METEO.id))
+        assertEquals(100, resolve(hourly, WeatherSource.OPEN_METEO.id))
+        assertEquals(100, resolveMeasured(hourly, WeatherSource.OPEN_METEO.id))
     }
 
     @Test

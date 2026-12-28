@@ -1,6 +1,7 @@
 package com.weatherwidget.shared.actuals
 
 import com.weatherwidget.data.model.ObservationReading
+import com.weatherwidget.shared.observations.MetarSkyCover
 
 /**
  * An automated station's clear report says nothing about cloud above its ceilometer's ceiling.
@@ -28,10 +29,23 @@ import com.weatherwidget.data.model.ObservationReading
 object CeilometerBlindSpot {
 
     /**
-     * The ASOS ceilometer's reporting ceiling, 12,000 ft in metres. A layer at or below this is
-     * inside every automated station's range, so a clear report genuinely contradicts it.
+     * The ASOS ceilometer's reporting ceiling, 12,000 ft in metres. Any layer strictly above this
+     * is beyond every automated station's range, so an automated clear report cannot contradict it.
      */
     const val ASOS_CEILING_M = 3_658
+
+    /**
+     * Mid-band base floor (3,000 m / ~10,000 ft, matching [MetarSkyCover.LOW_LAYER_CEILING_M])
+     * above which a sibling's [NEAR_CEILING_MIN_COVER] (BKN/OVC) deck also filters an automated
+     * clear report (`plans/261228-opacity-weighted-max-cloud-cover.md`). Measured 2026-12-28: KSJC
+     * reported `OVC110` (3,350 m) while KNUQ (`AUTO`, 3.8 km) reported `CLR` for over an hour — a
+     * sloping frontal deck at 10–12k ft can sit above an automated neighbor's 12k ft laser ceiling
+     * or go undetected near the top of AWOS range. Low decks (< 3,000 m) still keep full weight.
+     */
+    const val NEAR_CEILING_MID_BASE_M = MetarSkyCover.LOW_LAYER_CEILING_M
+
+    /** Minimum mid/high cover (BKN = 75%, OVC = 100%) to trigger the near-ceiling blind-spot rule. */
+    const val NEAR_CEILING_MIN_COVER = 75
 
     private val AUTOMATED_CLEAR = Regex("""\b(CLR|NCD)\b""")
     private val HUMAN_CLEAR = Regex("""\b(SKC|CAVOK)\b""")
@@ -67,8 +81,10 @@ object CeilometerBlindSpot {
 
     /**
      * Drops automated clear readings from one bucket's contributions when another reading in the
-     * same bucket reports a layer above [ASOS_CEILING_M] — the layer the automated station could
-     * not have seen.
+     * same bucket reports either:
+     *  - any cloud cover strictly above [ASOS_CEILING_M] (12,000 ft), or
+     *  - a broken/overcast (`>= [NEAR_CEILING_MIN_COVER]`) mid/high deck at or above
+     *    [NEAR_CEILING_MID_BASE_M] (3,000 m / ~10,000 ft).
      *
      * Returns the input unchanged when nothing qualifies, and **never returns empty**: if every
      * contribution would be dropped there is no better-informed station to defer to, and a degraded
@@ -79,12 +95,29 @@ object CeilometerBlindSpot {
         readingOf: (T) -> ObservationReading,
         coverOf: (T) -> Int?,
     ): List<T> {
-        val aboveCeiling = contributions.any { entry ->
-            val base = highestReportedBase(readingOf(entry)) ?: return@any false
-            base > ASOS_CEILING_M && (coverOf(entry) ?: 0) > 0
+        val blindToSiblingDeck = contributions.any { entry ->
+            val reading = readingOf(entry)
+            val cover = coverOf(entry) ?: 0
+            val base = highestReportedBase(reading)
+            val aboveCeiling = base != null && base > ASOS_CEILING_M && cover > 0
+            aboveCeiling || hasNearCeilingMidOrHighOvercast(reading, cover)
         }
-        if (!aboveCeiling) return contributions
+        if (!blindToSiblingDeck) return contributions
         val kept = contributions.filterNot { isAutomatedClear(readingOf(it), coverOf(it)) }
         return kept.ifEmpty { contributions }
+    }
+
+    private fun hasNearCeilingMidOrHighOvercast(reading: ObservationReading, fallbackCover: Int): Boolean {
+        val midBase = reading.cloudBaseMidMeters
+        val midCover = reading.cloudCoverMid ?: fallbackCover
+        if (midBase != null && midBase >= NEAR_CEILING_MID_BASE_M && midCover >= NEAR_CEILING_MIN_COVER) {
+            return true
+        }
+        val highBase = reading.cloudBaseHighMeters
+        val highCover = reading.cloudCoverHigh ?: fallbackCover
+        if (highBase != null && highBase >= NEAR_CEILING_MID_BASE_M && highCover >= NEAR_CEILING_MIN_COVER) {
+            return true
+        }
+        return false
     }
 }

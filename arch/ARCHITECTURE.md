@@ -589,6 +589,15 @@ falling back to `daily_history.noonCloudPercent` / `forecasts.noonCloudPercent` 
 Both `ForecastPersistRun` (`DailyHourlySummaries`) and `DailyHistoryRun` (`DailyHistoryMaintenance`)
 write the active `cloudCoverHour` into those existing columns (`plans/261203-cloud-cover-measurement-hour-setting.md`).
 
+Visible cloud cover across forecast curves, actual curves, daily bars, and text readouts goes through
+`VisibleCloudCover` (`:shared`): when vertical bands are present, it computes the opacity-weighted
+maximum `max(low, mid, 0.40 × high)` (clamped `0..100`) so opaque low/mid overcast reads `100%`
+while pure thin high cirrus dampens to `40%`, falling back to `total` when no band is reported. In
+station blends (`MetarCloudBlender`), `CeilometerBlindSpot` drops an automated `CLR` whenever a
+sibling reports any cloud cover strictly above `3,658 m` (12,000 ft) or a mid/high-band `BKN`/`OVC`
+deck (`≥ 75%`) at or above `3,000 m` (~10,000 ft) while keeping human `SKC` and low-deck spatial
+variation intact (`plans/261228-opacity-weighted-max-cloud-cover.md`).
+
 The daily view's morning fog is a see-through ellipse over each bar's cold end, wider than the bar and
 under the labels (`plans/261111-daily-bar-morning-fog.md`). `DailyColumnBuilder` resolves it through
 `DailyMorningFog`, one rule for every column:

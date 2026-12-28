@@ -12,32 +12,47 @@ import org.junit.experimental.categories.Category
 class VisibleCloudCoverTest {
 
     @Test
-    fun `the weighted sum of bands overrides the total`() {
-        // low 50% * 90 + mid 25% * 100 + high 25% * 100 = 45 + 25 + 25 = 95
-        assertEquals(95, VisibleCloudCover.of(total = 40, low = 90, mid = 100, high = 100))
+    fun `opacity-weighted max of bands overrides total`() {
+        // max(low=90, mid=100, high=100*0.40) = 100
+        assertEquals(100, VisibleCloudCover.of(total = 40, low = 90, mid = 100, high = 100))
     }
 
     @Test
-    fun `a clear low layer under covered mid and high reports weighted sum`() {
-        // low 50% * 2 + mid 25% * 63 + high 25% * 100 = 1 + 15.75 + 25 = 41.75 -> 42
-        assertEquals(42, VisibleCloudCover.of(total = 95, low = 2, mid = 63, high = 100))
+    fun `clear low layer under mid and high overcast preserves mid overcast`() {
+        // max(low=2, mid=63, high=100*0.40) = 63
+        assertEquals(63, VisibleCloudCover.of(total = 95, low = 2, mid = 63, high = 100))
+        // Solid mid-level overcast (OVC110) with sparse/no low clouds still reads 100%
+        assertEquals(100, VisibleCloudCover.of(total = null, low = 2, mid = 100, high = null))
+        assertEquals(100, VisibleCloudCover.of(total = null, low = 75, mid = 100, high = null))
     }
 
     @Test
-    fun `weighted sum of three bands without total`() {
-        // low 50% * 19 + mid 25% * 75 + high 25% * 44 = 9.5 + 18.75 + 11 = 39.25 -> 39
-        assertEquals(39, VisibleCloudCover.of(total = null, low = 19, mid = 75, high = 44))
+    fun `solid low stratus under clear mid and high reads 100`() {
+        assertEquals(100, VisibleCloudCover.of(total = 100, low = 100, mid = 0, high = 0))
     }
 
     @Test
-    fun `a single band is enough and normalizes to full weight`() {
+    fun `pure thin high cirrus dampens to 40 percent`() {
+        assertEquals(40, VisibleCloudCover.of(total = 100, low = 0, mid = 0, high = 100))
+        assertEquals(40, VisibleCloudCover.of(total = null, high = 100))
+        assertEquals(20, VisibleCloudCover.of(total = 50, low = 0, mid = 0, high = 50))
+    }
+
+    @Test
+    fun `opacity-weighted max of three bands without total`() {
+        // max(low=19, mid=75, high=44*0.40=17.6) = 75
+        assertEquals(75, VisibleCloudCover.of(total = null, low = 19, mid = 75, high = 44))
+    }
+
+    @Test
+    fun `a single low or mid band keeps its full value`() {
         assertEquals(44, VisibleCloudCover.of(total = null, mid = 44))
+        assertEquals(75, VisibleCloudCover.of(total = null, low = 75))
     }
 
     @Test
-    fun `two bands normalize weights proportionally`() {
-        // low 50% * 40 + mid 25% * 80 -> (20 + 20) / 0.75 = 40 / 0.75 = 53.33 -> 53
-        assertEquals(53, VisibleCloudCover.of(total = null, low = 40, mid = 80))
+    fun `two bands take their maximum`() {
+        assertEquals(80, VisibleCloudCover.of(total = null, low = 40, mid = 80))
     }
 
     @Test
@@ -71,7 +86,7 @@ class VisibleCloudCoverTest {
             condition = "Cloudy", locationLat = 37.42, locationLon = -122.08, api = "NWS",
             cloudCover = null, cloudCoverLow = 19, cloudCoverMid = 75,
         )
-        // (0.50 * 19 + 0.25 * 75) / 0.75 = (9.5 + 18.75) / 0.75 = 37.67 -> 38
-        assertEquals(38, with(VisibleCloudCover) { row.visibleCloudCover() })
+        // max(19, 75) = 75 (matching METAR cumulative BKN)
+        assertEquals(75, with(VisibleCloudCover) { row.visibleCloudCover() })
     }
 }

@@ -600,7 +600,7 @@ class MetarCloudBlenderTest {
     @Test
     fun `fromSiteRows pins non-NWS sources to their synthetic backfill row and reports the total`() = runBlocking {
         val readings = listOf(
-            // Bands take priority over total via VisibleCloudCover (50% low / 25% mid / 25% high).
+            // Bands take priority over total via VisibleCloudCover (max(low, mid, 0.40 * high)).
             reading("WEATHER_API_MAIN", hour, cloudLow = 30, distanceKm = 0f,
                 api = WeatherSource.WEATHER_API.id)
                 .copy(cloudCover = 70),

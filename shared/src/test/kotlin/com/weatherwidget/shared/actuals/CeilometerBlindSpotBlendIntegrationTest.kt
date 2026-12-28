@@ -105,11 +105,12 @@ class CeilometerBlindSpotBlendIntegrationTest {
     /**
      * A human observer's SKC is a whole-sky assessment: it is never displaced by the blind-spot
      * rule (ceilometerBlind=0) and it still votes — on the bands it reported. An explicit clear
-     * yields low=0 and null mid/high, so the low band reads 0. The LINE, however, is the max of
-     * the blended bands, so it follows KSJC's mid deck regardless of the SKC low vote.
+     * yields low=0 and null mid/high, so the low band reads 0. The LINE, however, is the
+     * opacity-weighted max of the blended bands, so it follows KSJC's mid deck regardless of the
+     * SKC low vote.
      */
     @Test
-    fun `an SKC station casts its clear vote on the low band while the line follows the weighted bands`() {
+    fun `an SKC station casts its clear vote on the low band while the line follows the opacity-weighted max`() {
         val result = blend(
             listOf(
                 station("KPAO", 3.0f, 0, "KPAO 271947Z 33007KT 10SM SKC 23/16 A2998", isMetar = true),
@@ -119,7 +120,56 @@ class CeilometerBlindSpotBlendIntegrationTest {
 
         assertEquals(0, result.stats.ceilometerBlindBuckets)
         assertEquals("the SKC low vote is kept", 0, result.bands[hour]?.low)
-        // (0.50 * 0 + 0.25 * 75) / 0.75 = 18.75 / 0.75 = 25
-        assertEquals("the line is the weighted sum of the blended bands", 25, result.hours[hour])
+        assertEquals("the line is max(low=0, mid=75) = 75", 75, result.hours[hour])
+    }
+
+    /**
+     * Measured 2026-12-28 Mountain View: KNUQ `AUTO CLR` at 3.8 km paired with KSJC
+     * `FEW028 SCT050 OVC110` (`L=44, M=100 @ 3350m`) at 15.9 km previously drew 35% (and 83% once
+     * KNUQ saw `BKN060`). Opacity-weighted max + near-ceiling blind-spot filter both preserve 100%.
+     */
+    @Test
+    fun `near-ceiling OVC110 deck reads 100 percent and drops KNUQ AUTO CLR`() {
+        val ksjcOvc110 = ObservationReading(
+            stationId = "KSJC",
+            stationName = "KSJC",
+            timestamp = hour,
+            temperature = 55f,
+            condition = "Cloudy",
+            locationLat = lat,
+            locationLon = lon,
+            distanceKm = 15.9f,
+            stationType = StationType.OFFICIAL,
+            api = WeatherSource.NWS.id,
+            rawMetar = "KSJC 281553Z 11015KT 10SM FEW028 SCT050 OVC110 13/06 A2988 RMK AO2",
+            isMetar = true,
+            cloudCoverLow = 44,
+            cloudCoverMid = 100,
+            cloudBaseLowMeters = 1520,
+            cloudBaseMidMeters = 3350,
+            cloudVerticalKind = CloudVerticalKind.CUMULATIVE_LAYERS,
+        )
+        val resultWithClr = blend(
+            listOf(
+                station("KNUQ", 3.8f, 0, "KNUQ 281555Z AUTO 15008G16KT 10SM CLR 15/08 A2988 RMK AO2", isMetar = true),
+                ksjcOvc110,
+            ),
+        )
+        assertEquals(1, resultWithClr.stats.ceilometerBlindBuckets)
+        assertEquals(44, resultWithClr.bands[hour]?.low)
+        assertEquals(100, resultWithClr.bands[hour]?.mid)
+        assertEquals(100, resultWithClr.hours[hour])
+
+        // Once KNUQ reports BKN060 (L=75) alongside KSJC BKN060 OVC110 (L=75, M=100), curve is still 100%.
+        val resultWithBkn = blend(
+            listOf(
+                station("KNUQ", 3.8f, 75, "KNUQ 281655Z AUTO 17010G18KT 10SM FEW025 SCT034 BKN060", isMetar = true, lowBase = 1830),
+                ksjcOvc110.copy(cloudCoverLow = 75, cloudBaseLowMeters = 1830),
+            ),
+        )
+        assertEquals(0, resultWithBkn.stats.ceilometerBlindBuckets)
+        assertEquals(75, resultWithBkn.bands[hour]?.low)
+        assertEquals(100, resultWithBkn.bands[hour]?.mid)
+        assertEquals(100, resultWithBkn.hours[hour])
     }
 }

@@ -34,7 +34,7 @@ import org.junit.experimental.categories.Category
 class OpenMeteoTotalCloudViewParityIntegrationTest : RobolectricTest() {
 
     @Test
-    fun `hourly graph and daily bar both report the weighted sum with parity`() {
+    fun `hourly graph and daily bar both report the opacity-weighted max with parity`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val center = LocalDateTime.now().plusDays(1).withHour(12).withMinute(0).withSecond(0).withNano(0)
         val rows = (8..16).map { hour ->
@@ -63,15 +63,15 @@ class OpenMeteoTotalCloudViewParityIntegrationTest : RobolectricTest() {
         )
 
         assertTrue("fixture hours must reach the graph boundary", graphHours.isNotEmpty())
-        // 0.50 * 0 + 0.25 * 100 + 0.25 * 100 = 50
+        // max(low=0, mid=100, high=100*0.40) = 100
         assertEquals(
-            "hourly graph must report the weighted sum consistently",
-            List(graphHours.size) { 50 },
+            "hourly graph must report the opacity-weighted max consistently",
+            List(graphHours.size) { 100 },
             graphHours.map { it.cloudCover },
         )
         assertEquals(
             "daily bar must report the same value at noon — one sky, one number",
-            50,
+            100,
             DailyNoonCloudCover.resolveMeasuredNoonCloudCoverPercent(
                 hourly = rows.map { it.toHourlyForecast() },
                 date = center.toLocalDate(),

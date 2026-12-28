@@ -427,8 +427,8 @@ object MetarCloudBlender {
                     shadowedAnchors++
                 }
                 // The blended value itself. A station row carries no total — a METAR reports
-                // cumulative layers — so this is max(low, mid, high), which for those layers IS the
-                // total. See VisibleCloudCover.
+                // cumulative layers — so this is the opacity-weighted max across layers
+                // (max(low, mid, 0.40 * high)). See VisibleCloudCover.
                 anchor to anchor.visibleCloud()
             }
             // An automated station's CLR cannot see above 12,000 ft; drop it when a sibling
@@ -482,15 +482,15 @@ object MetarCloudBlender {
             )
             if (!layers.isEmpty) pointBands[ts] = layers
 
-            // The drawn line is the weighted sum of the blended bands, not the blend of per-station totals.
-            // Those differ whenever a station is silent on bands but votes on the total: measured
-            // 2026-08-27 at noon, KNUQ's CLR (3.8 km, 69% of the IDW weight) pulled the line to 23
-            // while KPAO/KSJC's mid deck put the m glyph at 75 — the glyph sitting far above the
-            // line it was supposed to explain. A band-silent station carries no layer information,
-            // so it must not drag the line below what layer-reporters saw; per station the bands are
-            // weighted already (VisibleCloudCover), and this makes the drawn curve obey the same
-            // rule per point. When no band exists at all the blended total stays as the fallback,
-            // so stations that report only a total keep drawing a line.
+            // The drawn line is the opacity-weighted max of the blended bands, not the blend of
+            // per-station totals. Those differ whenever a station is silent on bands but votes on
+            // the total: measured 2026-08-27 at noon, KNUQ's CLR (3.8 km, 69% of the IDW weight)
+            // pulled the line to 23 while KPAO/KSJC's mid deck put the m glyph at 75 — the glyph
+            // sitting far above the line it was supposed to explain. A band-silent station carries
+            // no layer information, so it must not drag the line below what layer-reporters saw;
+            // per station the bands go through VisibleCloudCover already, and this makes the drawn
+            // curve obey the same rule per point. When no band exists at all the blended total
+            // stays as the fallback, so stations that report only a total keep drawing a line.
             VisibleCloudCover.of(
                 total = null,
                 low = layers.low,

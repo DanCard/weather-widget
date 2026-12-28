@@ -275,9 +275,9 @@ class CloudSeriesBuilderTest {
         assertEquals(95, points[0].forecastCover)
     }
 
-    /** When bands are present, the weighted sum (50% low, 25% mid, 25% high) is drawn. */
+    /** When bands are present, the opacity-weighted max (max(low, mid, 0.40 * high)) is drawn. */
     @Test
-    fun `a row with bands draws their weighted sum`() {
+    fun `a row with bands draws their opacity-weighted max`() {
         val points = CloudSeriesBuilder.build(
             liveHours = listOf(
                 live(+2, null).copy(cloudCoverLow = 19, cloudCoverMid = 75, cloudCoverHigh = 44),
@@ -287,7 +287,7 @@ class CloudSeriesBuilderTest {
             nowMs = now,
         )
 
-        // 0.50 * 19 + 0.25 * 75 + 0.25 * 44 = 9.5 + 18.75 + 11 = 39.25 -> 39
-        assertEquals(39, points[0].forecastCover)
+        // max(19, 75, 44 * 0.40 = 17.6) = 75
+        assertEquals(75, points[0].forecastCover)
     }
 }

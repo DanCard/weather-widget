@@ -95,7 +95,7 @@ class CloudCoverViewHandlerTest {
     }
 
     @Test
-    fun `buildCloudHourDataList draws the weighted sum of bands on the live curve`() {
+    fun `buildCloudHourDataList draws the opacity-weighted max of bands on the live curve`() {
         val now = LocalDateTime.now().truncatedTo(java.time.temporal.ChronoUnit.HOURS)
         val hours = listOf(
             hourly(now.plusHours(1).toString(), WeatherSource.OPEN_METEO, 95).copy(cloudCoverLow = 8),
@@ -110,7 +110,7 @@ class CloudCoverViewHandlerTest {
         )
 
         assertEquals(1, result.size)
-        // With only low band present, normalized weight is 100% -> 8
+        // With only low band present, opacity-weighted max is 8
         assertEquals(8, result[0].cloudCover)
         assertEquals(8, result[0].lowCover)
     }
