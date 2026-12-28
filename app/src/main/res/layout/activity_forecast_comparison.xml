@@ -125,6 +125,7 @@
         android:paddingBottom="2dp">
 
         <LinearLayout
+            android:id="@+id/comparison_content_container"
             android:layout_width="match_parent"
             android:layout_height="wrap_content"
             android:orientation="vertical">

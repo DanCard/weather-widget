@@ -116,9 +116,9 @@ Examples include:
   `source_compare_legend_star`). A failed refresh leaves tomorrow just as old, so it is never starred.
   The legend always ends with a line explaining the "Set API order" button (desktop `APPLY_ORDER_NOTE`,
   Android `source_compare_legend_apply_order`).
-- `UpcomingRainfall` & `UpcomingRainfallTable`: the multi-day "Upcoming rainfall" card at the bottom
-  of Forecast Comparison (after "Accuracy (last 30 days)" on both platforms; hidden when all three
-  periods are dry below `MEASURABLE_MM` = 0.01 in). Loads `SummaryByPeriod` (`Day`, `Night`, `All`)
+- `UpcomingRainfall`, `UpcomingRainfallTable`, & `UpcomingRainfallPlacement`: the multi-day
+  "Upcoming rainfall" card in Forecast Comparison (hidden when all three periods are dry below
+  `MEASURABLE_MM` = 0.01 in). Loads `SummaryByPeriod` (`Day`, `Night`, `All`)
   in a single DB pass over `today .. today + HORIZON_DAYS` (10 days ahead) across enabled non-gap
   sources (excluding climate normals), switched via a header **`Day` | `Night` | `All`** selector
   persisted as `upcoming_rainfall_period` (Android `WeatherDisplayPreferences`) /
@@ -128,6 +128,17 @@ Examples include:
   - **`Day`** (`8am–8pm`) and **`Night`** (`prev 8pm–8am`): stitched hourly only (`dayWindowMs` /
     `nightWindowMs`, never falling back to 24h daily rows). When the week has rain in another period
     but the selected period is dry, the card and selector remain visible with an empty-period note.
+  - **Dynamic vertical placement (`UpcomingRainfallPlacement.decide`):** evaluated over `summary.all`
+    across the next 7 days (`today .. today + 6`) so toggling `Day | Night | All` keeps the card's
+    slot stable:
+    - `>= 4` consensus wet days (`median >= 0.01 in`) or `>= 1.0 in` total → `BELOW_ALL_SOURCES`
+      (`Upcoming rainfall` → `Rain chance evolution` directly under `"All sources"`).
+    - `3` consensus wet days or `>= 0.5 in` total → `BELOW_TEMP_EVOLUTION`
+      (`Upcoming rainfall` → `Rain chance evolution` under High & Low evolution).
+    - `2` light wet days → `ABOVE_ACCURACY`
+      (`Upcoming rainfall` → `Rain chance evolution` right above `"Accuracy (last 30 days)"`).
+    - `<= 1` light wet day (or dry week) → `AT_BOTTOM`
+      (`Rain chance evolution` directly **above** `Upcoming rainfall` at the bottom, below Accuracy).
   Each period keeps dry (`0.0`) forecasts in each day's denominator/median, highlights its own
   wettest day/night(s) by median with `★` (ties within 0.01 in share it; falls back to max when all
   medians are 0), renders a shared proportional median + min–max bar, highlights the currently viewed
@@ -135,7 +146,8 @@ Examples include:
   `RoomUpcomingRainfallHost`, `DesktopUpcomingRainfallHost`; contract:
   `UpcomingRainfallHostContract` (`plans/261225-upcoming-rainfall-card-forecast-comparison.md`,
   `plans/261228-align-rain-totals-to-8pm-8pm-window.md`,
-  `plans/261228-upcoming-rainfall-day-night-all-selector.md`).
+  `plans/261228-upcoming-rainfall-day-night-all-selector.md`,
+  `plans/261228-dynamic-upcoming-rainfall-and-rain-evolution-placement.md`).
 - **Forecast Comparison evolution graphs** (`ForecastEvolutionGeometry`, `ForecastEvolutionCutoff`,
   `ForecastEvolutionStyle`, `ForecastComparisonViewLogic`): Android (`ForecastComparisonActivity` /
   `ForecastEvolutionRenderer`) and desktop (`ForecastComparisonWindow`) share bucketing (4 h),

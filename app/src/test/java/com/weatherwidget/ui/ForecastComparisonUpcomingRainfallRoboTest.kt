@@ -251,4 +251,80 @@ class ForecastComparisonUpcomingRainfallRoboTest {
         assertEquals(View.GONE, dryDayActivity.findViewById<View>(R.id.upcoming_rainfall_table).visibility)
         assertEquals(View.VISIBLE, dryDayActivity.findViewById<View>(R.id.upcoming_rainfall_period_selector).visibility)
     }
+
+    @Test
+    fun `dynamic placement moves Upcoming rainfall and Rain chance evolution across all four tiers`() {
+        val today = LocalDate.now()
+        val todayEpoch = today.toEpochDay() * 86_400_000L
+        val now = System.currentTimeMillis()
+        fun inches(v: Float) = v * 25.4f
+
+        fun seedDailyRain(vararg dayOffsetsAndInches: Pair<Long, Float>) {
+            runBlocking {
+                db.forecastDao().deleteForecastsAtSite(lat, lon)
+                db.hourlyForecastHistoryDao().deleteOldHistory(Long.MAX_VALUE)
+                db.forecastDao().insertAll(
+                    dayOffsetsAndInches.map { (offset, amtIn) ->
+                        ForecastEntity(
+                            targetDate = today.plusDays(offset).toEpochDay() * 86_400_000L,
+                            dateOfPrediction = todayEpoch,
+                            locationLat = lat,
+                            locationLon = lon,
+                            highTemp = 58f,
+                            lowTemp = 48f,
+                            condition = "Rain",
+                            source = WeatherSource.NWS.id,
+                            precipProbability = 80,
+                            daytimePrecipProbability = 80,
+                            nighttimePrecipProbability = 40,
+                            precipAmountMm = inches(amtIn),
+                            fetchedAt = now - 60_000L,
+                            lastConfirmedAt = now - 60_000L,
+                        )
+                    },
+                )
+            }
+        }
+        WidgetStateManager(context).setVisibleSourcesOrder(listOf(WeatherSource.NWS))
+
+        fun indices(activity: ForecastComparisonActivity): Map<Int, Int> {
+            val container = activity.findViewById<LinearLayout>(R.id.comparison_content_container)
+            return listOf(
+                R.id.source_comparison_card,
+                R.id.high_graph_card,
+                R.id.low_graph_card,
+                R.id.actuals_legend_card,
+                R.id.accuracy_card,
+                R.id.upcoming_rainfall_card,
+                R.id.rain_graph_card,
+            ).associateWith { id -> container.indexOfChild(activity.findViewById(id)) }
+        }
+
+        // Tier 1 (4 rainy days): directly under All sources, Rain evolution directly below Upcoming.
+        seedDailyRain(0L to 0.10f, 1L to 0.10f, 2L to 0.10f, 3L to 0.10f)
+        val tier1 = indices(launch(today))
+        assertTrue(tier1.getValue(R.id.source_comparison_card) < tier1.getValue(R.id.upcoming_rainfall_card))
+        assertEquals(tier1.getValue(R.id.upcoming_rainfall_card) + 1, tier1.getValue(R.id.rain_graph_card))
+        assertTrue(tier1.getValue(R.id.rain_graph_card) < tier1.getValue(R.id.high_graph_card))
+
+        // Tier 2 (3 rainy days): directly under Low evolution (above actuals_legend_card), Rain evolution below Upcoming.
+        seedDailyRain(0L to 0.10f, 1L to 0.10f, 2L to 0.10f)
+        val tier2 = indices(launch(today))
+        assertTrue(tier2.getValue(R.id.low_graph_card) < tier2.getValue(R.id.upcoming_rainfall_card))
+        assertEquals(tier2.getValue(R.id.upcoming_rainfall_card) + 1, tier2.getValue(R.id.rain_graph_card))
+        assertTrue(tier2.getValue(R.id.rain_graph_card) < tier2.getValue(R.id.actuals_legend_card))
+
+        // Tier 3 (2 light rainy days): after actuals_legend_card, directly above accuracy_card, Rain evolution below Upcoming.
+        seedDailyRain(1L to 0.10f, 2L to 0.10f)
+        val tier3 = indices(launch(today))
+        assertTrue(tier3.getValue(R.id.actuals_legend_card) < tier3.getValue(R.id.upcoming_rainfall_card))
+        assertEquals(tier3.getValue(R.id.upcoming_rainfall_card) + 1, tier3.getValue(R.id.rain_graph_card))
+        assertTrue(tier3.getValue(R.id.rain_graph_card) < tier3.getValue(R.id.accuracy_card))
+
+        // Tier 4 (1 light rainy day): at bottom (after accuracy_card), Rain evolution ABOVE Upcoming.
+        seedDailyRain(1L to 0.10f)
+        val tier4 = indices(launch(today))
+        assertTrue(tier4.getValue(R.id.accuracy_card) < tier4.getValue(R.id.rain_graph_card))
+        assertEquals(tier4.getValue(R.id.rain_graph_card) + 1, tier4.getValue(R.id.upcoming_rainfall_card))
+    }
 }

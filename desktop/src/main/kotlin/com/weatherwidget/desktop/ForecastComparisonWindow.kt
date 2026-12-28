@@ -63,6 +63,7 @@ import com.weatherwidget.shared.graph.ForecastComparisonViewLogic.ButtonMode
 import com.weatherwidget.shared.graph.ForecastComparisonViewLogic.GraphMode
 import com.weatherwidget.shared.graph.NiceAxisScale
 import com.weatherwidget.shared.graph.UpcomingRainfall
+import com.weatherwidget.shared.graph.UpcomingRainfallPlacement
 import com.weatherwidget.shared.util.TempUtils
 import com.weatherwidget.stats.desktop.DesktopAccuracyCalculator
 import kotlinx.coroutines.Dispatchers
@@ -449,7 +450,46 @@ private fun Content(
     val hasPoints = d.points.isNotEmpty()
     val hasTempPoints = d.points.any { it.highTemp != null || it.lowTemp != null }
     val rainSeries = ForecastEvolutionGeometry.rainSeries(d.points)
-    val showRainCard = ForecastComparisonViewLogic.shouldShowRainEvolution(isError, rainSeries.hasAny)
+    val showRainCard = hasPoints &&
+        !(isError && !d.display.errorGraphAvailable) &&
+        ForecastComparisonViewLogic.shouldShowRainEvolution(isError, rainSeries.hasAny)
+    val rainPlacement = UpcomingRainfallPlacement.decide(d.upcomingRainfall, LocalDate.now())
+
+    @Composable
+    fun RainCardsAt(slot: UpcomingRainfallPlacement.Slot, spacerBefore: Boolean = false, spacerAfter: Boolean = true) {
+        if (rainPlacement.slot != slot) return
+        val hasUpcoming = !d.upcomingRainfall.isEmpty
+        if (!hasUpcoming && !showRainCard) return
+        if (spacerBefore) Spacer(Modifier.height(12.dp))
+        @Composable
+        fun Upcoming() {
+            if (hasUpcoming) {
+                UpcomingRainfallCard(
+                    summary = d.upcomingRainfall,
+                    period = upcomingRainfallPeriod,
+                    onPeriodChange = onUpcomingPeriodChange,
+                    selectedDate = targetDate,
+                    onDayClick = onUpcomingDayTap,
+                )
+            }
+        }
+        @Composable
+        fun RainEvo() {
+            if (showRainCard) {
+                RainEvolutionGraphCard(rainSeries = rainSeries, targetDate = targetDate, textMeasurer = textMeasurer)
+            }
+        }
+        if (rainPlacement.rainEvolutionBelowUpcoming) {
+            Upcoming()
+            if (hasUpcoming && showRainCard) Spacer(Modifier.height(12.dp))
+            RainEvo()
+        } else {
+            RainEvo()
+            if (hasUpcoming && showRainCard) Spacer(Modifier.height(12.dp))
+            Upcoming()
+        }
+        if (spacerAfter) Spacer(Modifier.height(12.dp))
+    }
 
     if (d.sourceComparison.isNotEmpty()) {
         val sortedRows = DaySourceComparison.sort(d.sourceComparison, sourceCompareSort)
@@ -469,6 +509,8 @@ private fun Content(
         )
         Spacer(Modifier.height(12.dp))
     }
+
+    RainCardsAt(UpcomingRainfallPlacement.Slot.BELOW_ALL_SOURCES)
 
     TodayCutoffWarningBanner(targetDate = targetDate, lat = lat, lon = lon)
 
@@ -507,25 +549,25 @@ private fun Content(
     } else if (isError && !d.display.errorGraphAvailable) {
         Text("Error view needs actuals — pick a past day.", color = ObsStyle.textSecondary, fontSize = 13.sp)
         Spacer(Modifier.height(12.dp))
-    } else {
-        if (hasTempPoints) {
+    } else if (hasTempPoints) {
+        Box(Modifier.testTag("high_evolution_card")) {
             GraphCard(if (isError) "High forecast error" else "High forecast evolution") {
                 EvolutionGraph(d.points, d.apiHigh, d.appHigh, isHigh = true, isError = isError, textMeasurer = textMeasurer, useCelsius = useCelsius)
             }
-            Spacer(Modifier.height(12.dp))
+        }
+        Spacer(Modifier.height(12.dp))
+        Box(Modifier.testTag("low_evolution_card")) {
             GraphCard(if (isError) "Low forecast error" else "Low forecast evolution") {
                 EvolutionGraph(d.points, d.apiLow, d.appLow, isHigh = false, isError = isError, textMeasurer = textMeasurer, useCelsius = useCelsius)
             }
-            Spacer(Modifier.height(12.dp))
         }
-        if (showRainCard) {
-            RainEvolutionGraphCard(rainSeries = rainSeries, targetDate = targetDate, textMeasurer = textMeasurer)
-            Spacer(Modifier.height(12.dp))
-        }
+        Spacer(Modifier.height(12.dp))
     }
 
+    RainCardsAt(UpcomingRainfallPlacement.Slot.BELOW_TEMP_EVOLUTION)
+
     if (d.display.showFooterCard) {
-        DataCard(Modifier.fillMaxWidth()) {
+        DataCard(Modifier.fillMaxWidth().testTag("actuals_footer_card")) {
             Column(Modifier.padding(12.dp)) {
                 d.display.apiFooter?.let { api ->
                     Text("${source.displayName} actual: ${fmt(api.high, useCelsius)} / ${fmt(api.low, useCelsius)}",
@@ -545,10 +587,12 @@ private fun Content(
         append("${d.snapshotCount} snapshot${if (d.snapshotCount == 1) "" else "s"}")
         d.newestFetchAgeMs?.let { append(" · newest ${formatAge(it)} ago") }
     }
-    Text(freshness, color = ObsStyle.textSecondary, fontSize = 11.sp)
+    Text(freshness, color = ObsStyle.textSecondary, fontSize = 11.sp, modifier = Modifier.testTag("snapshot_freshness_text"))
     Spacer(Modifier.height(12.dp))
 
-    Text("Accuracy (last 30 days)", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+    RainCardsAt(UpcomingRainfallPlacement.Slot.ABOVE_ACCURACY)
+
+    Text("Accuracy (last 30 days)", fontWeight = FontWeight.Bold, fontSize = 16.sp, modifier = Modifier.testTag("accuracy_section_title"))
     Spacer(Modifier.height(4.dp))
     Text("Temperature", fontWeight = FontWeight.Bold, fontSize = 15.sp)
     Spacer(Modifier.height(4.dp))
@@ -570,16 +614,8 @@ private fun Content(
             viewedSource = source,
         )
     }
-    if (!d.upcomingRainfall.isEmpty) {
-        Spacer(Modifier.height(12.dp))
-        UpcomingRainfallCard(
-            summary = d.upcomingRainfall,
-            period = upcomingRainfallPeriod,
-            onPeriodChange = onUpcomingPeriodChange,
-            selectedDate = targetDate,
-            onDayClick = onUpcomingDayTap,
-        )
-    }
+
+    RainCardsAt(UpcomingRainfallPlacement.Slot.AT_BOTTOM, spacerBefore = true, spacerAfter = false)
 }
 
 @Composable

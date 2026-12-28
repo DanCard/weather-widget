@@ -1692,6 +1692,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val emptyView = findViewById<TextView>(R.id.upcoming_rainfall_empty)
         val legendView = findViewById<TextView>(R.id.upcoming_rainfall_legend)
         table.removeAllViews()
+        positionRainCards()
         if (upcomingRainfallSummary.isEmpty) {
             card.visibility = View.GONE
             return
@@ -1765,6 +1766,38 @@ class ForecastComparisonActivity : AppCompatActivity() {
                     tag = upcomingRainfallRowTag(cell.date)
                 },
             )
+        }
+    }
+
+    /**
+     * Repositions `upcoming_rainfall_card` and `rain_graph_card` inside `comparison_content_container`
+     * according to the shared [com.weatherwidget.shared.graph.UpcomingRainfallPlacement] rule.
+     */
+    private fun positionRainCards() {
+        val container = findViewById<android.widget.LinearLayout>(R.id.comparison_content_container) ?: return
+        val upcomingCard = findViewById<View>(R.id.upcoming_rainfall_card) ?: return
+        val rainCard = findViewById<View>(R.id.rain_graph_card) ?: return
+        val decision = com.weatherwidget.shared.graph.UpcomingRainfallPlacement.decide(
+            upcomingRainfallSummary,
+            LocalDate.now(),
+        )
+        container.removeView(upcomingCard)
+        container.removeView(rainCard)
+
+        val anchorAfterId = when (decision.slot) {
+            com.weatherwidget.shared.graph.UpcomingRainfallPlacement.Slot.BELOW_ALL_SOURCES -> R.id.source_comparison_card
+            com.weatherwidget.shared.graph.UpcomingRainfallPlacement.Slot.BELOW_TEMP_EVOLUTION -> R.id.low_graph_card
+            com.weatherwidget.shared.graph.UpcomingRainfallPlacement.Slot.ABOVE_ACCURACY -> R.id.actuals_legend_card
+            com.weatherwidget.shared.graph.UpcomingRainfallPlacement.Slot.AT_BOTTOM -> R.id.accuracy_card
+        }
+        val anchorIndex = container.indexOfChild(findViewById(anchorAfterId))
+        val insertAt = if (anchorIndex >= 0) anchorIndex + 1 else container.childCount
+        if (decision.rainEvolutionBelowUpcoming) {
+            container.addView(upcomingCard, insertAt)
+            container.addView(rainCard, insertAt + 1)
+        } else {
+            container.addView(rainCard, insertAt)
+            container.addView(upcomingCard, insertAt + 1)
         }
     }
 
