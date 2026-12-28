@@ -1,6 +1,7 @@
 package com.weatherwidget.data.model
 
 import com.weatherwidget.data.local.LocationMatch
+import com.weatherwidget.shared.graph.DayNightHours
 import com.weatherwidget.shared.graph.PriorDayCloudForecast
 import com.weatherwidget.shared.util.DailyDayValueResolver
 import com.weatherwidget.shared.util.TodayLowSettle
@@ -112,9 +113,15 @@ object HourlyForecastStitcher {
         historicalLeadMs: Long = SettledForecastPick.HISTORICAL_LEAD_MS,
     ): List<HourlyForecast> {
         val nowZdt = Instant.ofEpochMilli(nowMs).atZone(zone)
-        val todayStartMs = nowZdt
-            .toLocalDate()
+        val today = nowZdt.toLocalDate()
+        val todayStartMs = today
             .atStartOfDay(zone)
+            .toInstant()
+            .toEpochMilli()
+        val todayNightStartMs = today
+            .minusDays(1)
+            .atTime(DayNightHours.DAY_END_HOUR, 0)
+            .atZone(zone)
             .toInstant()
             .toEpochMilli()
         val nowHourStartMs = nowZdt
@@ -143,9 +150,10 @@ object HourlyForecastStitcher {
                     if (morningSettled || highSettled) historicalLeadMs else 0L
                 }
             }
-            // Keep today's rain pre-hour so today's live 8am-8pm rain % and header rain do not
-            // jump mid-day at 09:00 or 17:00; past days still use historicalLeadMs.
-            val rainLeadMs = if (time < todayStartMs) historicalLeadMs else 0L
+            // Keep today's rain — including today's preceding night ((today - 1) 8pm -> today 8am)
+            // — pre-hour so today's live 8pm-8am night and 8am-8pm day rain do not split across
+            // midnight or jump mid-day at 09:00 / 17:00; earlier nights still use historicalLeadMs.
+            val rainLeadMs = if (time < todayNightStartMs) historicalLeadMs else 0L
             val backfillPool = SettledForecastPick.backfillOrder(hourRows, hourMs = time, nowMs = nowMs, leadMs = tempLeadMs)
             val base = backfillPool.firstOrNull() ?: return@mapNotNull null
             // Rain keeps any pre-cutoff forecast, however old (plans/261113-rain-no-hindcast-any-prior.md).

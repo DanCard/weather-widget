@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Traf.</string>
     <string name="rain_legend_lead_label">1 d wcześniej</string>
-    <string name="rain_legend_lead_note">prognozy z poprzedniego dnia, oceniane względem deszczomierzy</string>
+    <string name="rain_legend_lead_note">prognozy z poprzedniego dnia (poprz. 20–20), oceniane względem deszczomierzy</string>
     <string name="rain_legend_err_note">średni błąd bezwzględny w dni deszczowe, ostatnie 30 dni</string>
     <string name="rain_legend_bias_note">średnia prognoza minus pomiar (+ = za mokro, − = za sucho)</string>
     <string name="rain_legend_hit_note" formatted="false">% dni z trafnym deszczem / brakiem deszczu</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Mediana</string>
     <string name="upcoming_rainfall_col_range">Zakres</string>
     <string name="upcoming_rainfall_col_sources">Źr.</string>
-    <string name="upcoming_rainfall_legend">★ najbardziej deszczowy dzień (mediana) · pasek pokazuje medianę i min–maks · stuknij dzień</string>
+    <string name="upcoming_rainfall_legend">★ najbardziej deszczowy dzień (mediana, poprz. 20–20) · pasek pokazuje medianę i min–maks · stuknij dzień</string>
+    <string name="upcoming_rainfall_period_day">Dzień</string>
+    <string name="upcoming_rainfall_period_night">Noc</string>
+    <string name="upcoming_rainfall_period_all">Wszystko</string>
+    <string name="upcoming_rainfall_legend_day">★ najbardziej deszczowy dzień (mediana, 8–20) · pasek pokazuje medianę i min–maks · stuknij dzień</string>
+    <string name="upcoming_rainfall_legend_night">★ najbardziej deszczowa noc (mediana, poprz. 20–8) · pasek pokazuje medianę i min–maks · stuknij dzień</string>
+    <string name="upcoming_rainfall_empty_all">Brak prognozowanych mierzalnych opadów.</string>
+    <string name="upcoming_rainfall_empty_day">Brak mierzalnych opadów w dzień (8–20).</string>
+    <string name="upcoming_rainfall_empty_night">Brak mierzalnych opadów w nocy (poprz. 20–8).</string>
     <string name="dew_point_legend">Punkt rosy</string>
 </resources>

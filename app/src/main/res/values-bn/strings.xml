@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">সঠিক</string>
     <string name="rain_legend_lead_label">১ দিন আগে</string>
-    <string name="rain_legend_lead_note">আগের দিনের পূর্বাভাস, বৃষ্টিমাপক যন্ত্রের সাথে তুলনা</string>
+    <string name="rain_legend_lead_note">আগের দিনের পূর্বাভাস (আগের রাত ৮টা–৮টা), বৃষ্টিমাপক যন্ত্রের সাথে তুলনা</string>
     <string name="rain_legend_err_note">বৃষ্টির দিনে গড় পরম ত্রুটি, গত ৩০ দিন</string>
     <string name="rain_legend_bias_note">গড় পূর্বাভাস বিয়োগ পরিমাপ (+ = বেশি ভেজা, − = বেশি শুকনো)</string>
     <string name="rain_legend_hit_note" formatted="false">বৃষ্টি / বৃষ্টিহীন মিলে যাওয়ার দিনের %</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">মধ্যমা</string>
     <string name="upcoming_rainfall_col_range">পরিসর</string>
     <string name="upcoming_rainfall_col_sources">উৎস</string>
-    <string name="upcoming_rainfall_legend">★ মধ্যমা অনুযায়ী সবচেয়ে বৃষ্টির দিন · বার মধ্যমা ও সর্বনিম্ন–সর্বোচ্চ দেখায় · দিন ট্যাপ করুন</string>
+    <string name="upcoming_rainfall_legend">★ মধ্যমা অনুযায়ী সবচেয়ে বৃষ্টির দিন (আগের রাত ৮টা–৮টা) · বার মধ্যমা ও সর্বনিম্ন–সর্বোচ্চ দেখায় · দিন ট্যাপ করুন</string>
+    <string name="upcoming_rainfall_period_day">দিন</string>
+    <string name="upcoming_rainfall_period_night">রাত</string>
+    <string name="upcoming_rainfall_period_all">সব</string>
+    <string name="upcoming_rainfall_legend_day">★ মধ্যমা অনুযায়ী সবচেয়ে বৃষ্টির দিন (সকাল ৮টা–রাত ৮টা) · বার মধ্যমা ও সর্বনিম্ন–সর্বোচ্চ দেখায় · দিন ট্যাপ করুন</string>
+    <string name="upcoming_rainfall_legend_night">★ মধ্যমা অনুযায়ী সবচেয়ে বৃষ্টির রাত (আগের রাত ৮টা–সকাল ৮টা) · বার মধ্যমা ও সর্বনিম্ন–সর্বোচ্চ দেখায় · দিন ট্যাপ করুন</string>
+    <string name="upcoming_rainfall_empty_all">পরিমাপযোগ্য বৃষ্টির পূর্বাভাস নেই।</string>
+    <string name="upcoming_rainfall_empty_day">দিনের বেলা পরিমাপযোগ্য বৃষ্টির পূর্বাভাস নেই (সকাল ৮টা–রাত ৮টা)।</string>
+    <string name="upcoming_rainfall_empty_night">রাতে পরিমাপযোগ্য বৃষ্টির পূর্বাভাস নেই (আগের রাত ৮টা–সকাল ৮টা)।</string>
     <string name="dew_point_legend">শিশিরাঙ্ক</string>
 </resources>

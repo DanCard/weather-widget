@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">İsabet</string>
     <string name="rain_legend_lead_label">1 g önce</string>
-    <string name="rain_legend_lead_note">önceki günden tahminler, yağmur ölçerlere göre değerlendirilir</string>
+    <string name="rain_legend_lead_note">önceki günden tahminler (önceki 20–20), yağmur ölçerlere göre değerlendirilir</string>
     <string name="rain_legend_err_note">yağışlı günlerde ortalama mutlak hata, son 30 gün</string>
     <string name="rain_legend_bias_note">ortalama tahmin eksi ölçüm (+ = fazla ıslak, − = fazla kuru)</string>
     <string name="rain_legend_hit_note" formatted="false">yağmur / yağmursuz eşleşen günlerin %</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Medyan</string>
     <string name="upcoming_rainfall_col_range">Aralık</string>
     <string name="upcoming_rainfall_col_sources">Kyn</string>
-    <string name="upcoming_rainfall_legend">★ medyana göre en yağışlı gün · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
+    <string name="upcoming_rainfall_legend">★ medyana göre en yağışlı gün (önceki 20–20) · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
+    <string name="upcoming_rainfall_period_day">Gündüz</string>
+    <string name="upcoming_rainfall_period_night">Gece</string>
+    <string name="upcoming_rainfall_period_all">Tümü</string>
+    <string name="upcoming_rainfall_legend_day">★ medyana göre en yağışlı gündüz (08–20) · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
+    <string name="upcoming_rainfall_legend_night">★ medyana göre en yağışlı gece (önceki 20–08) · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
+    <string name="upcoming_rainfall_empty_all">Ölçülebilir yağış tahmini yok.</string>
+    <string name="upcoming_rainfall_empty_day">Gündüz ölçülebilir yağış tahmini yok (08–20).</string>
+    <string name="upcoming_rainfall_empty_night">Gece ölçülebilir yağış tahmini yok (önceki 20–08).</string>
     <string name="dew_point_legend">Çiy noktası</string>
 </resources>

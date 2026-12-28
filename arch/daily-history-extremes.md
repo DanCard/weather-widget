@@ -244,8 +244,13 @@ with a legend and viewed-day line). Android reads through
 `RoomRainAccuracyHost`, desktop through `DesktopRainAccuracyHost`; `RainAccuracyHostContract` holds
 both to one scenario.
 
+- **Window:** each scored `date` spans the app's unified 24-hour rain window
+  `[(date − 1) 8pm, date 8pm)` (`8pm–8am` preceding night + `8am–8pm` day), matching `"All sources"`,
+  `"Upcoming rainfall"`, and the daily widget (`plans/261228-align-rain-totals-to-8pm-8pm-window.md`).
 - **Predicted:** for each hour, the newest snapshot captured on the hour's previous local calendar
-  day (1-day-ahead; `HistorySnapshotRetention` rule 4 keeps that row).
+  day (1-day-ahead; `HistorySnapshotRetention` rule 4 keeps that row — `RainAccuracyRunner` merges
+  `[(date − 1) 20:00, date 00:00)` from bucket `date − 2` with `[date 00:00, date 20:00)` from
+  bucket `date − 1`).
 - **Measured:** one series for every source: `ObservedPrecip.measuredRows` (NWS/METAR gauge
   reports, never the NWS blend or a provider's `<SOURCE>_MAIN` analysis) through `ObservedPrecip.byHour`.
   Hours past raw-observation retention come from the NWS `hourly_actuals` archive; live hours win.

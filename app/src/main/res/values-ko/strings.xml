@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">적중</string>
     <string name="rain_legend_lead_label">1일 전</string>
-    <string name="rain_legend_lead_note">전날 예보를 강수량계 측정값으로 평가</string>
+    <string name="rain_legend_lead_note">전날 예보(전날 20시–20시)를 강수량계 측정값으로 평가</string>
     <string name="rain_legend_err_note">강수일 평균 절대 오차, 최근 30일</string>
     <string name="rain_legend_bias_note">평균 예보 빼기 측정값 (+ = 과다, − = 과소)</string>
     <string name="rain_legend_hit_note" formatted="false">강수/무강수 일치 일수의 %</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">중앙값</string>
     <string name="upcoming_rainfall_col_range">범위</string>
     <string name="upcoming_rainfall_col_sources">출처</string>
-    <string name="upcoming_rainfall_legend">★ 중앙값 기준 최다 강수일 · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
+    <string name="upcoming_rainfall_legend">★ 중앙값 기준 최다 강수일(전날 20시–20시) · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
+    <string name="upcoming_rainfall_period_day">낮</string>
+    <string name="upcoming_rainfall_period_night">밤</string>
+    <string name="upcoming_rainfall_period_all">전체</string>
+    <string name="upcoming_rainfall_legend_day">★ 중앙값 기준 최다 강수일(8시–20시) · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
+    <string name="upcoming_rainfall_legend_night">★ 중앙값 기준 최다 강수 야간(전날 20시–8시) · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
+    <string name="upcoming_rainfall_empty_all">예보된 유의미한 강수가 없습니다.</string>
+    <string name="upcoming_rainfall_empty_day">낮 시간(8시–20시)에 예보된 강수가 없습니다.</string>
+    <string name="upcoming_rainfall_empty_night">밤 시간(전날 20시–8시)에 예보된 강수가 없습니다.</string>
     <string name="dew_point_legend">이슬점</string>
 </resources>

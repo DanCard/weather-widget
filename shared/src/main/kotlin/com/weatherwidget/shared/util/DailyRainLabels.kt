@@ -372,10 +372,10 @@ object DailyRainLabels {
     )
 
     /**
-     * The whole local day's (00–24) forecast amount from the stitched hours: what `daily_history`
-     * archives as `forecastPrecipAmountMm`, so it follows the hourly rain rule (no hindcast while a
-     * pre-hour forecast exists) rather than the latest fetch's provider total.
-     * plans/261113-rain-no-hindcast-any-prior.md
+     * The unified 24-hour (`(date − 1) 8pm → date 8pm`, i.e. preceding `8pm–8am` night + `8am–8pm`
+     * day) forecast amount from the stitched hours: what `daily_history` archives as
+     * `forecastPrecipAmountMm`, matching `"All sources"`, `"Upcoming rainfall"`, and the daily
+     * widget (`plans/261228-align-rain-totals-to-8pm-8pm-window.md`).
      */
     fun dayTotalForecastAmountMm(
         hourly: List<HourlyForecast>,
@@ -386,8 +386,8 @@ object DailyRainLabels {
         zoneId: ZoneId = ZoneId.systemDefault(),
     ): Float? = windowForecastAmountMm(
         hourly, displaySourceId, centerLat, centerLon,
-        startMs = targetDate.atStartOfDay(zoneId).toInstant().toEpochMilli(),
-        endMs = targetDate.plusDays(1).atStartOfDay(zoneId).toInstant().toEpochMilli(),
+        startMs = nightWindowMs(targetDate, zoneId).first,
+        endMs = dayWindowMs(targetDate, zoneId).second,
     )
 
     /**

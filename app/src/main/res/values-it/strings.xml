@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Esatto</string>
     <string name="rain_legend_lead_label">1 g prima</string>
-    <string name="rain_legend_lead_note">previsioni del giorno precedente, valutate rispetto ai pluviometri</string>
+    <string name="rain_legend_lead_note">previsioni del giorno precedente (20 prec.–20), valutate rispetto ai pluviometri</string>
     <string name="rain_legend_err_note">errore assoluto medio nei giorni di pioggia, ultimi 30 giorni</string>
     <string name="rain_legend_bias_note">media prevista meno misurata (+ = troppo piovoso, − = troppo asciutto)</string>
     <string name="rain_legend_hit_note" formatted="false">% di giorni pioggia / non pioggia corretti</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Mediana</string>
     <string name="upcoming_rainfall_col_range">Intervallo</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
-    <string name="upcoming_rainfall_legend">★ giorno più piovoso per mediana · la barra mostra mediana e min–max · tocca un giorno</string>
+    <string name="upcoming_rainfall_legend">★ giorno più piovoso per mediana (20 prec.–20) · la barra mostra mediana e min–max · tocca un giorno</string>
+    <string name="upcoming_rainfall_period_day">Giorno</string>
+    <string name="upcoming_rainfall_period_night">Notte</string>
+    <string name="upcoming_rainfall_period_all">Tutto</string>
+    <string name="upcoming_rainfall_legend_day">★ giorno più piovoso per mediana (8–20) · la barra mostra mediana e min–max · tocca un giorno</string>
+    <string name="upcoming_rainfall_legend_night">★ notte più piovosa per mediana (20 prec.–8) · la barra mostra mediana e min–max · tocca un giorno</string>
+    <string name="upcoming_rainfall_empty_all">Nessuna pioggia misurabile prevista.</string>
+    <string name="upcoming_rainfall_empty_day">Nessuna pioggia diurna misurabile prevista (8–20).</string>
+    <string name="upcoming_rainfall_empty_night">Nessuna pioggia notturna misurabile prevista (20 prec.–8).</string>
     <string name="dew_point_legend">Punto di rugiada</string>
 </resources>

@@ -170,13 +170,14 @@ class DailyHistoryRunTest {
         val host = FakeHost()
         host.history += history(today, "OPEN_METEO")
         host.forecasts += forecast(today, "OPEN_METEO", fetchedAt = local(today, 17))
-        val lastNight = local(today.minusDays(1), 22)
+        val priorFetch = local(today.minusDays(1), 19)
         val hindcastAt = local(today, 16) + 59 * 60_000L
-        for (h in 0..23) {
-            val hour = local(today, h)
-            host.hourlyHistory += hr(hour, fetchedAt = lastNight, chance = if (h == 13) 90 else 20).copy(precipAmountMm = 0.5f)
+        val windowHours = (20..23).map { h -> local(today.minusDays(1), h) to false } +
+            (0..19).map { h -> local(today, h) to (h == 13) }
+        for ((hour, isPeak) in windowHours) {
+            host.hourlyHistory += hr(hour, fetchedAt = priorFetch, chance = if (isPeak) 90 else 20).copy(precipAmountMm = 0.5f)
             if (hour < hindcastAt) {
-                host.hourlyHistory += hr(hour, fetchedAt = hindcastAt, chance = if (h == 13) 100 else 20).copy(precipAmountMm = 1.0f)
+                host.hourlyHistory += hr(hour, fetchedAt = hindcastAt, chance = if (isPeak) 100 else 20).copy(precipAmountMm = 1.0f)
             }
         }
 

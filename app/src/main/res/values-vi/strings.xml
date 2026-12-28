@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Đúng</string>
     <string name="rain_legend_lead_label">Trước 1 ngày</string>
-    <string name="rain_legend_lead_note">dự báo từ ngày hôm trước, chấm theo trạm đo mưa</string>
+    <string name="rain_legend_lead_note">dự báo từ ngày hôm trước (20h trước–20h), chấm theo trạm đo mưa</string>
     <string name="rain_legend_err_note">sai số tuyệt đối trung bình vào ngày mưa, 30 ngày qua</string>
     <string name="rain_legend_bias_note">trung bình dự báo trừ đo được (+ = quá ướt, − = quá khô)</string>
     <string name="rain_legend_hit_note" formatted="false">% số ngày khớp có mưa / không mưa</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Trung vị</string>
     <string name="upcoming_rainfall_col_range">Khoảng</string>
     <string name="upcoming_rainfall_col_sources">Ng.</string>
-    <string name="upcoming_rainfall_legend">★ ngày mưa nhiều nhất theo trung vị · thanh hiển thị trung vị và thấp–cao · chạm ngày để xem</string>
+    <string name="upcoming_rainfall_legend">★ ngày mưa nhiều nhất theo trung vị (20h trước–20h) · thanh hiển thị trung vị và thấp–cao · chạm ngày để xem</string>
+    <string name="upcoming_rainfall_period_day">Ngày</string>
+    <string name="upcoming_rainfall_period_night">Đêm</string>
+    <string name="upcoming_rainfall_period_all">Tất cả</string>
+    <string name="upcoming_rainfall_legend_day">★ ngày mưa nhiều nhất theo trung vị (8h–20h) · thanh hiển thị trung vị và thấp–cao · chạm ngày để xem</string>
+    <string name="upcoming_rainfall_legend_night">★ đêm mưa nhiều nhất theo trung vị (20h trước–8h) · thanh hiển thị trung vị và thấp–cao · chạm ngày để xem</string>
+    <string name="upcoming_rainfall_empty_all">Không có dự báo mưa đáng kể.</string>
+    <string name="upcoming_rainfall_empty_day">Không có dự báo mưa ban ngày đáng kể (8h–20h).</string>
+    <string name="upcoming_rainfall_empty_night">Không có dự báo mưa ban đêm đáng kể (20h trước–8h).</string>
     <string name="dew_point_legend">Điểm sương</string>
 </resources>

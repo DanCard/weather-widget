@@ -104,7 +104,7 @@ private data class ComparisonData(
     /** "All sources for <day>" (shared [DaySourceComparison]). */
     val sourceComparison: List<DaySourceComparison.Row> = emptyList(),
     /** Multi-day "Upcoming rainfall" card at the bottom (shared [UpcomingRainfall]). */
-    val upcomingRainfall: List<UpcomingRainfall.DaySummary> = emptyList(),
+    val upcomingRainfall: UpcomingRainfall.SummaryByPeriod = UpcomingRainfall.SummaryByPeriod.EMPTY,
 )
 
 /**
@@ -252,6 +252,7 @@ internal fun ForecastComparisonContent(
         ?: visibleSources.first()
     var graphMode by remember { mutableStateOf(GraphMode.EVOLUTION) }
     var sourceCompareSort by remember { mutableStateOf(DaySourceComparison.Sort.decode(config.sourceCompareSort)) }
+    var upcomingRainfallPeriod by remember { mutableStateOf(UpcomingRainfall.Period.decode(config.upcomingRainfallPeriod)) }
     var loading by remember { mutableStateOf(true) }
     var data by remember { mutableStateOf<ComparisonData?>(null) }
 
@@ -319,6 +320,7 @@ internal fun ForecastComparisonContent(
                 d == null -> Text("No data.", color = ObsStyle.textSecondary)
                 else -> Content(
                     d, graphMode, source, config.settings.useCelsius, config.settings.headerRainLookaheadHours, config.settings.cloudCoverHour, targetDate, sourceCompareSort,
+                    upcomingRainfallPeriod = upcomingRainfallPeriod,
                     lat = config.lat,
                     lon = config.lon,
                     enabledSourceIds = config.settings.visibleSources,
@@ -329,7 +331,7 @@ internal fun ForecastComparisonContent(
                         val next = sourceCompareSort.tapped(column)
                         sourceCompareSort = next
                         DaySourceComparison.logSortTap(targetDate, next, DaySourceComparison.sort(d.sourceComparison, next))
-                        saves.window(config.copy(sourceCompareSort = next.encode()))
+                        saves.window(config.copy(sourceCompareSort = next.encode(), upcomingRainfallPeriod = upcomingRainfallPeriod.encode()))
                     },
                     onApplyOrder = { sorted ->
                         val previousIds = config.settings.visibleSources
@@ -347,6 +349,11 @@ internal fun ForecastComparisonContent(
                         DaySourceComparison.rowTapTarget(row, source.id, config.effectiveSources)?.let { target ->
                             DesktopSourceSwitch.switchTo(config, target.id, SourceViewTrigger.COMPARISON, saves.sourceSwitch)
                         }
+                    },
+                    onUpcomingPeriodChange = { next ->
+                        upcomingRainfallPeriod = next
+                        UpcomingRainfall.logPeriodChange(next)
+                        saves.window(config.copy(sourceCompareSort = sourceCompareSort.encode(), upcomingRainfallPeriod = next.encode()))
                     },
                     onUpcomingDayTap = { clickedDate ->
                         targetDate = clickedDate
@@ -421,6 +428,7 @@ private fun Content(
     cloudCoverHour: Int,
     targetDate: LocalDate,
     sourceCompareSort: DaySourceComparison.Sort,
+    upcomingRainfallPeriod: UpcomingRainfall.Period = UpcomingRainfall.Period.DEFAULT,
     lat: Double? = null,
     lon: Double? = null,
     enabledSourceIds: List<String>,
@@ -428,6 +436,7 @@ private fun Content(
     onSortTap: (DaySourceComparison.SortColumn) -> Unit,
     onApplyOrder: (List<DaySourceComparison.Row>) -> Unit,
     onRowTap: (DaySourceComparison.Row) -> Unit = {},
+    onUpcomingPeriodChange: (UpcomingRainfall.Period) -> Unit = {},
     onUpcomingDayTap: (LocalDate) -> Unit = {},
 ) {
     val textMeasurer = rememberTextMeasurer()
@@ -561,10 +570,12 @@ private fun Content(
             viewedSource = source,
         )
     }
-    if (d.upcomingRainfall.isNotEmpty()) {
+    if (!d.upcomingRainfall.isEmpty) {
         Spacer(Modifier.height(12.dp))
         UpcomingRainfallCard(
-            rows = d.upcomingRainfall,
+            summary = d.upcomingRainfall,
+            period = upcomingRainfallPeriod,
+            onPeriodChange = onUpcomingPeriodChange,
             selectedDate = targetDate,
             onDayClick = onUpcomingDayTap,
         )
@@ -1074,7 +1085,7 @@ private suspend fun loadComparison(
     )
 
     val upcomingRainfall = try {
-        UpcomingRainfall.load(
+        UpcomingRainfall.loadAll(
             host = DesktopUpcomingRainfallHost(dao, visibleSources),
             lat = lat,
             lon = lon,
@@ -1084,7 +1095,7 @@ private suspend fun loadComparison(
         throw e
     } catch (e: Exception) {
         Log.e("ForecastComparisonWindow", "Error loading upcoming rainfall", e)
-        emptyList()
+        UpcomingRainfall.SummaryByPeriod.EMPTY
     }
 
     return ComparisonData(

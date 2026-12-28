@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">دقة</string>
     <string name="rain_legend_lead_label">قبل يوم</string>
-    <string name="rain_legend_lead_note">توقعات اليوم السابق، مُقيَّمة مقابل مقاييس المطر</string>
+    <string name="rain_legend_lead_note">توقعات اليوم السابق (8م السابق–8م)، مُقيَّمة مقابل مقاييس المطر</string>
     <string name="rain_legend_err_note">متوسط الخطأ المطلق في أيام المطر، آخر 30 يومًا</string>
     <string name="rain_legend_bias_note">متوسط التوقع ناقص المقاس (+ = رطب جدًا، − = جاف جدًا)</string>
     <string name="rain_legend_hit_note" formatted="false">% من الأيام التي تطابق فيها مطر / لا مطر</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">الوسيط</string>
     <string name="upcoming_rainfall_col_range">النطاق</string>
     <string name="upcoming_rainfall_col_sources">مصدر</string>
-    <string name="upcoming_rainfall_legend">★ أكثر الأيام مطراً حسب الوسيط · الشريط يعرض الوسيط والأدنى–الأقصى · اضغط على يوم للتفاصيل</string>
+    <string name="upcoming_rainfall_legend">★ أكثر الأيام مطراً حسب الوسيط (8م السابق–8م) · الشريط يعرض الوسيط والأدنى–الأقصى · اضغط على يوم للتفاصيل</string>
+    <string name="upcoming_rainfall_period_day">نهار</string>
+    <string name="upcoming_rainfall_period_night">ليل</string>
+    <string name="upcoming_rainfall_period_all">الكل</string>
+    <string name="upcoming_rainfall_legend_day">★ أكثر الأيام مطراً حسب الوسيط (8ص–8م) · الشريط يعرض الوسيط والأدنى–الأقصى · اضغط على يوم للتفاصيل</string>
+    <string name="upcoming_rainfall_legend_night">★ أكثر الليالي مطراً حسب الوسيط (8م السابق–8ص) · الشريط يعرض الوسيط والأدنى–الأقصى · اضغط على يوم للتفاصيل</string>
+    <string name="upcoming_rainfall_empty_all">لا توجد توقعات لأمطار ملموسة.</string>
+    <string name="upcoming_rainfall_empty_day">لا توجد توقعات لأمطار نهارية ملموسة (8ص–8م).</string>
+    <string name="upcoming_rainfall_empty_night">لا توجد توقعات لأمطار ليلية ملموسة (8م السابق–8ص).</string>
     <string name="dew_point_legend">نقطة الندى</string>
 </resources>

@@ -69,18 +69,78 @@ class RainAccuracyRunnerTest {
 
     @Test
     fun `day and night buckets split at 8a and 8p on paired hours only`() {
-        val pred = mapOf(day.atTime(7, 0) to 1f, day.atTime(8, 0) to 2f, day.atTime(19, 0) to 3f, day.atTime(20, 0) to 4f, day.atTime(21, 0) to 6f)
-        val actual = mapOf(day.atTime(7, 0) to 0f, day.atTime(8, 0) to 2f, day.atTime(19, 0) to 1f, day.atTime(20, 0) to 4f)
+        val prev = day.minusDays(1)
+        val pred = mapOf(prev.atTime(20, 0) to 4f, prev.atTime(21, 0) to 6f, day.atTime(7, 0) to 1f, day.atTime(8, 0) to 2f, day.atTime(19, 0) to 3f)
+        val actual = mapOf(prev.atTime(20, 0) to 4f, day.atTime(7, 0) to 0f, day.atTime(8, 0) to 2f, day.atTime(19, 0) to 1f)
         val row = RainAccuracyRunner.dailyRow(day, WeatherSource.NWS, pred, actual, RainScore.pair(pred, actual), closest = false)
         assertEquals(5f, row.predDayMm!!, 0f)
         assertEquals(3f, row.actualDayMm!!, 0f)
-        assertEquals("21:00 is unpaired", 5f, row.predNightMm!!, 0f)
+        assertEquals("prev 21:00 is unpaired; night sums prev 20:00 + day 07:00", 5f, row.predNightMm!!, 0f)
+        assertEquals(4f, row.actualNightMm!!, 0f)
         assertEquals(4, row.pairedHours)
         assertTrue(!row.counted)
 
         val dayOnly = mapOf(day.atTime(10, 0) to 2f)
         val r = RainAccuracyRunner.dailyRow(day, WeatherSource.NWS, dayOnly, dayOnly, RainScore.pair(dayOnly, dayOnly), false)
         assertNull("no night hour -> null, not 0", r.predNightMm)
+    }
+
+    @Test
+    fun `evening rain after 8pm merges prior-day snapshot buckets across midnight and excludes target evening`() = runBlocking {
+        val today = day.plusDays(1) // scores `day` = May 20 over May 19 20:00 .. May 20 20:00
+        val prev = day.minusDays(1) // May 19
+        fun at(d: LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        val recordedQueries = mutableListOf<Pair<Long, Long>>()
+        val host = object : RainAccuracyRunner.Host {
+            override suspend fun forecastSnapshots(
+                source: WeatherSource, startMs: Long, endMs: Long, bucketStartMs: Long, bucketEndMs: Long, lat: Double, lon: Double,
+            ): List<RainAccuracyRunner.PrecipSnapshot> {
+                recordedQueries += startMs to bucketStartMs
+                // Return 1.0 mm on May 19 22:00 (from May 18 bucket), 2.0 mm on May 20 12:00 (from May 19 bucket), 0 elsewhere.
+                val rows = mutableListOf<RainAccuracyRunner.PrecipSnapshot>()
+                var t = startMs
+                while (t < endMs) {
+                    val mm = when (t) {
+                        at(prev, 22) -> if (bucketStartMs == at(prev.minusDays(1), 0)) 1f else 99f
+                        at(day, 12) -> if (bucketStartMs == at(prev, 0)) 2f else 99f
+                        else -> 0f
+                    }
+                    rows += RainAccuracyRunner.PrecipSnapshot(t, bucketStartMs + 12 * 3_600_000L, mm)
+                    t += 3_600_000L
+                }
+                return rows
+            }
+
+            override suspend fun observations(startMs: Long, endMs: Long, lat: Double, lon: Double): List<ObservationReading> =
+                ((20..23).map { h -> prev to h } + (0..23).map { h -> day to h }).map { (d, h) ->
+                    val mm = when {
+                        d == prev && h == 22 -> 1f
+                        d == day && h == 12 -> 2f
+                        d == day && h == 21 -> 50f // after 8pm on `day` -> must be excluded
+                        else -> 0f
+                    }
+                    ObservationReading(
+                        stationId = "KSFO", stationName = "KSFO", timestamp = at(d, h, 53), temperature = 60f,
+                        condition = "Rain", locationLat = 37.0, locationLon = -122.0, distanceKm = 0f,
+                        api = "NWS", precipAmountMm = mm,
+                    )
+                }.filter { it.timestamp in startMs until endMs }
+
+            override suspend fun archivedActuals(startMs: Long, endMs: Long, lat: Double, lon: Double, sourceId: String) =
+                emptyList<com.weatherwidget.data.model.HourlyActual>()
+        }
+
+        val report = RainAccuracyRunner(host).run(listOf(WeatherSource.NWS), 37.0, -122.0, days = 1, zone = zone, today = today)
+        val row = report.days.single()
+        assertEquals(24, row.pairedHours)
+        assertEquals(1f, row.predNightMm!!, 1e-4f)
+        assertEquals(1f, row.actualNightMm!!, 1e-4f)
+        assertEquals(2f, row.predDayMm!!, 1e-4f)
+        assertEquals(2f, row.actualDayMm!!, 1e-4f)
+        assertEquals("May 20 21:00 (50mm) excluded", 3f, row.actualTotalMm!!, 1e-4f)
+        assertEquals(3f, row.predTotalMm!!, 1e-4f)
+        assertEquals("Two bucket-aligned queries: prev evening + target day", 2, recordedQueries.size)
     }
 
     @Test

@@ -122,6 +122,12 @@ class WidgetStateManager internal constructor(
         displayPreferences.setSourceCompareSort(value)
     }
 
+    fun upcomingRainfallPeriod(): String? = displayPreferences.upcomingRainfallPeriod()
+
+    fun setUpcomingRainfallPeriod(value: String) {
+        displayPreferences.setUpcomingRainfallPeriod(value)
+    }
+
     fun showTodayOverlayDelta(): Boolean = displayPreferences.showTodayOverlayDelta()
 
     fun setShowTodayOverlayDelta(value: Boolean) {

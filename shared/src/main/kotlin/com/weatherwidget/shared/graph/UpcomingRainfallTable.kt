@@ -32,6 +32,16 @@ object UpcomingRainfallTable {
 
     const val WETTEST_STAR: String = "★ "
 
+    /** Selector order shared across desktop and Android (`Day | Night | All`). */
+    val SELECTOR_OPTIONS: List<UpcomingRainfall.Period> = listOf(
+        UpcomingRainfall.Period.DAY,
+        UpcomingRainfall.Period.NIGHT,
+        UpcomingRainfall.Period.ALL,
+    )
+
+    const val SELECTOR_FONT_SP: Float = 12f
+    const val SELECTOR_RADIUS_DP: Float = 8f
+
     enum class Column {
         DAY,
         MEDIAN,

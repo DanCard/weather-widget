@@ -539,7 +539,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Juste</string>
     <string name="rain_legend_lead_label">1 j avant</string>
-    <string name="rain_legend_lead_note">prévisions de la veille, évaluées par rapport aux pluviomètres</string>
+    <string name="rain_legend_lead_note">prévisions de la veille (veille 20h–20h), évaluées par rapport aux pluviomètres</string>
     <string name="rain_legend_err_note">erreur absolue moyenne les jours de pluie, 30 derniers jours</string>
     <string name="rain_legend_bias_note">moyenne prévue moins mesurée (+ = trop humide, − = trop sec)</string>
     <string name="rain_legend_hit_note" formatted="false">% de jours pluie / sans pluie corrects</string>
@@ -596,6 +596,14 @@
     <string name="upcoming_rainfall_col_median">Médiane</string>
     <string name="upcoming_rainfall_col_range">Plage</string>
     <string name="upcoming_rainfall_col_sources">Src</string>
-    <string name="upcoming_rainfall_legend">★ jour le plus pluvieux (médiane) · la barre montre médiane et min–max · appuyez sur un jour</string>
+    <string name="upcoming_rainfall_legend">★ jour le plus pluvieux (médiane, veille 20h–20h) · la barre montre médiane et min–max · appuyez sur un jour</string>
+    <string name="upcoming_rainfall_period_day">Jour</string>
+    <string name="upcoming_rainfall_period_night">Nuit</string>
+    <string name="upcoming_rainfall_period_all">Tout</string>
+    <string name="upcoming_rainfall_legend_day">★ jour le plus pluvieux (médiane, 8h–20h) · la barre montre médiane et min–max · appuyez sur un jour</string>
+    <string name="upcoming_rainfall_legend_night">★ nuit la plus pluvieuse (médiane, veille 20h–8h) · la barre montre médiane et min–max · appuyez sur un jour</string>
+    <string name="upcoming_rainfall_empty_all">Aucune pluie mesurable prévue.</string>
+    <string name="upcoming_rainfall_empty_day">Aucune pluie diurne mesurable prévue (8h–20h).</string>
+    <string name="upcoming_rainfall_empty_night">Aucune pluie nocturne mesurable prévue (veille 20h–8h).</string>
     <string name="dew_point_legend">Point de rosée</string>
 </resources>

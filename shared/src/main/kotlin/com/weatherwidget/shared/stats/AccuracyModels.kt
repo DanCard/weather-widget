@@ -23,11 +23,13 @@ data class ComparisonStatistics(
 }
 
 /**
- * Day-by-day predicted-vs-measured rainfall for one source (mm). Predicted amounts come from the prior
- * day's hourly forecast snapshot; measured amounts are the shared gauge series
+ * Day-by-day predicted-vs-measured rainfall for one source (mm) over the unified 24-hour window
+ * `(date − 1) 8pm → date 8pm`. Predicted amounts come from each hour's previous-day hourly
+ * forecast snapshot; measured amounts are the shared gauge series
  * ([com.weatherwidget.shared.actuals.ObservedPrecip.measuredRows]). Every amount sums only the
- * source's **paired** hours ([RainScore.pair]); the day (8a-8p) and night (the date's hours outside
- * it) buckets are null when no paired hour fell in them, and the totals are null with no paired hour.
+ * source's **paired** hours ([RainScore.pair]); the night (`(date − 1) 8pm–date 8am`) and day
+ * (`date 8am–8pm`) buckets are null when no paired hour fell in them, and the totals are null with
+ * no paired hour.
  */
 data class DailyRainAccuracy(
     val date: String,

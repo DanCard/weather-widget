@@ -139,7 +139,7 @@ private fun RainAccuracyRow(
 
 internal fun rainAccuracyLegendText(): AnnotatedString = buildAnnotatedString {
     val entries = listOf(
-        "1d prior" to "forecasts from the previous day, graded against rain gauges",
+        "1d prior" to "forecasts from the previous day (prev 8pm–8pm), graded against rain gauges",
         "±Err" to "average absolute error on rain days, last 30 days",
         "Bias" to "average forecast minus measured (+ = too wet, − = too dry)",
         "Hit" to "% of days rain / no-rain matched",

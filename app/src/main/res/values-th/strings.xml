@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">แม่น</string>
     <string name="rain_legend_lead_label">ล่วงหน้า 1 วัน</string>
-    <string name="rain_legend_lead_note">พยากรณ์จากวันก่อนหน้า เทียบกับเครื่องวัดน้ำฝน</string>
+    <string name="rain_legend_lead_note">พยากรณ์จากวันก่อนหน้า (20:00 ก่อนหน้า–20:00) เทียบกับเครื่องวัดน้ำฝน</string>
     <string name="rain_legend_err_note">ค่าคลาดเคลื่อนสัมบูรณ์เฉลี่ยในวันฝนตก 30 วันล่าสุด</string>
     <string name="rain_legend_bias_note">ค่าพยากรณ์เฉลี่ยลบค่าที่วัดได้ (+ = มากไป, − = น้อยไป)</string>
     <string name="rain_legend_hit_note" formatted="false">% ของวันที่ทายฝนตก/ไม่ตกตรงกัน</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">มัธยฐาน</string>
     <string name="upcoming_rainfall_col_range">ช่วง</string>
     <string name="upcoming_rainfall_col_sources">แหล่ง</string>
-    <string name="upcoming_rainfall_legend">★ วันที่ฝนตกมากที่สุดตามมัธยฐาน · แถบแสดงมัธยฐานและต่ำ–สูงสุด · แตะวันเพื่อดูรายละเอียด</string>
+    <string name="upcoming_rainfall_legend">★ วันที่ฝนตกมากที่สุดตามมัธยฐาน (20:00 ก่อนหน้า–20:00) · แถบแสดงมัธยฐานและต่ำ–สูงสุด · แตะวันเพื่อดูรายละเอียด</string>
+    <string name="upcoming_rainfall_period_day">กลางวัน</string>
+    <string name="upcoming_rainfall_period_night">กลางคืน</string>
+    <string name="upcoming_rainfall_period_all">ทั้งหมด</string>
+    <string name="upcoming_rainfall_legend_day">★ วันที่ฝนตกมากที่สุดตามมัธยฐาน (8:00–20:00) · แถบแสดงมัธยฐานและต่ำ–สูงสุด · แตะวันเพื่อดูรายละเอียด</string>
+    <string name="upcoming_rainfall_legend_night">★ คืนที่ฝนตกมากที่สุดตามมัธยฐาน (20:00 ก่อนหน้า–8:00) · แถบแสดงมัธยฐานและต่ำ–สูงสุด · แตะวันเพื่อดูรายละเอียด</string>
+    <string name="upcoming_rainfall_empty_all">ไม่มีการพยากรณ์ฝนที่วัดปริมาณได้</string>
+    <string name="upcoming_rainfall_empty_day">ไม่มีการพยากรณ์ฝนช่วงกลางวัน (8:00–20:00)</string>
+    <string name="upcoming_rainfall_empty_night">ไม่มีการพยากรณ์ฝนช่วงกลางคืน (20:00 ก่อนหน้า–8:00)</string>
     <string name="dew_point_legend">จุดน้ำค้าง</string>
 </resources>

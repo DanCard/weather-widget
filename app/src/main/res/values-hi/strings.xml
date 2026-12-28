@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">सटीक</string>
     <string name="rain_legend_lead_label">1 दिन पहले</string>
-    <string name="rain_legend_lead_note">पिछले दिन का पूर्वानुमान, वर्षामापी से तुलना</string>
+    <string name="rain_legend_lead_note">पिछले दिन का पूर्वानुमान (पिछली रात 8–8 बजे), वर्षामापी से तुलना</string>
     <string name="rain_legend_err_note">वर्षा के दिनों में औसत निरपेक्ष त्रुटि, पिछले 30 दिन</string>
     <string name="rain_legend_bias_note">औसत पूर्वानुमान घटाव मापा गया (+ = अधिक गीला, − = अधिक सूखा)</string>
     <string name="rain_legend_hit_note" formatted="false">वर्षा / बिना वर्षा मेल खाने वाले दिनों का %</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">माध्यिका</string>
     <string name="upcoming_rainfall_col_range">सीमा</string>
     <string name="upcoming_rainfall_col_sources">स्रोत</string>
-    <string name="upcoming_rainfall_legend">★ माध्यिका से सबसे अधिक बारिश वाला दिन · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
+    <string name="upcoming_rainfall_legend">★ माध्यिका से सबसे अधिक बारिश वाला दिन (पिछली रात 8–8 बजे) · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
+    <string name="upcoming_rainfall_period_day">दिन</string>
+    <string name="upcoming_rainfall_period_night">रात</string>
+    <string name="upcoming_rainfall_period_all">सभी</string>
+    <string name="upcoming_rainfall_legend_day">★ माध्यिका से सबसे अधिक बारिश वाला दिन (सुबह 8–रात 8 बजे) · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
+    <string name="upcoming_rainfall_legend_night">★ माध्यिका से सबसे अधिक बारिश वाली रात (पिछली रात 8–सुबह 8 बजे) · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
+    <string name="upcoming_rainfall_empty_all">मापने योग्य बारिश का पूर्वानुमान नहीं।</string>
+    <string name="upcoming_rainfall_empty_day">दिन में मापने योग्य बारिश का पूर्वानुमान नहीं (सुबह 8–रात 8 बजे)।</string>
+    <string name="upcoming_rainfall_empty_night">रात में मापने योग्य बारिश का पूर्वानुमान नहीं (पिछली रात 8–सुबह 8 बजे)।</string>
     <string name="dew_point_legend">ओसांक</string>
 </resources>

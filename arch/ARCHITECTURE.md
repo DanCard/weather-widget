@@ -117,17 +117,25 @@ Examples include:
   The legend always ends with a line explaining the "Set API order" button (desktop `APPLY_ORDER_NOTE`,
   Android `source_compare_legend_apply_order`).
 - `UpcomingRainfall` & `UpcomingRainfallTable`: the multi-day "Upcoming rainfall" card at the bottom
-  of Forecast Comparison (after "Accuracy (last 30 days)" on both platforms; hidden when no upcoming
-  day reaches `MEASURABLE_MM` = 0.01 in). Aggregates `today .. today + HORIZON_DAYS` (10 days ahead)
-  across enabled non-gap sources (excluding climate normals): prefers each source's full local
-  calendar-day (`00:00–24:00`) stitched hourly `precipAmountMm` sum when covered (`historicalLeadMs = 0L`
-  so today includes elapsed morning rain and Google/Tomorrow.io shifted daily intervals align to local
-  midnight), falling back to the newest daily `precipAmountMm` beyond hourly reach. Keeps dry (`0.0`)
-  forecasts in each day's denominator/median, highlights the wettest day(s) by median with `★` (ties
-  within 0.01 in share it; falls back to max when all medians are 0), renders a shared proportional
-  median + min–max bar, highlights the currently viewed day, and navigates + scrolls to top when a
-  day row is tapped/clicked. Hosts: `RoomUpcomingRainfallHost`, `DesktopUpcomingRainfallHost`;
-  contract: `UpcomingRainfallHostContract` (`plans/261225-upcoming-rainfall-card-forecast-comparison.md`).
+  of Forecast Comparison (after "Accuracy (last 30 days)" on both platforms; hidden when all three
+  periods are dry below `MEASURABLE_MM` = 0.01 in). Loads `SummaryByPeriod` (`Day`, `Night`, `All`)
+  in a single DB pass over `today .. today + HORIZON_DAYS` (10 days ahead) across enabled non-gap
+  sources (excluding climate normals), switched via a header **`Day` | `Night` | `All`** selector
+  persisted as `upcoming_rainfall_period` (Android `WeatherDisplayPreferences`) /
+  `DesktopConfig.upcomingRainfallPeriod` (`ConfigSaveSource.COMPARISON_WINDOW`):
+  - **`All`** (`prev 8pm–8pm`): stitched hourly `precipAmountMm` over `[(date − 1) 8pm, date 8pm)`
+    (`historicalLeadMs = 0L`), falling back to the newest daily `precipAmountMm` beyond hourly reach.
+  - **`Day`** (`8am–8pm`) and **`Night`** (`prev 8pm–8am`): stitched hourly only (`dayWindowMs` /
+    `nightWindowMs`, never falling back to 24h daily rows). When the week has rain in another period
+    but the selected period is dry, the card and selector remain visible with an empty-period note.
+  Each period keeps dry (`0.0`) forecasts in each day's denominator/median, highlights its own
+  wettest day/night(s) by median with `★` (ties within 0.01 in share it; falls back to max when all
+  medians are 0), renders a shared proportional median + min–max bar, highlights the currently viewed
+  day, and navigates + scrolls to top when a day row is tapped/clicked. Hosts:
+  `RoomUpcomingRainfallHost`, `DesktopUpcomingRainfallHost`; contract:
+  `UpcomingRainfallHostContract` (`plans/261225-upcoming-rainfall-card-forecast-comparison.md`,
+  `plans/261228-align-rain-totals-to-8pm-8pm-window.md`,
+  `plans/261228-upcoming-rainfall-day-night-all-selector.md`).
 - **Forecast Comparison evolution graphs** (`ForecastEvolutionGeometry`, `ForecastEvolutionCutoff`,
   `ForecastEvolutionStyle`, `ForecastComparisonViewLogic`): Android (`ForecastComparisonActivity` /
   `ForecastEvolutionRenderer`) and desktop (`ForecastComparisonWindow`) share bucketing (4 h),

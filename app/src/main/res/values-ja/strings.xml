@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">的中</string>
     <string name="rain_legend_lead_label">1日前</string>
-    <string name="rain_legend_lead_note">前日の予報を雨量計の実測値で評価</string>
+    <string name="rain_legend_lead_note">前日の予報（前日20時〜20時）を雨量計の実測値で評価</string>
     <string name="rain_legend_err_note">降水日の平均絶対誤差（過去30日間）</string>
     <string name="rain_legend_bias_note">予報と実測の平均差（+ = 多め、− = 少なめ）</string>
     <string name="rain_legend_hit_note" formatted="false">降水の有無が一致した日数の%</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">中央値</string>
     <string name="upcoming_rainfall_col_range">範囲</string>
     <string name="upcoming_rainfall_col_sources">元</string>
-    <string name="upcoming_rainfall_legend">★ 中央値で最多の雨の日 · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
+    <string name="upcoming_rainfall_legend">★ 中央値で最多の雨の日（前日20時〜20時） · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
+    <string name="upcoming_rainfall_period_day">昼</string>
+    <string name="upcoming_rainfall_period_night">夜</string>
+    <string name="upcoming_rainfall_period_all">全体</string>
+    <string name="upcoming_rainfall_legend_day">★ 中央値で最多の雨の日（8時〜20時） · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
+    <string name="upcoming_rainfall_legend_night">★ 中央値で最多の雨の夜（前日20時〜8時） · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
+    <string name="upcoming_rainfall_empty_all">観測可能な降水の予報はありません。</string>
+    <string name="upcoming_rainfall_empty_day">日中（8時〜20時）の降水予報はありません。</string>
+    <string name="upcoming_rainfall_empty_night">夜間（前日20時〜8時）の降水予報はありません。</string>
     <string name="dew_point_legend">露点</string>
 </resources>

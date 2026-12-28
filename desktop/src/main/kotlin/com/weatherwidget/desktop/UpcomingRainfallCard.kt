@@ -1,7 +1,9 @@
 package com.weatherwidget.desktop
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -23,6 +25,8 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.input.pointer.PointerIcon
+import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -90,16 +94,23 @@ internal class DesktopUpcomingRainfallHost(
 /**
  * Multi-day "Upcoming rainfall" card at the bottom of Forecast Comparison, backed by the shared
  * [UpcomingRainfall] / [UpcomingRainfallTable] model (mirrors Android's `ForecastComparisonActivity`).
+ *
+ * Hides completely when [summary] is dry across all periods; if the selected [period] is dry while
+ * another period has rain, keeps the header + selector visible with a concise empty-period note so
+ * the user can always switch back.
  */
 @Composable
 internal fun UpcomingRainfallCard(
-    rows: List<UpcomingRainfall.DaySummary>,
+    summary: UpcomingRainfall.SummaryByPeriod,
+    period: UpcomingRainfall.Period,
+    onPeriodChange: (UpcomingRainfall.Period) -> Unit,
     selectedDate: LocalDate,
     onDayClick: (LocalDate) -> Unit,
     today: LocalDate = LocalDate.now(),
 ) {
-    if (rows.isEmpty()) return
+    if (summary.isEmpty) return
 
+    val rows = summary.forPeriod(period)
     val cells = rows.map { row ->
         UpcomingRainfallTable.cells(row = row, today = today, selectedDate = selectedDate)
     }
@@ -109,43 +120,123 @@ internal fun UpcomingRainfallCard(
     val sourcesHeader = "Src"
 
     Column(Modifier.fillMaxWidth().testTag("upcoming_rainfall_section")) {
-        Text("Upcoming rainfall", fontWeight = FontWeight.Bold, fontSize = 16.sp)
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Text(
+                "Upcoming rainfall",
+                fontWeight = FontWeight.Bold,
+                fontSize = 16.sp,
+                modifier = Modifier.weight(1f),
+            )
+            UpcomingRainfallPeriodSelector(
+                selected = period,
+                onSelect = onPeriodChange,
+            )
+        }
         Spacer(Modifier.height(4.dp))
         DataCard(Modifier.fillMaxWidth().testTag("upcoming_rainfall_card")) {
-            BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                val textMeasurer = rememberTextMeasurer()
-                val density = LocalDensity.current.density
-                val baseStyle = LocalTextStyle.current.copy(fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp)
-                val layout = UpcomingRainfallTable.layout(
-                    tableWidth = maxWidth.value,
-                    dayHeader = dayHeader,
-                    medianHeader = medianHeader,
-                    rangeHeader = rangeHeader,
-                    sourcesHeader = sourcesHeader,
-                    cells = cells,
-                    minGap = UpcomingRainfallTable.MIN_GAP_DP,
-                    minBarWidth = UpcomingRainfallTable.MIN_BAR_WIDTH_DP,
-                    maxBarWidth = UpcomingRainfallTable.MAX_BAR_WIDTH_DP,
-                ) { text, bold ->
-                    val style = baseStyle.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
-                    textMeasurer.measure(text, style, maxLines = 1, softWrap = false).size.width / density
-                }
-                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                    UpcomingRainfallHeaderRow(dayHeader, medianHeader, rangeHeader, sourcesHeader, layout)
-                    cells.forEach { cell ->
-                        UpcomingRainfallDataRow(cell, layout, onClick = { onDayClick(cell.date) })
+            if (rows.isEmpty()) {
+                Text(
+                    upcomingRainfallEmptyText(period),
+                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp).testTag("upcoming_rainfall_empty"),
+                    color = ObsStyle.textSecondary,
+                    fontSize = UpcomingRainfallTable.LEGEND_FONT_SP.sp,
+                )
+            } else {
+                BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                    val textMeasurer = rememberTextMeasurer()
+                    val density = LocalDensity.current.density
+                    val baseStyle = LocalTextStyle.current.copy(fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp)
+                    val layout = UpcomingRainfallTable.layout(
+                        tableWidth = maxWidth.value,
+                        dayHeader = dayHeader,
+                        medianHeader = medianHeader,
+                        rangeHeader = rangeHeader,
+                        sourcesHeader = sourcesHeader,
+                        cells = cells,
+                        minGap = UpcomingRainfallTable.MIN_GAP_DP,
+                        minBarWidth = UpcomingRainfallTable.MIN_BAR_WIDTH_DP,
+                        maxBarWidth = UpcomingRainfallTable.MAX_BAR_WIDTH_DP,
+                    ) { text, bold ->
+                        val style = baseStyle.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+                        textMeasurer.measure(text, style, maxLines = 1, softWrap = false).size.width / density
                     }
-                    Text(
-                        "★ wettest day by median · bar shows median and min–max across sources · click a day to inspect",
-                        modifier = Modifier.padding(top = 6.dp).testTag("upcoming_rainfall_legend"),
-                        color = ObsStyle.textSecondary,
-                        fontSize = UpcomingRainfallTable.LEGEND_FONT_SP.sp,
-                        lineHeight = 18.sp,
-                    )
+                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                        UpcomingRainfallHeaderRow(dayHeader, medianHeader, rangeHeader, sourcesHeader, layout)
+                        cells.forEach { cell ->
+                            UpcomingRainfallDataRow(cell, layout, onClick = { onDayClick(cell.date) })
+                        }
+                        Text(
+                            upcomingRainfallLegendText(period),
+                            modifier = Modifier.padding(top = 6.dp).testTag("upcoming_rainfall_legend"),
+                            color = ObsStyle.textSecondary,
+                            fontSize = UpcomingRainfallTable.LEGEND_FONT_SP.sp,
+                            lineHeight = 18.sp,
+                        )
+                    }
                 }
             }
         }
     }
+}
+
+@Composable
+private fun UpcomingRainfallPeriodSelector(
+    selected: UpcomingRainfall.Period,
+    onSelect: (UpcomingRainfall.Period) -> Unit,
+) {
+    val shape = RoundedCornerShape(UpcomingRainfallTable.SELECTOR_RADIUS_DP.dp)
+    Row(
+        modifier = Modifier
+            .clip(shape)
+            .background(ObsStyle.cardFill)
+            .border(BorderStroke(1.dp, ObsStyle.cardBorder), shape)
+            .padding(2.dp)
+            .testTag("upcoming_rainfall_period_selector"),
+        horizontalArrangement = Arrangement.spacedBy(2.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        UpcomingRainfallTable.SELECTOR_OPTIONS.forEach { option ->
+            val isSelected = option == selected
+            val label = when (option) {
+                UpcomingRainfall.Period.DAY -> "Day"
+                UpcomingRainfall.Period.NIGHT -> "Night"
+                UpcomingRainfall.Period.ALL -> "All"
+            }
+            Text(
+                text = label,
+                color = if (isSelected) ObsStyle.accent else ObsStyle.textSecondary,
+                fontSize = UpcomingRainfallTable.SELECTOR_FONT_SP.sp,
+                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                maxLines = 1,
+                softWrap = false,
+                modifier = Modifier
+                    .clip(RoundedCornerShape((UpcomingRainfallTable.SELECTOR_RADIUS_DP - 2f).dp))
+                    .background(if (isSelected) ObsStyle.sourceButtonFill else Color.Transparent)
+                    .pointerHoverIcon(PointerIcon.Hand)
+                    .clickable { if (!isSelected) onSelect(option) }
+                    .padding(horizontal = 9.dp, vertical = 4.dp)
+                    .testTag("upcoming_rainfall_period_${option.storedValue.lowercase()}"),
+            )
+        }
+    }
+}
+
+internal fun upcomingRainfallLegendText(period: UpcomingRainfall.Period): String = when (period) {
+    UpcomingRainfall.Period.ALL ->
+        "★ wettest day by median (prev 8pm–8pm) · bar shows median and min–max across sources · click a day to inspect"
+    UpcomingRainfall.Period.DAY ->
+        "★ wettest day by median (8am–8pm) · bar shows median and min–max across sources · click a day to inspect"
+    UpcomingRainfall.Period.NIGHT ->
+        "★ wettest night by median (prev 8pm–8am) · bar shows median and min–max across sources · click a day to inspect"
+}
+
+internal fun upcomingRainfallEmptyText(period: UpcomingRainfall.Period): String = when (period) {
+    UpcomingRainfall.Period.ALL -> "No measurable rain forecast."
+    UpcomingRainfall.Period.DAY -> "No measurable daytime rain forecast (8am–8pm)."
+    UpcomingRainfall.Period.NIGHT -> "No measurable nighttime rain forecast (prev 8pm–8am)."
 }
 
 @Composable

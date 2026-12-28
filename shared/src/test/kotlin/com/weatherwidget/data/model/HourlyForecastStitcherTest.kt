@@ -201,6 +201,41 @@ class HourlyForecastStitcherTest {
     }
 
     /**
+     * Today's preceding night ((today - 1) 8pm -> today 8am) stays pre-hour for rain across
+     * midnight so DaySourceComparison, UpcomingRainfall, and DailyHistoryRun never split one night
+     * at 00:00, while temperature/condition still switch to 5h-prior at midnight.
+     */
+    @Test
+    fun `yesterday evening after 8pm keeps pre-hour rain on today while temp switches to 5h-prior`() {
+        val zone = java.time.ZoneId.of("America/Los_Angeles")
+        val yesterday = java.time.LocalDate.of(2026, 12, 27)
+        val today = yesterday.plusDays(1)
+        fun at(d: java.time.LocalDate, h: Int, m: Int = 0) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+
+        val hour19 = at(yesterday, 19) // before yesterday 8pm -> historical (5h prior for rain too)
+        val hour21 = at(yesterday, 21) // inside today's preceding night -> pre-hour for rain, 5h prior for temp
+        val rows = listOf(
+            fc(hour19, 58f, "Prior19", precipProbability = 20, precipAmountMm = 1f, fetchedAt = at(yesterday, 13)),
+            fc(hour19, 57f, "PreHour19", precipProbability = 80, precipAmountMm = 5f, fetchedAt = at(yesterday, 18)),
+            fc(hour21, 56f, "Prior21", precipProbability = 25, precipAmountMm = 2f, fetchedAt = at(yesterday, 15)),
+            fc(hour21, 55f, "PreHour21", precipProbability = 90, precipAmountMm = 6f, fetchedAt = at(yesterday, 20)),
+        )
+
+        val stitched = HourlyForecastStitcher.stitch(rows, lat, lon, nowMs = at(today, 4), zone = zone)
+            .associateBy { it.dateTime }
+
+        val r19 = stitched.getValue(hour19)
+        assertEquals("Prior19", r19.condition)
+        assertEquals(20, r19.precipProbability)
+        assertEquals(1f, r19.precipAmountMm!!, 0.001f)
+
+        val r21 = stitched.getValue(hour21)
+        assertEquals("Temp/condition still switches to 5h-prior across midnight", "Prior21", r21.condition)
+        assertEquals("Today's preceding-night rain stays pre-hour", 90, r21.precipProbability)
+        assertEquals("Today's preceding-night rain amount stays pre-hour", 6f, r21.precipAmountMm!!, 0.001f)
+    }
+
+    /**
      * Today's hourly cheat forecasts stay visible during cheat time and revert to 5h-prior once
      * each typical extreme time passes: morning (00:00..08:00) at 09:00 and remaining completed
      * hours (e.g. 15:00 peak) at 17:00 (5 PM), while the current clock hour and today's rain stay

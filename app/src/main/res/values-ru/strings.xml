@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Точн.</string>
     <string name="rain_legend_lead_label">За 1 д</string>
-    <string name="rain_legend_lead_note">прогнозы за предыдущий день, оценка по осадкам на станциях</string>
+    <string name="rain_legend_lead_note">прогнозы за предыдущий день (пред. 20–20), оценка по осадкам на станциях</string>
     <string name="rain_legend_err_note">средняя абсолютная ошибка в дождливые дни за 30 дней</string>
     <string name="rain_legend_bias_note">средний прогноз минус измеренное (+ = завышен, − = занижен)</string>
     <string name="rain_legend_hit_note" formatted="false">% дней с верным прогнозом дождь / без дождя</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Медиана</string>
     <string name="upcoming_rainfall_col_range">Разброс</string>
     <string name="upcoming_rainfall_col_sources">Ист</string>
-    <string name="upcoming_rainfall_legend">★ самый дождливый день по медиане · полоса: медиана и мин–макс · нажмите день для деталей</string>
+    <string name="upcoming_rainfall_legend">★ самый дождливый день по медиане (пред. 20–20) · полоса: медиана и мин–макс · нажмите день для деталей</string>
+    <string name="upcoming_rainfall_period_day">День</string>
+    <string name="upcoming_rainfall_period_night">Ночь</string>
+    <string name="upcoming_rainfall_period_all">Все</string>
+    <string name="upcoming_rainfall_legend_day">★ самый дождливый день по медиане (8–20) · полоса: медиана и мин–макс · нажмите день для деталей</string>
+    <string name="upcoming_rainfall_legend_night">★ самая дождливая ночь по медиане (пред. 20–8) · полоса: медиана и мин–макс · нажмите день для деталей</string>
+    <string name="upcoming_rainfall_empty_all">Заметных осадков не прогнозируется.</string>
+    <string name="upcoming_rainfall_empty_day">Днём заметных осадков не прогнозируется (8–20).</string>
+    <string name="upcoming_rainfall_empty_night">Ночью заметных осадков не прогнозируется (пред. 20–8).</string>
     <string name="dew_point_legend">Точка росы</string>
 </resources>

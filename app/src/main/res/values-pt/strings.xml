@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Acerto</string>
     <string name="rain_legend_lead_label">1 d antes</string>
-    <string name="rain_legend_lead_note">previsões do dia anterior, avaliadas contra pluviômetros</string>
+    <string name="rain_legend_lead_note">previsões do dia anterior (20h ant.–20h), avaliadas contra pluviômetros</string>
     <string name="rain_legend_err_note">erro absoluto médio em dias de chuva, últimos 30 dias</string>
     <string name="rain_legend_bias_note">média prevista menos medida (+ = úmido demais, − = seco demais)</string>
     <string name="rain_legend_hit_note" formatted="false">% de dias com chuva / sem chuva acertados</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Mediana</string>
     <string name="upcoming_rainfall_col_range">Faixa</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
-    <string name="upcoming_rainfall_legend">★ dia mais chuvoso por mediana · a barra mostra mediana e mín–máx · toque num dia para ver</string>
+    <string name="upcoming_rainfall_legend">★ dia mais chuvoso por mediana (20h ant.–20h) · a barra mostra mediana e mín–máx · toque num dia para ver</string>
+    <string name="upcoming_rainfall_period_day">Dia</string>
+    <string name="upcoming_rainfall_period_night">Noite</string>
+    <string name="upcoming_rainfall_period_all">Tudo</string>
+    <string name="upcoming_rainfall_legend_day">★ dia mais chuvoso por mediana (8h–20h) · a barra mostra mediana e mín–máx · toque num dia para ver</string>
+    <string name="upcoming_rainfall_legend_night">★ noite mais chuvosa por mediana (20h ant.–8h) · a barra mostra mediana e mín–máx · toque num dia para ver</string>
+    <string name="upcoming_rainfall_empty_all">Sem previsão de chuva mensurável.</string>
+    <string name="upcoming_rainfall_empty_day">Sem previsão de chuva diurna mensurável (8h–20h).</string>
+    <string name="upcoming_rainfall_empty_night">Sem previsão de chuva noturna mensurável (20h ant.–8h).</string>
     <string name="dew_point_legend">Ponto de orvalho</string>
 </resources>

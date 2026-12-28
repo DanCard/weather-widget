@@ -552,7 +552,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Tepat</string>
     <string name="rain_legend_lead_label">1 hr sebelumnya</string>
-    <string name="rain_legend_lead_note">prakiraan dari hari sebelumnya, dinilai terhadap penakar hujan</string>
+    <string name="rain_legend_lead_note">prakiraan dari hari sebelumnya (20.00 sblm–20.00), dinilai terhadap penakar hujan</string>
     <string name="rain_legend_err_note">rata-rata galat absolut pada hari hujan, 30 hari terakhir</string>
     <string name="rain_legend_bias_note">rata-rata prakiraan dikurangi terukur (+ = terlalu basah, − = terlalu kering)</string>
     <string name="rain_legend_hit_note" formatted="false">% hari hujan / tidak hujan yang cocok</string>
@@ -609,6 +609,14 @@
     <string name="upcoming_rainfall_col_median">Median</string>
     <string name="upcoming_rainfall_col_range">Rentang</string>
     <string name="upcoming_rainfall_col_sources">Smb</string>
-    <string name="upcoming_rainfall_legend">★ hari terbasah berdasarkan median · bilah menampilkan median dan min–maks · ketuk hari</string>
+    <string name="upcoming_rainfall_legend">★ hari terbasah berdasarkan median (20.00 sblm–20.00) · bilah menampilkan median dan min–maks · ketuk hari</string>
+    <string name="upcoming_rainfall_period_day">Siang</string>
+    <string name="upcoming_rainfall_period_night">Malam</string>
+    <string name="upcoming_rainfall_period_all">Semua</string>
+    <string name="upcoming_rainfall_legend_day">★ hari terbasah berdasarkan median (08.00–20.00) · bilah menampilkan median dan min–maks · ketuk hari</string>
+    <string name="upcoming_rainfall_legend_night">★ malam terbasah berdasarkan median (20.00 sblm–08.00) · bilah menampilkan median dan min–maks · ketuk hari</string>
+    <string name="upcoming_rainfall_empty_all">Tidak ada prakiraan hujan terukur.</string>
+    <string name="upcoming_rainfall_empty_day">Tidak ada prakiraan hujan siang terukur (08.00–20.00).</string>
+    <string name="upcoming_rainfall_empty_night">Tidak ada prakiraan hujan malam terukur (20.00 sblm–08.00).</string>
     <string name="dew_point_legend">Titik embun</string>
 </resources>

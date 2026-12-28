@@ -6,6 +6,7 @@ import com.weatherwidget.data.model.ObservationReading
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.actuals.ObservedPrecip
 import com.weatherwidget.shared.graph.DayNightHours
+import com.weatherwidget.shared.util.DailyRainLabels
 import com.weatherwidget.shared.util.Log
 import java.time.Instant
 import java.time.LocalDate
@@ -18,8 +19,13 @@ import java.time.temporal.ChronoUnit
  * the shared measured series, pairing, scoring, the per-date ★ and the log line. Each platform's
  * [Host] only reads rows (plans/261113-per-source-rain-score.md).
  *
+ * - **Window** for `date` = `[(date − 1) 8pm, date 8pm)` (`DailyRainLabels.nightWindowMs` +
+ *   `DailyRainLabels.dayWindowMs`), matching `"All sources"`, `"Upcoming rainfall"`, and the daily
+ *   widget (`plans/261228-align-rain-totals-to-8pm-8pm-window.md`).
  * - **Predicted** for an hour = the newest snapshot captured on the hour's previous local calendar
- *   day ("1-day-ahead"; `HistorySnapshotRetention` rule 4 keeps exactly that row).
+ *   day ("1-day-ahead"; `HistorySnapshotRetention` rule 4 keeps exactly that row). Each `date`
+ *   merges its evening segment `[(date − 1) 20:00, date 00:00)` (bucket `date − 2`) and morning+day
+ *   segment `[date 00:00, date 20:00)` (bucket `date − 1`).
  * - **Measured** = [ObservedPrecip.measuredRows] through [ObservedPrecip.byHour], the same series for
  *   every source; hours behind raw-observation retention fall back to the NWS `hourly_actuals`
  *   archive, which the archiver built from the same gauges. A live hour always wins.
@@ -57,8 +63,8 @@ class RainAccuracyRunner(private val host: Host) {
     ): RainAccuracyReport {
         val lastDate = today.minusDays(1)
         val firstDate = lastDate.minusDays(days.toLong() - 1)
-        val windowStartMs = firstDate.atStartOfDay(zone).toInstant().toEpochMilli()
-        val windowEndMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
+        val windowStartMs = DailyRainLabels.nightWindowMs(firstDate, zone).first
+        val windowEndMs = DailyRainLabels.dayWindowMs(lastDate, zone).second
 
         val measured = measuredByHour(
             observations = host.observations(windowStartMs, windowEndMs, lat, lon),
@@ -72,22 +78,34 @@ class RainAccuracyRunner(private val host: Host) {
 
         var date = lastDate
         while (!date.isBefore(firstDate)) {
-            val dayStartMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
-            val dayEndMs = date.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-            val actual = measured.filterKeys { it.toLocalDate() == date }
+            val nightStartMs = DailyRainLabels.nightWindowMs(date, zone).first
+            val midnightMs = date.atStartOfDay(zone).toInstant().toEpochMilli()
+            val dayEndMs = DailyRainLabels.dayWindowMs(date, zone).second
+            val nightStartLdt = date.minusDays(1).atTime(DayNightHours.DAY_END_HOUR, 0)
+            val dayEndLdt = date.atTime(DayNightHours.DAY_END_HOUR, 0)
+            val prevMidnightMs = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
+            val prev2MidnightMs = date.minusDays(2).atStartOfDay(zone).toInstant().toEpochMilli()
+            val actual = measured.filterKeys { !it.isBefore(nightStartLdt) && it.isBefore(dayEndLdt) }
             val predBySource = sources.associateWith { source ->
-                latestSnapshotPrecipByHour(
-                    host.forecastSnapshots(
-                        source = source,
-                        startMs = dayStartMs,
-                        endMs = dayEndMs,
-                        bucketStartMs = date.minusDays(1).atStartOfDay(zone).toInstant().toEpochMilli(),
-                        bucketEndMs = dayStartMs,
-                        lat = lat,
-                        lon = lon,
-                    ),
-                    zone,
+                val eveningRows = host.forecastSnapshots(
+                    source = source,
+                    startMs = nightStartMs,
+                    endMs = midnightMs,
+                    bucketStartMs = prev2MidnightMs,
+                    bucketEndMs = prevMidnightMs,
+                    lat = lat,
+                    lon = lon,
                 )
+                val dayRows = host.forecastSnapshots(
+                    source = source,
+                    startMs = midnightMs,
+                    endMs = dayEndMs,
+                    bucketStartMs = prevMidnightMs,
+                    bucketEndMs = midnightMs,
+                    lat = lat,
+                    lon = lon,
+                )
+                latestSnapshotPrecipByHour(eveningRows + dayRows, zone)
             }
             val comparison = RainScore.compareDay(predBySource, actual)
             comparisons[date] = comparison

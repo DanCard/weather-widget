@@ -154,6 +154,9 @@ data class DesktopConfig(
     // Forecast Comparison "All sources" column sort, DaySourceComparison.Sort.encode() text
     // (Android: `source_compare_sort` pref). null = the default high sort.
     val sourceCompareSort: String? = null,
+    // Forecast Comparison "Upcoming rainfall" period filter, UpcomingRainfall.Period.encode() text
+    // (Android: `upcoming_rainfall_period` pref). null = ALL (prev 8pm-8pm).
+    val upcomingRainfallPeriod: String? = null,
     // Settings window bounds, mirroring the popup/observations/history windows. Popup-owned, NOT
     // settings-owned: they are written by dragging the window, so withSettingsFrom must leave them
     // on the newer baseline or moving the Settings window while editing would rewind itself.

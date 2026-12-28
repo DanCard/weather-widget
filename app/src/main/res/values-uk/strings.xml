@@ -539,7 +539,7 @@
     <string name="rain_table_col_rank">#</string>
     <string name="rain_table_col_hit">Точн.</string>
     <string name="rain_legend_lead_label">За 1 д</string>
-    <string name="rain_legend_lead_note">прогнози за попередній день, оцінка за опадомірами</string>
+    <string name="rain_legend_lead_note">прогнози за попередній день (попер. 20–20), оцінка за опадомірами</string>
     <string name="rain_legend_err_note">середня абсолютна похибка в дощові дні за 30 днів</string>
     <string name="rain_legend_bias_note">середній прогноз мінус виміряне (+ = завищено, − = занижено)</string>
     <string name="rain_legend_hit_note" formatted="false">% днів із точним прогнозом дощ / без дощу</string>
@@ -596,6 +596,14 @@
     <string name="upcoming_rainfall_col_median">Медіана</string>
     <string name="upcoming_rainfall_col_range">Діапазон</string>
     <string name="upcoming_rainfall_col_sources">Дж.</string>
-    <string name="upcoming_rainfall_legend">★ найдощовіший день за медіаною · смуга: медіана та мін–макс · торкніться дня</string>
+    <string name="upcoming_rainfall_legend">★ найдощовіший день за медіаною (попер. 20–20) · смуга: медіана та мін–макс · торкніться дня</string>
+    <string name="upcoming_rainfall_period_day">День</string>
+    <string name="upcoming_rainfall_period_night">Ніч</string>
+    <string name="upcoming_rainfall_period_all">Усе</string>
+    <string name="upcoming_rainfall_legend_day">★ найдощовіший день за медіаною (8–20) · смуга: медіана та мін–макс · торкніться дня</string>
+    <string name="upcoming_rainfall_legend_night">★ найдощовіша ніч за медіаною (попер. 20–8) · смуга: медіана та мін–макс · торкніться дня</string>
+    <string name="upcoming_rainfall_empty_all">Помітних опадів не прогнозується.</string>
+    <string name="upcoming_rainfall_empty_day">Удень помітних опадів не прогнозується (8–20).</string>
+    <string name="upcoming_rainfall_empty_night">Уночі помітних опадів не прогнозується (попер. 20–8).</string>
     <string name="dew_point_legend">Точка роси</string>
 </resources>

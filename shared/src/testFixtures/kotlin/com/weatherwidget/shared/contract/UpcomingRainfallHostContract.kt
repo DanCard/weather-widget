@@ -3,6 +3,7 @@ package com.weatherwidget.shared.contract
 import com.weatherwidget.data.model.HourlyForecast
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.graph.UpcomingRainfall
+import com.weatherwidget.shared.util.DailyRainLabels
 import kotlinx.coroutines.runBlocking
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -60,20 +61,21 @@ abstract class UpcomingRainfallHostContract {
         val wed = today.plusDays(5) // consensus wettest
         val thu = today.plusDays(6) // climate normal only for NWS -> ignored
 
-        // Today: daily rows missed elapsed morning rain (0.0"), stitched hourly has 0.25" for Google.
+        // Today: daily rows missed elapsed morning rain (0.0"), stitched hourly (prev 8pm-8pm) has 0.25" for Google.
         seed.daily(DailySeed(WeatherSource.GOOGLE_WEATHER.id, today, 0f, fetchedAt = fetchedAt), todayEpoch)
         seed.daily(DailySeed(WeatherSource.NWS.id, today, inches(0.20f), fetchedAt = fetchedAt), todayEpoch)
+        val todayWinStart = DailyRainLabels.nightWindowMs(today, zone).first
         for (h in 0..23) {
             seed.hourly(
                 HourlyForecast(
-                    dateTime = today.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                    dateTime = todayWinStart + h * HOUR_MS,
                     temperature = 52f,
-                    condition = if (h == 1) "Rain" else "Cloudy",
-                    precipAmountMm = if (h == 1) inches(0.25f) else 0f,
+                    condition = if (h == 5) "Rain" else "Cloudy",
+                    precipAmountMm = if (h == 5) inches(0.25f) else 0f, // 01:00 today
                     source = WeatherSource.GOOGLE_WEATHER.id,
                     locationLat = LAT,
                     locationLon = LON,
-                    fetchedAt = today.atStartOfDay(zone).toInstant().toEpochMilli() - HOUR_MS,
+                    fetchedAt = todayWinStart - HOUR_MS,
                 ),
             )
         }
@@ -88,14 +90,15 @@ abstract class UpcomingRainfallHostContract {
             seed.daily(DailySeed(src.id, sun, 0f, fetchedAt = fetchedAt), todayEpoch)
         }
 
-        // Wed: Google shifted daily says 1.95" but calendar-day hourly sums to 1.50"; NWS 1.03", Open-Meteo 1.21".
+        // Wed: Google shifted daily says 1.95" but prev 8pm-8pm hourly sums to 1.50"; NWS 1.03", Open-Meteo 1.21".
         seed.daily(DailySeed(WeatherSource.NWS.id, wed, inches(1.03f), fetchedAt = fetchedAt), todayEpoch)
         seed.daily(DailySeed(WeatherSource.OPEN_METEO.id, wed, inches(1.21f), fetchedAt = fetchedAt), todayEpoch)
         seed.daily(DailySeed(WeatherSource.GOOGLE_WEATHER.id, wed, inches(1.95f), fetchedAt = fetchedAt), todayEpoch)
+        val wedWinStart = DailyRainLabels.nightWindowMs(wed, zone).first
         for (h in 0..23) {
             seed.hourly(
                 HourlyForecast(
-                    dateTime = wed.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                    dateTime = wedWinStart + h * HOUR_MS,
                     temperature = 54f,
                     condition = "Rain",
                     precipAmountMm = inches(1.50f) / 24f,
@@ -160,5 +163,123 @@ abstract class UpcomingRainfallHostContract {
 
         val rows = UpcomingRainfall.load(host, LAT, LON, today = today, nowMs = nowMs, zone = zone)
         assertTrue(rows.isEmpty())
+    }
+
+    @Test
+    fun `evening rain after 8pm rolls into the next day and matches Night plus Day totals`() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val today = LocalDate.of(2026, 12, 28)
+        val tue = today.plusDays(1)
+        val wed = today.plusDays(2)
+        val nowMs = today.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
+        val fetchedAt = today.minusDays(1).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        fun inches(v: Float) = v * 25.4f
+
+        val (host, seed) = open(listOf(WeatherSource.OPEN_METEO))
+        val seededHourly = mutableListOf<HourlyForecast>()
+        fun addHour(date: LocalDate, h: Int, mm: Float) {
+            val row = HourlyForecast(
+                dateTime = date.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                temperature = 52f,
+                condition = if (mm > 0f) "Rain" else "Cloudy",
+                precipAmountMm = mm,
+                source = WeatherSource.OPEN_METEO.id,
+                locationLat = LAT,
+                locationLon = LON,
+                fetchedAt = fetchedAt,
+            )
+            seededHourly += row
+            seed.hourly(row)
+        }
+
+        // Tue: 0.64" during 8a-8p, 0.71" during Tue 8p-12a (belongs to Wed's preceding night).
+        // Wed: 0.58" during 12a-8a, 0.07" during 8a-8p -> Wed prev 8p-8p = 1.36" (wettest).
+        for (h in 20..23) addHour(today, h, 0f)
+        for (h in 0..23) {
+            val mm = when (h) {
+                12 -> inches(0.64f)
+                22 -> inches(0.71f)
+                else -> 0f
+            }
+            addHour(tue, h, mm)
+        }
+        for (h in 0..19) {
+            val mm = when (h) {
+                3 -> inches(0.58f)
+                11 -> inches(0.07f)
+                else -> 0f
+            }
+            addHour(wed, h, mm)
+        }
+
+        val rows = UpcomingRainfall.load(host, LAT, LON, today = today, nowMs = nowMs, zone = zone)
+        assertEquals(listOf(tue, wed), rows.map { it.date })
+        assertEquals(inches(0.64f), rows[0].medianMm, 0.05f)
+        assertEquals(inches(1.36f), rows[1].medianMm, 0.05f)
+        assertFalse(rows[0].isWettest)
+        assertTrue(rows[1].isWettest)
+
+        for (row in rows) {
+            val night = DailyRainLabels.nightForecastAmountMm(seededHourly, WeatherSource.OPEN_METEO.id, LAT, LON, row.date, zone)!!
+            val day = DailyRainLabels.dayForecastAmountMm(seededHourly, WeatherSource.OPEN_METEO.id, LAT, LON, row.date, zone)!!
+            assertEquals(night + day, row.medianMm, 0.01f)
+        }
+    }
+
+    @Test
+    fun `loadAll separates Day, Night, and All and omits daily-only sources from Day and Night`() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val today = LocalDate.of(2026, 12, 28)
+        val todayEpoch = today.toEpochDay() * MS_IN_A_DAY
+        val tue = today.plusDays(1)
+        val wed = today.plusDays(2)
+        val nowMs = today.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
+        val fetchedAt = today.minusDays(1).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        fun inches(v: Float) = v * 25.4f
+
+        val (host, seed) = open(listOf(WeatherSource.OPEN_METEO, WeatherSource.TOMORROW_IO))
+        fun addHour(date: LocalDate, h: Int, mm: Float) {
+            seed.hourly(
+                HourlyForecast(
+                    dateTime = date.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                    temperature = 52f,
+                    condition = if (mm > 0f) "Rain" else "Cloudy",
+                    precipAmountMm = mm,
+                    source = WeatherSource.OPEN_METEO.id,
+                    locationLat = LAT,
+                    locationLon = LON,
+                    fetchedAt = fetchedAt,
+                ),
+            )
+        }
+
+        // Open-Meteo hourly: Tue day 0.64" (night 0"), Wed night 1.29" (Tue 22:00 0.71" + Wed 03:00 0.58"), Wed day 0.07".
+        for (h in 20..23) addHour(today, h, 0f)
+        for (h in 0..23) addHour(tue, h, when (h) { 12 -> inches(0.64f); 22 -> inches(0.71f); else -> 0f })
+        for (h in 0..19) addHour(wed, h, when (h) { 3 -> inches(0.58f); 11 -> inches(0.07f); else -> 0f })
+
+        // Tomorrow.io daily-only row on Wed (2.00"): counts in ALL only, never DAY or NIGHT.
+        seed.daily(DailySeed(WeatherSource.TOMORROW_IO.id, wed, inches(2.00f), fetchedAt = fetchedAt), todayEpoch)
+
+        val summary = UpcomingRainfall.loadAll(host, LAT, LON, today = today, nowMs = nowMs, zone = zone)
+        assertFalse(summary.isEmpty)
+
+        // DAY: Tue wettest (0.64"), Wed 0.07" (1/2 covering sources — Tomorrow.io excluded).
+        assertEquals(listOf(tue, wed), summary.day.map { it.date })
+        assertTrue(summary.day[0].isWettest)
+        assertFalse(summary.day[1].isWettest)
+        assertEquals(1, summary.day[1].coveringSources)
+
+        // NIGHT: Wed only (1.29", 1/2 covering sources — Tomorrow.io excluded).
+        assertEquals(listOf(wed), summary.night.map { it.date })
+        assertTrue(summary.night.single().isWettest)
+        assertEquals(inches(1.29f), summary.night.single().medianMm, 0.05f)
+        assertEquals(1, summary.night.single().coveringSources)
+
+        // ALL: Wed wettest with both sources (Open-Meteo 1.36" + Tomorrow.io 2.00" -> median 1.68", 2/2).
+        assertEquals(listOf(tue, wed), summary.all.map { it.date })
+        assertTrue(summary.all[1].isWettest)
+        assertEquals(2, summary.all[1].coveringSources)
+        assertEquals(inches(1.68f), summary.all[1].medianMm, 0.05f)
     }
 }
