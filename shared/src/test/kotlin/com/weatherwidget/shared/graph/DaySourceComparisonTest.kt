@@ -467,9 +467,9 @@ class DaySourceComparisonTest {
         assertEquals(listOf("NWS", "GOOGLE_WEATHER", "OPEN_METEO", "SILURIAN"), ids(s(SortColumn.HIGH, false)))
         assertEquals(listOf("GOOGLE_WEATHER", "NWS", "OPEN_METEO", "SILURIAN"), ids(s(SortColumn.LOW, true)))
         assertEquals(listOf("OPEN_METEO", "NWS", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.LOW, false)))
-        // Day rain: Meteo and Google tie at 60 and keep the source order in both directions.
+        // Day rain: Meteo (2.5mm) and Google (1.0mm) tie at 60% and break by Day rain amount.
         assertEquals(listOf("OPEN_METEO", "GOOGLE_WEATHER", "NWS", "SILURIAN"), ids(s(SortColumn.DAY_RAIN, true)))
-        assertEquals(listOf("NWS", "OPEN_METEO", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.DAY_RAIN, false)))
+        assertEquals(listOf("NWS", "GOOGLE_WEATHER", "OPEN_METEO", "SILURIAN"), ids(s(SortColumn.DAY_RAIN, false)))
         // Peak: earliest first; no peak hour last both ways.
         assertEquals(listOf("OPEN_METEO", "NWS", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.PEAK, false)))
         assertEquals(listOf("NWS", "OPEN_METEO", "GOOGLE_WEATHER", "SILURIAN"), ids(s(SortColumn.PEAK, true)))
@@ -1335,5 +1335,73 @@ class DaySourceComparisonTest {
         )!!
         assertEquals(null, providerFallback.stationLabel)
         assertEquals("52°/51°", DaySourceComparison.formatObservedDewSpread(providerFallback, useCelsius = false).detailText)
+    }
+
+    @Test
+    fun `day rain sort breaks ties by day amount and night rain sort breaks ties by night amount`() {
+        // Five sources all at 100% day rain: positive amounts order by amount in sort direction,
+        // zero/null amounts sort last within the tie group (falling back to sourceOrder).
+        val dayTied = listOf(
+            row(WeatherSource.NWS, 0, day = 100, amount = 5.0f),
+            row(WeatherSource.OPEN_METEO, 1, day = 100, amount = 12.0f),
+            row(WeatherSource.SILURIAN, 2, day = 100, amount = null),
+            row(WeatherSource.TOMORROW_IO, 3, day = 100, amount = 0f),
+            row(WeatherSource.GOOGLE_WEATHER, 4, day = 100, amount = 5.0f),
+            row(WeatherSource.WEATHER_API, 5, day = 80, amount = 30.0f),
+        )
+        assertEquals(
+            listOf(
+                WeatherSource.OPEN_METEO, // 100%, 12 mm
+                WeatherSource.NWS, // 100%, 5 mm (order 0)
+                WeatherSource.GOOGLE_WEATHER, // 100%, 5 mm (order 4)
+                WeatherSource.SILURIAN, // 100%, null (order 2)
+                WeatherSource.TOMORROW_IO, // 100%, 0 mm (order 3)
+                WeatherSource.WEATHER_API, // 80%
+            ),
+            DaySourceComparison.sort(dayTied.shuffled(java.util.Random(3)), DaySourceComparison.Sort(SortColumn.DAY_RAIN, true)).map { it.source },
+        )
+        assertEquals(
+            listOf(
+                WeatherSource.WEATHER_API, // 80%
+                WeatherSource.NWS, // 100%, 5 mm (order 0)
+                WeatherSource.GOOGLE_WEATHER, // 100%, 5 mm (order 4)
+                WeatherSource.OPEN_METEO, // 100%, 12 mm
+                WeatherSource.SILURIAN, // 100%, null (order 2)
+                WeatherSource.TOMORROW_IO, // 100%, 0 mm (order 3)
+            ),
+            DaySourceComparison.sort(dayTied.shuffled(java.util.Random(3)), DaySourceComparison.Sort(SortColumn.DAY_RAIN, false)).map { it.source },
+        )
+
+        // Same for Night rain -> Night amount.
+        val nightTied = listOf(
+            row(WeatherSource.NWS, 0, night = 90).copy(nightAmountMm = 3.0f),
+            row(WeatherSource.OPEN_METEO, 1, night = 90).copy(nightAmountMm = 15.0f),
+            row(WeatherSource.SILURIAN, 2, night = 90).copy(nightAmountMm = null),
+            row(WeatherSource.TOMORROW_IO, 3, night = 90).copy(nightAmountMm = 0f),
+            row(WeatherSource.GOOGLE_WEATHER, 4, night = 90).copy(nightAmountMm = 3.0f),
+            row(WeatherSource.WEATHER_API, 5, night = 40).copy(nightAmountMm = 25.0f),
+        )
+        assertEquals(
+            listOf(
+                WeatherSource.OPEN_METEO,
+                WeatherSource.NWS,
+                WeatherSource.GOOGLE_WEATHER,
+                WeatherSource.SILURIAN,
+                WeatherSource.TOMORROW_IO,
+                WeatherSource.WEATHER_API,
+            ),
+            DaySourceComparison.sort(nightTied.shuffled(java.util.Random(5)), DaySourceComparison.Sort(SortColumn.NIGHT_RAIN, true)).map { it.source },
+        )
+        assertEquals(
+            listOf(
+                WeatherSource.WEATHER_API,
+                WeatherSource.NWS,
+                WeatherSource.GOOGLE_WEATHER,
+                WeatherSource.OPEN_METEO,
+                WeatherSource.SILURIAN,
+                WeatherSource.TOMORROW_IO,
+            ),
+            DaySourceComparison.sort(nightTied.shuffled(java.util.Random(5)), DaySourceComparison.Sort(SortColumn.NIGHT_RAIN, false)).map { it.source },
+        )
     }
 }

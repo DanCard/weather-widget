@@ -565,6 +565,7 @@ object DailyColumnBuilder {
             centerLon = centerLon,
             targetDate = date,
         )
+        val nightInProgress = com.weatherwidget.shared.util.DailyRainLabels.isNightInProgress(date, now)
         fun nightLabel(radarSummary: com.weatherwidget.shared.radar.RadarRain.Summary?) =
             com.weatherwidget.shared.util.DailyRainLabels.buildNightRainLabel(
                 date = date,
@@ -573,7 +574,7 @@ object DailyColumnBuilder {
                 nightPrecipProbability = resolvedPrecip.nightPrecip,
                 observedNightPrecipMm = actual?.precipNightMm,
                 forecastNightAmountMm = forecastNightAmountMm,
-                nightInProgress = com.weatherwidget.shared.util.DailyRainLabels.isNightInProgress(date, now),
+                nightInProgress = nightInProgress,
                 radar = radarSummary,
             )
         // As the day: the night keeps its chance and radar's word rides above it, tiny (user, 2026-11-30).
@@ -762,8 +763,16 @@ object DailyColumnBuilder {
             nightRainRadarLabelText = nightRainRadarLabelText,
             dailyRainRadarMm = if (radarWon) radar.day.estimatedMm() else 0f,
             nightRainRadarMm = if (nightRadarWon) radar.night.estimatedMm() else 0f,
-            dailyRainMeasuredMm = measuredMmFor(dailyRainLabelText, observedDayMm),
-            nightRainMeasuredMm = measuredMmFor(nightRainLabelText, actual?.precipNightMm),
+            // Measured-amount font scaling applies only when the label actually reads a gauge
+            // measurement (past days; finished nights). Today's day label is always a forecast
+            // amount or %, so a matching actual.precipDayMm (e.g. from today's forecast fallback)
+            // must never shrink Today's label and peak hour to the measured-gauge scale.
+            dailyRainMeasuredMm = if (isPast) measuredMmFor(dailyRainLabelText, observedDayMm) else null,
+            nightRainMeasuredMm = if (isPast || (isToday && !nightInProgress)) {
+                measuredMmFor(nightRainLabelText, actual?.precipNightMm)
+            } else {
+                null
+            },
             dailyRainPeakAt = resolvedPrecip.dayPeakAt.takeIf { dailyRainPeakLabelText != null },
             dayPrecipPeakAt = resolvedPrecip.dayPeakAt,
             nightRainLabelText = nightRainLabelText,

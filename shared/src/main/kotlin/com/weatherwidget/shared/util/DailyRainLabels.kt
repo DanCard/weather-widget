@@ -185,10 +185,6 @@ object DailyRainLabels {
         val dayMax: Int?,
         val nightMax: Int?,
         val dayPeakAt: Long? = null,
-        // The window's chance of rain in at least one hour (CombinedRainChance.combine), paired with
-        // the max of the same rows.
-        val dayCombined: Int? = null,
-        val nightCombined: Int? = null,
     )
 
     /**
@@ -326,8 +322,6 @@ object DailyRainLabels {
             dayMax = dayMax,
             nightMax = nightHours.maxOrNull(),
             dayPeakAt = dayPeakAt,
-            dayCombined = CombinedRainChance.combine(dayHours),
-            nightCombined = CombinedRainChance.combine(nightHours),
         )
     }
 
@@ -528,23 +522,12 @@ object DailyRainLabels {
             storedDayMax = hourlySummary?.dayPrecipMax,
             storedNightMax = hourlySummary?.nightPrecipMax,
             storedDayPeakAt = hourlySummary?.dayPrecipPeakAt,
-            storedDayCombined = hourlySummary?.dayPrecipCombined,
-            storedNightCombined = hourlySummary?.nightPrecipCombined,
             zoneId = zoneId,
             today = today,
         )
-        // Google: the chance of rain in at least one hour once the window's max reaches 85%.
-        val dayShown = CombinedRainChance.shown(displaySourceId, dayNight.dayMax, dayNight.dayCombined)
-        val nightShown = CombinedRainChance.shown(displaySourceId, dayNight.nightMax, dayNight.nightCombined)
-        if (dayShown != dayNight.dayMax || nightShown != dayNight.nightMax) {
-            Log.v(TAG) {
-                "COMBINED_RAIN_CHANCE source=$displaySourceId date=$targetDate " +
-                    "day=${dayNight.dayMax}->$dayShown night=${dayNight.nightMax}->$nightShown"
-            }
-        }
         return ResolvedDailyPrecip(
-            dayPrecip = dayShown ?: daytimePrecipProbability ?: precipProbability,
-            nightPrecip = nightShown ?: nighttimePrecipProbability,
+            dayPrecip = dayNight.dayMax ?: daytimePrecipProbability ?: precipProbability,
+            nightPrecip = dayNight.nightMax ?: nighttimePrecipProbability,
             dayPeakAt = dayNight.dayPeakAt.takeIf { dayNight.dayMax != null },
         )
     }
@@ -689,14 +672,43 @@ object DailyRainLabels {
         dayMm ?: totalMm?.takeIf { nightMm == null }
 
     /**
+     * Tiered thresholds for replacing a forecast rain `%` label with the forecast rain amount on
+     * the daily widget (both day and night, today and future; user, 2026-12-29;
+     * plans/261229-remove-combined-rain-chance-and-amount-tiers.md):
+     * - `100%` and any positive amount (`> 0 mm`)
+     * - `≥ 97%` and `> 0.15 in` (`3.81 mm`)
+     * - `≥ 95%` and `> 0.20 in` (`5.08 mm`)
+     * - `≥ 85%` and `> 0.25 in` (`6.35 mm`)
+     */
+    const val AMOUNT_TIER_100_PERCENT = 100
+    const val AMOUNT_TIER_97_PERCENT = 97
+    const val AMOUNT_TIER_95_PERCENT = 95
+    const val AMOUNT_TIER_85_PERCENT = 85
+
+    const val AMOUNT_TIER_97_MIN_EXCLUSIVE_MM = 0.15f * 25.4f
+    const val AMOUNT_TIER_95_MIN_EXCLUSIVE_MM = 0.20f * 25.4f
+    const val AMOUNT_TIER_85_MIN_EXCLUSIVE_MM = 0.25f * 25.4f
+
+    /** True when a forecast window's [probability] and [amountMm] qualify to show the amount instead of `%`. */
+    fun shouldShowForecastAmount(probability: Int?, amountMm: Float?): Boolean {
+        if (probability == null || amountMm == null || amountMm <= 0f) return false
+        return when {
+            probability >= AMOUNT_TIER_100_PERCENT -> true
+            probability >= AMOUNT_TIER_97_PERCENT -> amountMm > AMOUNT_TIER_97_MIN_EXCLUSIVE_MM
+            probability >= AMOUNT_TIER_95_PERCENT -> amountMm > AMOUNT_TIER_95_MIN_EXCLUSIVE_MM
+            probability >= AMOUNT_TIER_85_PERCENT -> amountMm > AMOUNT_TIER_85_MIN_EXCLUSIVE_MM
+            else -> false
+        }
+    }
+
+    /**
      * Daytime rain label drawn on top of a day's bar.
-     * - Past days: observed amount when measurable rain fell, else the forecast chance% (so a real
-     *   forecast doesn't silently vanish the moment the day turns into history), else null.
-     * - Today: amount when day-prob ≥ 95% (and amount known), else day-prob% (if allowed), else null.
-     * - Future: suppressed below the distance-scaled threshold; else amount when prob ≥ 99%, or when
-     *   prob > [FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT] and the amount exceeds
-     *   [HEAVY_RAIN_MIN_EXCLUSIVE_MM] (user, 2026-11-15: "2.6 inches is more interesting" than 97%);
-     *   else prob%.
+     * - Past days: observed amount when measurable rain fell, else radar, else the forecast chance%
+     *   (so a real forecast doesn't silently vanish the moment the day turns into history), else null.
+     * - Today: radar (if wet and no gauge measured rain), else forecast amount when
+     *   [shouldShowForecastAmount] holds, else day-prob% (if allowed), else null.
+     * - Future: suppressed below the distance-scaled threshold; else forecast amount when
+     *   [shouldShowForecastAmount] holds; else prob%.
      */
     fun buildDailyRainLabel(
         date: LocalDate,
@@ -727,8 +739,8 @@ object DailyRainLabels {
         }
         if (date == today) {
             if (radar != null && !measured) return radar.kind.dailyLabel
-            if (dayPrecipProbability != null && dayPrecipProbability >= 95 && precipAmountMm != null) {
-                return formatPrecipAmount(precipAmountMm)
+            if (shouldShowForecastAmount(dayPrecipProbability, precipAmountMm)) {
+                return formatPrecipAmount(precipAmountMm!!)
             }
             if (allowTodayRainChanceLabel && dayPrecipProbability != null && dayPrecipProbability > 0) {
                 return "$dayPrecipProbability%"
@@ -743,41 +755,25 @@ object DailyRainLabels {
             return null
         }
         return when {
-            dayPrecip != null && dayPrecip >= 99 && precipAmountMm != null -> formatPrecipAmount(precipAmountMm)
-            dayPrecip != null && dayPrecip > FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT &&
-                precipAmountMm != null && precipAmountMm > HEAVY_RAIN_MIN_EXCLUSIVE_MM ->
-                formatPrecipAmount(precipAmountMm)
+            shouldShowForecastAmount(dayPrecip, precipAmountMm) -> formatPrecipAmount(precipAmountMm!!)
             dayPrecip != null && dayPrecip > 0 -> "$dayPrecip%"
             else -> null
         }
     }
 
-    /** A future day's or later night's amount above this (1 inch) is heavy enough to show below 99%. */
-    const val HEAVY_RAIN_MIN_EXCLUSIVE_MM = 25.4f
-
-    /** Chance (exclusive) above which a heavy future day or later-night amount replaces the %. */
-    const val FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT = 95
-
-    /** Night chance from which tonight (or the night under way) reads as an amount, as today's day label. */
-    const val NIGHT_AMOUNT_MIN_PERCENT_NEAR = 95
-
-    /** Night chance from which a later night reads as an amount, as a future day's label. */
-    const val NIGHT_AMOUNT_MIN_PERCENT_LATER = 99
-
     /**
      * Nighttime rain label tucked between columns for [date]'s night (`(date - 1) 8pm → date 8am`).
      * [forecastNightAmountMm] is [nightForecastAmountMm]; a null or zero total keeps the %.
-     * - Night under way ([nightInProgress]): the forecast total at ≥ 95%, ahead of the measured
-     *   amount, which only holds the hours so far; radar if wet and no gauge measured rain.
+     * - Night under way ([nightInProgress]): radar if wet and no gauge measured rain, else forecast
+     *   total when [shouldShowForecastAmount] holds (ahead of the measured amount, which only holds
+     *   the hours so far), else night-prob%.
      * - Finished nights ([isPastDate], or [date] == [today] once past 8am so ![nightInProgress]):
      *   observed night amount when measurable rain fell; else radar; with nothing measured, the
-     *   forecast total at ≥ 95%; else the forecast night chance%, else null. A measured 0 keeps the
-     *   %: a gauge saw no rain, so a forecast total would contradict it.
-     * - Upcoming night ([date] == [today].plusDays(1)): forecast total at ≥ 95%, threshold at 0
-     *   nights ahead (1%), else as a later night.
-     * - Later nights: suppressed below the distance-scaled threshold (nights ahead = daysFromToday − 1);
-     *   else forecast total at ≥ 99%, or above [FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT] when the
-     *   total exceeds [HEAVY_RAIN_MIN_EXCLUSIVE_MM], else night-prob%.
+     *   forecast total when [shouldShowForecastAmount] holds; else the forecast night chance%, else
+     *   null. A measured 0 keeps the %: a gauge saw no rain, so a forecast total would contradict it.
+     * - Upcoming / later nights: suppressed below the distance-scaled threshold (nights ahead =
+     *   `(daysFromToday − 1).coerceAtLeast(0)`); else forecast total when [shouldShowForecastAmount]
+     *   holds; else night-prob%.
      */
     fun buildNightRainLabel(
         date: LocalDate,
@@ -800,10 +796,8 @@ object DailyRainLabels {
                 return formatObservedPrecipAmount(observedNightPrecipMm!!)
             }
             if (radar != null) return radar.kind.dailyLabel
-            if (observedNightPrecipMm == null && forecastAmount != null &&
-                nightPrecipProbability != null && nightPrecipProbability >= NIGHT_AMOUNT_MIN_PERCENT_NEAR
-            ) {
-                return formatPrecipAmount(forecastAmount)
+            if (observedNightPrecipMm == null && shouldShowForecastAmount(nightPrecipProbability, forecastAmount)) {
+                return formatPrecipAmount(forecastAmount!!)
             }
             // No measurable rain fell, but keep the forecasted night chance visible in history.
             if (nightPrecipProbability != null && nightPrecipProbability > 0) {
@@ -821,12 +815,8 @@ object DailyRainLabels {
         val threshold = getMinimumPrecipProbabilityNight(nightsAhead)
         if (probability < threshold) return null
 
-        val amountFrom = if (nightsAhead == 0) NIGHT_AMOUNT_MIN_PERCENT_NEAR else NIGHT_AMOUNT_MIN_PERCENT_LATER
-        if (forecastAmount != null && probability >= amountFrom) return formatPrecipAmount(forecastAmount)
-        if (forecastAmount != null && probability > FUTURE_HEAVY_AMOUNT_MIN_EXCLUSIVE_PERCENT &&
-            forecastAmount > HEAVY_RAIN_MIN_EXCLUSIVE_MM
-        ) {
-            return formatPrecipAmount(forecastAmount)
+        if (shouldShowForecastAmount(probability, forecastAmount)) {
+            return formatPrecipAmount(forecastAmount!!)
         }
 
         return "$probability%"

@@ -317,4 +317,57 @@ class DailyActualsAssemblerTest {
         assertEquals(1.5f, today.precipAmountMm!!, 0f)
         assertEquals(2, today.observedFogLevel)
     }
+
+    @Test
+    fun `assembling Tomorrow_io alone still passes borrowed NWS gauge observations for observed rain`() {
+        // Desktop assembles a single active source at a time; Tomorrow.io borrows NWS rain gauges.
+        val liveToday = LocalDate.now(zone)
+        val tioObs = (0..7).map { h ->
+            obs(liveToday, h, 50f + h, api = "TOMORROW_IO", station = TomorrowIoActuals.FIVE_MINUTE_HISTORY_STATION_ID)
+        }
+        val nwsGaugeObs = (0..6).map { h ->
+            ObservationReading(
+                stationId = "KNUQ",
+                stationName = "KNUQ",
+                timestamp = liveToday.atTime(h, 55).atZone(zone).toInstant().toEpochMilli(),
+                temperature = 50f,
+                condition = "Rain",
+                locationLat = lat,
+                locationLon = lon,
+                distanceKm = 3f,
+                stationType = StationType.OFFICIAL,
+                api = "NWS",
+                precipAmountMm = if (h == 4) 1.2f else 0f,
+            )
+        }
+        val tioHourlyForecast = (8..19).map { h ->
+            com.weatherwidget.data.model.HourlyForecast(
+                dateTime = liveToday.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
+                temperature = 55f,
+                condition = "Rain",
+                precipProbability = 90,
+                precipAmountMm = 1f,
+                source = "TOMORROW_IO",
+                locationLat = lat,
+                locationLon = lon,
+            )
+        }
+
+        val result = DailyActualsAssembler.assemble(
+            activeSources = listOf(WeatherSource.TOMORROW_IO),
+            pastRows = emptyList(),
+            yesterdayDonors = emptyList(),
+            observations = tioObs + nwsGaugeObs,
+            hourlyForecasts = tioHourlyForecast,
+            latitude = lat,
+            longitude = lon,
+            today = liveToday,
+            zone = zone,
+            nowMs = liveToday.atTime(7, 30).atZone(zone).toInstant().toEpochMilli(),
+            personalStationWeight = 0.0,
+        )
+        val todayActual = result.bySource.getValue("TOMORROW_IO").getValue(liveToday)
+        assertNull("NWS observed rain exists so day precip stays null, not forecast fallback 12mm", todayActual.precipDayMm)
+        assertEquals(1.2f, todayActual.precipNightMm!!, 0.01f)
+    }
 }

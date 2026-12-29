@@ -194,18 +194,33 @@ class DailyRainLabelsTest {
     }
 
     @Test
-    fun todayShowsAmountWhenHighProbability() {
+    fun todayShowsAmountWhenTierQualified() {
         Locale.setDefault(Locale.FRANCE)
-        val label = DailyRainLabels.buildDailyRainLabel(
-            date = today,
-            today = today,
-            isPastDate = false,
-            precipAmountMm = 4f,
-            dayPrecipProbability = 96,
-            allowTodayRainChanceLabel = true,
-            observedPrecipAmountMm = null,
+        // 96% needs > 0.20 in (5.08 mm): 6 mm qualifies, 4 mm stays "96%".
+        assertEquals(
+            "6mm",
+            DailyRainLabels.buildDailyRainLabel(
+                date = today,
+                today = today,
+                isPastDate = false,
+                precipAmountMm = 6f,
+                dayPrecipProbability = 96,
+                allowTodayRainChanceLabel = true,
+                observedPrecipAmountMm = null,
+            ),
         )
-        assertEquals("4mm", label)
+        assertEquals(
+            "96%",
+            DailyRainLabels.buildDailyRainLabel(
+                date = today,
+                today = today,
+                isPastDate = false,
+                precipAmountMm = 4f,
+                dayPrecipProbability = 96,
+                allowTodayRainChanceLabel = true,
+                observedPrecipAmountMm = null,
+            ),
+        )
     }
 
     @Test
@@ -277,44 +292,70 @@ class DailyRainLabelsTest {
     )
 
     @Test
-    fun futureHeavyRainShowsAmountAbove95Percent() {
+    fun shouldShowForecastAmountTierBoundaries() {
         Locale.setDefault(Locale.US)
-        // 2.6in at 97%: heavy rain beats the chance (old rule needed 99% and showed "97%").
-        val label = futureDayLabel(probability = 97, amountMm = 2.6f * 25.4f)
-        println("future 97% / 2.6in -> $label")
-        assertEquals("2.6in", label)
-        assertEquals("1.5in", futureDayLabel(probability = 96, amountMm = 1.5f * 25.4f))
+        // Below 85%: never shows amount even with heavy rain.
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(84, 2.0f * 25.4f))
+
+        // >= 85%: requires > 0.25 in (6.35 mm).
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(85, 0.25f * 25.4f))
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(85, 0.26f * 25.4f))
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(94, 0.25f * 25.4f))
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(94, 0.26f * 25.4f))
+
+        // >= 95%: requires > 0.20 in (5.08 mm).
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(95, 0.20f * 25.4f))
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(95, 0.21f * 25.4f))
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(96, 0.20f * 25.4f))
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(96, 0.21f * 25.4f))
+
+        // >= 97%: requires > 0.15 in (3.81 mm).
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(97, 0.15f * 25.4f))
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(97, 0.16f * 25.4f))
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(99, 0.15f * 25.4f))
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(99, 0.16f * 25.4f))
+
+        // 100%: any positive amount qualifies; null or 0 mm does not.
+        assertTrue(DailyRainLabels.shouldShowForecastAmount(100, 0.01f * 25.4f))
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(100, 0f))
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(100, null))
+        assertFalse(DailyRainLabels.shouldShowForecastAmount(null, 20f))
     }
 
     @Test
-    fun futureHeavyRainKeepsPercentAtOrBelow95Percent() {
+    fun futureDayUsesTieredAmountRule() {
         Locale.setDefault(Locale.US)
-        assertEquals("95%", futureDayLabel(probability = 95, amountMm = 2.6f * 25.4f))
-        assertEquals("80%", futureDayLabel(probability = 80, amountMm = 2.6f * 25.4f))
-    }
-
-    @Test
-    fun futureAmountOfOneInchOrLessKeepsPercentBelow99() {
-        Locale.setDefault(Locale.US)
-        assertEquals("97%", futureDayLabel(probability = 97, amountMm = 25.4f))
-        assertEquals("97%", futureDayLabel(probability = 97, amountMm = 10f))
+        assertEquals("84%", futureDayLabel(probability = 84, amountMm = 2.6f * 25.4f))
+        assertEquals("85%", futureDayLabel(probability = 85, amountMm = 0.25f * 25.4f))
+        assertEquals(".26in", futureDayLabel(probability = 85, amountMm = 0.26f * 25.4f))
+        assertEquals("95%", futureDayLabel(probability = 95, amountMm = 0.20f * 25.4f))
+        assertEquals(".21in", futureDayLabel(probability = 95, amountMm = 0.21f * 25.4f))
+        assertEquals("97%", futureDayLabel(probability = 97, amountMm = 0.15f * 25.4f))
+        assertEquals(".16in", futureDayLabel(probability = 97, amountMm = 0.16f * 25.4f))
+        assertEquals("99%", futureDayLabel(probability = 99, amountMm = 0.15f * 25.4f))
+        assertEquals(".01in", futureDayLabel(probability = 100, amountMm = 0.01f * 25.4f))
+        assertEquals("100%", futureDayLabel(probability = 100, amountMm = 0f))
         assertEquals("97%", futureDayLabel(probability = 97, amountMm = null))
     }
 
     @Test
-    fun todayHeavyRuleUnchanged() {
+    fun todayUsesSameTieredAmountRuleAsFutureDays() {
         Locale.setDefault(Locale.US)
-        // Today already shows the amount from 95%; the heavy rule is future-only.
-        val label = DailyRainLabels.buildDailyRainLabel(
+        fun todayLabel(probability: Int, amountMm: Float?) = DailyRainLabels.buildDailyRainLabel(
             date = today,
             today = today,
             isPastDate = false,
-            precipAmountMm = 50f,
-            dayPrecipProbability = 94,
+            precipAmountMm = amountMm,
+            dayPrecipProbability = probability,
             allowTodayRainChanceLabel = true,
             observedPrecipAmountMm = null,
         )
-        assertEquals("94%", label)
+        assertEquals("84%", todayLabel(84, 50f))
+        assertEquals("90%", todayLabel(90, 0.25f * 25.4f))
+        assertEquals(".31in", todayLabel(90, 0.31f * 25.4f))
+        assertEquals(".16in", todayLabel(97, 0.16f * 25.4f))
+        assertEquals(".01in", todayLabel(100, 0.01f * 25.4f))
+        assertEquals("100%", todayLabel(100, 0f))
     }
 
     // ---- buildNightRainLabel ----
@@ -329,18 +370,16 @@ class DailyRainLabelsTest {
     )
 
     @Test
-    fun laterNightHeavyRainShowsAmountAbove95Percent() {
+    fun laterNightUsesTieredAmountRule() {
         Locale.setDefault(Locale.US)
-        val label = laterNightLabel(probability = 96, amountMm = 1.5f * 25.4f)
-        println("later night 96% / 1.5in -> $label")
-        assertEquals("1.5in", label)
-    }
-
-    @Test
-    fun laterNightHeavyRainKeepsPercentAtOrBelowCutoffs() {
-        Locale.setDefault(Locale.US)
-        assertEquals("95%", laterNightLabel(probability = 95, amountMm = 2.6f * 25.4f))
-        assertEquals("97%", laterNightLabel(probability = 97, amountMm = 25.4f))
+        assertEquals("84%", laterNightLabel(probability = 84, amountMm = 2.6f * 25.4f))
+        assertEquals("85%", laterNightLabel(probability = 85, amountMm = 0.25f * 25.4f))
+        assertEquals(".26in", laterNightLabel(probability = 85, amountMm = 0.26f * 25.4f))
+        assertEquals("95%", laterNightLabel(probability = 95, amountMm = 0.20f * 25.4f))
+        assertEquals(".21in", laterNightLabel(probability = 95, amountMm = 0.21f * 25.4f))
+        assertEquals("97%", laterNightLabel(probability = 97, amountMm = 0.15f * 25.4f))
+        assertEquals(".16in", laterNightLabel(probability = 97, amountMm = 0.16f * 25.4f))
+        assertEquals(".01in", laterNightLabel(probability = 100, amountMm = 0.01f * 25.4f))
         assertEquals("97%", laterNightLabel(probability = 97, amountMm = null))
     }
 
@@ -1044,23 +1083,32 @@ class DailyRainLabelsTest {
     private fun amountText(mm: Float = 3.52f) = DailyRainLabels.formatPrecipAmount(mm)
 
     @Test
-    fun tonightShowsAmountFrom95Percent() {
+    fun tonightUsesTieredAmountRule() {
         // Upcoming night (today 8pm -> tomorrow 8am) belongs to tomorrow (daysFromToday = 1).
-        assertEquals(amountText(), nightLabel(1, 95))
-        assertEquals("94%", nightLabel(1, 94))
+        // 3.52 mm (~0.14 in) only qualifies at 100%; 5.5 mm (~0.22 in) qualifies from 95%; 7 mm (~0.28 in) from 85%.
+        assertEquals(amountText(3.52f), nightLabel(1, 100, amountMm = 3.52f))
+        assertEquals("99%", nightLabel(1, 99, amountMm = 3.52f))
+        assertEquals(amountText(5.5f), nightLabel(1, 95, amountMm = 5.5f))
+        assertEquals("94%", nightLabel(1, 94, amountMm = 5.5f))
+        assertEquals(amountText(7f), nightLabel(1, 85, amountMm = 7f))
+        assertEquals("84%", nightLabel(1, 84, amountMm = 7f))
     }
 
     @Test
-    fun laterNightsShowAmountFrom99Percent() {
-        assertEquals(amountText(), nightLabel(2, 99))
-        assertEquals("98%", nightLabel(2, 98))
+    fun laterNightsUseSameTieredAmountRule() {
+        assertEquals(amountText(3.52f), nightLabel(2, 100, amountMm = 3.52f))
+        assertEquals("99%", nightLabel(2, 99, amountMm = 3.52f))
+        assertEquals(amountText(4.2f), nightLabel(2, 97, amountMm = 4.2f))
+        assertEquals("96%", nightLabel(2, 96, amountMm = 4.2f))
+        assertEquals(amountText(7f), nightLabel(2, 85, amountMm = 7f))
     }
 
     @Test
     fun nightUnderWayShowsForecastAmount() {
         // Today before 8am: night is under way on today (daysFromToday = 0, inProgress = true).
         assertEquals(amountText(), nightLabel(0, 100, inProgress = true))
-        assertEquals("80%", nightLabel(0, 80, inProgress = true))
+        assertEquals(amountText(7f), nightLabel(0, 85, amountMm = 7f, inProgress = true))
+        assertEquals("80%", nightLabel(0, 80, amountMm = 7f, inProgress = true))
     }
 
     @Test
@@ -1078,10 +1126,12 @@ class DailyRainLabelsTest {
     }
 
     @Test
-    fun finishedNightWithNothingMeasuredShowsTheForecastAmountFrom95Percent() {
-        assertEquals(amountText(), nightLabel(-1, 100))
-        assertEquals(amountText(), nightLabel(-1, 95))
-        assertEquals("94%", nightLabel(-1, 94))
+    fun finishedNightWithNothingMeasuredUsesTieredAmountRule() {
+        assertEquals(amountText(3.52f), nightLabel(-1, 100, amountMm = 3.52f))
+        assertEquals("95%", nightLabel(-1, 95, amountMm = 3.52f))
+        assertEquals(amountText(5.5f), nightLabel(-1, 95, amountMm = 5.5f))
+        assertEquals(amountText(7f), nightLabel(-1, 85, amountMm = 7f))
+        assertEquals("84%", nightLabel(-1, 84, amountMm = 7f))
     }
 
     @Test

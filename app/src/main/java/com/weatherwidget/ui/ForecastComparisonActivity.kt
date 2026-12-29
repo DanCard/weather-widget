@@ -582,8 +582,6 @@ class ForecastComparisonActivity : AppCompatActivity() {
                     nighttimePrecipProbability = it.nighttimePrecipProbability,
                     hourlyDayPrecipMax = it.hourlyDayPrecipMax,
                     hourlyNightPrecipMax = it.hourlyNightPrecipMax,
-                    hourlyDayPrecipCombined = it.hourlyDayPrecipCombined,
-                    hourlyNightPrecipCombined = it.hourlyNightPrecipCombined,
                 )
             },
             targetDate = date,

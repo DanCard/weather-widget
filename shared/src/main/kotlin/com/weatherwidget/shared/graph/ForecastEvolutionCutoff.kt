@@ -34,8 +34,6 @@ object ForecastEvolutionCutoff {
         val nighttimePrecipProbability: Int? = null,
         val hourlyDayPrecipMax: Int? = null,
         val hourlyNightPrecipMax: Int? = null,
-        val hourlyDayPrecipCombined: Int? = null,
-        val hourlyNightPrecipCombined: Int? = null,
     )
 
     /**
@@ -89,11 +87,8 @@ object ForecastEvolutionCutoff {
             val forecastDate = LocalDate.ofEpochDay(row.dateOfPredictionMs / MS_PER_DAY)
             val daysAhead = ChronoUnit.DAYS.between(forecastDate, targetDate).toInt()
             val (dayRain, nightRain) = ForecastEvolutionGeometry.resolveRainChances(
-                sourceId = row.sourceId,
                 hourlyDayPrecipMax = row.hourlyDayPrecipMax,
                 hourlyNightPrecipMax = row.hourlyNightPrecipMax,
-                hourlyDayPrecipCombined = row.hourlyDayPrecipCombined,
-                hourlyNightPrecipCombined = row.hourlyNightPrecipCombined,
                 daytimePrecipProbability = row.daytimePrecipProbability,
                 nighttimePrecipProbability = row.nighttimePrecipProbability,
                 precipProbability = row.precipProbability,

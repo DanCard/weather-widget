@@ -63,7 +63,7 @@ object DailyActualsAssembler {
         nowMs: Long,
         personalStationWeight: Double,
     ): Result {
-        val scope = Scope.of(activeSources) ?: return Result(emptyMap(), null, 0, emptyList(), emptyList())
+        val scope = Scope.of(activeSources, latitude, longitude) ?: return Result(emptyMap(), null, 0, emptyList(), emptyList())
         val activeIds = scope.activeIds
         val actualsCapable = scope.actualsCapable
         val providerIdBySource = scope.providerIdBySource
@@ -72,7 +72,7 @@ object DailyActualsAssembler {
         // window. [assembleStored] is the provisional exception, replaced by this within seconds.
         val past = pastRows(scope, pastRows, yesterdayDonors, latitude, longitude, today)
 
-        val blendObs = observations.filter { it.stationId != NwsBlend.STATION_ID && it.api in scope.observationApis }
+        val blendObs = observations.filter { it.stationId != NwsBlend.STATION_ID && it.api in scope.blendObservationApis }
         // Hourly stays keyed on the SOURCE: borrowed actuals are compared against the borrowing
         // source's own forecast.
         val blendHourly = hourlyForecasts.filter { it.source in actualsCapable }
@@ -97,7 +97,7 @@ object DailyActualsAssembler {
 
         val todayStartMs = today.atStartOfDay(zone).toInstant().toEpochMilli()
         val tomorrowMs = today.plusDays(1).atStartOfDay(zone).toInstant().toEpochMilli()
-        val todayObs = blendObs.filter { it.timestamp in todayStartMs until tomorrowMs }
+        val todayObs = blendObs.filter { it.api in scope.observationApis && it.timestamp in todayStartMs until tomorrowMs }
         fun providerRows(source: String): List<Long> {
             val providerId = providerIdBySource[source]
                 ?: ActualsProviderResolver.providerIdFor(WeatherSource.fromId(source))
@@ -157,20 +157,27 @@ object DailyActualsAssembler {
         val providerIdBySource: Map<String, String>,
         /** PROVIDER apis, not source ids: a borrowing source's rows arrive under its provider's api. */
         val observationApis: Set<String>,
+        /** [observationApis] plus borrowed rain-gauge provider APIs (e.g. Tomorrow.io → NWS gauges). */
+        val blendObservationApis: Set<String>,
     ) {
         companion object {
-            fun of(activeSources: List<WeatherSource>): Scope? {
+            fun of(activeSources: List<WeatherSource>, latitude: Double, longitude: Double): Scope? {
                 val activeIds = activeSources.mapTo(HashSet()) { it.id }
                 if (activeIds.isEmpty()) return null
                 val actualsCapable = activeSources
                     .filter { ActualsProviderResolver.hasTemperatureActuals(it) }
                     .mapTo(HashSet()) { it.id }
                 val providerIdBySource = activeSources.associate { it.id to ActualsProviderResolver.providerIdFor(it) }
+                val observationApis = actualsCapable + actualsCapable.map { providerIdBySource.getValue(it) }
+                val rainProviderApis = activeSources
+                    .filter { it.id in actualsCapable }
+                    .map { ActualsProviderResolver.rainProviderIdAt(it, latitude, longitude) }
                 return Scope(
                     activeIds,
                     actualsCapable,
                     providerIdBySource,
-                    actualsCapable + actualsCapable.map { providerIdBySource.getValue(it) },
+                    observationApis,
+                    observationApis + rainProviderApis,
                 )
             }
         }
@@ -244,7 +251,7 @@ object DailyActualsAssembler {
         today: LocalDate,
         zone: ZoneId,
     ): StoredResult {
-        val scope = Scope.of(activeSources)
+        val scope = Scope.of(activeSources, latitude, longitude)
             ?: return StoredResult(Result(emptyMap(), null, 0, emptyList(), emptyList()), emptyList())
         val past = pastRows(scope, pastRows, yesterdayDonors, latitude, longitude, today)
 

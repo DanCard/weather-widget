@@ -20,8 +20,8 @@ import java.time.ZoneId
  * Integration test: real SQLite [DesktopWeatherDatabase] -> [DesktopWeatherDao.getForecastEvolution]
  * -> [ForecastEvolutionCutoff.points] -> [ForecastEvolutionGeometry.rainSeries].
  *
- * Verifies all 7 rain columns round-trip through desktop SQLite and produce the expected Day/Night
- * rain evolution series for Silurian, Google (with CombinedRainChance), and far-day fallback rows.
+ * Verifies rain columns round-trip through desktop SQLite and produce the expected Day/Night
+ * rain evolution series for Silurian, Google (raw hourly max without combined boosting), and far-day fallback rows.
  */
 @Category(ShortDuration::class)
 class DesktopForecastEvolutionRainIntegrationTest {
@@ -104,8 +104,6 @@ class DesktopForecastEvolutionRainIntegrationTest {
             nighttimePrecipProbability = it.nighttimePrecipProbability,
             hourlyDayPrecipMax = it.hourlyDayPrecipMax,
             hourlyNightPrecipMax = it.hourlyNightPrecipMax,
-            hourlyDayPrecipCombined = it.hourlyDayPrecipCombined,
-            hourlyNightPrecipCombined = it.hourlyNightPrecipCombined,
         )
     }
 
@@ -200,11 +198,11 @@ class DesktopForecastEvolutionRainIntegrationTest {
     }
 
     @Test
-    fun `google combines above cutoff and tomorrow_io falls back to daily precipProbability on far days`() {
+    fun `google keeps raw hourly max even with dormant combined columns and tomorrow_io falls back to daily precipProbability on far days`() {
         val nov29 = LocalDate.of(2026, 11, 29)
         val dec3 = LocalDate.of(2026, 12, 3)
 
-        // Google: 85% max triggers CombinedRainChance (98%), 35% stays raw (35%).
+        // Google: dormant hourlyDayPrecipCombined=98 on an older row is ignored; raw 85% stands.
         insertForecast(WeatherSource.GOOGLE_WEATHER, nov29, at(nov29, 9), hourlyDayMax = 85, hourlyDayCombined = 98, hourlyNightMax = 20, hourlyNightCombined = 50)
         insertForecast(WeatherSource.GOOGLE_WEATHER, dec3, at(dec3, 9), hourlyDayMax = 35, hourlyDayCombined = 78, hourlyNightMax = 0, hourlyNightCombined = 0)
         // Tomorrow.io: far-day row has only daily precipProbability, near-day row has hourlyDayMax.
@@ -216,7 +214,7 @@ class DesktopForecastEvolutionRainIntegrationTest {
         val googleRain = ForecastEvolutionGeometry.rainSeries(
             ForecastEvolutionCutoff.points(toCutoffRows(all.filter { it.source == WeatherSource.GOOGLE_WEATHER.id }), targetDate, null, null, zone),
         )
-        assertEquals(listOf(98, 35), googleRain.day.sortedBy { it.fetchedAt }.map { it.dayRainChance })
+        assertEquals(listOf(85, 35), googleRain.day.sortedBy { it.fetchedAt }.map { it.dayRainChance })
         assertEquals(listOf(20, 0), googleRain.night.sortedBy { it.fetchedAt }.map { it.nightRainChance })
 
         val tomorrowRain = ForecastEvolutionGeometry.rainSeries(

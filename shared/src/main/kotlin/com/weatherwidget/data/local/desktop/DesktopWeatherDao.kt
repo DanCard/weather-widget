@@ -451,8 +451,6 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                                     dayPrecipMax = rs.getNullableInt("hourlyDayPrecipMax"),
                                     nightPrecipMax = rs.getNullableInt("hourlyNightPrecipMax"),
                                     dayPrecipPeakAt = rs.getNullableLong("hourlyDayPrecipPeakAt"),
-                                    dayPrecipCombined = rs.getNullableInt("hourlyDayPrecipCombined"),
-                                    nightPrecipCombined = rs.getNullableInt("hourlyNightPrecipCombined"),
                                     fog = com.weatherwidget.shared.fog.MorningFog.fromColumns(
                                         rs.getNullableInt("fogLevel"), rs.getNullableFloat("fogTopTemp"), rs.getNullableFloat("fogVisibilityMi"),
                                         rs.getNullableInt("fogPredawn")?.let { it != 0 },
@@ -540,8 +538,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
              daytimePrecipProbability, nighttimePrecipProbability, lastConfirmedAt, fetchedAt,
              hindcastHighTemp, hindcastLowTemp, noonCloudPercent, hourlyDayPrecipMax, hourlyNightPrecipMax,
              hourlyDayPrecipPeakAt, fogLevel, fogTopTemp, fogVisibilityMi, fogPredawn,
-             hourlyDayPrecipCombined, hourlyNightPrecipCombined, nativeDailyHighTemp, fogClearedAt)
-            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+             nativeDailyHighTemp, fogClearedAt)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         """.trimIndent()
         conn.prepareStatement(sql).use { stmt ->
             // The local date of this write (shared with Android), never the UTC date.
@@ -576,10 +574,8 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                 stmt.setNullableFloat(24, v.summary.fog?.topTempF)
                 stmt.setNullableFloat(25, v.summary.fog?.visibilityMi)
                 stmt.setNullableInt(26, com.weatherwidget.shared.fog.MorningFog.predawnColumn(v.summary.fog)?.let { if (it) 1 else 0 })
-                stmt.setNullableInt(27, v.summary.dayPrecipCombined)
-                stmt.setNullableInt(28, v.summary.nightPrecipCombined)
-                stmt.setNullableFloat(29, v.nativeDailyHighTemp)
-                stmt.setNullableLong(30, com.weatherwidget.shared.fog.MorningFog.clearedAtColumn(v.summary.fog))
+                stmt.setNullableFloat(27, v.nativeDailyHighTemp)
+                stmt.setNullableLong(28, com.weatherwidget.shared.fog.MorningFog.clearedAtColumn(v.summary.fog))
                 stmt.addBatch()
             }
             stmt.executeBatch()
@@ -2423,8 +2419,6 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         hourlyDayPrecipMax = rs.getNullableInt("hourlyDayPrecipMax"),
                         hourlyNightPrecipMax = rs.getNullableInt("hourlyNightPrecipMax"),
                         hourlyDayPrecipPeakAt = rs.getNullableLong("hourlyDayPrecipPeakAt"),
-                        hourlyDayPrecipCombined = rs.getNullableInt("hourlyDayPrecipCombined"),
-                        hourlyNightPrecipCombined = rs.getNullableInt("hourlyNightPrecipCombined"),
                         fogLevel = rs.getNullableInt("fogLevel"),
                         fogTopTemp = rs.getNullableFloat("fogTopTemp"),
                         fogVisibilityMi = rs.getNullableFloat("fogVisibilityMi"),
@@ -2998,7 +2992,7 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             val sql = """
                 SELECT targetDate, dateOfPrediction, source, highTemp, lowTemp, fetchedAt, lastConfirmedAt,
                        precipProbability, daytimePrecipProbability, nighttimePrecipProbability,
-                       hourlyDayPrecipMax, hourlyNightPrecipMax, hourlyDayPrecipCombined, hourlyNightPrecipCombined
+                       hourlyDayPrecipMax, hourlyNightPrecipMax
                 FROM forecasts
                 WHERE targetDate = ? AND dateOfPrediction <= ? AND ${LocationMatch.JDBC_WHERE}
                 ORDER BY dateOfPrediction ASC, lastConfirmedAt ASC, fetchedAt ASC
@@ -3023,8 +3017,6 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         nighttimePrecipProbability = rs.getNullableInt("nighttimePrecipProbability"),
                         hourlyDayPrecipMax = rs.getNullableInt("hourlyDayPrecipMax"),
                         hourlyNightPrecipMax = rs.getNullableInt("hourlyNightPrecipMax"),
-                        hourlyDayPrecipCombined = rs.getNullableInt("hourlyDayPrecipCombined"),
-                        hourlyNightPrecipCombined = rs.getNullableInt("hourlyNightPrecipCombined"),
                     ))
                 }
             }
@@ -3078,8 +3070,6 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
                         hourlyDayPrecipMax = rs.getNullableInt("hourlyDayPrecipMax"),
                         hourlyNightPrecipMax = rs.getNullableInt("hourlyNightPrecipMax"),
                         hourlyDayPrecipPeakAt = rs.getNullableLong("hourlyDayPrecipPeakAt"),
-                        hourlyDayPrecipCombined = rs.getNullableInt("hourlyDayPrecipCombined"),
-                        hourlyNightPrecipCombined = rs.getNullableInt("hourlyNightPrecipCombined"),
                         fogLevel = rs.getNullableInt("fogLevel"),
                         fogTopTemp = rs.getNullableFloat("fogTopTemp"),
                         fogVisibilityMi = rs.getNullableFloat("fogVisibilityMi"),

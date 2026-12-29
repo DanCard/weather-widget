@@ -481,17 +481,43 @@ object DaySourceComparison {
     }
 
     /**
-     * [rows] ordered by [sort]. Blank cells go last in either direction; ties keep the user's
-     * source order ([Row.sourceOrder]).
+     * Secondary tie-breaker column for [column], or null when ties fall straight through to
+     * [Row.sourceOrder]: Day rain chance breaks ties by Day rain amount, and Night rain chance
+     * breaks ties by Night rain amount (`plans/261229-remove-combined-rain-chance-and-amount-tiers.md`).
+     */
+    internal fun secondarySortColumn(column: SortColumn): SortColumn? = when (column) {
+        SortColumn.DAY_RAIN -> SortColumn.AMOUNT
+        SortColumn.NIGHT_RAIN -> SortColumn.NIGHT_AMOUNT
+        else -> null
+    }
+
+    /**
+     * [rows] ordered by [sort]. Blank cells go last in either direction; ties on `DAY_RAIN` /
+     * `NIGHT_RAIN` break by `AMOUNT` / `NIGHT_AMOUNT` (same direction, blank/zero amounts last
+     * within the tie group), and remaining ties keep the user's source order ([Row.sourceOrder]).
      */
     fun sort(rows: List<Row>, sort: Sort): List<Row> {
         val (valued, blank) = rows.partition { sortKey(it, sort.column) != null }
-        val byValue = if (sort.descending) {
+        val primary = if (sort.descending) {
             compareByDescending<Row> { sortKey(it, sort.column) }
         } else {
             compareBy<Row> { sortKey(it, sort.column) }
         }
-        return valued.sortedWith(byValue.thenBy { it.sourceOrder }) + blank.sortedBy { it.sourceOrder }
+        val secondaryCol = secondarySortColumn(sort.column)
+        val comparator = if (secondaryCol != null) {
+            val secondaryOrder = if (sort.descending) {
+                compareByDescending<Row> { sortKey(it, secondaryCol) }
+            } else {
+                compareBy<Row> { sortKey(it, secondaryCol) }
+            }
+            primary
+                .thenBy { sortKey(it, secondaryCol) == null }
+                .then(secondaryOrder)
+                .thenBy { it.sourceOrder }
+        } else {
+            primary.thenBy { it.sourceOrder }
+        }
+        return valued.sortedWith(comparator) + blank.sortedBy { it.sourceOrder }
     }
 
     /** A header's text with the sort arrow on the sorted column: "Rain ▾" (descending) or "Rain ▴". */

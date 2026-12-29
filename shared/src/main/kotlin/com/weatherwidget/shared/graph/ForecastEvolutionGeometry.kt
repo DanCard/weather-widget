@@ -1,7 +1,6 @@
 package com.weatherwidget.shared.graph
 
 import com.weatherwidget.data.model.WeatherSource
-import com.weatherwidget.shared.util.CombinedRainChance
 import com.weatherwidget.shared.util.DailyRainLabels
 import com.weatherwidget.shared.util.HourLabelFormatter
 import com.weatherwidget.shared.util.TempUtils
@@ -64,25 +63,20 @@ object ForecastEvolutionGeometry {
 
     /**
      * Resolves one stored forecast row's displayed Day (8am–8pm) and Night (8pm–8am) rain
-     * probabilities using the same precedence and [CombinedRainChance] rule as the daily widget
-     * and "All sources" table (`DailyRainLabels.resolveLiveDayNightChance`), falling back to
+     * probabilities using the same precedence as the daily widget and "All sources" table
+     * (`DailyRainLabels.resolveLiveDayNightChance`), falling back to
      * `daytimePrecipProbability` / `precipProbability` when hourly summaries are absent (e.g.
      * far-future rows beyond hourly reach).
      */
     fun resolveRainChances(
-        sourceId: String,
         hourlyDayPrecipMax: Int?,
         hourlyNightPrecipMax: Int?,
-        hourlyDayPrecipCombined: Int?,
-        hourlyNightPrecipCombined: Int?,
         daytimePrecipProbability: Int?,
         nighttimePrecipProbability: Int?,
         precipProbability: Int?,
     ): Pair<Int?, Int?> {
-        val dayShown = CombinedRainChance.shown(sourceId, hourlyDayPrecipMax, hourlyDayPrecipCombined)
-        val nightShown = CombinedRainChance.shown(sourceId, hourlyNightPrecipMax, hourlyNightPrecipCombined)
-        val day = (dayShown ?: daytimePrecipProbability ?: precipProbability)?.coerceIn(0, 100)
-        val night = (nightShown ?: nighttimePrecipProbability)?.coerceIn(0, 100)
+        val day = (hourlyDayPrecipMax ?: daytimePrecipProbability ?: precipProbability)?.coerceIn(0, 100)
+        val night = (hourlyNightPrecipMax ?: nighttimePrecipProbability)?.coerceIn(0, 100)
         return day to night
     }
 

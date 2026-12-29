@@ -70,7 +70,7 @@ class PreHourForecastSurvivesTest {
         // The 02:00 and 03:00 hours on night+1 belong to night+1's preceding night window.
         val morningDay = night.plusDays(1)
         assertEquals(97, DailyRainLabels.periodMaxima(stitched, morningDay, zone).nightMax)
-        assertEquals(98, DailyRainLabels.resolveLiveDayNightChance(source, null, null, null, stitched, morningDay, zone).nightPrecip)
+        assertEquals(97, DailyRainLabels.resolveLiveDayNightChance(source, null, null, null, stitched, morningDay, zone).nightPrecip)
     }
 
     @Test

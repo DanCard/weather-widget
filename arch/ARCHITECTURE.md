@@ -104,8 +104,11 @@ Examples include:
   Night column (`Layout.rainGroupBounds`).
   plans/261120-all-sources-header-rain-column.md, plans/261224-all-sources-night-rain-amount-column.md
   Clicking a column header sorts by it (`Sort.tapped`: same column flips, a new column starts
-  descending except Source A–Z, Low lowest-first, Peak earliest-first, Fog densest-first and Age freshest-first); blanks stay last and ties keep the source
-  order. The sort is remembered (`source_compare_sort` pref / `DesktopConfig.sourceCompareSort`);
+  descending except Source A–Z, Low lowest-first, Peak earliest-first, Fog densest-first and Age
+  freshest-first); blanks stay last, ties on `Day` break by Day `Total` (`AMOUNT`) and ties on
+  `Night` break by Night `Total` (`NIGHT_AMOUNT`, same direction, blank/zero amounts last within the
+  tie group), and remaining ties keep the source order
+  (`plans/261229-remove-combined-rain-chance-and-amount-tiers.md`). The sort is remembered (`source_compare_sort` pref / `DesktopConfig.sourceCompareSort`);
   `DAY_SOURCE_SORT` logs each tap. A "Set API order" button on the header row applies the table's
   sorted order to the user's enabled sources (`reorderedEnabledIds` / `canApplyOrder`, preserving any
   location-unavailable enabled sources) without fetching (`SourceListEdit`). A legend under the table gives one line per ambiguous column
@@ -160,8 +163,9 @@ Examples include:
   `Day (Fri 8a–8p)`) and **Night** (preceding `(date − 1) 8pm → date 8am`, dashed violet; legend
   `Night (Thu 8p–Fri 8a)`) on a fixed 0%–100% scale (`RAIN_CHANCE_AXIS`) over the trailing 7 days
   of fetches (`RAIN_EVOLUTION_WINDOW_DAYS`), resolving each snapshot
-  through `resolveRainChances` (`CombinedRainChance` parity with the daily widget and All-sources
-  table, falling back to `daytimePrecipProbability` / `precipProbability` on far days) and trimming
+  through `resolveRainChances` (using `hourlyDayPrecipMax` / `hourlyNightPrecipMax` to match the
+  daily widget and All-sources table, falling back to `daytimePrecipProbability` /
+  `precipProbability` on far days) and trimming
   same-day hindcasts at `DailyHistoryFreeze.dayWindowOpen` (20:00) / `nightWindowOpen` (`date` 08:00).
   Visible in Evolution mode whenever any rain snapshot exists; hidden in temperature Error mode
   (`plans/261203-rain-chance-evolution-graph.md`, `plans/261222-night-rain-preceding-evening-window.md`).
@@ -388,17 +392,17 @@ headroom on downscaled bitmaps (`plans/261208-hourly-graph-header-scale-and-day-
 
 The daily view's rain chance for a day (`date` 8am–8pm) or night (`(date − 1)` 8pm–`date` 8am, the
 night whose midnight–8am morning falls on `date`, matching daily lows;
-`plans/261222-night-rain-preceding-evening-window.md`) window is the window's max
+`plans/261222-night-rain-preceding-evening-window.md`) window is always the window's max
 hourly chance (`DailyRainLabels.periodMaxima`, stored on the forecast row by `DailyHourlySummaries` so
-days past the hourly store keep it). One exception lives in `:shared` `CombinedRainChance`: sources whose
-hourly chances stop short of certainty show the chance of rain in at least one hour,
-`1 − ∏(1 − pₕ)`, once the window's max reaches a per-source cutoff just under that ceiling — Google
-85 % (its hours stop at 85 % a day out), WeatherAPI 89 % (its hours stop at ~92 %), Tomorrow.io 85 %. Below the cutoff
-the max stands, since Google's 10 % drizzle floor would otherwise combine to ~72 % over a dry day. The combined value is stored beside
-the max (`forecasts.hourlyDayPrecipCombined` / `hourlyNightPrecipCombined`) and moves with it in
-`carryForward`; the peak hour stays the first hour at the max. Label, icon, bar colour, the
-source-comparison popup and the frozen `daily_history` chance all read the resolved value; the hourly
-view is unchanged (`plans/261117-google-combined-daily-rain-chance.md`).
+days past the hourly store keep it) across every source, with no per-source combined-chance
+boosting (`plans/261229-remove-combined-rain-chance-and-amount-tiers.md`; the dormant
+`forecasts.hourlyDayPrecipCombined` / `hourlyNightPrecipCombined` columns remain nullable and unused).
+Label, icon, bar colour, the source-comparison popup, Rain chance evolution, and the frozen
+`daily_history` chance all read that resolved max; the hourly view draws raw per-hour values.
+On the daily bar and night label, a forecast `%` is replaced by the window's forecast rain amount
+whenever `DailyRainLabels.shouldShowForecastAmount` holds (uniform across today, future days,
+tonight, later nights, and unmeasured finished nights): `100%` with any positive amount (`> 0`),
+`>= 97%` with `> 0.15 in`, `>= 95%` with `> 0.20 in`, or `>= 85%` with `> 0.25 in`.
 
 A daily column's icon comes from `:shared` `DailyIconName.resolve` inside `DailyColumnBuilder`: the
 provider's native token (else its condition text), with rain-icon tiers sized from the daytime

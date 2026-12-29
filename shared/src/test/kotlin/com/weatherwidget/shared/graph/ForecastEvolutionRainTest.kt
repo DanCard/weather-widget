@@ -13,13 +13,10 @@ import org.junit.experimental.categories.Category
 class ForecastEvolutionRainTest {
 
     @Test
-    fun `resolveRainChances prefers hourly max for Silurian and preserves night`() {
+    fun `resolveRainChances prefers hourly max and preserves night`() {
         val (day, night) = ForecastEvolutionGeometry.resolveRainChances(
-            sourceId = WeatherSource.SILURIAN.id,
             hourlyDayPrecipMax = 45,
             hourlyNightPrecipMax = 25,
-            hourlyDayPrecipCombined = 94,
-            hourlyNightPrecipCombined = 50,
             daytimePrecipProbability = 45,
             nighttimePrecipProbability = 25,
             precipProbability = 60,
@@ -29,42 +26,23 @@ class ForecastEvolutionRainTest {
     }
 
     @Test
-    fun `resolveRainChances applies CombinedRainChance for Google at or above threshold`() {
-        val (dayAbove, nightAbove) = ForecastEvolutionGeometry.resolveRainChances(
-            sourceId = WeatherSource.GOOGLE_WEATHER.id,
+    fun `resolveRainChances keeps raw hourly max at 85 percent without combined boosting`() {
+        val (day, night) = ForecastEvolutionGeometry.resolveRainChances(
             hourlyDayPrecipMax = 85,
             hourlyNightPrecipMax = 85,
-            hourlyDayPrecipCombined = 99,
-            hourlyNightPrecipCombined = 96,
             daytimePrecipProbability = 85,
             nighttimePrecipProbability = 85,
-            precipProbability = 85,
+            precipProbability = 95,
         )
-        assertEquals(99, dayAbove)
-        assertEquals(96, nightAbove)
-
-        val (dayBelow, nightBelow) = ForecastEvolutionGeometry.resolveRainChances(
-            sourceId = WeatherSource.GOOGLE_WEATHER.id,
-            hourlyDayPrecipMax = 40,
-            hourlyNightPrecipMax = 20,
-            hourlyDayPrecipCombined = 88,
-            hourlyNightPrecipCombined = 60,
-            daytimePrecipProbability = 40,
-            nighttimePrecipProbability = 20,
-            precipProbability = 40,
-        )
-        assertEquals(40, dayBelow)
-        assertEquals(20, nightBelow)
+        assertEquals(85, day)
+        assertEquals(85, night)
     }
 
     @Test
     fun `resolveRainChances falls back to daytime then daily precipProbability when hourly absent`() {
         val (fromDaytime, nightFromPeriod) = ForecastEvolutionGeometry.resolveRainChances(
-            sourceId = WeatherSource.NWS.id,
             hourlyDayPrecipMax = null,
             hourlyNightPrecipMax = null,
-            hourlyDayPrecipCombined = null,
-            hourlyNightPrecipCombined = null,
             daytimePrecipProbability = 30,
             nighttimePrecipProbability = 15,
             precipProbability = 50,
@@ -73,11 +51,8 @@ class ForecastEvolutionRainTest {
         assertEquals(15, nightFromPeriod)
 
         val (fromDaily, noNight) = ForecastEvolutionGeometry.resolveRainChances(
-            sourceId = WeatherSource.TOMORROW_IO.id,
             hourlyDayPrecipMax = null,
             hourlyNightPrecipMax = null,
-            hourlyDayPrecipCombined = null,
-            hourlyNightPrecipCombined = null,
             daytimePrecipProbability = null,
             nighttimePrecipProbability = null,
             precipProbability = 55,
@@ -89,11 +64,8 @@ class ForecastEvolutionRainTest {
     @Test
     fun `resolveRainChances clamps out of range values to 0 through 100`() {
         val (day, night) = ForecastEvolutionGeometry.resolveRainChances(
-            sourceId = WeatherSource.OPEN_METEO.id,
             hourlyDayPrecipMax = 120,
             hourlyNightPrecipMax = -5,
-            hourlyDayPrecipCombined = null,
-            hourlyNightPrecipCombined = null,
             daytimePrecipProbability = null,
             nighttimePrecipProbability = null,
             precipProbability = null,
