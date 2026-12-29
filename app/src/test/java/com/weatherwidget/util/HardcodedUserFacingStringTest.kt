@@ -108,7 +108,6 @@ class HardcodedUserFacingStringTest {
                 "Location" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Feedback & Bug Reports" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "How to Use" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
-                "Icon gallery" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Personal Weather Stations" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Support Development" to "SettingsSection canonical title (English, localized on Android via strings.xml)",
                 "Weather Data Sources" to "SettingsSection canonical title (English, localized on Android via strings.xml)",

@@ -426,48 +426,6 @@ internal fun SettingsWindow(
                             )
                         }
 
-                        // Icon gallery -- Android: R.string.icon_preview_title / _description +
-                        // a "View Icon Gallery" button to IconGalleryActivity. The grid used to be
-                        // inline here, which made this form far longer than Android's.
-                        SettingsCard(title = SettingsSection.ICON_GALLERY.title) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = "Comprehensive gallery of all weather icons used in the widget.",
-                                    style = WeatherTypography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                SecondaryActionButton(
-                                    text = "View Icon Gallery",
-                                    onClick = onOpenIconGallery,
-                                    modifier = Modifier.testTag("view_icon_gallery_btn"),
-                                    prominent = true,
-                                )
-                            }
-                        }
-
-                        SettingsCard(title = SettingsSection.HOW_TO_USE.title) {
-                            Row(
-                                verticalAlignment = Alignment.CenterVertically,
-                                horizontalArrangement = Arrangement.spacedBy(12.dp),
-                            ) {
-                                Text(
-                                    text = "Watch a 2-minute walkthrough covering daily bars, hourly curves, " +
-                                        "source switching, radar, and 30-day accuracy.",
-                                    style = WeatherTypography.bodySmall,
-                                    modifier = Modifier.weight(1f),
-                                )
-                                SecondaryActionButton(
-                                    text = "Watch Video Guide",
-                                    onClick = { openInBrowser(HelpVideoLinks.overviewUrl(Platform.DESKTOP)) },
-                                    modifier = Modifier.testTag("watch_video_guide_btn"),
-                                    prominent = true,
-                                )
-                            }
-                        }
-
                         // Phase 4 item 5: Bug Report MVP. The full Android BugReportActivity is a
                         // separate activity with a description field and diagnostic checkboxes;
                         // the desktop MVP is a single button that opens a mailto: link with basic
@@ -558,6 +516,43 @@ internal fun SettingsWindow(
                                     }
                                 },
                             )
+                        }
+
+                        // How to Use (kept last, mirrors Android): video guide + icon gallery reference.
+                        SettingsCard(title = SettingsSection.HOW_TO_USE.title) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = "Watch a 2-minute walkthrough covering daily bars, hourly curves, " +
+                                        "source switching, radar, and 30-day accuracy.",
+                                    style = WeatherTypography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SecondaryActionButton(
+                                    text = "Watch Video Guide",
+                                    onClick = { openInBrowser(HelpVideoLinks.overviewUrl(Platform.DESKTOP)) },
+                                    modifier = Modifier.testTag("watch_video_guide_btn"),
+                                    prominent = true,
+                                )
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                            ) {
+                                Text(
+                                    text = "Comprehensive gallery of all weather icons used in the widget.",
+                                    style = WeatherTypography.bodySmall,
+                                    modifier = Modifier.weight(1f),
+                                )
+                                SecondaryActionButton(
+                                    text = "View Icon Gallery",
+                                    onClick = onOpenIconGallery,
+                                    modifier = Modifier.testTag("view_icon_gallery_btn"),
+                                )
+                            }
                         }
                     }
 

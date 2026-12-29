@@ -45,6 +45,11 @@ class SettingsSectionTest {
                 "$platform should not expose an Hourly Zoom section",
                 order.none { it.title.equals("Hourly Zoom", ignoreCase = true) },
             )
+            assertTrue(
+                "$platform should fold Icon gallery into How to Use",
+                order.none { it.title.equals("Icon gallery", ignoreCase = true) },
+            )
+            assertEquals("$platform should place How to Use last", SettingsSection.HOW_TO_USE, order.last())
         }
     }
 }

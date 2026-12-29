@@ -61,11 +61,12 @@ label = "Test Location",
         composeTestRule.waitForIdle()
 
         // Every SettingsCard title, each rendering exactly once. Titles are Android's
-        // strings.xml values verbatim (icon_preview_title is "Icon gallery", lower-case g).
+        // strings.xml values verbatim. "Icon gallery" lives inside "How to Use", and
         // "Diagnostics" is deliberately absent: Android has no Observations entry in Settings.
         SECTION_ORDER.forEach { title ->
             composeTestRule.onAllNodesWithText(title).assertCountEquals(1)
         }
+        composeTestRule.onAllNodesWithText("Icon gallery").assertCountEquals(0)
         composeTestRule.onAllNodesWithText("Diagnostics").assertCountEquals(0)
     }
 
