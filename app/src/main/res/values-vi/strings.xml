@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Số đo của trạm chủ đạo đã thay đổi</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, trước đó %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, trước đó %3$s %4$s</string>
+    <string name="notify_rain_start_label">Thông báo một lần khi trời bắt đầu mưa</string>
+    <string name="notify_rain_start_description">Gửi một thông báo lần tiếp theo trạm gần nhất, radar (xanh lá trở lên) hoặc Tomorrow.io phát hiện bắt đầu mưa. Tự tắt sau khi gửi.</string>
+    <string name="notify_rain_start_channel_name">Cảnh báo bắt đầu mưa</string>
+    <string name="notify_rain_start_channel_description">Cảnh báo một lần khi trời bắt đầu mưa tại vị trí của bạn.</string>
+    <string name="notify_rain_start_title">Trời bắt đầu mưa</string>
+    <string name="notify_rain_start_level_light">Mưa nhẹ</string>
+    <string name="notify_rain_start_level_rain">Mưa</string>
+    <string name="notify_rain_start_level_heavy">Mưa to</string>
+    <string name="notify_rain_start_body_station">%1$s tại %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s trên radar</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Nguồn dữ liệu thực tế</string>
     <string name="actual_cloud_cover_data_from">Dữ liệu độ che phủ mây thực tế từ %1$s</string>
     <string name="actual_temperature_data_from">Dữ liệu nhiệt độ thực tế từ %1$s</string>

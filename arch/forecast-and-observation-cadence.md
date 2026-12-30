@@ -139,19 +139,28 @@ forecast interval — a backstop for a planner bug, not a poll).
 `shared/src/main/kotlin/com/weatherwidget/shared/util/CurrentTempCadence.kt` governs the displayed
 source's current-temperature/recent-observation fetches:
 
-| Power | Screen on | Screen off | Screen off, dominant-station watch armed |
+| Power | Screen on | Screen off | Screen off, notification watch armed |
 |---|---|---|---|
 | Charging | 10 minutes | 60 minutes | 30 minutes |
 | Battery ≥ 70% | 20 minutes | None | 45 minutes |
 | Battery 66–69% | 45 minutes | None | None |
 | Battery ≤ 65% | None | None | None |
 
-The dominant-station watch (Settings → Notifications, `:shared` `DominantTempWatch`) records its
+The screen-off watch column applies whenever either one-shot notification watch under Settings →
+Notifications is armed (`DominantTempWatch` or `RainStartWatch`; Android
+`WidgetStateManager.hasAnyNotificationWatchArmed`, desktop `DaemonRuntime.anyWatchArmed`).
+The dominant-station watch (`:shared` `DominantTempWatch`) records its
 baseline **when the switch is turned on**, from the reading on screen
 (`DominantTempWatch.primeBaseline`; Android `DominantTempChangeNotifier.primeBaseline`, desktop UI
 `DominantTempWatchStore.primeBaseline`). Each later observation fetch compares against it and fires
 once. Only when no station was usable at arm time does the first post-fetch check record the
 baseline instead (log `DOMINANT_TEMP_WATCH ... origin=arm` / `arm_no_baseline`).
+The rain-starting watch (`:shared` `RainStartWatch` / `RainStartWatchRunner`) likewise primes at
+arm time (`primeOnArm`; Android `RainStartNotifier.primeOnArm`, desktop UI `DesktopRainStartWatchHost`),
+setting `waitingForDry = true` if qualifying rain (`RainNow.Level >= LIGHT`) is already falling so
+an ongoing shower does not immediately fire; it evaluates after observation fetches, post-publish
+radar enrichments, 5-minute `RadarWatch` ticks, and manual `UserRadarRefresh` checks (log
+`RAIN_START_WATCH ...`).
 
 **Interaction-triggered actuals refresh (`ViewingActualsRefresh`, both platforms; [plan](../plans/261206-unified-battery-viewing-actuals-refresh.md)):**
 When the user actively interacts with the widget or opens Forecast Comparison / Observations (Android widget taps and screen opens; desktop panel clicks, popup/screen opens, and launch/source/location observation catch-ups), the **viewed source alone** refreshes its actuals feed at the current site (`ActualsFeedPolicy.feedFor`) silently without adding any background wakes (`ViewingRefreshPolicy.actualsStaleWhileViewingMs`; log `VIEWING_ACTUALS`):

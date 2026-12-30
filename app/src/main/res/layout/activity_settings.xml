@@ -296,6 +296,40 @@
                     android:text="@string/notify_dominant_temp_change_description"
                     android:textColor="@color/widget_text_secondary"
                     android:textSize="13sp" />
+
+                <View
+                    android:layout_width="match_parent"
+                    android:layout_height="1dp"
+                    android:layout_marginVertical="12dp"
+                    android:background="@color/surface_card_stroke" />
+
+                <LinearLayout
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:orientation="horizontal"
+                    android:gravity="center_vertical">
+
+                    <TextView
+                        android:layout_width="0dp"
+                        android:layout_weight="1"
+                        android:layout_height="wrap_content"
+                        android:text="@string/notify_rain_start_label"
+                        android:textColor="@color/widget_text_primary"
+                        android:textSize="15sp" />
+
+                    <androidx.appcompat.widget.SwitchCompat
+                        android:id="@+id/notify_rain_start_switch"
+                        android:layout_width="wrap_content"
+                        android:layout_height="wrap_content" />
+                </LinearLayout>
+
+                <TextView
+                    android:layout_width="match_parent"
+                    android:layout_height="wrap_content"
+                    android:layout_marginTop="4dp"
+                    android:text="@string/notify_rain_start_description"
+                    android:textColor="@color/widget_text_secondary"
+                    android:textSize="13sp" />
             </LinearLayout>
 
             <!-- Cloud Cover Measurement Hour Section

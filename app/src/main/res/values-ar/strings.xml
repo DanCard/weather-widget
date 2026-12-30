@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">تغيّرت قراءة المحطة المهيمنة</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s، كانت %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s، كانت %3$s %4$s</string>
+    <string name="notify_rain_start_label">إشعار مرة واحدة عند بدء المطر</string>
+    <string name="notify_rain_start_description">يرسل إشعارًا واحدًا في المرة التالية التي ترصد فيها محطة قريبة أو الرادار (أخضر أو أقوى) أو Tomorrow.io بدء المطر. يُلغى تلقائيًا بعد الإرسال.</string>
+    <string name="notify_rain_start_channel_name">تنبيهات بدء المطر</string>
+    <string name="notify_rain_start_channel_description">تنبيهات لمرة واحدة عند بدء هطول المطر في موقعك.</string>
+    <string name="notify_rain_start_title">بدء المطر</string>
+    <string name="notify_rain_start_level_light">مطر خفيف</string>
+    <string name="notify_rain_start_level_rain">مطر</string>
+    <string name="notify_rain_start_level_heavy">مطر غزير</string>
+    <string name="notify_rain_start_body_station">%1$s في %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s على الرادار</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">مصدر القياسات</string>
     <string name="actual_cloud_cover_data_from">بيانات الغطاء السحابي الفعلية من %1$s</string>
     <string name="actual_temperature_data_from">بيانات درجة الحرارة الفعلية من %1$s</string>

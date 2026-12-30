@@ -29,7 +29,7 @@ internal object AndroidFetchScheduleReader {
             isCharging = battery.isCharging,
             isScreenInteractive = fetchContext.isScreenInteractive,
             batteryLevel = battery.batteryLevel,
-            watchArmed = widgetStateManager.notifyOnDominantTempChange(),
+            watchArmed = widgetStateManager.hasAnyNotificationWatchArmed(),
         )
         val rawObsNextMs = if (battery.isCharging) {
             CurrentTempUpdateScheduler.nextScheduledChargingObsMs(context)

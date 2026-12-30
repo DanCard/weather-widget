@@ -108,7 +108,7 @@ class OpportunisticUpdateJobService : JobService() {
                         isScreenInteractive = interactive,
                         isOpportunisticContext = true,
                         batteryLevel = powerState.batteryLevel,
-                        watchArmed = WidgetStateManager(applicationContext).notifyOnDominantTempChange(),
+                        watchArmed = WidgetStateManager(applicationContext).hasAnyNotificationWatchArmed(),
                     )
                     if (!fetchAllowed) {
                         logJob(applicationContext, "outcome=policy_skip $state interactive=$interactive", "INFO")

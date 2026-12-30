@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">주요 관측소 값이 변경됨</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, 이전 %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, 이전 %3$s %4$s</string>
+    <string name="notify_rain_start_label">비가 시작되면 한 번 알림</string>
+    <string name="notify_rain_start_description">인근 관측소, 레이더(녹색 이상) 또는 Tomorrow.io에서 비가 시작되는 것이 감지되면 알림을 한 번 보냅니다. 알림 후 자동으로 꺼집니다.</string>
+    <string name="notify_rain_start_channel_name">비 시작 알림</string>
+    <string name="notify_rain_start_channel_description">현재 위치에서 비가 시작될 때 보내는 일회성 알림입니다.</string>
+    <string name="notify_rain_start_title">비가 시작됩니다</string>
+    <string name="notify_rain_start_level_light">약한 비</string>
+    <string name="notify_rain_start_level_rain">비</string>
+    <string name="notify_rain_start_level_heavy">강한 비</string>
+    <string name="notify_rain_start_body_station">%2$s에서 %1$s</string>
+    <string name="notify_rain_start_body_radar">레이더상 %1$s</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">실측 데이터 출처</string>
     <string name="actual_cloud_cover_data_from">%1$s의 실제 운량 데이터</string>
     <string name="actual_temperature_data_from">%1$s의 실제 기온 데이터</string>

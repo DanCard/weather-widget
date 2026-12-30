@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">主导站点读数已变化</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s，此前 %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s，此前 %3$s %4$s</string>
+    <string name="notify_rain_start_label">开始下雨时通知一次</string>
+    <string name="notify_rain_start_description">下次附近气象站、雷达（绿色或更强）或 Tomorrow.io 检测到开始下雨时发送一次通知。发送后自动关闭。</string>
+    <string name="notify_rain_start_channel_name">开始下雨提醒</string>
+    <string name="notify_rain_start_channel_description">您所在位置开始下雨时的一次性提醒。</string>
+    <string name="notify_rain_start_title">开始下雨</string>
+    <string name="notify_rain_start_level_light">小雨</string>
+    <string name="notify_rain_start_level_rain">降雨</string>
+    <string name="notify_rain_start_level_heavy">大雨</string>
+    <string name="notify_rain_start_body_station">%2$s %1$s</string>
+    <string name="notify_rain_start_body_radar">雷达显示%1$s</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">实测数据来源</string>
     <string name="actual_cloud_cover_data_from">来自 %1$s 的实际云量数据</string>
     <string name="actual_temperature_data_from">来自 %1$s 的实际气温数据</string>

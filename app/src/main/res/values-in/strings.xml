@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Bacaan stasiun dominan berubah</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, sebelumnya %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, sebelumnya %3$s %4$s</string>
+    <string name="notify_rain_start_label">Beri tahu sekali saat hujan mulai turun</string>
+    <string name="notify_rain_start_description">Mengirim satu notifikasi saat stasiun terdekat, radar (hijau atau lebih kuat), atau Tomorrow.io mendeteksi hujan mulai turun. Nonaktif otomatis setelah terkirim.</string>
+    <string name="notify_rain_start_channel_name">Peringatan hujan mulai</string>
+    <string name="notify_rain_start_channel_description">Peringatan satu kali saat hujan mulai turun di lokasi Anda.</string>
+    <string name="notify_rain_start_title">Hujan mulai turun</string>
+    <string name="notify_rain_start_level_light">Hujan ringan</string>
+    <string name="notify_rain_start_level_rain">Hujan</string>
+    <string name="notify_rain_start_level_heavy">Hujan lebat</string>
+    <string name="notify_rain_start_body_station">%1$s di %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s di radar</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Sumber data aktual</string>
     <string name="actual_cloud_cover_data_from">Data tutupan awan aktual dari %1$s</string>
     <string name="actual_temperature_data_from">Data suhu aktual dari %1$s</string>

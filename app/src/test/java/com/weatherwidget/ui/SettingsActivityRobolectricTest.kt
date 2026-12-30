@@ -355,6 +355,28 @@ class SettingsActivityRobolectricTest {
         }
     }
 
+    @Test
+    fun `rain start notification switch defaults off, arms, and un-checks live when cleared`() {
+        val intent = Intent(context, SettingsActivity::class.java)
+        ActivityScenario.launch<SettingsActivity>(intent).onActivity { activity ->
+            val switch = activity.findViewById<androidx.appcompat.widget.SwitchCompat>(
+                R.id.notify_rain_start_switch,
+            )
+            assertFalse("rain-start watch must default off", switch.isChecked)
+            assertFalse(WidgetStateManager(activity).notifyOnRainStart())
+
+            switch.performClick()
+            assertTrue(switch.isChecked)
+            assertTrue(WidgetStateManager(activity).notifyOnRainStart())
+            assertTrue(WidgetStateManager(activity).hasAnyNotificationWatchArmed())
+
+            WidgetStateManager(activity).setNotifyOnRainStart(false)
+            org.robolectric.shadows.ShadowLooper.idleMainLooper()
+            assertFalse("rain-start switch must follow external disarm", switch.isChecked)
+            assertFalse(WidgetStateManager(activity).hasAnyNotificationWatchArmed())
+        }
+    }
+
     // "Set Location…" opens ConfigActivity while this screen is paused; the rows are rebuilt on
     // resume, so the unavailable note must follow the new location.
     @Test

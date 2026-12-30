@@ -643,6 +643,24 @@ internal class FullSyncPipeline(
         } catch (e: Exception) {
             appLogDao.logException("DOMINANT_TEMP_WATCH", "check failed (full_sync)", e)
         }
+        try {
+            com.weatherwidget.notify.RainStartNotifier.check(
+                context = context,
+                stateManager = widgetStateManager,
+                appLogDao = appLogDao,
+                lat = location.first,
+                lon = location.second,
+                origin = "full_sync",
+            )
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            appLogDao.logException(
+                com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG,
+                "check failed (full_sync)",
+                e,
+            )
+        }
         val afterActualsMs = SystemClock.elapsedRealtime()
         return ActualsPhase(currentTemps, afterCurrentTempsMs, actualsSourceList, renderHourlyForecasts, renderHourlySourceIds, dailyActuals, afterRecomputeMs, afterRepairsMs, afterActualsMs)
     }

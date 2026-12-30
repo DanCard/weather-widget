@@ -62,6 +62,17 @@ Examples include:
   [cadence](forecast-and-observation-cadence.md#tap-forecast-refresh).
 - `FetchPaintCoalescer`: coordinates the single post-fetch widget paint across concurrent callers
   whose forced fetch coalesced under `syncMutex` (`NET_FETCH_COALESCED` → `SYNC_PAINT_COALESCED`).
+- `RainStartWatch` & `RainStartWatchRunner`: the one-shot "Notify once when rain starts" alert
+  under Settings → Notifications (`RAIN_START_WATCH`; `plans/261230-rain-starting-one-shot-alert.md`).
+  Built directly on `RainNow.resolve(...)`, qualifying at `RainNow.Level >= LIGHT` (station rain /
+  drizzle / measurable last-hour precip, NOAA radar teal/green or stronger, or Tomorrow.io 5-minute
+  rain when Tomorrow.io is displayed; weak blue `RADAR_TRACE` alone is ignored). Primes at arm time
+  (`primeOnArm`), setting `waitingForDry = true` if rain is already falling so arming during a
+  shower waits for a dry reading before firing on the next start; disarms before posting the
+  notification (Android `RainStartNotifier` channel `rain_start_v1` + `rain_starting.ogg`; desktop
+  `DesktopRainStartWatchHost` / `RainStartWatchStore` + `notifyDesktop` + `rain_starting.ogg`).
+  Evaluated after observation pulls, post-publish radar enrichments, `RadarWatch` 5-minute ticks,
+  and manual `UserRadarRefresh` checks.
 - `SourceSwitchRunner`: a user's switch of the displayed source (API button, daily home button, and
   the Forecast Comparison and Current Observations screens' source pills). Persist then paint is the whole
   critical path; the view tally, the staleness check / refresh request and the `app_logs` row follow,

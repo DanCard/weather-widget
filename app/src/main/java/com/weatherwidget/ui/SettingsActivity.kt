@@ -60,6 +60,7 @@ import android.content.pm.PackageManager
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.core.content.ContextCompat
 import com.weatherwidget.widget.DominantTempWatchPreferences
+import com.weatherwidget.widget.RainStartWatchPreferences
 import com.weatherwidget.widget.WidgetActionReceiver
 import com.weatherwidget.widget.WeatherWidgetWorker
 import com.weatherwidget.widget.WidgetStateManager
@@ -93,21 +94,33 @@ class SettingsActivity : AppCompatActivity() {
     lateinit var applicationIoScope: kotlinx.coroutines.CoroutineScope
 
     private lateinit var notifyDominantTempSwitch: androidx.appcompat.widget.SwitchCompat
+    private lateinit var notifyRainStartSwitch: androidx.appcompat.widget.SwitchCompat
 
     /**
-     * Keeps the switch honest while Settings is open: the watch is armed here but *disarmed* by the
-     * sync worker when it fires, and without this the screen would keep showing a checked box for a
-     * watch that is already spent.
+     * Keeps the switches honest while Settings is open: watches are armed here but *disarmed* by
+     * the sync worker when they fire, and without this the screen would keep showing a checked box
+     * for a watch that is already spent.
      */
     private val watchPrefsListener =
         SharedPreferences.OnSharedPreferenceChangeListener { _, key ->
-            if (key != DominantTempWatchPreferences.KEY_ARMED) return@OnSharedPreferenceChangeListener
-            val armed = widgetStateManager.notifyOnDominantTempChange()
-            if (notifyDominantTempSwitch.isChecked != armed) {
-                // setChecked would re-enter the listener below and re-arm what just fired.
-                notifyDominantTempSwitch.setOnCheckedChangeListener(null)
-                notifyDominantTempSwitch.isChecked = armed
-                notifyDominantTempSwitch.setOnCheckedChangeListener(notifyDominantTempCheckedListener)
+            when (key) {
+                DominantTempWatchPreferences.KEY_ARMED -> {
+                    val armed = widgetStateManager.notifyOnDominantTempChange()
+                    if (notifyDominantTempSwitch.isChecked != armed) {
+                        // setChecked would re-enter the listener below and re-arm what just fired.
+                        notifyDominantTempSwitch.setOnCheckedChangeListener(null)
+                        notifyDominantTempSwitch.isChecked = armed
+                        notifyDominantTempSwitch.setOnCheckedChangeListener(notifyDominantTempCheckedListener)
+                    }
+                }
+                RainStartWatchPreferences.KEY_ARMED -> {
+                    val armed = widgetStateManager.notifyOnRainStart()
+                    if (notifyRainStartSwitch.isChecked != armed) {
+                        notifyRainStartSwitch.setOnCheckedChangeListener(null)
+                        notifyRainStartSwitch.isChecked = armed
+                        notifyRainStartSwitch.setOnCheckedChangeListener(notifyRainStartCheckedListener)
+                    }
+                }
             }
         }
 
@@ -119,6 +132,35 @@ class SettingsActivity : AppCompatActivity() {
                 primeDominantTempBaseline()
             }
         }
+
+    private val notifyRainStartCheckedListener =
+        android.widget.CompoundButton.OnCheckedChangeListener { _, isChecked ->
+            widgetStateManager.setNotifyOnRainStart(isChecked)
+            if (isChecked) {
+                requestNotificationPermissionIfNeeded()
+                primeRainStartBaseline()
+            }
+        }
+
+    private fun primeRainStartBaseline() {
+        val location = ActiveLocationResolver.current(this) ?: return
+        val appContext = applicationContext
+        applicationIoScope.launch {
+            try {
+                com.weatherwidget.notify.RainStartNotifier.primeOnArm(
+                    context = appContext,
+                    stateManager = widgetStateManager,
+                    appLogDao = WeatherDatabase.getDatabase(appContext).appLogDao(),
+                    lat = location.first,
+                    lon = location.second,
+                )
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                android.util.Log.e("SettingsActivity", "Rain-start watch arm-time baseline failed", e)
+            }
+        }
+    }
 
     /**
      * Records the reading on screen now as the watch's baseline. Waiting for the next sync instead
@@ -401,10 +443,14 @@ class SettingsActivity : AppCompatActivity() {
             repaintWidgets()
         }
 
-        // Notifications — one-shot dominant-station temperature watch.
+        // Notifications — one-shot dominant-station temperature and rain-starting watches.
         notifyDominantTempSwitch = findViewById(R.id.notify_dominant_temp_change_switch)
         notifyDominantTempSwitch.isChecked = widgetStateManager.notifyOnDominantTempChange()
         notifyDominantTempSwitch.setOnCheckedChangeListener(notifyDominantTempCheckedListener)
+
+        notifyRainStartSwitch = findViewById(R.id.notify_rain_start_switch)
+        notifyRainStartSwitch.isChecked = widgetStateManager.notifyOnRainStart()
+        notifyRainStartSwitch.setOnCheckedChangeListener(notifyRainStartCheckedListener)
 
         // App language: ACTION_APP_LOCALE_SETTINGS exists only on API 33+; older versions
         // have no per-app locale override, so the section stays gone there.
@@ -932,6 +978,10 @@ class SettingsActivity : AppCompatActivity() {
         notifyDominantTempSwitch.setOnCheckedChangeListener(null)
         notifyDominantTempSwitch.isChecked = widgetStateManager.notifyOnDominantTempChange()
         notifyDominantTempSwitch.setOnCheckedChangeListener(notifyDominantTempCheckedListener)
+
+        notifyRainStartSwitch.setOnCheckedChangeListener(null)
+        notifyRainStartSwitch.isChecked = widgetStateManager.notifyOnRainStart()
+        notifyRainStartSwitch.setOnCheckedChangeListener(notifyRainStartCheckedListener)
     }
 
     override fun onPause() {

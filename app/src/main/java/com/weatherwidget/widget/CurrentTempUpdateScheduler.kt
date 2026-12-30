@@ -165,7 +165,7 @@ object CurrentTempUpdateScheduler {
                 isCharging,
                 isScreenInteractive,
                 battery.batteryLevel,
-                watchArmed = WidgetStateManager(context.applicationContext).notifyOnDominantTempChange(),
+                watchArmed = WidgetStateManager(context.applicationContext).hasAnyNotificationWatchArmed(),
             )
         if (intervalMinutes == null) {
             recordNextChargingObsMs(context, null)

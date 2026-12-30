@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Wert der dominanten Station geändert</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, vorher %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, vorher %3$s %4$s</string>
+    <string name="notify_rain_start_label">Einmalig bei Regenbeginn benachrichtigen</string>
+    <string name="notify_rain_start_description">Sendet eine Benachrichtigung, sobald eine nahe Station, das Radar (grün oder stärker) oder Tomorrow.io einsetzenden Regen meldet. Schaltet sich danach selbst ab.</string>
+    <string name="notify_rain_start_channel_name">Regenbeginn-Warnungen</string>
+    <string name="notify_rain_start_channel_description">Einmalige Benachrichtigungen, wenn an Ihrem Standort Regen einsetzt.</string>
+    <string name="notify_rain_start_title">Regen setzt ein</string>
+    <string name="notify_rain_start_level_light">Leichter Regen</string>
+    <string name="notify_rain_start_level_rain">Regen</string>
+    <string name="notify_rain_start_level_heavy">Starker Regen</string>
+    <string name="notify_rain_start_body_station">%1$s bei %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s auf dem Radar</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Messdatenquelle</string>
     <string name="actual_cloud_cover_data_from">Tatsächliche Bewölkungsdaten von %1$s</string>
     <string name="actual_temperature_data_from">Tatsächliche Temperaturdaten von %1$s</string>

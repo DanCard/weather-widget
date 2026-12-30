@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">主力観測所の値が変わりました</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s（前回 %3$s）</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s（前回 %3$s %4$s）</string>
+    <string name="notify_rain_start_label">雨が降り始めたら1回通知</string>
+    <string name="notify_rain_start_description">最寄りの観測所、レーダー（緑以上）、またはTomorrow.ioが降雨開始を検知したときに1回だけ通知します。通知後は自動的にオフになります。</string>
+    <string name="notify_rain_start_channel_name">降雨開始アラート</string>
+    <string name="notify_rain_start_channel_description">現在地で雨が降り始めたときの1回限りの通知。</string>
+    <string name="notify_rain_start_title">雨が降り始めました</string>
+    <string name="notify_rain_start_level_light">小雨</string>
+    <string name="notify_rain_start_level_rain">雨</string>
+    <string name="notify_rain_start_level_heavy">強い雨</string>
+    <string name="notify_rain_start_body_station">%2$sで%1$s</string>
+    <string name="notify_rain_start_body_radar">レーダーで%1$s</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">実測値のソース</string>
     <string name="actual_cloud_cover_data_from">%1$s による実際の雲量データ</string>
     <string name="actual_temperature_data_from">%1$s による実際の気温データ</string>

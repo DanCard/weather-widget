@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Baskın istasyonun ölçümü değişti</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, önceki %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, önceki %3$s %4$s</string>
+    <string name="notify_rain_start_label">Yağmur başladığında bir kez bildir</string>
+    <string name="notify_rain_start_description">Yakındaki bir istasyon, radar (yeşil veya daha güçlü) ya da Tomorrow.io yağmurun başladığını algıladığında bir bildirim gönderir. Bildirimden sonra kendini kapatır.</string>
+    <string name="notify_rain_start_channel_name">Yağmur başlangıcı uyarıları</string>
+    <string name="notify_rain_start_channel_description">Konumunuzda yağmur başladığında tek seferlik uyarılar.</string>
+    <string name="notify_rain_start_title">Yağmur başlıyor</string>
+    <string name="notify_rain_start_level_light">Hafif yağmur</string>
+    <string name="notify_rain_start_level_rain">Yağmur</string>
+    <string name="notify_rain_start_level_heavy">Şiddetli yağmur</string>
+    <string name="notify_rain_start_body_station">%2$s konumunda %1$s</string>
+    <string name="notify_rain_start_body_radar">Radarda %1$s</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Gerçek veri kaynağı</string>
     <string name="actual_cloud_cover_data_from">%1$s kaynağından gerçek bulutluluk verileri</string>
     <string name="actual_temperature_data_from">%1$s kaynağından gerçek sıcaklık verileri</string>

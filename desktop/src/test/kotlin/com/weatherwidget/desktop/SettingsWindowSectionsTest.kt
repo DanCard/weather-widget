@@ -209,4 +209,42 @@ label = "Test Location",
             tmp.toFile().deleteRecursively()
         }
     }
+
+    @Test
+    fun rainStartNotificationToggleArmsStoreAndInvokesPrimeCallback() {
+        val tmp = Files.createTempDirectory("settings-rain-start-ui")
+        try {
+            val rainStore = RainStartWatchStore(tmp.resolve(RainStartWatchStore.FILE_NAME))
+            var armedCallbacks = 0
+            composeTestRule.setContent {
+                SettingsWindow(
+                    config = sampleConfig,
+                    onClose = {},
+                    onSave = {},
+                    onExit = {},
+                    rainStartWatchStore = rainStore,
+                    onRainStartWatchArmed = { armedCallbacks++ },
+                )
+            }
+            composeTestRule.waitForIdle()
+
+            val toggle = composeTestRule.onNodeWithTag("notify_rain_start_switch")
+            toggle.assertIsOff()
+            toggle.performScrollTo().performClick()
+            composeTestRule.waitForIdle()
+
+            toggle.assertIsOn()
+            assertTrue("enabling rain-start toggle must persist armed state", rainStore.isArmed())
+            assertTrue("enabling rain-start toggle must trigger arm-time prime", armedCallbacks == 1)
+
+            toggle.performClick()
+            composeTestRule.waitForIdle()
+
+            toggle.assertIsOff()
+            assertTrue("disabling rain-start toggle must clear armed state", !rainStore.isArmed())
+            assertTrue("disabling must not trigger arm-time prime", armedCallbacks == 1)
+        } finally {
+            tmp.toFile().deleteRecursively()
+        }
+    }
 }

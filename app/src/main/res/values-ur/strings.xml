@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">غالب اسٹیشن کی ریڈنگ بدل گئی</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s، پہلے %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s، پہلے %3$s %4$s</string>
+    <string name="notify_rain_start_label">بارش شروع ہونے پر ایک بار اطلاع دیں</string>
+    <string name="notify_rain_start_description">اگلی بار جب قریبی اسٹیشن، ریڈار (سبز یا زیادہ تیز) یا Tomorrow.io بارش شروع ہونے کا پتہ لگائے تو ایک اطلاع بھیجتا ہے۔ بھیجنے کے بعد خود بخود بند ہو جاتا ہے۔</string>
+    <string name="notify_rain_start_channel_name">بارش شروع ہونے کی اطلاعات</string>
+    <string name="notify_rain_start_channel_description">آپ کے مقام پر بارش شروع ہونے پر ایک بار کی اطلاعات۔</string>
+    <string name="notify_rain_start_title">بارش شروع ہو رہی ہے</string>
+    <string name="notify_rain_start_level_light">ہلکی بارش</string>
+    <string name="notify_rain_start_level_rain">بارش</string>
+    <string name="notify_rain_start_level_heavy">تیز بارش</string>
+    <string name="notify_rain_start_body_station">%2$s پر %1$s</string>
+    <string name="notify_rain_start_body_radar">ریڈار پر %1$s</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">اصل ڈیٹا کا ذریعہ</string>
     <string name="actual_cloud_cover_data_from">%1$s سے بادلوں کی حقیقی مقدار کا ڈیٹا</string>
     <string name="actual_temperature_data_from">%1$s سے درجہ حرارت کا حقیقی ڈیٹا</string>

@@ -115,6 +115,10 @@ internal fun SettingsWindow(
     watchStore: DominantTempWatchStore = DominantTempWatchStore(),
     // Called right after the watch is armed, to record the on-screen reading as its baseline.
     onDominantTempWatchArmed: () -> Unit = {},
+    // The one-shot rain-starting watch, likewise stored outside the config draft.
+    rainStartWatchStore: RainStartWatchStore = RainStartWatchStore(),
+    // Called right after the rain-starting watch is armed, to check whether rain is already falling.
+    onRainStartWatchArmed: () -> Unit = {},
     // Linux XDG login autostart manager, outside config.json (lives in ~/.config/autostart/).
     autostart: DesktopAutostart = DesktopAutostart.default(),
 ) {
@@ -369,6 +373,11 @@ internal fun SettingsWindow(
                         // re-arm the spent watch on the next auto-save. See DominantTempWatchStore.
                         SettingsCard(title = SettingsSection.NOTIFICATIONS.title) {
                             DominantTempNotifyToggle(watchStore = watchStore, onArmed = onDominantTempWatchArmed)
+                            HorizontalDivider(
+                                modifier = Modifier.padding(vertical = 8.dp),
+                                color = MaterialTheme.colorScheme.outlineVariant,
+                            )
+                            RainStartNotifyToggle(watchStore = rainStartWatchStore, onArmed = onRainStartWatchArmed)
                         }
 
                         // Cloud cover measurement hour -- matches Android's R.string.cloud_cover_hour_label.
@@ -642,6 +651,46 @@ private fun DominantTempNotifyToggle(watchStore: DominantTempWatchStore, onArmed
                 if (it) onArmed()
             },
             modifier = Modifier.testTag("notify_dominant_temp_change_switch"),
+        )
+    }
+}
+
+/**
+ * The arm switch for the one-shot rain-starting notification. Like [DominantTempNotifyToggle], it
+ * reads/writes its own file outside the config draft so Settings auto-save cannot re-arm a watch
+ * the daemon already fired.
+ */
+@Composable
+private fun RainStartNotifyToggle(watchStore: RainStartWatchStore, onArmed: () -> Unit) {
+    var armed by remember { mutableStateOf(watchStore.isArmed()) }
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.SpaceBetween,
+    ) {
+        Column(modifier = Modifier.weight(1f)) {
+            Text(
+                "Notify once when rain starts",
+                style = MaterialTheme.typography.bodyLarge,
+            )
+            Spacer(Modifier.height(2.dp))
+            Text(
+                "Sends one notification the next time a nearby station, radar (green or stronger), " +
+                    "or Tomorrow.io detects rain starting. Clears itself after it fires.",
+                style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+        }
+        Spacer(Modifier.width(12.dp))
+        Switch(
+            checked = armed,
+            onCheckedChange = {
+                armed = it
+                watchStore.setArmed(it)
+                Log.i(TAG, "Rain-start notification ${if (it) "armed" else "cleared"}.")
+                if (it) onArmed()
+            },
+            modifier = Modifier.testTag("notify_rain_start_switch"),
         )
     }
 }

@@ -11,6 +11,7 @@ import com.weatherwidget.data.local.toReading
 import com.weatherwidget.data.local.ObservationEntity
 import com.weatherwidget.data.local.toEntity
 import com.weatherwidget.data.local.log
+import com.weatherwidget.data.local.logException
 import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.data.remote.NwsApi
 import com.weatherwidget.data.remote.OpenMeteoApi
@@ -84,7 +85,29 @@ class CurrentTempRepository
                 context, widgetStateManager, com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).forecastDao(),
             ) ?: return null
             if (!watch.due(location.first, location.second, screenOn)) return null
-            return watch.tick(location.first, location.second, screenOn)
+            val refresh = watch.tick(location.first, location.second, screenOn)
+            if (refresh != null) {
+                try {
+                    com.weatherwidget.notify.RainStartNotifier.check(
+                        context = context,
+                        stateManager = widgetStateManager,
+                        appLogDao = appLogDao,
+                        lat = location.first,
+                        lon = location.second,
+                        origin = "radar_watch",
+                        observationDao = observationDao,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    appLogDao.logException(
+                        com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG,
+                        "check failed (radar_watch)",
+                        e,
+                    )
+                }
+            }
+            return refresh
         }
 
         /**
@@ -100,6 +123,27 @@ class CurrentTempRepository
                 context, widgetStateManager, com.weatherwidget.data.local.WeatherDatabase.getDatabase(context).forecastDao(),
             ) ?: return null
             val outcome = runner.run(location.first, location.second, reason, onChanged)
+            if (outcome is com.weatherwidget.shared.observations.UserRadarRefresh.Outcome.Refreshed) {
+                try {
+                    com.weatherwidget.notify.RainStartNotifier.check(
+                        context = context,
+                        stateManager = widgetStateManager,
+                        appLogDao = appLogDao,
+                        lat = location.first,
+                        lon = location.second,
+                        origin = "user_radar",
+                        observationDao = observationDao,
+                    )
+                } catch (e: kotlinx.coroutines.CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    appLogDao.logException(
+                        com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG,
+                        "check failed (user_radar)",
+                        e,
+                    )
+                }
+            }
             val taf = tafRefreshRunner
             if (taf != null) {
                 val nowMs = System.currentTimeMillis()

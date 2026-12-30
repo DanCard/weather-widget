@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">ค่าจากสถานีหลักเปลี่ยนแปลง</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, ก่อนหน้า %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, ก่อนหน้า %3$s %4$s</string>
+    <string name="notify_rain_start_label">แจ้งเตือนครั้งเดียวเมื่อฝนเริ่มตก</string>
+    <string name="notify_rain_start_description">ส่งการแจ้งเตือนหนึ่งครั้งในครั้งถัดไปที่สถานีใกล้เคียง เรดาร์ (สีเขียวขึ้นไป) หรือ Tomorrow.io ตรวจพบฝนเริ่มตก และจะปิดตัวเองหลังแจ้งเตือน</string>
+    <string name="notify_rain_start_channel_name">แจ้งเตือนฝนเริ่มตก</string>
+    <string name="notify_rain_start_channel_description">การแจ้งเตือนครั้งเดียวเมื่อฝนเริ่มตกในตำแหน่งของคุณ</string>
+    <string name="notify_rain_start_title">ฝนเริ่มตก</string>
+    <string name="notify_rain_start_level_light">ฝนตกเบา</string>
+    <string name="notify_rain_start_level_rain">ฝนตก</string>
+    <string name="notify_rain_start_level_heavy">ฝนตกหนัก</string>
+    <string name="notify_rain_start_body_station">%1$s ที่ %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s บนเรดาร์</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">แหล่งข้อมูลจริง</string>
     <string name="actual_cloud_cover_data_from">ข้อมูลปริมาณเมฆจริงจาก %1$s</string>
     <string name="actual_temperature_data_from">ข้อมูลอุณหภูมิจริงจาก %1$s</string>

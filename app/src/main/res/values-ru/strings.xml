@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Показания доминирующей станции изменились</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, было %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, было %3$s %4$s</string>
+    <string name="notify_rain_start_label">Уведомить один раз при начале дождя</string>
+    <string name="notify_rain_start_description">Отправляет одно уведомление, когда ближайшая станция, радар (зелёный или сильнее) или Tomorrow.io зафиксирует начало дождя. Отключается после срабатывания.</string>
+    <string name="notify_rain_start_channel_name">Уведомления о начале дождя</string>
+    <string name="notify_rain_start_channel_description">Однократные уведомления при начале дождя в вашем местоположении.</string>
+    <string name="notify_rain_start_title">Начинается дождь</string>
+    <string name="notify_rain_start_level_light">Небольшой дождь</string>
+    <string name="notify_rain_start_level_rain">Дождь</string>
+    <string name="notify_rain_start_level_heavy">Сильный дождь</string>
+    <string name="notify_rain_start_body_station">%1$s на %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s по радару</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Источник измерений</string>
     <string name="actual_cloud_cover_data_from">Фактические данные об облачности от %1$s</string>
     <string name="actual_temperature_data_from">Фактические данные о температуре от %1$s</string>

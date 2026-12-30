@@ -1668,6 +1668,26 @@ internal fun runDesktopUiApplication() = application {
                         }
                     }
                 },
+                onRainStartWatchArmed = {
+                    val cfg = currentConfig
+                    if (cfg != null) {
+                        uiScope.launch(Dispatchers.IO) {
+                            try {
+                                com.weatherwidget.shared.notify.RainStartWatchRunner(
+                                    DesktopRainStartWatchHost(
+                                        store = RainStartWatchStore(),
+                                        weatherDao = weatherDao,
+                                        displaySourceId = cfg.displaySource,
+                                    ),
+                                ).primeOnArm(cfg.lat, cfg.lon)
+                            } catch (e: kotlinx.coroutines.CancellationException) {
+                                throw e
+                            } catch (e: Exception) {
+                                Log.e(TAG, "Rain-start watch arm-time baseline failed", e)
+                            }
+                        }
+                    }
+                },
             ) }
         }
 

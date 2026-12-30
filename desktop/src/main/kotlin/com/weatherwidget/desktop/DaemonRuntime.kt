@@ -177,6 +177,9 @@ internal class DaemonRuntime(
                 }
             }
             val changed = (outcome as? com.weatherwidget.shared.observations.UserRadarRefresh.Outcome.Refreshed)?.refresh?.changed == true
+            if (outcome is com.weatherwidget.shared.observations.UserRadarRefresh.Outcome.Refreshed) {
+                checkRainStartWatch("user_radar", request.lat, request.lon)
+            }
             return FetchResponse(
                 ok = outcome !is com.weatherwidget.shared.observations.UserRadarRefresh.Outcome.Failed,
                 changed = changed,
@@ -236,6 +239,7 @@ internal class DaemonRuntime(
                     if (snapshot != null) {
                         publish(snapshot)
                         checkDominantTempWatch(repo, snapshot, request.reason)
+                        checkRainStartWatch(request.reason)
                     }
                     snapshot != null
                 }
@@ -410,6 +414,7 @@ internal class DaemonRuntime(
         watch ?: return
         try {
             val refresh = watch.tick(lat, lon, screenOn = !presence.isAway) ?: return
+            checkRainStartWatch("radar_watch", lat, lon)
             if (refresh.changed) notifyDataUpdated()
         } catch (e: CancellationException) {
             throw e
@@ -530,7 +535,9 @@ internal class DaemonRuntime(
     ) {
         daemonScope.launch(Dispatchers.IO) {
             try {
-                if (runEnrichments() && stillDisplayed()) {
+                val changed = runEnrichments()
+                checkRainStartWatch("${reason}_enrichment")
+                if (changed && stillDisplayed()) {
                     activeRepo.loadCached()?.let { panelPublisher.publishForecastState(it) }
                     notifyDataUpdated()
                 }
@@ -1180,6 +1187,35 @@ internal class DaemonRuntime(
     // one small file read when disarmed, and never propagates: an optional notification must not be
     // able to break a fetch loop.
     val dominantTempWatchStore = DominantTempWatchStore()
+    val rainStartWatchStore = RainStartWatchStore()
+
+    private fun anyWatchArmed(): Boolean =
+        dominantTempWatchStore.isArmed() || rainStartWatchStore.isArmed()
+
+    suspend fun checkRainStartWatch(
+        origin: String,
+        lat: Double? = null,
+        lon: Double? = null,
+    ) {
+        if (!rainStartWatchStore.isArmed()) return
+        val cfg = currentConfig ?: return
+        val targetLat = lat ?: cfg.lat
+        val targetLon = lon ?: cfg.lon
+        try {
+            com.weatherwidget.shared.notify.RainStartWatchRunner(
+                DesktopRainStartWatchHost(
+                    store = rainStartWatchStore,
+                    weatherDao = weatherDao,
+                    displaySourceId = cfg.displaySource,
+                ),
+            ).check(targetLat, targetLon, origin)
+        } catch (e: CancellationException) {
+            throw e
+        } catch (e: Exception) {
+            Log.w(TAG, "Rain-start watch check failed ($origin): ${e.message}")
+        }
+    }
+
     fun checkDominantTempWatch(
         activeRepo: DesktopWeatherRepository,
         snapshot: ForecastSnapshot?,
@@ -1371,6 +1407,7 @@ internal class DaemonRuntime(
                             }
                             panelPublisher.publishForecastState(result)
                             checkDominantTempWatch(activeRepo, result, "launch:$reason")
+                            checkRainStartWatch("launch:$reason")
                             dataStatusState.value = DataStatus.Live(System.currentTimeMillis())
                             notifyDataUpdated()
                             deferredEnrichments?.let {
@@ -1576,6 +1613,7 @@ internal class DaemonRuntime(
                 }
                 panelPublisher.publishForecastState(result)
                 checkDominantTempWatch(activeRepo, result, "catchup:$reason")
+                checkRainStartWatch("catchup:$reason")
                 dataStatusState.value = DataStatus.Live(weatherDao.getLastSuccessfulFetch(activeConfig.displaySource, activeConfig.lat, activeConfig.lon) ?: System.currentTimeMillis())
                 notifyDataUpdated()
                 deferredEnrichments?.let {
@@ -1776,7 +1814,7 @@ internal class DaemonRuntime(
                 while (true) {
                     val (isCharging, level) = PowerDetector.getPowerState()
                     val screenOn = ScreenStateDetector.isScreenOn()
-                    val watchArmed = dominantTempWatchStore.load().armed
+                    val watchArmed = anyWatchArmed()
                     val intervalMinutes = DesktopFetchStrategy.getObservationRefreshDelayMs(
                         isCharging, level, screenOn, watchArmed = watchArmed,
                     )?.let { it / 60_000L }
@@ -1908,6 +1946,7 @@ internal class DaemonRuntime(
                         }
                         panelPublisher.publishForecastState(result)
                         checkDominantTempWatch(newRepo, result, "obs_loop")
+                        checkRainStartWatch("obs_loop")
                         dataStatusState.value = DataStatus.Live(weatherDao.getLastSuccessfulFetch(config.displaySource, config.lat, config.lon) ?: System.currentTimeMillis())
                         notifyDataUpdated()
                         deferredEnrichments?.let {

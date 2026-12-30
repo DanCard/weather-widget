@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Leitura da estação dominante mudou</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, antes %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, antes %3$s %4$s</string>
+    <string name="notify_rain_start_label">Notificar uma vez quando começar a chover</string>
+    <string name="notify_rain_start_description">Envia uma notificação na próxima vez que uma estação próxima, o radar (verde ou mais forte) ou a Tomorrow.io detectar início de chuva. Desativa-se após disparar.</string>
+    <string name="notify_rain_start_channel_name">Alertas de início de chuva</string>
+    <string name="notify_rain_start_channel_description">Alertas únicos quando começa a chover na sua localização.</string>
+    <string name="notify_rain_start_title">Começando a chover</string>
+    <string name="notify_rain_start_level_light">Chuva fraca</string>
+    <string name="notify_rain_start_level_rain">Chuva</string>
+    <string name="notify_rain_start_level_heavy">Chuva forte</string>
+    <string name="notify_rain_start_body_station">%1$s em %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s no radar</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Fonte dos dados reais</string>
     <string name="actual_cloud_cover_data_from">Dados reais de cobertura de nuvens de %1$s</string>
     <string name="actual_temperature_data_from">Dados reais de temperatura de %1$s</string>

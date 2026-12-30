@@ -78,6 +78,12 @@ class HardcodedUserFacingStringTest {
             mapOf(
                 "Dominant station temperature changed" to
                     "DominantTempWatchStrings default title (desktop); Android overrides via R.string.notify_dominant_temp_title",
+                "Rain starting" to
+                    "RainStartWatchStrings default title (desktop); Android overrides via R.string.notify_rain_start_title",
+                "Light rain" to
+                    "RainStartWatchStrings default intensity label (desktop); Android overrides via R.string.notify_rain_start_level_light",
+                "Heavy rain" to
+                    "RainStartWatchStrings default intensity label (desktop); Android overrides via R.string.notify_rain_start_level_heavy",
                 "last read" to "BlendTableFormatter column header",
                 "fed to blend" to "BlendTableFormatter column header",
                 "type:  O = official station   P = personal (backyard) station" to

@@ -311,6 +311,17 @@
     <!-- A different station took over. %1$s = new station id, %2$s = its reading, %3$s = the
          previous station id, %4$s = its reading. e.g. "KSJC 72°, was KNUQ 68°" -->
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, was %3$s %4$s</string>
+    <string name="notify_rain_start_label">Notify once when rain starts</string>
+    <string name="notify_rain_start_description">Sends one notification the next time a nearby station, radar (green or stronger), or Tomorrow.io detects rain starting. Clears itself after it fires.</string>
+    <string name="notify_rain_start_channel_name">Rain starting alerts</string>
+    <string name="notify_rain_start_channel_description">One-shot alerts when rain starts at your location.</string>
+    <string name="notify_rain_start_title">Rain starting</string>
+    <string name="notify_rain_start_level_light">Light rain</string>
+    <string name="notify_rain_start_level_rain">Rain</string>
+    <string name="notify_rain_start_level_heavy">Heavy rain</string>
+    <string name="notify_rain_start_body_station">%1$s at %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s on radar</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
 
     <!-- Language section (Android 13+ per-app locale setting) -->
     <string name="language_title">Language</string>

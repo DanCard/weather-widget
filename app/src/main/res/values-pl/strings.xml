@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">Odczyt dominującej stacji się zmienił</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, poprzednio %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, poprzednio %3$s %4$s</string>
+    <string name="notify_rain_start_label">Powiadom raz, gdy zacznie padać</string>
+    <string name="notify_rain_start_description">Wysyła jedno powiadomienie, gdy pobliska stacja, radar (zielony lub silniejszy) lub Tomorrow.io wykryje początek deszczu. Wyłącza się po wysłaniu.</string>
+    <string name="notify_rain_start_channel_name">Alerty początku deszczu</string>
+    <string name="notify_rain_start_channel_description">Jednorazowe alerty, gdy w Twojej lokalizacji zaczyna padać.</string>
+    <string name="notify_rain_start_title">Zaczyna padać</string>
+    <string name="notify_rain_start_level_light">Lekki deszcz</string>
+    <string name="notify_rain_start_level_rain">Deszcz</string>
+    <string name="notify_rain_start_level_heavy">Silny deszcz</string>
+    <string name="notify_rain_start_body_station">%1$s na stacji %2$s</string>
+    <string name="notify_rain_start_body_radar">%1$s na radarze</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">Źródło pomiarów</string>
     <string name="actual_cloud_cover_data_from">Rzeczywiste dane o zachmurzeniu z %1$s</string>
     <string name="actual_temperature_data_from">Rzeczywiste dane o temperaturze z %1$s</string>

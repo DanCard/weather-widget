@@ -379,6 +379,17 @@
     <string name="notify_dominant_temp_title">প্রভাবশালী স্টেশনের রিডিং বদলেছে</string>
     <string name="notify_dominant_temp_body_format">%1$s %2$s, আগে ছিল %3$s</string>
     <string name="notify_dominant_temp_body_station_changed_format">%1$s %2$s, আগে ছিল %3$s %4$s</string>
+    <string name="notify_rain_start_label">বৃষ্টি শুরু হলে একবার জানান</string>
+    <string name="notify_rain_start_description">নিকটবর্তী স্টেশন, রাডার (সবুজ বা তার বেশি) বা Tomorrow.io পরের বার বৃষ্টি শুরু হওয়ার সংকেত দিলে একটি বিজ্ঞপ্তি পাঠায়। পাঠানোর পর নিজেই বন্ধ হয়ে যায়।</string>
+    <string name="notify_rain_start_channel_name">বৃষ্টি শুরুর সতর্কতা</string>
+    <string name="notify_rain_start_channel_description">আপনার অবস্থানে বৃষ্টি শুরু হলে একবারের সতর্কতা।</string>
+    <string name="notify_rain_start_title">বৃষ্টি শুরু হচ্ছে</string>
+    <string name="notify_rain_start_level_light">হালকা বৃষ্টি</string>
+    <string name="notify_rain_start_level_rain">বৃষ্টি</string>
+    <string name="notify_rain_start_level_heavy">ভারী বৃষ্টি</string>
+    <string name="notify_rain_start_body_station">%2$s-এ %1$s</string>
+    <string name="notify_rain_start_body_radar">রাডারে %1$s</string>
+    <string name="notify_rain_start_body_tomorrow">%1$s (Tomorrow.io)</string>
     <string name="obs_actuals_source_label">প্রকৃত তথ্যের উৎস</string>
     <string name="actual_cloud_cover_data_from">%1$s থেকে প্রকৃত মেঘাচ্ছন্নতার তথ্য</string>
     <string name="actual_temperature_data_from">%1$s থেকে প্রকৃত তাপমাত্রার তথ্য</string>

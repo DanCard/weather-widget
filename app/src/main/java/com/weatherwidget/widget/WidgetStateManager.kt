@@ -46,6 +46,9 @@ class WidgetStateManager internal constructor(
     internal val dominantTempWatchPreferences by lazy {
         DominantTempWatchPreferences(prefs)
     }
+    internal val rainStartWatchPreferences by lazy {
+        RainStartWatchPreferences(prefs)
+    }
     private val sourcePreferences by lazy {
         WeatherSourcePreferences(
             context = context,
@@ -157,6 +160,21 @@ class WidgetStateManager internal constructor(
     fun setNotifyOnDominantTempChange(value: Boolean) {
         dominantTempWatchPreferences.setArmed(value)
     }
+
+    /**
+     * One-shot watch: notify once when live rain starts (station, radar green+, or Tomorrow.io),
+     * then clear itself. See [com.weatherwidget.shared.notify.RainStartWatch].
+     */
+    fun notifyOnRainStart(): Boolean = rainStartWatchPreferences.isArmed()
+
+    /** Arming always resets `waitingForDry` — see [RainStartWatchPreferences.setArmed]. */
+    fun setNotifyOnRainStart(value: Boolean) {
+        rainStartWatchPreferences.setArmed(value)
+    }
+
+    /** True while any one-shot notification watch needs screen-off observation cadence. */
+    fun hasAnyNotificationWatchArmed(): Boolean =
+        notifyOnDominantTempChange() || notifyOnRainStart()
 
     /**
      * Observe raw preference writes. Used by Settings to notice the dominant-temp watch disarming

@@ -465,7 +465,7 @@ class WeatherWidgetWorker
                         isOpportunisticContext = input.opportunisticCurrentTemp,
                         batteryLevel = device.batteryLevel,
                         isManual = isManual,
-                        watchArmed = widgetStateManager.notifyOnDominantTempChange(),
+                        watchArmed = widgetStateManager.hasAnyNotificationWatchArmed(),
                     )
                 ) {
                     ActiveLocationResolver.resolve(context, widgetStateManager, WeatherDatabase.getDatabase(context).forecastDao())
@@ -520,6 +520,24 @@ class WeatherWidgetWorker
                         } catch (e: Exception) {
                             appLogDao.logException("DOMINANT_TEMP_WATCH", "check failed (current_temp_only)", e)
                         }
+                        try {
+                            com.weatherwidget.notify.RainStartNotifier.check(
+                                context = context,
+                                stateManager = widgetStateManager,
+                                appLogDao = appLogDao,
+                                lat = lat,
+                                lon = lon,
+                                origin = "current_temp_only",
+                            )
+                        } catch (e: kotlinx.coroutines.CancellationException) {
+                            throw e
+                        } catch (e: Exception) {
+                            appLogDao.logException(
+                                com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG,
+                                "check failed (current_temp_only)",
+                                e,
+                            )
+                        }
                     }
 
                     val skipRepaint = !nowcastFetched && !metarFetched && CurrentTempFetchPolicy.shouldSkipPostRunRepaint(
@@ -547,7 +565,28 @@ class WeatherWidgetWorker
                     outcome.deferredEnrichments?.let { runEnrichments ->
                         launch(syncDispatcherProvider()) {
                             try {
-                                if (runEnrichments()) {
+                                val changed = runEnrichments()
+                                outcome.fetchedLocation?.let { (lat, lon) ->
+                                    try {
+                                        com.weatherwidget.notify.RainStartNotifier.check(
+                                            context = context,
+                                            stateManager = widgetStateManager,
+                                            appLogDao = appLogDao,
+                                            lat = lat,
+                                            lon = lon,
+                                            origin = "current_temp_enrichment",
+                                        )
+                                    } catch (e: kotlinx.coroutines.CancellationException) {
+                                        throw e
+                                    } catch (e: Exception) {
+                                        appLogDao.logException(
+                                            com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG,
+                                            "check failed (current_temp_enrichment)",
+                                            e,
+                                        )
+                                    }
+                                }
+                                if (changed) {
                                     WidgetWorkScheduler.enqueueUiRepaint(context, reason = "current_temp_enrichment")
                                 }
                             } catch (e: kotlinx.coroutines.CancellationException) {
