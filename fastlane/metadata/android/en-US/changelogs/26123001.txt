@@ -1,0 +1,1 @@
+Forecast Comparison's Upcoming rainfall table now shows Day, Night, and All medians side-by-side under a Median header without needing a period toggle, highlighting each column's peak in blue. Narrower screens keep the rainfall bar while dropping Range first, with a clearer legend explaining the bar's median and highest-source shading.
