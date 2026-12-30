@@ -186,7 +186,6 @@ class DesktopConfigSavePolicyTest {
         val persisted = config(source = "NWS", rainLookahead = 1)
         val staleDraft = persisted.copy(
             sourceCompareSort = "DAY_RAIN:desc",
-            upcomingRainfallPeriod = "DAY",
             settings = persisted.settings.copy(visibleSources = listOf("SILURIAN", "NWS", "OPEN_METEO")),
         )
 
@@ -194,7 +193,6 @@ class DesktopConfigSavePolicyTest {
 
         assertEquals(persisted.settings.visibleSources, result.config.settings.visibleSources)
         assertEquals("DAY_RAIN:desc", result.config.sourceCompareSort)
-        assertEquals("DAY", result.config.upcomingRainfallPeriod)
     }
 
     /**

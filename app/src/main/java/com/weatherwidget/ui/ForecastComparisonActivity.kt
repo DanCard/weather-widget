@@ -207,9 +207,8 @@ class ForecastComparisonActivity : AppCompatActivity() {
     /** The accuracy card's last-loaded sections; the rain day line follows [targetLocalDate] without reloading. */
     private var temperatureRows: List<TemperatureAccuracyTable.Row>? = null
     private var rainReport: RainAccuracyReport? = null
-    /** The bottom "Upcoming rainfall" multi-day summaries; selected-day highlight and period filter follow state. */
-    private var upcomingRainfallSummary: com.weatherwidget.shared.graph.UpcomingRainfall.SummaryByPeriod =
-        com.weatherwidget.shared.graph.UpcomingRainfall.SummaryByPeriod.EMPTY
+    /** The "Upcoming rainfall" multi-day rows; selected-day highlight follows [targetLocalDate]. */
+    private var upcomingRainfallRows: List<com.weatherwidget.shared.graph.UpcomingRainfall.DaySummary> = emptyList()
     private lateinit var targetDate: String
     private var targetLat: Double = 0.0
     private var targetLon: Double = 0.0
@@ -1658,22 +1657,18 @@ class ForecastComparisonActivity : AppCompatActivity() {
     /** View tag of an "Upcoming rainfall" row, for tests. */
     internal fun upcomingRainfallRowTag(date: LocalDate): String = "upcoming_rainfall_row_$date"
 
-    /** View tag of an "Upcoming rainfall" period button, for tests. */
-    internal fun upcomingRainfallPeriodTag(period: com.weatherwidget.shared.graph.UpcomingRainfall.Period): String =
-        "upcoming_rainfall_period_${period.storedValue.lowercase()}"
-
     private fun loadUpcomingRainfall(lat: Double, lon: Double) {
         val sources = effectiveVisibleSources()
         upcomingRainfallJob?.cancel()
         upcomingRainfallJob = lifecycleScope.launch(Dispatchers.IO) {
             try {
-                val summary = com.weatherwidget.shared.graph.UpcomingRainfall.loadAll(
+                val rows = com.weatherwidget.shared.graph.UpcomingRainfall.load(
                     host = RoomUpcomingRainfallHost(forecastDao, hourlyForecastHistoryDao, sources),
                     lat = lat,
                     lon = lon,
                 )
                 withContext(Dispatchers.Main) {
-                    upcomingRainfallSummary = summary
+                    upcomingRainfallRows = rows
                     renderUpcomingRainfall()
                 }
             } catch (e: kotlinx.coroutines.CancellationException) {
@@ -1687,46 +1682,18 @@ class ForecastComparisonActivity : AppCompatActivity() {
     private fun renderUpcomingRainfall() {
         val card = findViewById<View>(R.id.upcoming_rainfall_card)
         val table = findViewById<android.widget.LinearLayout>(R.id.upcoming_rainfall_table)
-        val emptyView = findViewById<TextView>(R.id.upcoming_rainfall_empty)
         val legendView = findViewById<TextView>(R.id.upcoming_rainfall_legend)
         table.removeAllViews()
         positionRainCards()
-        if (upcomingRainfallSummary.isEmpty) {
+        if (upcomingRainfallRows.isEmpty()) {
             card.visibility = View.GONE
             return
         }
         card.visibility = View.VISIBLE
-        val period = com.weatherwidget.shared.graph.UpcomingRainfall.Period.decode(widgetStateManager.upcomingRainfallPeriod())
-        renderUpcomingRainfallSelector(period)
-
-        val rows = upcomingRainfallSummary.forPeriod(period)
-        if (rows.isEmpty()) {
-            table.visibility = View.GONE
-            legendView.visibility = View.GONE
-            emptyView.visibility = View.VISIBLE
-            emptyView.text = getString(
-                when (period) {
-                    com.weatherwidget.shared.graph.UpcomingRainfall.Period.ALL -> R.string.upcoming_rainfall_empty_all
-                    com.weatherwidget.shared.graph.UpcomingRainfall.Period.DAY -> R.string.upcoming_rainfall_empty_day
-                    com.weatherwidget.shared.graph.UpcomingRainfall.Period.NIGHT -> R.string.upcoming_rainfall_empty_night
-                },
-            )
-            return
-        }
-        emptyView.visibility = View.GONE
-        table.visibility = View.VISIBLE
-        legendView.visibility = View.VISIBLE
-        legendView.text = getString(
-            when (period) {
-                com.weatherwidget.shared.graph.UpcomingRainfall.Period.ALL -> R.string.upcoming_rainfall_legend
-                com.weatherwidget.shared.graph.UpcomingRainfall.Period.DAY -> R.string.upcoming_rainfall_legend_day
-                com.weatherwidget.shared.graph.UpcomingRainfall.Period.NIGHT -> R.string.upcoming_rainfall_legend_night
-            },
-        )
         val today = LocalDate.now()
         val todayLabel = getString(R.string.today)
         val locale = java.util.Locale.getDefault()
-        val cells = rows.map { row ->
+        val cells = upcomingRainfallRows.map { row ->
             com.weatherwidget.shared.graph.UpcomingRainfallTable.cells(
                 row = row,
                 today = today,
@@ -1737,16 +1704,21 @@ class ForecastComparisonActivity : AppCompatActivity() {
         }
         val primary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_PRIMARY)
         val secondary = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
+        val accent = com.weatherwidget.shared.graph.UpcomingRainfallTable.WETTEST_TEXT_ARGB
+        val dateHeader = getString(R.string.upcoming_rainfall_col_date)
         val dayHeader = getString(R.string.upcoming_rainfall_col_day)
-        val medianHeader = getString(R.string.upcoming_rainfall_col_median)
+        val nightHeader = getString(R.string.upcoming_rainfall_col_night)
+        val allHeader = getString(R.string.upcoming_rainfall_col_all)
         val rangeHeader = getString(R.string.upcoming_rainfall_col_range)
         val sourcesHeader = getString(R.string.upcoming_rainfall_col_sources)
         val density = resources.displayMetrics.density
         val tableWidthPx = sourceCompareTableWidthPx().toFloat()
         val layout = com.weatherwidget.shared.graph.UpcomingRainfallTable.layout(
             tableWidth = tableWidthPx,
+            dateHeader = dateHeader,
             dayHeader = dayHeader,
-            medianHeader = medianHeader,
+            nightHeader = nightHeader,
+            allHeader = allHeader,
             rangeHeader = rangeHeader,
             sourcesHeader = sourcesHeader,
             cells = cells,
@@ -1755,12 +1727,26 @@ class ForecastComparisonActivity : AppCompatActivity() {
             maxBarWidth = com.weatherwidget.shared.graph.UpcomingRainfallTable.MAX_BAR_WIDTH_DP * density,
             measure = comparisonTextMeasurer(com.weatherwidget.shared.graph.UpcomingRainfallTable.TABLE_FONT_SP),
         )
+        legendView.text = getString(
+            if (layout.showBar) R.string.upcoming_rainfall_legend else R.string.upcoming_rainfall_legend_no_bar,
+        )
+        val (medianStartPx, medianWidthPx) = layout.medianGroupBounds()
         table.addView(
-            upcomingRainfallHeaderRow(dayHeader, medianHeader, rangeHeader, sourcesHeader, layout, secondary),
+            upcomingRainfallMedianGroupRow(
+                getString(R.string.upcoming_rainfall_group_median),
+                medianStartPx,
+                medianWidthPx,
+                secondary,
+            ),
+        )
+        table.addView(
+            upcomingRainfallHeaderRow(
+                dateHeader, dayHeader, nightHeader, allHeader, rangeHeader, sourcesHeader, layout, secondary,
+            ),
         )
         cells.forEach { cell ->
             table.addView(
-                upcomingRainfallDataRow(cell, layout, primary).apply {
+                upcomingRainfallDataRow(cell, layout, primary, accent).apply {
                     tag = upcomingRainfallRowTag(cell.date)
                 },
             )
@@ -1776,7 +1762,7 @@ class ForecastComparisonActivity : AppCompatActivity() {
         val upcomingCard = findViewById<View>(R.id.upcoming_rainfall_card) ?: return
         val rainCard = findViewById<View>(R.id.rain_graph_card) ?: return
         val decision = com.weatherwidget.shared.graph.UpcomingRainfallPlacement.decide(
-            upcomingRainfallSummary,
+            upcomingRainfallRows,
             LocalDate.now(),
         )
         container.removeView(upcomingCard)
@@ -1799,60 +1785,51 @@ class ForecastComparisonActivity : AppCompatActivity() {
         }
     }
 
-    private fun renderUpcomingRainfallSelector(selected: com.weatherwidget.shared.graph.UpcomingRainfall.Period) {
-        val container = findViewById<android.widget.LinearLayout>(R.id.upcoming_rainfall_period_selector)
-        container.removeAllViews()
-        val density = resources.displayMetrics.density
-        val radiusPx = com.weatherwidget.shared.graph.UpcomingRainfallTable.SELECTOR_RADIUS_DP * density
-        container.background = android.graphics.drawable.GradientDrawable().apply {
-            setColor(DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.CARD_FILL))
-            setStroke(dpToPx(1), DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.CARD_BORDER))
-            cornerRadius = radiusPx
+    /** "Median" centred over Day / Night / All ([UpcomingRainfallTable.Layout.medianGroupBounds]), a hairline under it. */
+    private fun upcomingRainfallMedianGroupRow(
+        label: String,
+        startPx: Float,
+        widthPx: Float,
+        color: Int,
+    ): View {
+        val row = android.widget.LinearLayout(this).apply {
+            orientation = android.widget.LinearLayout.HORIZONTAL
+            tag = "upcoming_rainfall_median_group"
         }
-        val pad = dpToPx(2)
-        container.setPadding(pad, pad, pad, pad)
-
-        val accentColor = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.ACCENT)
-        val secondaryColor = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.TEXT_SECONDARY)
-        val selectedFill = DataScreenStyler.color(com.weatherwidget.shared.graph.DataScreenStyle.SOURCE_BUTTON_FILL)
-        val pillRadiusPx = (com.weatherwidget.shared.graph.UpcomingRainfallTable.SELECTOR_RADIUS_DP - 2f) * density
-
-        com.weatherwidget.shared.graph.UpcomingRainfallTable.SELECTOR_OPTIONS.forEach { option ->
-            val isSelected = option == selected
-            val labelRes = when (option) {
-                com.weatherwidget.shared.graph.UpcomingRainfall.Period.DAY -> R.string.upcoming_rainfall_period_day
-                com.weatherwidget.shared.graph.UpcomingRainfall.Period.NIGHT -> R.string.upcoming_rainfall_period_night
-                com.weatherwidget.shared.graph.UpcomingRainfall.Period.ALL -> R.string.upcoming_rainfall_period_all
-            }
-            val btn = TextView(this).apply {
-                tag = upcomingRainfallPeriodTag(option)
-                text = getString(labelRes)
-                setTextSize(TypedValue.COMPLEX_UNIT_SP, com.weatherwidget.shared.graph.UpcomingRainfallTable.SELECTOR_FONT_SP)
-                setTextColor(if (isSelected) accentColor else secondaryColor)
-                setTypeface(typeface, if (isSelected) android.graphics.Typeface.BOLD else android.graphics.Typeface.NORMAL)
-                maxLines = 1
-                setPadding(dpToPx(9), dpToPx(4), dpToPx(9), dpToPx(4))
-                if (isSelected) {
-                    background = android.graphics.drawable.GradientDrawable().apply {
-                        setColor(selectedFill)
-                        cornerRadius = pillRadiusPx
-                    }
-                }
-                setOnClickListener {
-                    if (!isSelected) {
-                        widgetStateManager.setUpcomingRainfallPeriod(option.encode())
-                        com.weatherwidget.shared.graph.UpcomingRainfall.logPeriodChange(option)
-                        renderUpcomingRainfall()
-                    }
-                }
-            }
-            container.addView(btn)
-        }
+        row.addView(View(this), android.widget.LinearLayout.LayoutParams(startPx.toInt(), 1))
+        val group = android.widget.LinearLayout(this).apply { orientation = android.widget.LinearLayout.VERTICAL }
+        group.addView(
+            TextView(this).apply {
+                text = label
+                setTextSize(TypedValue.COMPLEX_UNIT_SP, com.weatherwidget.shared.graph.UpcomingRainfallTable.TABLE_FONT_SP)
+                setTextColor(color)
+                gravity = android.view.Gravity.CENTER_HORIZONTAL
+                isSingleLine = true
+            },
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT,
+            ),
+        )
+        group.addView(
+            View(this).apply { setBackgroundColor(color); alpha = 0.5f },
+            android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                dpToPx(1),
+            ).apply { topMargin = dpToPx(1) },
+        )
+        row.addView(
+            group,
+            android.widget.LinearLayout.LayoutParams(widthPx.toInt(), android.view.ViewGroup.LayoutParams.WRAP_CONTENT),
+        )
+        return row
     }
 
     private fun upcomingRainfallHeaderRow(
+        dateHeader: String,
         dayHeader: String,
-        medianHeader: String,
+        nightHeader: String,
+        allHeader: String,
         rangeHeader: String,
         sourcesHeader: String,
         layout: com.weatherwidget.shared.graph.UpcomingRainfallTable.Layout,
@@ -1864,9 +1841,13 @@ class ForecastComparisonActivity : AppCompatActivity() {
             setPadding(0, dpToPx(2), 0, dpToPx(3))
         }
         val gapPx = layout.gap.toInt()
-        row.addView(upcomingCell(dayHeader, layout.dayWidth.toInt(), color, bold = false, startAligned = true))
-        row.addView(upcomingCell(medianHeader, (layout.medianWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
-        row.addView(upcomingCell(rangeHeader, (layout.rangeWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        row.addView(upcomingCell(dateHeader, layout.dateWidth.toInt(), color, bold = false, startAligned = true))
+        row.addView(upcomingCell(dayHeader, (layout.dayWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        row.addView(upcomingCell(nightHeader, (layout.nightWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        row.addView(upcomingCell(allHeader, (layout.allWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        if (layout.showRange) {
+            row.addView(upcomingCell(rangeHeader, (layout.rangeWidth + layout.gap).toInt(), color, bold = false, startAligned = false))
+        }
         if (layout.showBar) {
             row.addView(
                 View(this),
@@ -1883,8 +1864,9 @@ class ForecastComparisonActivity : AppCompatActivity() {
         cell: com.weatherwidget.shared.graph.UpcomingRainfallTable.Cells,
         layout: com.weatherwidget.shared.graph.UpcomingRainfallTable.Layout,
         primaryColor: Int,
+        accentColor: Int,
     ): View {
-        val bold = cell.isWettest || cell.isSelected
+        val dateBold = cell.isWettest || cell.isSelected
         val row = android.widget.LinearLayout(this).apply {
             orientation = android.widget.LinearLayout.HORIZONTAL
             gravity = android.view.Gravity.CENTER_VERTICAL
@@ -1904,9 +1886,37 @@ class ForecastComparisonActivity : AppCompatActivity() {
             }
         }
         val gapPx = layout.gap.toInt()
-        row.addView(upcomingCell(cell.day, layout.dayWidth.toInt(), primaryColor, bold = bold, startAligned = true))
-        row.addView(upcomingCell(cell.median, (layout.medianWidth + layout.gap).toInt(), primaryColor, bold = bold, startAligned = false))
-        row.addView(upcomingCell(cell.range, (layout.rangeWidth + layout.gap).toInt(), primaryColor, bold = cell.isSelected, startAligned = false))
+        row.addView(upcomingCell(cell.dateLabel, layout.dateWidth.toInt(), primaryColor, bold = dateBold, startAligned = true))
+        row.addView(
+            upcomingCell(
+                cell.day,
+                (layout.dayWidth + layout.gap).toInt(),
+                if (cell.isWettestDay) accentColor else primaryColor,
+                bold = cell.isWettestDay || cell.isSelected,
+                startAligned = false,
+            ),
+        )
+        row.addView(
+            upcomingCell(
+                cell.night,
+                (layout.nightWidth + layout.gap).toInt(),
+                if (cell.isWettestNight) accentColor else primaryColor,
+                bold = cell.isWettestNight || cell.isSelected,
+                startAligned = false,
+            ),
+        )
+        row.addView(
+            upcomingCell(
+                cell.all,
+                (layout.allWidth + layout.gap).toInt(),
+                if (cell.isWettest) accentColor else primaryColor,
+                bold = cell.isWettest || cell.isSelected,
+                startAligned = false,
+            ),
+        )
+        if (layout.showRange) {
+            row.addView(upcomingCell(cell.range, (layout.rangeWidth + layout.gap).toInt(), primaryColor, bold = cell.isSelected, startAligned = false))
+        }
         if (layout.showBar) {
             val barH = (com.weatherwidget.shared.graph.UpcomingRainfallTable.BAR_HEIGHT_DP * resources.displayMetrics.density).toInt()
             row.addView(

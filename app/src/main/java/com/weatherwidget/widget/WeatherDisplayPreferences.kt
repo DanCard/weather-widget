@@ -120,13 +120,6 @@ internal class WeatherDisplayPreferences(
         prefs.edit().putString(KEY_SOURCE_COMPARE_SORT, value).apply()
     }
 
-    /** Forecast Comparison "Upcoming rainfall" period filter, `UpcomingRainfall.Period.encode()` text; null = ALL. */
-    fun upcomingRainfallPeriod(): String? = prefs.getString(KEY_UPCOMING_RAINFALL_PERIOD, null)
-
-    fun setUpcomingRainfallPeriod(value: String) {
-        prefs.edit().putString(KEY_UPCOMING_RAINFALL_PERIOD, value).apply()
-    }
-
     private companion object {
         const val TAG = "UNIT_DEFAULT"
         const val KEY_USE_CELSIUS = "use_celsius"
@@ -139,7 +132,5 @@ internal class WeatherDisplayPreferences(
         const val KEY_SHOW_FUTURE_PRIOR_FORECAST = "show_future_prior_forecast"
         // Desktop: DesktopConfig.sourceCompareSort.
         const val KEY_SOURCE_COMPARE_SORT = "source_compare_sort"
-        // Desktop: DesktopConfig.upcomingRainfallPeriod.
-        const val KEY_UPCOMING_RAINFALL_PERIOD = "upcoming_rainfall_period"
     }
 }

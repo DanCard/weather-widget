@@ -605,18 +605,14 @@
     <string name="watch_video_guide">Video-Anleitung ansehen</string>
     <string name="config_watch_video_guide">2-Min.-Anleitungsvideo ansehen</string>
     <string name="upcoming_rainfall_title">Bevorstehender Regen</string>
+    <string name="upcoming_rainfall_group_median">Median</string>
+    <string name="upcoming_rainfall_col_date">Datum</string>
     <string name="upcoming_rainfall_col_day">Tag</string>
-    <string name="upcoming_rainfall_col_median">Median</string>
+    <string name="upcoming_rainfall_col_night">Nacht</string>
+    <string name="upcoming_rainfall_col_all">Alle</string>
     <string name="upcoming_rainfall_col_range">Spanne</string>
     <string name="upcoming_rainfall_col_sources">Qll</string>
-    <string name="upcoming_rainfall_legend">★ regenreichster Tag (Median, Vortag 20–20 Uhr) · Balken zeigt Median und Min–Max · Tag antippen für Details</string>
-    <string name="upcoming_rainfall_period_day">Tag</string>
-    <string name="upcoming_rainfall_period_night">Nacht</string>
-    <string name="upcoming_rainfall_period_all">Alle</string>
-    <string name="upcoming_rainfall_legend_day">★ regenreichster Tag (Median, 8–20 Uhr) · Balken zeigt Median und Min–Max · Tag antippen für Details</string>
-    <string name="upcoming_rainfall_legend_night">★ regenreichste Nacht (Median, Vortag 20–8 Uhr) · Balken zeigt Median und Min–Max · Tag antippen für Details</string>
-    <string name="upcoming_rainfall_empty_all">Kein messbarer Regen vorhergesagt.</string>
-    <string name="upcoming_rainfall_empty_day">Kein messbarer Regen tagsüber vorhergesagt (8–20 Uhr).</string>
-    <string name="upcoming_rainfall_empty_night">Kein messbarer Regen nachts vorhergesagt (Vortag 20–8 Uhr).</string>
+    <string name="upcoming_rainfall_legend">★ nassester Gesamt-Tag (Blau = Spaltenmaximum) · Tag 8–20 Uhr, Nacht Vortag 20–8 Uhr, Alle 24h · Balken: voll = Alle, schattiert = höchste Quelle · Tag antippen</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ nassester Gesamt-Tag (Blau = Spaltenmaximum) · Tag 8–20 Uhr, Nacht Vortag 20–8 Uhr, Alle 24h · Tag antippen</string>
     <string name="dew_point_legend">Taupunkt</string>
 </resources>

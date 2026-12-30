@@ -227,12 +227,13 @@ abstract class UpcomingRainfallHostContract {
     }
 
     @Test
-    fun `loadAll separates Day, Night, and All and omits daily-only sources from Day and Night`() = runBlocking {
+    fun `load exposes Day, Night, and All together and omits daily-only sources from Day and Night`() = runBlocking {
         val zone = ZoneId.of("America/Los_Angeles")
         val today = LocalDate.of(2026, 12, 28)
         val todayEpoch = today.toEpochDay() * MS_IN_A_DAY
         val tue = today.plusDays(1)
         val wed = today.plusDays(2)
+        val sat = today.plusDays(5)
         val nowMs = today.atTime(4, 0).atZone(zone).toInstant().toEpochMilli()
         val fetchedAt = today.minusDays(1).atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
         fun inches(v: Float) = v * 25.4f
@@ -258,28 +259,37 @@ abstract class UpcomingRainfallHostContract {
         for (h in 0..23) addHour(tue, h, when (h) { 12 -> inches(0.64f); 22 -> inches(0.71f); else -> 0f })
         for (h in 0..19) addHour(wed, h, when (h) { 3 -> inches(0.58f); 11 -> inches(0.07f); else -> 0f })
 
-        // Tomorrow.io daily-only row on Wed (2.00"): counts in ALL only, never DAY or NIGHT.
+        // Tomorrow.io daily-only rows on Wed (2.00") and Sat (0.90"): count in ALL only, never DAY or NIGHT.
         seed.daily(DailySeed(WeatherSource.TOMORROW_IO.id, wed, inches(2.00f), fetchedAt = fetchedAt), todayEpoch)
+        seed.daily(DailySeed(WeatherSource.TOMORROW_IO.id, sat, inches(0.90f), fetchedAt = fetchedAt), todayEpoch)
 
-        val summary = UpcomingRainfall.loadAll(host, LAT, LON, today = today, nowMs = nowMs, zone = zone)
-        assertFalse(summary.isEmpty)
+        val rows = UpcomingRainfall.load(host, LAT, LON, today = today, nowMs = nowMs, zone = zone)
+        assertEquals(listOf(tue, wed, sat), rows.map { it.date })
 
-        // DAY: Tue wettest (0.64"), Wed 0.07" (1/2 covering sources — Tomorrow.io excluded).
-        assertEquals(listOf(tue, wed), summary.day.map { it.date })
-        assertTrue(summary.day[0].isWettest)
-        assertFalse(summary.day[1].isWettest)
-        assertEquals(1, summary.day[1].coveringSources)
+        // Tue: wettest DAY (0.64"), hourly-covered dry NIGHT (0f, not null), ALL 0.64".
+        val tueRow = rows[0]
+        assertEquals(inches(0.64f), tueRow.dayMedianMm!!, 0.05f)
+        assertEquals(0f, tueRow.nightMedianMm!!, 0.001f)
+        assertEquals(inches(0.64f), tueRow.medianMm, 0.05f)
+        assertTrue(tueRow.isWettestDay)
+        assertFalse(tueRow.isWettestNight)
+        assertFalse(tueRow.isWettest)
 
-        // NIGHT: Wed only (1.29", 1/2 covering sources — Tomorrow.io excluded).
-        assertEquals(listOf(wed), summary.night.map { it.date })
-        assertTrue(summary.night.single().isWettest)
-        assertEquals(inches(1.29f), summary.night.single().medianMm, 0.05f)
-        assertEquals(1, summary.night.single().coveringSources)
+        // Wed: DAY 0.07" (Open-Meteo only), wettest NIGHT 1.29" (Open-Meteo only), wettest ALL 1.68" (2/2).
+        val wedRow = rows[1]
+        assertEquals(inches(0.07f), wedRow.dayMedianMm!!, 0.05f)
+        assertEquals(inches(1.29f), wedRow.nightMedianMm!!, 0.05f)
+        assertEquals(inches(1.68f), wedRow.medianMm, 0.05f)
+        assertEquals(2, wedRow.coveringSources)
+        assertFalse(wedRow.isWettestDay)
+        assertTrue(wedRow.isWettestNight)
+        assertTrue(wedRow.isWettest)
 
-        // ALL: Wed wettest with both sources (Open-Meteo 1.36" + Tomorrow.io 2.00" -> median 1.68", 2/2).
-        assertEquals(listOf(tue, wed), summary.all.map { it.date })
-        assertTrue(summary.all[1].isWettest)
-        assertEquals(2, summary.all[1].coveringSources)
-        assertEquals(inches(1.68f), summary.all[1].medianMm, 0.05f)
+        // Sat: daily-only far-out day -> Day & Night null, All 0.90".
+        val satRow = rows[2]
+        assertEquals(null, satRow.dayMedianMm)
+        assertEquals(null, satRow.nightMedianMm)
+        assertEquals(inches(0.90f), satRow.medianMm, 0.05f)
+        assertFalse(satRow.isWettest)
     }
 }

@@ -1,9 +1,7 @@
 package com.weatherwidget.desktop
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -25,8 +23,6 @@ import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.input.pointer.PointerIcon
-import androidx.compose.ui.input.pointer.pointerHoverIcon
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.text.font.FontWeight
@@ -92,157 +88,115 @@ internal class DesktopUpcomingRainfallHost(
 }
 
 /**
- * Multi-day "Upcoming rainfall" card at the bottom of Forecast Comparison, backed by the shared
+ * Multi-day "Upcoming rainfall" card in Forecast Comparison, backed by the shared
  * [UpcomingRainfall] / [UpcomingRainfallTable] model (mirrors Android's `ForecastComparisonActivity`).
  *
- * Hides completely when [summary] is dry across all periods; if the selected [period] is dry while
- * another period has rain, keeps the header + selector visible with a concise empty-period note so
- * the user can always switch back.
+ * Shows `Date | Day | Night | All | [Range] | [Bar] | Src` together in one view, dropping `[Bar]`
+ * then `Range` cleanly on narrower viewports, and hides completely when [rows] is empty.
  */
 @Composable
 internal fun UpcomingRainfallCard(
-    summary: UpcomingRainfall.SummaryByPeriod,
-    period: UpcomingRainfall.Period,
-    onPeriodChange: (UpcomingRainfall.Period) -> Unit,
+    rows: List<UpcomingRainfall.DaySummary>,
     selectedDate: LocalDate,
     onDayClick: (LocalDate) -> Unit,
     today: LocalDate = LocalDate.now(),
 ) {
-    if (summary.isEmpty) return
+    if (rows.isEmpty()) return
 
-    val rows = summary.forPeriod(period)
     val cells = rows.map { row ->
         UpcomingRainfallTable.cells(row = row, today = today, selectedDate = selectedDate)
     }
+    val dateHeader = "Date"
     val dayHeader = "Day"
-    val medianHeader = "Median"
+    val nightHeader = "Night"
+    val allHeader = "All"
     val rangeHeader = "Range"
     val sourcesHeader = "Src"
 
     Column(Modifier.fillMaxWidth().testTag("upcoming_rainfall_section")) {
-        Row(
+        Text(
+            "Upcoming rainfall",
+            fontWeight = FontWeight.Bold,
+            fontSize = 16.sp,
             modifier = Modifier.fillMaxWidth(),
-            verticalAlignment = Alignment.CenterVertically,
-        ) {
-            Text(
-                "Upcoming rainfall",
-                fontWeight = FontWeight.Bold,
-                fontSize = 16.sp,
-                modifier = Modifier.weight(1f),
-            )
-            UpcomingRainfallPeriodSelector(
-                selected = period,
-                onSelect = onPeriodChange,
-            )
-        }
+        )
         Spacer(Modifier.height(4.dp))
         DataCard(Modifier.fillMaxWidth().testTag("upcoming_rainfall_card")) {
-            if (rows.isEmpty()) {
-                Text(
-                    upcomingRainfallEmptyText(period),
-                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 10.dp).testTag("upcoming_rainfall_empty"),
-                    color = ObsStyle.textSecondary,
-                    fontSize = UpcomingRainfallTable.LEGEND_FONT_SP.sp,
-                )
-            } else {
-                BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
-                    val textMeasurer = rememberTextMeasurer()
-                    val density = LocalDensity.current.density
-                    val baseStyle = LocalTextStyle.current.copy(fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp)
-                    val layout = UpcomingRainfallTable.layout(
-                        tableWidth = maxWidth.value,
-                        dayHeader = dayHeader,
-                        medianHeader = medianHeader,
-                        rangeHeader = rangeHeader,
-                        sourcesHeader = sourcesHeader,
-                        cells = cells,
-                        minGap = UpcomingRainfallTable.MIN_GAP_DP,
-                        minBarWidth = UpcomingRainfallTable.MIN_BAR_WIDTH_DP,
-                        maxBarWidth = UpcomingRainfallTable.MAX_BAR_WIDTH_DP,
-                    ) { text, bold ->
-                        val style = baseStyle.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
-                        textMeasurer.measure(text, style, maxLines = 1, softWrap = false).size.width / density
+            BoxWithConstraints(Modifier.padding(horizontal = 10.dp, vertical = 8.dp)) {
+                val textMeasurer = rememberTextMeasurer()
+                val density = LocalDensity.current.density
+                val baseStyle = LocalTextStyle.current.copy(fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp)
+                val layout = UpcomingRainfallTable.layout(
+                    tableWidth = maxWidth.value,
+                    dateHeader = dateHeader,
+                    dayHeader = dayHeader,
+                    nightHeader = nightHeader,
+                    allHeader = allHeader,
+                    rangeHeader = rangeHeader,
+                    sourcesHeader = sourcesHeader,
+                    cells = cells,
+                    minGap = UpcomingRainfallTable.MIN_GAP_DP,
+                    minBarWidth = UpcomingRainfallTable.MIN_BAR_WIDTH_DP,
+                    maxBarWidth = UpcomingRainfallTable.MAX_BAR_WIDTH_DP,
+                ) { text, bold ->
+                    val style = baseStyle.copy(fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal)
+                    textMeasurer.measure(text, style, maxLines = 1, softWrap = false).size.width / density
+                }
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    val (groupStart, groupWidth) = layout.medianGroupBounds()
+                    UpcomingRainfallMedianGroupRow(groupStart, groupWidth)
+                    UpcomingRainfallHeaderRow(
+                        dateHeader, dayHeader, nightHeader, allHeader, rangeHeader, sourcesHeader, layout,
+                    )
+                    cells.forEach { cell ->
+                        UpcomingRainfallDataRow(cell, layout, onClick = { onDayClick(cell.date) })
                     }
-                    Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                        UpcomingRainfallHeaderRow(dayHeader, medianHeader, rangeHeader, sourcesHeader, layout)
-                        cells.forEach { cell ->
-                            UpcomingRainfallDataRow(cell, layout, onClick = { onDayClick(cell.date) })
-                        }
-                        Text(
-                            upcomingRainfallLegendText(period),
-                            modifier = Modifier.padding(top = 6.dp).testTag("upcoming_rainfall_legend"),
-                            color = ObsStyle.textSecondary,
-                            fontSize = UpcomingRainfallTable.LEGEND_FONT_SP.sp,
-                            lineHeight = 18.sp,
-                        )
-                    }
+                    Text(
+                        upcomingRainfallLegendText(showBar = layout.showBar),
+                        modifier = Modifier.padding(top = 6.dp).testTag("upcoming_rainfall_legend"),
+                        color = ObsStyle.textSecondary,
+                        fontSize = UpcomingRainfallTable.LEGEND_FONT_SP.sp,
+                        lineHeight = 18.sp,
+                    )
                 }
             }
         }
     }
 }
 
+internal fun upcomingRainfallLegendText(showBar: Boolean): String = if (showBar) {
+    "★ wettest All (blue = column peak) · Day 8am–8pm, Night prev 8pm–8am, All 24h · bar: solid = All, shaded = highest source · click a day to inspect"
+} else {
+    "★ wettest All (blue = column peak) · Day 8am–8pm, Night prev 8pm–8am, All 24h · click a day to inspect"
+}
+
+/** "Median" centred over the Day / Night / All columns with a hairline rule underneath, mirroring "Rain" in All sources. */
 @Composable
-private fun UpcomingRainfallPeriodSelector(
-    selected: UpcomingRainfall.Period,
-    onSelect: (UpcomingRainfall.Period) -> Unit,
-) {
-    val shape = RoundedCornerShape(UpcomingRainfallTable.SELECTOR_RADIUS_DP.dp)
-    Row(
-        modifier = Modifier
-            .clip(shape)
-            .background(ObsStyle.cardFill)
-            .border(BorderStroke(1.dp, ObsStyle.cardBorder), shape)
-            .padding(2.dp)
-            .testTag("upcoming_rainfall_period_selector"),
-        horizontalArrangement = Arrangement.spacedBy(2.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        UpcomingRainfallTable.SELECTOR_OPTIONS.forEach { option ->
-            val isSelected = option == selected
-            val label = when (option) {
-                UpcomingRainfall.Period.DAY -> "Day"
-                UpcomingRainfall.Period.NIGHT -> "Night"
-                UpcomingRainfall.Period.ALL -> "All"
-            }
+private fun UpcomingRainfallMedianGroupRow(startDp: Float, widthDp: Float) {
+    Row(Modifier.fillMaxWidth().testTag("upcoming_rainfall_median_group")) {
+        Spacer(Modifier.width(startDp.dp))
+        Column(Modifier.width(widthDp.dp), horizontalAlignment = Alignment.CenterHorizontally) {
             Text(
-                text = label,
-                color = if (isSelected) ObsStyle.accent else ObsStyle.textSecondary,
-                fontSize = UpcomingRainfallTable.SELECTOR_FONT_SP.sp,
-                fontWeight = if (isSelected) FontWeight.Bold else FontWeight.Normal,
+                "Median",
+                color = ObsStyle.textSecondary,
+                fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
                 maxLines = 1,
                 softWrap = false,
-                modifier = Modifier
-                    .clip(RoundedCornerShape((UpcomingRainfallTable.SELECTOR_RADIUS_DP - 2f).dp))
-                    .background(if (isSelected) ObsStyle.sourceButtonFill else Color.Transparent)
-                    .pointerHoverIcon(PointerIcon.Hand)
-                    .clickable { if (!isSelected) onSelect(option) }
-                    .padding(horizontal = 9.dp, vertical = 4.dp)
-                    .testTag("upcoming_rainfall_period_${option.storedValue.lowercase()}"),
+            )
+            Spacer(
+                Modifier.padding(top = 1.dp).fillMaxWidth().height(1.dp)
+                    .background(ObsStyle.textSecondary.copy(alpha = 0.5f)),
             )
         }
     }
 }
 
-internal fun upcomingRainfallLegendText(period: UpcomingRainfall.Period): String = when (period) {
-    UpcomingRainfall.Period.ALL ->
-        "★ wettest day by median (prev 8pm–8pm) · bar shows median and min–max across sources · click a day to inspect"
-    UpcomingRainfall.Period.DAY ->
-        "★ wettest day by median (8am–8pm) · bar shows median and min–max across sources · click a day to inspect"
-    UpcomingRainfall.Period.NIGHT ->
-        "★ wettest night by median (prev 8pm–8am) · bar shows median and min–max across sources · click a day to inspect"
-}
-
-internal fun upcomingRainfallEmptyText(period: UpcomingRainfall.Period): String = when (period) {
-    UpcomingRainfall.Period.ALL -> "No measurable rain forecast."
-    UpcomingRainfall.Period.DAY -> "No measurable daytime rain forecast (8am–8pm)."
-    UpcomingRainfall.Period.NIGHT -> "No measurable nighttime rain forecast (prev 8pm–8am)."
-}
-
 @Composable
 private fun UpcomingRainfallHeaderRow(
+    dateHeader: String,
     dayHeader: String,
-    medianHeader: String,
+    nightHeader: String,
+    allHeader: String,
     rangeHeader: String,
     sourcesHeader: String,
     layout: UpcomingRainfallTable.Layout,
@@ -251,9 +205,13 @@ private fun UpcomingRainfallHeaderRow(
         modifier = Modifier.fillMaxWidth().padding(vertical = 2.dp).testTag("upcoming_rainfall_header"),
         verticalAlignment = Alignment.CenterVertically,
     ) {
-        Text(dayHeader, Modifier.width(layout.dayWidth.dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, maxLines = 1, softWrap = false)
-        Text(medianHeader, Modifier.width((layout.medianWidth + layout.gap).dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
-        Text(rangeHeader, Modifier.width((layout.rangeWidth + layout.gap).dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        Text(dateHeader, Modifier.width(layout.dateWidth.dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, maxLines = 1, softWrap = false)
+        Text(dayHeader, Modifier.width((layout.dayWidth + layout.gap).dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        Text(nightHeader, Modifier.width((layout.nightWidth + layout.gap).dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        Text(allHeader, Modifier.width((layout.allWidth + layout.gap).dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        if (layout.showRange) {
+            Text(rangeHeader, Modifier.width((layout.rangeWidth + layout.gap).dp), color = ObsStyle.textSecondary, fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp, textAlign = TextAlign.End, maxLines = 1, softWrap = false)
+        }
         if (layout.showBar) {
             Spacer(Modifier.width((layout.gap + layout.barWidth).dp))
         }
@@ -267,8 +225,9 @@ private fun UpcomingRainfallDataRow(
     layout: UpcomingRainfallTable.Layout,
     onClick: () -> Unit,
 ) {
-    val bold = cell.isWettest || cell.isSelected
+    val dateBold = cell.isWettest || cell.isSelected
     val rowBg = if (cell.isSelected) Color(UpcomingRainfallTable.SELECTED_ROW_BG_ARGB) else Color.Transparent
+    val accentColor = Color(UpcomingRainfallTable.WETTEST_TEXT_ARGB)
     val trackColor = Color(UpcomingRainfallTable.BAR_TRACK_ARGB)
     val rangeColor = Color(UpcomingRainfallTable.BAR_RANGE_ARGB)
     val medianColor = Color(
@@ -286,34 +245,56 @@ private fun UpcomingRainfallDataRow(
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Text(
+            cell.dateLabel,
+            Modifier.width(layout.dateWidth.dp),
+            color = Color.White,
+            fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
+            fontWeight = if (dateBold) FontWeight.Bold else FontWeight.Normal,
+            maxLines = 1,
+            softWrap = false,
+        )
+        Text(
             cell.day,
-            Modifier.width(layout.dayWidth.dp),
-            color = Color.White,
+            Modifier.width((layout.dayWidth + layout.gap).dp),
+            color = if (cell.isWettestDay) accentColor else Color.White,
             fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
-            maxLines = 1,
-            softWrap = false,
-        )
-        Text(
-            cell.median,
-            Modifier.width((layout.medianWidth + layout.gap).dp),
-            color = Color.White,
-            fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
-            fontWeight = if (bold) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (cell.isWettestDay || cell.isSelected) FontWeight.Bold else FontWeight.Normal,
             textAlign = TextAlign.End,
             maxLines = 1,
             softWrap = false,
         )
         Text(
-            cell.range,
-            Modifier.width((layout.rangeWidth + layout.gap).dp),
-            color = Color.White,
+            cell.night,
+            Modifier.width((layout.nightWidth + layout.gap).dp),
+            color = if (cell.isWettestNight) accentColor else Color.White,
             fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
-            fontWeight = if (cell.isSelected) FontWeight.Bold else FontWeight.Normal,
+            fontWeight = if (cell.isWettestNight || cell.isSelected) FontWeight.Bold else FontWeight.Normal,
             textAlign = TextAlign.End,
             maxLines = 1,
             softWrap = false,
         )
+        Text(
+            cell.all,
+            Modifier.width((layout.allWidth + layout.gap).dp),
+            color = if (cell.isWettest) accentColor else Color.White,
+            fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
+            fontWeight = if (cell.isWettest || cell.isSelected) FontWeight.Bold else FontWeight.Normal,
+            textAlign = TextAlign.End,
+            maxLines = 1,
+            softWrap = false,
+        )
+        if (layout.showRange) {
+            Text(
+                cell.range,
+                Modifier.width((layout.rangeWidth + layout.gap).dp),
+                color = Color.White,
+                fontSize = UpcomingRainfallTable.TABLE_FONT_SP.sp,
+                fontWeight = if (cell.isSelected) FontWeight.Bold else FontWeight.Normal,
+                textAlign = TextAlign.End,
+                maxLines = 1,
+                softWrap = false,
+            )
+        }
         if (layout.showBar) {
             Spacer(Modifier.width(layout.gap.dp))
             Canvas(Modifier.width(layout.barWidth.dp).height(UpcomingRainfallTable.BAR_HEIGHT_DP.dp)) {

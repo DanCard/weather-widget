@@ -605,18 +605,14 @@
     <string name="watch_video_guide">Guarda la guida video</string>
     <string name="config_watch_video_guide">Guarda il video guida (2 min)</string>
     <string name="upcoming_rainfall_title">Pioggia prevista</string>
+    <string name="upcoming_rainfall_group_median">Mediana</string>
+    <string name="upcoming_rainfall_col_date">Data</string>
     <string name="upcoming_rainfall_col_day">Giorno</string>
-    <string name="upcoming_rainfall_col_median">Mediana</string>
+    <string name="upcoming_rainfall_col_night">Notte</string>
+    <string name="upcoming_rainfall_col_all">Tutto</string>
     <string name="upcoming_rainfall_col_range">Intervallo</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
-    <string name="upcoming_rainfall_legend">★ giorno più piovoso per mediana (20 prec.–20) · la barra mostra mediana e min–max · tocca un giorno</string>
-    <string name="upcoming_rainfall_period_day">Giorno</string>
-    <string name="upcoming_rainfall_period_night">Notte</string>
-    <string name="upcoming_rainfall_period_all">Tutto</string>
-    <string name="upcoming_rainfall_legend_day">★ giorno più piovoso per mediana (8–20) · la barra mostra mediana e min–max · tocca un giorno</string>
-    <string name="upcoming_rainfall_legend_night">★ notte più piovosa per mediana (20 prec.–8) · la barra mostra mediana e min–max · tocca un giorno</string>
-    <string name="upcoming_rainfall_empty_all">Nessuna pioggia misurabile prevista.</string>
-    <string name="upcoming_rainfall_empty_day">Nessuna pioggia diurna misurabile prevista (8–20).</string>
-    <string name="upcoming_rainfall_empty_night">Nessuna pioggia notturna misurabile prevista (20 prec.–8).</string>
+    <string name="upcoming_rainfall_legend">★ più piovoso in Tutto (blu = picco colonna) · Giorno 8–20, Notte 20 prec.–8, Tutto 24h · barra: pieno = Tutto, sfumato = fonte più alta · tocca un giorno</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ più piovoso in Tutto (blu = picco colonna) · Giorno 8–20, Notte 20 prec.–8, Tutto 24h · tocca un giorno</string>
     <string name="dew_point_legend">Punto di rugiada</string>
 </resources>

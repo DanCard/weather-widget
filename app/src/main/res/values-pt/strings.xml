@@ -605,18 +605,14 @@
     <string name="watch_video_guide">Assistir ao guia em vídeo</string>
     <string name="config_watch_video_guide">Assistir ao vídeo de uso (2 min)</string>
     <string name="upcoming_rainfall_title">Chuva prevista</string>
+    <string name="upcoming_rainfall_group_median">Mediana</string>
+    <string name="upcoming_rainfall_col_date">Data</string>
     <string name="upcoming_rainfall_col_day">Dia</string>
-    <string name="upcoming_rainfall_col_median">Mediana</string>
+    <string name="upcoming_rainfall_col_night">Noite</string>
+    <string name="upcoming_rainfall_col_all">Tudo</string>
     <string name="upcoming_rainfall_col_range">Faixa</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
-    <string name="upcoming_rainfall_legend">★ dia mais chuvoso por mediana (20h ant.–20h) · a barra mostra mediana e mín–máx · toque num dia para ver</string>
-    <string name="upcoming_rainfall_period_day">Dia</string>
-    <string name="upcoming_rainfall_period_night">Noite</string>
-    <string name="upcoming_rainfall_period_all">Tudo</string>
-    <string name="upcoming_rainfall_legend_day">★ dia mais chuvoso por mediana (8h–20h) · a barra mostra mediana e mín–máx · toque num dia para ver</string>
-    <string name="upcoming_rainfall_legend_night">★ noite mais chuvosa por mediana (20h ant.–8h) · a barra mostra mediana e mín–máx · toque num dia para ver</string>
-    <string name="upcoming_rainfall_empty_all">Sem previsão de chuva mensurável.</string>
-    <string name="upcoming_rainfall_empty_day">Sem previsão de chuva diurna mensurável (8h–20h).</string>
-    <string name="upcoming_rainfall_empty_night">Sem previsão de chuva noturna mensurável (20h ant.–8h).</string>
+    <string name="upcoming_rainfall_legend">★ mais chuvoso em Tudo (azul = pico da coluna) · Dia 8–20h, Noite 20h ant.–8h, Tudo 24h · barra: sólido = Tudo, sombreado = maior fonte · toque um dia</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ mais chuvoso em Tudo (azul = pico da coluna) · Dia 8–20h, Noite 20h ant.–8h, Tudo 24h · toque um dia</string>
     <string name="dew_point_legend">Ponto de orvalho</string>
 </resources>

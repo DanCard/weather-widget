@@ -605,18 +605,14 @@
     <string name="watch_video_guide">观看视频指南</string>
     <string name="config_watch_video_guide">观看 2 分钟使用视频</string>
     <string name="upcoming_rainfall_title">未来降雨量</string>
-    <string name="upcoming_rainfall_col_day">日期</string>
-    <string name="upcoming_rainfall_col_median">中位数</string>
+    <string name="upcoming_rainfall_group_median">中位数</string>
+    <string name="upcoming_rainfall_col_date">日期</string>
+    <string name="upcoming_rainfall_col_day">白天</string>
+    <string name="upcoming_rainfall_col_night">夜间</string>
+    <string name="upcoming_rainfall_col_all">全部</string>
     <string name="upcoming_rainfall_col_range">范围</string>
     <string name="upcoming_rainfall_col_sources">来源</string>
-    <string name="upcoming_rainfall_legend">★ 中位数最大降雨日（前日20时–20时） · 条形显示中位数及最小–最大 · 点击日期查看详情</string>
-    <string name="upcoming_rainfall_period_day">白天</string>
-    <string name="upcoming_rainfall_period_night">夜间</string>
-    <string name="upcoming_rainfall_period_all">全部</string>
-    <string name="upcoming_rainfall_legend_day">★ 中位数最大白天降雨日（8时–20时） · 条形显示中位数及最小–最大 · 点击日期查看详情</string>
-    <string name="upcoming_rainfall_legend_night">★ 中位数最大夜间降雨日（前日20时–8时） · 条形显示中位数及最小–最大 · 点击日期查看详情</string>
-    <string name="upcoming_rainfall_empty_all">暂无可测量降雨预报。</string>
-    <string name="upcoming_rainfall_empty_day">白天（8时–20时）暂无可测量降雨预报。</string>
-    <string name="upcoming_rainfall_empty_night">夜间（前日20时–8时）暂无可测量降雨预报。</string>
+    <string name="upcoming_rainfall_legend">★ 全天降雨最多（蓝色＝各列峰值）· 白天8–20时、夜间前日20–8时、全部24小时 · 条形：实心＝全部，浅色＝最高来源 · 点击日期查看</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ 全天降雨最多（蓝色＝各列峰值）· 白天8–20时、夜间前日20–8时、全部24小时 · 点击日期查看</string>
     <string name="dew_point_legend">露点</string>
 </resources>

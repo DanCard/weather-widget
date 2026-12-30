@@ -605,18 +605,14 @@
     <string name="watch_video_guide">동영상 가이드 보기</string>
     <string name="config_watch_video_guide">2분 사용법 동영상 보기</string>
     <string name="upcoming_rainfall_title">예상 강수량</string>
-    <string name="upcoming_rainfall_col_day">날짜</string>
-    <string name="upcoming_rainfall_col_median">중앙값</string>
+    <string name="upcoming_rainfall_group_median">중앙값</string>
+    <string name="upcoming_rainfall_col_date">날짜</string>
+    <string name="upcoming_rainfall_col_day">낮</string>
+    <string name="upcoming_rainfall_col_night">밤</string>
+    <string name="upcoming_rainfall_col_all">전체</string>
     <string name="upcoming_rainfall_col_range">범위</string>
     <string name="upcoming_rainfall_col_sources">출처</string>
-    <string name="upcoming_rainfall_legend">★ 중앙값 기준 최다 강수일(전날 20시–20시) · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
-    <string name="upcoming_rainfall_period_day">낮</string>
-    <string name="upcoming_rainfall_period_night">밤</string>
-    <string name="upcoming_rainfall_period_all">전체</string>
-    <string name="upcoming_rainfall_legend_day">★ 중앙값 기준 최다 강수일(8시–20시) · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
-    <string name="upcoming_rainfall_legend_night">★ 중앙값 기준 최다 강수 야간(전날 20시–8시) · 막대는 중앙값 및 최소–최대 표시 · 날짜를 눌러 확인</string>
-    <string name="upcoming_rainfall_empty_all">예보된 유의미한 강수가 없습니다.</string>
-    <string name="upcoming_rainfall_empty_day">낮 시간(8시–20시)에 예보된 강수가 없습니다.</string>
-    <string name="upcoming_rainfall_empty_night">밤 시간(전날 20시–8시)에 예보된 강수가 없습니다.</string>
+    <string name="upcoming_rainfall_legend">★ 전체 최다 강수(파랑 = 열 최고) · 낮 8–20시, 밤 전날 20–8시, 전체 24시간 · 막대: 진한 색 = 전체, 연한 색 = 최대 출처 · 날짜를 눌러 확인</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ 전체 최다 강수(파랑 = 열 최고) · 낮 8–20시, 밤 전날 20–8시, 전체 24시간 · 날짜를 눌러 확인</string>
     <string name="dew_point_legend">이슬점</string>
 </resources>

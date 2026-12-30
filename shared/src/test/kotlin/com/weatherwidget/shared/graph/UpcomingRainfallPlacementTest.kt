@@ -28,8 +28,8 @@ class UpcomingRainfallPlacementTest {
         maxBarFraction = 0.5f,
     )
 
-    private fun summary(vararg days: UpcomingRainfall.DaySummary) =
-        UpcomingRainfall.SummaryByPeriod(all = days.toList(), day = emptyList(), night = emptyList())
+    private fun summary(vararg days: UpcomingRainfall.DaySummary): List<UpcomingRainfall.DaySummary> =
+        days.toList()
 
     @Test
     fun `four or more consensus rainy days or 1in total promote under All sources with rain evolution below`() {
@@ -87,7 +87,7 @@ class UpcomingRainfallPlacementTest {
         assertFalse(minorityOnly.rainEvolutionBelowUpcoming)
         assertEquals(0, minorityOnly.wetDays)
 
-        val dry = UpcomingRainfallPlacement.decide(UpcomingRainfall.SummaryByPeriod.EMPTY, today)
+        val dry = UpcomingRainfallPlacement.decide(emptyList(), today)
         assertEquals(Slot.AT_BOTTOM, dry.slot)
         assertFalse(dry.rainEvolutionBelowUpcoming)
     }

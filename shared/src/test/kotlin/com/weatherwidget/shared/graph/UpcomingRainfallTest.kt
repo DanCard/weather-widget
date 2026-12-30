@@ -216,22 +216,11 @@ class UpcomingRainfallTest {
     }
 
     @Test
-    fun `Period codec round-trips and defaults unknown values to ALL`() {
-        assertEquals(UpcomingRainfall.Period.DAY, UpcomingRainfall.Period.decode("DAY"))
-        assertEquals(UpcomingRainfall.Period.NIGHT, UpcomingRainfall.Period.decode("night"))
-        assertEquals(UpcomingRainfall.Period.ALL, UpcomingRainfall.Period.decode("ALL"))
-        assertEquals(UpcomingRainfall.Period.ALL, UpcomingRainfall.Period.decode(null))
-        assertEquals(UpcomingRainfall.Period.ALL, UpcomingRainfall.Period.decode("bogus"))
-        for (p in UpcomingRainfall.Period.entries) {
-            assertEquals(p, UpcomingRainfall.Period.decode(p.encode()))
-        }
-    }
-
-    @Test
-    fun `summarizeAll splits Day, Night, and All independently and never falls back to 24h daily for Day or Night`() {
+    fun `summarize populates Day, Night, and All simultaneously, distinguishes 0 from missing, and never falls back to 24h daily for Day or Night`() {
         val sources = listOf(WeatherSource.OPEN_METEO, WeatherSource.TOMORROW_IO)
         val tue = today.plusDays(1)
         val wed = today.plusDays(2)
+        val sat = today.plusDays(5) // far out, daily-only fallback
 
         fun hour(source: WeatherSource, date: LocalDate, h: Int, mm: Float) = HourlyForecast(
             dateTime = date.atTime(h, 0).atZone(zone).toInstant().toEpochMilli(),
@@ -266,35 +255,46 @@ class UpcomingRainfallTest {
                 add(hour(WeatherSource.OPEN_METEO, wed, h, mm))
             }
         }
-        // Tomorrow.io has ONLY a 24h daily row on Wed (2.00", no hourly): must count in ALL only, never DAY/NIGHT.
-        val dailyRows = listOf(daily(WeatherSource.TOMORROW_IO, wed, 2.00f))
+        // Tomorrow.io has ONLY 24h daily rows on Wed (2.00") and Sat (0.80"): must count in ALL only, never DAY/NIGHT.
+        val dailyRows = listOf(
+            daily(WeatherSource.TOMORROW_IO, wed, 2.00f),
+            daily(WeatherSource.TOMORROW_IO, sat, 0.80f),
+        )
 
-        val summary = UpcomingRainfall.summarizeAll(sources, dailyRows, hourly, lat, lon, today, nowMs, zone)
-        assertFalse(summary.isEmpty)
+        val rows = UpcomingRainfall.summarize(sources, dailyRows, hourly, lat, lon, today, nowMs, zone)
+        assertEquals(listOf(tue, wed, sat), rows.map { it.date })
 
-        // DAY: Tue (0.60") beats Wed (0.15"); only Open-Meteo covers Wed day (1/2, Tomorrow.io daily excluded).
-        assertEquals(listOf(tue, wed), summary.day.map { it.date })
-        assertTrue("Tue is daytime wettest", summary.day[0].isWettest)
-        assertFalse(summary.day[1].isWettest)
-        assertEquals(inches(0.60f), summary.day[0].medianMm, 0.05f)
-        assertEquals(inches(0.15f), summary.day[1].medianMm, 0.05f)
-        assertEquals("Daily-only source excluded from DAY", 1, summary.day[1].coveringSources)
+        // Tue: hourly-covered dry night reports 0f (not null); daytime peak (0.60") gets isWettestDay.
+        val tueRow = rows[0]
+        assertEquals(inches(0.60f), tueRow.dayMedianMm!!, 0.05f)
+        assertEquals("Hourly-covered dry night must report 0f, not null", 0f, tueRow.nightMedianMm!!, 0.001f)
+        assertEquals(inches(0.60f), tueRow.medianMm, 0.05f)
+        assertTrue("Tue is daytime wettest", tueRow.isWettestDay)
+        assertFalse(tueRow.isWettestNight)
+        assertFalse(tueRow.isWettest)
 
-        // NIGHT: only Wed has measurable night rain (1.20"); Tue night was dry (0.00") -> omitted.
-        assertEquals(listOf(wed), summary.night.map { it.date })
-        assertTrue(summary.night.single().isWettest)
-        assertEquals(inches(1.20f), summary.night.single().medianMm, 0.05f)
-        assertEquals("Daily-only source excluded from NIGHT", 1, summary.night.single().coveringSources)
+        // Wed: Tomorrow.io 24h daily row counts in ALL (median 1.675", 2/2) but NOT in DAY/NIGHT.
+        val wedRow = rows[1]
+        assertEquals("Daily-only source excluded from DAY", inches(0.15f), wedRow.dayMedianMm!!, 0.05f)
+        assertEquals("Daily-only source excluded from NIGHT", inches(1.20f), wedRow.nightMedianMm!!, 0.05f)
+        assertEquals(inches(1.675f), wedRow.medianMm, 0.05f)
+        assertEquals(2, wedRow.coveringSources)
+        assertFalse(wedRow.isWettestDay)
+        assertTrue("Wed is nighttime wettest", wedRow.isWettestNight)
+        assertTrue("Wed is overall wettest", wedRow.isWettest)
 
-        // ALL: Wed includes both Open-Meteo (1.35") and Tomorrow.io daily fallback (2.00") -> 2/2, median 1.675".
-        assertEquals(listOf(tue, wed), summary.all.map { it.date })
-        assertTrue(summary.all[1].isWettest)
-        assertEquals(2, summary.all[1].coveringSources)
-        assertEquals(inches(1.675f), summary.all[1].medianMm, 0.05f)
+        // Sat: beyond hourly reach -> Day & Night are null (render as "—"), All uses daily fallback.
+        val satRow = rows[2]
+        assertEquals(null, satRow.dayMedianMm)
+        assertEquals(null, satRow.nightMedianMm)
+        assertEquals(inches(0.80f), satRow.medianMm, 0.05f)
+        assertFalse(satRow.isWettestDay)
+        assertFalse(satRow.isWettestNight)
+        assertFalse(satRow.isWettest)
     }
 
     @Test
-    fun `night-only storm leaves day list empty while SummaryByPeriod stays non-empty`() {
+    fun `night-only storm leaves dayMedianMm as 0 with no daytime peak while keeping the row`() {
         val source = WeatherSource.NWS
         val wed = today.plusDays(2)
         val startMs = DailyRainLabels.nightWindowMs(wed, zone).first
@@ -311,11 +311,14 @@ class UpcomingRainfallTest {
             )
         }
 
-        val summary = UpcomingRainfall.summarizeAll(listOf(source), emptyList(), hourly, lat, lon, today, nowMs, zone)
-        assertFalse(summary.isEmpty)
-        assertTrue(summary.day.isEmpty())
-        assertEquals(1, summary.night.size)
-        assertEquals(1, summary.all.size)
+        val rows = UpcomingRainfall.summarize(listOf(source), emptyList(), hourly, lat, lon, today, nowMs, zone)
+        assertEquals(1, rows.size)
+        val row = rows.single()
+        assertEquals(0f, row.dayMedianMm!!, 0.001f)
+        assertEquals(inches(0.80f), row.nightMedianMm!!, 0.05f)
+        assertFalse("Dry daytime must not be marked wettestDay", row.isWettestDay)
+        assertTrue(row.isWettestNight)
+        assertTrue(row.isWettest)
     }
 
     @Test
@@ -384,40 +387,82 @@ class UpcomingRainfallTest {
             medianMm = inches(1.21f),
             minMm = inches(1.03f),
             maxMm = inches(2.14f),
+            dayMedianMm = inches(0.35f),
+            nightMedianMm = inches(0.86f),
             coveringSources = 5,
             totalEnabledSources = 7,
             wetSources = 5,
             isWettest = true,
+            isWettestDay = false,
+            isWettestNight = true,
             barFraction = 0.565f,
             minBarFraction = 0.481f,
             maxBarFraction = 1f,
         )
         val cells = UpcomingRainfallTable.cells(summary, today = today, selectedDate = today.plusDays(5), locale = Locale.US)
-        assertTrue(cells.day.startsWith(UpcomingRainfallTable.WETTEST_STAR))
-        assertEquals("1.2in", cells.median)
+        assertTrue(cells.dateLabel.startsWith(UpcomingRainfallTable.WETTEST_STAR))
+        assertEquals(".35in", cells.day)
+        assertEquals(".86in", cells.night)
+        assertEquals("1.2in", cells.all)
         assertEquals("1–2.1in", cells.range)
         assertEquals("5/7", cells.sources)
         assertTrue(cells.isSelected)
+        assertTrue(cells.isWettest)
+        assertFalse(cells.isWettestDay)
+        assertTrue(cells.isWettestNight)
 
-        // Wide layout includes bar; very narrow layout drops bar without negative widths.
+        val missingSplit = UpcomingRainfallTable.cells(
+            summary.copy(dayMedianMm = null, nightMedianMm = 0f),
+            today = today,
+            selectedDate = today,
+            locale = Locale.US,
+        )
+        assertEquals("—", missingSplit.day)
+        assertEquals("0", missingSplit.night)
+
+        // Tier 1 (wide): includes Range and Bar.
         val wide = UpcomingRainfallTable.layout(
-            tableWidth = 360f,
-            dayHeader = "Day", medianHeader = "Median", rangeHeader = "Range", sourcesHeader = "Src",
+            tableWidth = 460f,
+            dateHeader = "Date", dayHeader = "Day", nightHeader = "Night", allHeader = "All",
+            rangeHeader = "Range", sourcesHeader = "Src",
             cells = listOf(cells),
             minGap = 8f, minBarWidth = 44f, maxBarWidth = 140f,
-            measure = { text, _ -> text.length * 7f },
+            measure = { text, _ -> text.length * 8f },
         )
+        assertTrue(wide.showRange)
         assertTrue(wide.showBar)
         assertTrue(wide.barWidth in 44f..140f)
+        val (wideGroupStart, wideGroupWidth) = wide.medianGroupBounds()
+        assertEquals(wide.dateWidth + wide.gap, wideGroupStart, 0.01f)
+        assertEquals(wide.dayWidth + wide.gap + wide.nightWidth + wide.gap + wide.allWidth, wideGroupWidth, 0.01f)
 
-        val narrow = UpcomingRainfallTable.layout(
-            tableWidth = 180f,
-            dayHeader = "Day", medianHeader = "Median", rangeHeader = "Range", sourcesHeader = "Src",
+        // Tier 2 (medium, e.g. portrait phone): drops Range first, keeps Bar.
+        val medium = UpcomingRainfallTable.layout(
+            tableWidth = 340f,
+            dateHeader = "Date", dayHeader = "Day", nightHeader = "Night", allHeader = "All",
+            rangeHeader = "Range", sourcesHeader = "Src",
             cells = listOf(cells),
             minGap = 8f, minBarWidth = 44f, maxBarWidth = 140f,
-            measure = { text, _ -> text.length * 7f },
+            measure = { text, _ -> text.length * 8f },
         )
-        assertFalse(narrow.showBar)
+        assertFalse("Medium width should drop Range first", medium.showRange)
+        assertTrue("Medium width should keep Bar", medium.showBar)
+        assertEquals(0f, medium.rangeWidth, 0.01f)
+        assertTrue(medium.barWidth in 44f..140f)
+
+        // Tier 3 (narrow phone / Fold cover): drops Range and Bar, keeps Date | Day | Night | All | Src cleanly.
+        val narrow = UpcomingRainfallTable.layout(
+            tableWidth = 260f,
+            dateHeader = "Date", dayHeader = "Day", nightHeader = "Night", allHeader = "All",
+            rangeHeader = "Range", sourcesHeader = "Src",
+            cells = listOf(cells),
+            minGap = 8f, minBarWidth = 44f, maxBarWidth = 140f,
+            measure = { text, _ -> text.length * 8f },
+        )
+        assertFalse("Narrow width should drop Range", narrow.showRange)
+        assertFalse("Narrow width should drop Bar", narrow.showBar)
+        assertEquals(0f, narrow.rangeWidth, 0.01f)
         assertEquals(0f, narrow.barWidth, 0.01f)
+        assertTrue(narrow.gap >= 8f)
     }
 }

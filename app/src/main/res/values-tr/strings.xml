@@ -605,18 +605,14 @@
     <string name="watch_video_guide">Video Rehberi İzle</string>
     <string name="config_watch_video_guide">2 Dakikalık Kullanım Videosunu İzle</string>
     <string name="upcoming_rainfall_title">Yaklaşan yağış</string>
-    <string name="upcoming_rainfall_col_day">Gün</string>
-    <string name="upcoming_rainfall_col_median">Medyan</string>
+    <string name="upcoming_rainfall_group_median">Medyan</string>
+    <string name="upcoming_rainfall_col_date">Tarih</string>
+    <string name="upcoming_rainfall_col_day">Gündüz</string>
+    <string name="upcoming_rainfall_col_night">Gece</string>
+    <string name="upcoming_rainfall_col_all">Tümü</string>
     <string name="upcoming_rainfall_col_range">Aralık</string>
     <string name="upcoming_rainfall_col_sources">Kyn</string>
-    <string name="upcoming_rainfall_legend">★ medyana göre en yağışlı gün (önceki 20–20) · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
-    <string name="upcoming_rainfall_period_day">Gündüz</string>
-    <string name="upcoming_rainfall_period_night">Gece</string>
-    <string name="upcoming_rainfall_period_all">Tümü</string>
-    <string name="upcoming_rainfall_legend_day">★ medyana göre en yağışlı gündüz (08–20) · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
-    <string name="upcoming_rainfall_legend_night">★ medyana göre en yağışlı gece (önceki 20–08) · çubuk medyan ve min–maks gösterir · incelemek için güne dokunun</string>
-    <string name="upcoming_rainfall_empty_all">Ölçülebilir yağış tahmini yok.</string>
-    <string name="upcoming_rainfall_empty_day">Gündüz ölçülebilir yağış tahmini yok (08–20).</string>
-    <string name="upcoming_rainfall_empty_night">Gece ölçülebilir yağış tahmini yok (önceki 20–08).</string>
+    <string name="upcoming_rainfall_legend">★ en yağışlı Tümü (mavi = sütun zirvesi) · Gündüz 08–20, Gece önce 20–08, Tümü 24s · çubuk: dolu = Tümü, gölgeli = en yüksek kaynak · güne dokun</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ en yağışlı Tümü (mavi = sütun zirvesi) · Gündüz 08–20, Gece önce 20–08, Tümü 24s · güne dokun</string>
     <string name="dew_point_legend">Çiy noktası</string>
 </resources>

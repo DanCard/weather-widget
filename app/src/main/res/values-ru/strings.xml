@@ -605,18 +605,14 @@
     <string name="watch_video_guide">Смотреть видеоруководство</string>
     <string name="config_watch_video_guide">Смотреть 2-мин. видеоинструкцию</string>
     <string name="upcoming_rainfall_title">Ожидаемые осадки</string>
+    <string name="upcoming_rainfall_group_median">Медиана</string>
+    <string name="upcoming_rainfall_col_date">Дата</string>
     <string name="upcoming_rainfall_col_day">День</string>
-    <string name="upcoming_rainfall_col_median">Медиана</string>
+    <string name="upcoming_rainfall_col_night">Ночь</string>
+    <string name="upcoming_rainfall_col_all">Все</string>
     <string name="upcoming_rainfall_col_range">Разброс</string>
     <string name="upcoming_rainfall_col_sources">Ист</string>
-    <string name="upcoming_rainfall_legend">★ самый дождливый день по медиане (пред. 20–20) · полоса: медиана и мин–макс · нажмите день для деталей</string>
-    <string name="upcoming_rainfall_period_day">День</string>
-    <string name="upcoming_rainfall_period_night">Ночь</string>
-    <string name="upcoming_rainfall_period_all">Все</string>
-    <string name="upcoming_rainfall_legend_day">★ самый дождливый день по медиане (8–20) · полоса: медиана и мин–макс · нажмите день для деталей</string>
-    <string name="upcoming_rainfall_legend_night">★ самая дождливая ночь по медиане (пред. 20–8) · полоса: медиана и мин–макс · нажмите день для деталей</string>
-    <string name="upcoming_rainfall_empty_all">Заметных осадков не прогнозируется.</string>
-    <string name="upcoming_rainfall_empty_day">Днём заметных осадков не прогнозируется (8–20).</string>
-    <string name="upcoming_rainfall_empty_night">Ночью заметных осадков не прогнозируется (пред. 20–8).</string>
+    <string name="upcoming_rainfall_legend">★ макс. за сутки (синий = пик столбца) · День 8–20, Ночь пред. 20–8, Все 24ч · полоса: плотная = Все, полупрозр. = макс. источник · нажмите день</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ макс. за сутки (синий = пик столбца) · День 8–20, Ночь пред. 20–8, Все 24ч · нажмите день</string>
     <string name="dew_point_legend">Точка росы</string>
 </resources>

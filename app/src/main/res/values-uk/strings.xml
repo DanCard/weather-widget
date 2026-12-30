@@ -592,18 +592,14 @@
     <string name="watch_video_guide">Дивитися відеопосібник</string>
     <string name="config_watch_video_guide">Дивитися 2-хв. відеоінструкцію</string>
     <string name="upcoming_rainfall_title">Очікувані опади</string>
+    <string name="upcoming_rainfall_group_median">Медіана</string>
+    <string name="upcoming_rainfall_col_date">Дата</string>
     <string name="upcoming_rainfall_col_day">День</string>
-    <string name="upcoming_rainfall_col_median">Медіана</string>
+    <string name="upcoming_rainfall_col_night">Ніч</string>
+    <string name="upcoming_rainfall_col_all">Усе</string>
     <string name="upcoming_rainfall_col_range">Діапазон</string>
     <string name="upcoming_rainfall_col_sources">Дж.</string>
-    <string name="upcoming_rainfall_legend">★ найдощовіший день за медіаною (попер. 20–20) · смуга: медіана та мін–макс · торкніться дня</string>
-    <string name="upcoming_rainfall_period_day">День</string>
-    <string name="upcoming_rainfall_period_night">Ніч</string>
-    <string name="upcoming_rainfall_period_all">Усе</string>
-    <string name="upcoming_rainfall_legend_day">★ найдощовіший день за медіаною (8–20) · смуга: медіана та мін–макс · торкніться дня</string>
-    <string name="upcoming_rainfall_legend_night">★ найдощовіша ніч за медіаною (попер. 20–8) · смуга: медіана та мін–макс · торкніться дня</string>
-    <string name="upcoming_rainfall_empty_all">Помітних опадів не прогнозується.</string>
-    <string name="upcoming_rainfall_empty_day">Удень помітних опадів не прогнозується (8–20).</string>
-    <string name="upcoming_rainfall_empty_night">Уночі помітних опадів не прогнозується (попер. 20–8).</string>
+    <string name="upcoming_rainfall_legend">★ найбільше за добу (синій = пік стовпця) · День 8–20, Ніч попер. 20–8, Усі 24г · смуга: суцільна = Усі, напівпрозора = макс. джерело · торкніться дня</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ найбільше за добу (синій = пік стовпця) · День 8–20, Ніч попер. 20–8, Усі 24г · торкніться дня</string>
     <string name="dew_point_legend">Точка роси</string>
 </resources>

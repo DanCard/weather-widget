@@ -605,18 +605,14 @@
     <string name="watch_video_guide">ویڈیو گائیڈ دیکھیں</string>
     <string name="config_watch_video_guide">2 منٹ کی رہنما ویڈیو دیکھیں</string>
     <string name="upcoming_rainfall_title">آنے والی بارش</string>
+    <string name="upcoming_rainfall_group_median">وسطانیہ</string>
+    <string name="upcoming_rainfall_col_date">تاریخ</string>
     <string name="upcoming_rainfall_col_day">دن</string>
-    <string name="upcoming_rainfall_col_median">وسطانیہ</string>
+    <string name="upcoming_rainfall_col_night">رات</string>
+    <string name="upcoming_rainfall_col_all">سب</string>
     <string name="upcoming_rainfall_col_range">حد</string>
     <string name="upcoming_rainfall_col_sources">ذرائع</string>
-    <string name="upcoming_rainfall_legend">★ وسطانیہ کے لحاظ سے سب سے زیادہ بارش والا دن (پچھلی شام 8–8) · بار وسطانیہ اور کم–زیادہ دکھاتا ہے · دن ٹیپ کریں</string>
-    <string name="upcoming_rainfall_period_day">دن</string>
-    <string name="upcoming_rainfall_period_night">رات</string>
-    <string name="upcoming_rainfall_period_all">سب</string>
-    <string name="upcoming_rainfall_legend_day">★ وسطانیہ کے لحاظ سے سب سے زیادہ بارش والا دن (صبح 8–شام 8) · بار وسطانیہ اور کم–زیادہ دکھاتا ہے · دن ٹیپ کریں</string>
-    <string name="upcoming_rainfall_legend_night">★ وسطانیہ کے لحاظ سے سب سے زیادہ بارش والی رات (پچھلی شام 8–صبح 8) · بار وسطانیہ اور کم–زیادہ دکھاتا ہے · دن ٹیپ کریں</string>
-    <string name="upcoming_rainfall_empty_all">قابل پیمائش بارش کی پیشگوئی نہیں۔</string>
-    <string name="upcoming_rainfall_empty_day">دن میں قابل پیمائش بارش کی پیشگوئی نہیں (صبح 8–شام 8)۔</string>
-    <string name="upcoming_rainfall_empty_night">رات میں قابل پیمائش بارش کی پیشگوئی نہیں (پچھلی شام 8–صبح 8)۔</string>
+    <string name="upcoming_rainfall_legend">★ کل سب سے زیادہ بارش (نیلا = کالم کا عروج) · دن 8–8، رات پچھلی 8–8، تمام 24گھنٹے · بار: گہرا = تمام، ہلکا = بلند ترین ذریعہ · دن ٹیپ کریں</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ کل سب سے زیادہ بارش (نیلا = کالم کا عروج) · دن 8–8، رات پچھلی 8–8، تمام 24گھنٹے · دن ٹیپ کریں</string>
     <string name="dew_point_legend">نقطہ شبنم</string>
 </resources>

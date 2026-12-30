@@ -627,18 +627,14 @@
     <string name="watch_video_guide">Watch Video Guide</string>
     <string name="config_watch_video_guide">Watch 2-min How-To Video</string>
     <string name="upcoming_rainfall_title">Upcoming rainfall</string>
+    <string name="upcoming_rainfall_group_median">Median</string>
+    <string name="upcoming_rainfall_col_date">Date</string>
     <string name="upcoming_rainfall_col_day">Day</string>
-    <string name="upcoming_rainfall_col_median">Median</string>
+    <string name="upcoming_rainfall_col_night">Night</string>
+    <string name="upcoming_rainfall_col_all">All</string>
     <string name="upcoming_rainfall_col_range">Range</string>
     <string name="upcoming_rainfall_col_sources">Src</string>
-    <string name="upcoming_rainfall_legend">★ wettest day by median (prev 8pm–8pm) · bar shows median and min–max across sources · tap a day to inspect</string>
-    <string name="upcoming_rainfall_period_day">Day</string>
-    <string name="upcoming_rainfall_period_night">Night</string>
-    <string name="upcoming_rainfall_period_all">All</string>
-    <string name="upcoming_rainfall_legend_day">★ wettest day by median (8am–8pm) · bar shows median and min–max across sources · tap a day to inspect</string>
-    <string name="upcoming_rainfall_legend_night">★ wettest night by median (prev 8pm–8am) · bar shows median and min–max across sources · tap a day to inspect</string>
-    <string name="upcoming_rainfall_empty_all">No measurable rain forecast.</string>
-    <string name="upcoming_rainfall_empty_day">No measurable daytime rain forecast (8am–8pm).</string>
-    <string name="upcoming_rainfall_empty_night">No measurable nighttime rain forecast (prev 8pm–8am).</string>
+    <string name="upcoming_rainfall_legend">★ wettest All (blue = column peak) · Day 8am–8pm, Night prev 8pm–8am, All 24h · bar: solid = All, shaded = highest source · tap a day to inspect</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ wettest All (blue = column peak) · Day 8am–8pm, Night prev 8pm–8am, All 24h · tap a day to inspect</string>
     <string name="dew_point_legend">Dew point</string>
 </resources>

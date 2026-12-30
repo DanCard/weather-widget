@@ -592,18 +592,14 @@
     <string name="watch_video_guide">Ver guía en video</string>
     <string name="config_watch_video_guide">Ver video de uso (2 min)</string>
     <string name="upcoming_rainfall_title">Lluvia prevista</string>
+    <string name="upcoming_rainfall_group_median">Mediana</string>
+    <string name="upcoming_rainfall_col_date">Fecha</string>
     <string name="upcoming_rainfall_col_day">Día</string>
-    <string name="upcoming_rainfall_col_median">Mediana</string>
+    <string name="upcoming_rainfall_col_night">Noche</string>
+    <string name="upcoming_rainfall_col_all">Todo</string>
     <string name="upcoming_rainfall_col_range">Rango</string>
     <string name="upcoming_rainfall_col_sources">Fnt</string>
-    <string name="upcoming_rainfall_legend">★ día más lluvioso por mediana (20h ant.–20h) · la barra muestra mediana y mín–máx · toca un día para ver</string>
-    <string name="upcoming_rainfall_period_day">Día</string>
-    <string name="upcoming_rainfall_period_night">Noche</string>
-    <string name="upcoming_rainfall_period_all">Todo</string>
-    <string name="upcoming_rainfall_legend_day">★ día más lluvioso por mediana (8h–20h) · la barra muestra mediana y mín–máx · toca un día para ver</string>
-    <string name="upcoming_rainfall_legend_night">★ noche más lluviosa por mediana (20h ant.–8h) · la barra muestra mediana y mín–máx · toca un día para ver</string>
-    <string name="upcoming_rainfall_empty_all">No se pronostica lluvia medible.</string>
-    <string name="upcoming_rainfall_empty_day">No se pronostica lluvia diurna medible (8h–20h).</string>
-    <string name="upcoming_rainfall_empty_night">No se pronostica lluvia nocturna medible (20h ant.–8h).</string>
+    <string name="upcoming_rainfall_legend">★ más lluvioso en Todo (azul = pico de columna) · Día 8–20h, Noche 20h ant.–8h, Todo 24h · barra: sólido = Todo, sombreado = fuente más alta · toca un día</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ más lluvioso en Todo (azul = pico de columna) · Día 8–20h, Noche 20h ant.–8h, Todo 24h · toca un día</string>
     <string name="dew_point_legend">Punto de rocío</string>
 </resources>

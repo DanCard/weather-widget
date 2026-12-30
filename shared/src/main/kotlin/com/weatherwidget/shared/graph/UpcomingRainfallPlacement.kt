@@ -7,9 +7,8 @@ import java.time.LocalDate
  * "Rain chance evolution" cards across Android (`ForecastComparisonActivity`) and desktop
  * (`ForecastComparisonWindow`).
  *
- * Evaluated over [UpcomingRainfall.SummaryByPeriod.all] within the next [HORIZON_DAYS] days
- * (`today .. today + 6`) so toggling the `Day | Night | All` filter never moves the card out from
- * under the user's pointer. See `plans/261228-dynamic-upcoming-rainfall-and-rain-evolution-placement.md`.
+ * Evaluated over full-day (`All`) rainfall within the next [HORIZON_DAYS] days
+ * (`today .. today + 6`). See `plans/261228-dynamic-upcoming-rainfall-and-rain-evolution-placement.md`.
  */
 object UpcomingRainfallPlacement {
     /** Lookahead window in inclusive calendar days (`today .. today + 6` = 7 days). */
@@ -61,11 +60,11 @@ object UpcomingRainfallPlacement {
     )
 
     fun decide(
-        summary: UpcomingRainfall.SummaryByPeriod,
+        rows: List<UpcomingRainfall.DaySummary>,
         today: LocalDate = LocalDate.now(),
     ): Decision {
         val lastDate = today.plusDays((HORIZON_DAYS - 1).toLong())
-        val inHorizon = summary.all.filter { !it.date.isBefore(today) && !it.date.isAfter(lastDate) }
+        val inHorizon = rows.filter { it.hasAllCoverage && !it.date.isBefore(today) && !it.date.isAfter(lastDate) }
         val wetDays = inHorizon.count { it.medianMm >= UpcomingRainfall.MEASURABLE_MM }
         val totalMedianMm = inHorizon.sumOf { it.medianMm.coerceAtLeast(0f).toDouble() }.toFloat()
 

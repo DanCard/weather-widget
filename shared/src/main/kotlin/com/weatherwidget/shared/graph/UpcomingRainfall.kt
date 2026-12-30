@@ -7,28 +7,30 @@ import com.weatherwidget.data.model.WeatherSource
 import com.weatherwidget.shared.util.DailyHourlySummaries
 import com.weatherwidget.shared.util.DailyRainLabels
 import com.weatherwidget.shared.util.Log
-import java.time.Instant
 import java.time.LocalDate
 import java.time.ZoneId
 import kotlin.math.abs
 
 /**
  * Multi-day "Upcoming rainfall" forecast summary for Forecast Comparison (both Android and desktop;
- * `plans/261225-upcoming-rainfall-card-forecast-comparison.md`).
+ * `plans/261225-upcoming-rainfall-card-forecast-comparison.md`,
+ * `plans/261230-upcoming-rainfall-day-night-all-columns.md`).
  *
- * Answers "which upcoming day gets the most rain across all enabled sources?" without forcing the
- * user to step day-by-day through single-day tables:
+ * Answers "which upcoming day/night gets the most rain across all enabled sources?" in one view
+ * with side-by-side **Day**, **Night**, and **All** median columns:
  * - Scans `today .. today + HORIZON_DAYS` across enabled non-gap sources.
- * - For each `(source, date)`, prefers the sum of stitched hourly `precipAmountMm` over the app's
- *   unified 24-hour rain window `[(date − 1) 8pm, date 8pm)` (`DailyRainLabels.nightWindowMs` +
- *   `DailyRainLabels.dayWindowMs`) when covered (`DailyHourlySummaries.windowCovered`), so each
- *   day matches `"All sources"` (`Night Total + Day Total`) and the daily widget, fixes today's
- *   elapsed rain, and aligns Google/Tomorrow.io's shifted daily windows; falls back to the newest
- *   non-climate daily `forecasts.precipAmountMm` past hourly reach.
+ * - For each `(source, date)`:
+ *   - **`All`** (`prev 8pm–8pm`): prefers the sum of stitched hourly `precipAmountMm` over
+ *     `[(date − 1) 8pm, date 8pm)` (`DailyRainLabels.nightWindowMs` + `DailyRainLabels.dayWindowMs`)
+ *     when covered (`DailyHourlySummaries.windowCovered`), falling back to the newest non-climate
+ *     daily `forecasts.precipAmountMm` past hourly reach.
+ *   - **`Day`** (`8am–8pm`) and **`Night`** (`prev 8pm–8am`): stitched hourly only (`dayWindowMs` /
+ *     `nightWindowMs`, never falling back to 24h daily rows). Hourly-covered dry windows report
+ *     `0f` (formats as `0`); uncovered days past hourly reach report `null` (formats as `—`).
  * - Keeps dry (`0.0`) forecasts in each day's denominator so a single wet outlier far out shows a
  *   `0` median and its `0–max` spread rather than looking like consensus.
- * - Omits completely dry days (`max < MEASURABLE_MM`), returning an empty list on dry weeks so the
- *   card hides cleanly.
+ * - Omits completely dry days (`max < MEASURABLE_MM` across all three windows), returning an empty
+ *   list on dry weeks so the card hides cleanly.
  */
 object UpcomingRainfall {
     private const val TAG = "UpcomingRainfall"
@@ -37,54 +39,13 @@ object UpcomingRainfall {
     /** Upcoming window: today through `today + HORIZON_DAYS` inclusive (11 calendar days). */
     const val HORIZON_DAYS = 10
 
-    /** 0.01 in in mm: floor for a measurable rain day and for tie-sharing the wettest-day star. */
+    /** 0.01 in in mm: floor for a measurable rain day and for tie-sharing wettest highlights. */
     const val MEASURABLE_MM = 0.254f
 
-    /** Which window each row sums, selectable in the card header and remembered across opens. */
-    enum class Period(val storedValue: String) {
-        /** Daytime `8am–8pm` (`DailyRainLabels.dayWindowMs`), stitched hourly only. */
-        DAY("DAY"),
-
-        /** Preceding night `(date − 1) 8pm–date 8am` (`DailyRainLabels.nightWindowMs`), stitched hourly only. */
-        NIGHT("NIGHT"),
-
-        /** Full 24-hour window `(date − 1) 8pm–date 8pm` (stitched hourly, daily fallback past hourly reach). */
-        ALL("ALL"),
-        ;
-
-        fun encode(): String = storedValue
-
-        companion object {
-            val DEFAULT: Period = ALL
-
-            fun decode(text: String?): Period =
-                entries.firstOrNull { it.storedValue.equals(text, ignoreCase = true) } ?: DEFAULT
-        }
-    }
-
-    /** Sparse breadcrumb when the user switches the Day / Night / All selector, both platforms. */
-    fun logPeriodChange(period: Period) {
-        Log.d(TAG, "UPCOMING_RAINFALL_PERIOD period=${period.storedValue}")
-    }
-
-    /** All three period summaries computed from one load so toggling the selector is instantaneous. */
-    data class SummaryByPeriod(
-        val all: List<DaySummary>,
-        val day: List<DaySummary>,
-        val night: List<DaySummary>,
-    ) {
-        fun forPeriod(period: Period): List<DaySummary> = when (period) {
-            Period.ALL -> all
-            Period.DAY -> day
-            Period.NIGHT -> night
-        }
-
-        /** True only when every period is dry (the whole card auto-hides). */
-        val isEmpty: Boolean get() = all.isEmpty() && day.isEmpty() && night.isEmpty()
-
-        companion object {
-            val EMPTY = SummaryByPeriod(emptyList(), emptyList(), emptyList())
-        }
+    private enum class Window {
+        DAY,
+        NIGHT,
+        ALL,
     }
 
     /** One stored daily forecast row with its storage-key site coordinates. */
@@ -99,22 +60,36 @@ object UpcomingRainfall {
         val lon: Double,
     )
 
-    /** Aggregated multi-source forecast rainfall for one upcoming calendar day. */
+    /** Aggregated multi-source forecast rainfall for one upcoming calendar day across Day, Night, and All windows. */
     data class DaySummary(
         val date: LocalDate,
+        /** Full 24h (`prev 8pm–8pm`) median in mm (`0f` when [hasAllCoverage] is false). */
         val medianMm: Float,
+        /** Full 24h min in mm across covering sources (`0f` when [hasAllCoverage] is false). */
         val minMm: Float,
+        /** Full 24h max in mm across covering sources (`0f` when [hasAllCoverage] is false). */
         val maxMm: Float,
+        /** Daytime (`8am–8pm`, hourly only) median in mm; null when no source covers the day hourly window. */
+        val dayMedianMm: Float? = null,
+        /** Preceding night (`prev 8pm–8am`, hourly only) median in mm; null when no source covers the night hourly window. */
+        val nightMedianMm: Float? = null,
         val coveringSources: Int,
         val totalEnabledSources: Int,
         val wetSources: Int,
+        /** Wettest overall by `All` median (within `MEASURABLE_MM`, or max if all medians are 0). */
         val isWettest: Boolean,
-        /** `medianMm / peakScaleMm` in `0..1` for the shared bar column. */
+        /** Wettest daytime (`8am–8pm`) by median across the upcoming list (within `MEASURABLE_MM`, requires measurable median). */
+        val isWettestDay: Boolean = false,
+        /** Wettest preceding night (`prev 8pm–8am`) by median across the upcoming list (within `MEASURABLE_MM`, requires measurable median). */
+        val isWettestNight: Boolean = false,
+        /** `medianMm / peakScaleMm` in `0..1` for the shared bar column (based on `All`). */
         val barFraction: Float,
-        /** `minMm / peakScaleMm` in `0..1` for the min–max range track. */
+        /** `minMm / peakScaleMm` in `0..1` for the min–max range track (based on `All`). */
         val minBarFraction: Float,
-        /** `maxMm / peakScaleMm` in `0..1` for the min–max range track. */
+        /** `maxMm / peakScaleMm` in `0..1` for the min–max range track (based on `All`). */
         val maxBarFraction: Float,
+        /** False only when a day had hourly coverage in Day or Night alone without 24h All coverage. */
+        val hasAllCoverage: Boolean = true,
     )
 
     interface Host {
@@ -140,16 +115,16 @@ object UpcomingRainfall {
         ): List<HourlyForecast>
     }
 
-    suspend fun loadAll(
+    suspend fun load(
         host: Host,
         lat: Double,
         lon: Double,
         today: LocalDate = LocalDate.now(),
         nowMs: Long = System.currentTimeMillis(),
         zone: ZoneId = ZoneId.systemDefault(),
-    ): SummaryByPeriod {
+    ): List<DaySummary> {
         val sources = host.visibleSources().filter { it != WeatherSource.GENERIC_GAP }.distinct()
-        if (sources.isEmpty()) return SummaryByPeriod.EMPTY
+        if (sources.isEmpty()) return emptyList()
         val endDate = today.plusDays(HORIZON_DAYS.toLong())
         val fromEpoch = today.toEpochDay() * MS_IN_A_DAY
         val toEpoch = endDate.toEpochDay() * MS_IN_A_DAY
@@ -159,26 +134,18 @@ object UpcomingRainfall {
 
         val daily = host.dailyForecasts(fromEpoch, toEpoch, lat, lon, sourceIds)
         val hourly = host.hourly(startMs, endMs, lat, lon, sourceIds)
-        val result = summarizeAll(sources, daily, hourly, lat, lon, today, nowMs, zone)
+        val result = summarize(sources, daily, hourly, lat, lon, today, nowMs, zone)
         Log.v(TAG) {
-            "UPCOMING_RAINFALL all=${result.all.size} day=${result.day.size} night=${result.night.size} " +
-                "wettestAll=${result.all.filter { it.isWettest }.map { it.date }} " +
+            "UPCOMING_RAINFALL days=${result.size} " +
+                "wettestAll=${result.filter { it.isWettest }.map { it.date }} " +
+                "wettestDay=${result.filter { it.isWettestDay }.map { it.date }} " +
+                "wettestNight=${result.filter { it.isWettestNight }.map { it.date }} " +
                 "sources=${sources.size} dailyRows=${daily.size} hourlyRows=${hourly.size}"
         }
         return result
     }
 
-    suspend fun load(
-        host: Host,
-        lat: Double,
-        lon: Double,
-        today: LocalDate = LocalDate.now(),
-        nowMs: Long = System.currentTimeMillis(),
-        zone: ZoneId = ZoneId.systemDefault(),
-        period: Period = Period.ALL,
-    ): List<DaySummary> = loadAll(host, lat, lon, today, nowMs, zone).forPeriod(period)
-
-    /** Pure aggregation over pre-loaded rows for a single [period] (defaults to [Period.ALL]). */
+    /** Pure aggregation over pre-loaded rows computing Day, Night, and All medians in one pass. */
     fun summarize(
         sources: List<WeatherSource>,
         daily: List<StoredDaily>,
@@ -188,22 +155,9 @@ object UpcomingRainfall {
         today: LocalDate,
         nowMs: Long,
         zone: ZoneId = ZoneId.systemDefault(),
-        period: Period = Period.ALL,
-    ): List<DaySummary> = summarizeAll(sources, daily, hourly, lat, lon, today, nowMs, zone).forPeriod(period)
-
-    /** Pure aggregation over pre-loaded rows computing [Period.ALL], [Period.DAY], and [Period.NIGHT] in one pass. */
-    fun summarizeAll(
-        sources: List<WeatherSource>,
-        daily: List<StoredDaily>,
-        hourly: List<HourlyForecast>,
-        lat: Double,
-        lon: Double,
-        today: LocalDate,
-        nowMs: Long,
-        zone: ZoneId = ZoneId.systemDefault(),
-    ): SummaryByPeriod {
+    ): List<DaySummary> {
         val enabled = sources.filter { it != WeatherSource.GENERIC_GAP }.distinct()
-        if (enabled.isEmpty()) return SummaryByPeriod.EMPTY
+        if (enabled.isEmpty()) return emptyList()
         val dates = (0..HORIZON_DAYS).map { today.plusDays(it.toLong()) }
         val dateSet = dates.toSet()
 
@@ -256,95 +210,136 @@ object UpcomingRainfall {
 
             for (date in dates) {
                 val dailyRow = latestDailyByDate[date]
-                resolveDayTotalMm(date, hourlyWithPrecip, dailyRow, zone, Period.ALL)
+                resolveWindowTotalMm(date, hourlyWithPrecip, dailyRow, zone, Window.ALL)
                     ?.let { allByDate.getValue(date).add(it) }
-                resolveDayTotalMm(date, hourlyWithPrecip, dailyRow, zone, Period.DAY)
+                resolveWindowTotalMm(date, hourlyWithPrecip, dailyRow, zone, Window.DAY)
                     ?.let { dayByDate.getValue(date).add(it) }
-                resolveDayTotalMm(date, hourlyWithPrecip, dailyRow, zone, Period.NIGHT)
+                resolveWindowTotalMm(date, hourlyWithPrecip, dailyRow, zone, Window.NIGHT)
                     ?.let { nightByDate.getValue(date).add(it) }
             }
         }
 
-        return SummaryByPeriod(
-            all = aggregateDays(dates, allByDate, enabled.size),
-            day = aggregateDays(dates, dayByDate, enabled.size),
-            night = aggregateDays(dates, nightByDate, enabled.size),
-        )
+        return aggregateDays(dates, allByDate, dayByDate, nightByDate, enabled.size)
     }
 
     private fun aggregateDays(
         dates: List<LocalDate>,
-        amountsByDate: Map<LocalDate, List<Float>>,
+        allByDate: Map<LocalDate, List<Float>>,
+        dayByDate: Map<LocalDate, List<Float>>,
+        nightByDate: Map<LocalDate, List<Float>>,
         totalEnabledSources: Int,
     ): List<DaySummary> {
         data class RawDay(
             val date: LocalDate,
+            val hasAllCoverage: Boolean,
             val medianMm: Float,
             val minMm: Float,
             val maxMm: Float,
+            val dayMedianMm: Float?,
+            val nightMedianMm: Float?,
             val coveringSources: Int,
             val wetSources: Int,
         )
 
         val kept = dates.mapNotNull { date ->
-            val values = amountsByDate.getValue(date)
-            if (values.isEmpty()) return@mapNotNull null
-            val sorted = values.sorted()
-            val maxMm = sorted.last()
-            if (maxMm < MEASURABLE_MM) return@mapNotNull null
-            val minMm = sorted.first()
-            val mid = sorted.size / 2
-            val medianMm = if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2f
-            val wetSources = sorted.count { it >= MEASURABLE_MM }
+            val allSorted = allByDate.getValue(date).sorted()
+            val daySorted = dayByDate.getValue(date).sorted()
+            val nightSorted = nightByDate.getValue(date).sorted()
+            val maxAny = maxOf(
+                allSorted.lastOrNull() ?: 0f,
+                daySorted.lastOrNull() ?: 0f,
+                nightSorted.lastOrNull() ?: 0f,
+            )
+            if (maxAny < MEASURABLE_MM) return@mapNotNull null
+
+            val hasAll = allSorted.isNotEmpty()
+            val allMedian = if (hasAll) median(allSorted) else 0f
+            val allMin = if (hasAll) allSorted.first() else 0f
+            val allMax = if (hasAll) allSorted.last() else 0f
+            val dayMedian = if (daySorted.isNotEmpty()) median(daySorted) else null
+            val nightMedian = if (nightSorted.isNotEmpty()) median(nightSorted) else null
+            val covering = if (hasAll) allSorted.size else maxOf(daySorted.size, nightSorted.size)
+            val wet = if (hasAll) {
+                allSorted.count { it >= MEASURABLE_MM }
+            } else {
+                maxOf(
+                    daySorted.count { it >= MEASURABLE_MM },
+                    nightSorted.count { it >= MEASURABLE_MM },
+                )
+            }
             RawDay(
                 date = date,
-                medianMm = medianMm,
-                minMm = minMm,
-                maxMm = maxMm,
-                coveringSources = sorted.size,
-                wetSources = wetSources,
+                hasAllCoverage = hasAll,
+                medianMm = allMedian,
+                minMm = allMin,
+                maxMm = allMax,
+                dayMedianMm = dayMedian,
+                nightMedianMm = nightMedian,
+                coveringSources = covering,
+                wetSources = wet,
             )
         }
         if (kept.isEmpty()) return emptyList()
 
-        val peakMedian = kept.maxOf { it.medianMm }
-        val peakMax = kept.maxOf { it.maxMm }
+        val allCovered = kept.filter { it.hasAllCoverage }
+        val peakMedian = allCovered.maxOfOrNull { it.medianMm } ?: 0f
+        val peakMax = allCovered.maxOfOrNull { it.maxMm } ?: 0f
         val rankByMedian = peakMedian >= MEASURABLE_MM
         val peakScaleMm = maxOf(peakMax, MEASURABLE_MM)
 
+        val peakDayMedian = kept.mapNotNull { it.dayMedianMm }.maxOrNull() ?: 0f
+        val peakNightMedian = kept.mapNotNull { it.nightMedianMm }.maxOrNull() ?: 0f
+
         return kept.map { day ->
-            val isWettest = if (rankByMedian) {
+            val isWettest = day.hasAllCoverage && if (rankByMedian) {
                 abs(peakMedian - day.medianMm) <= MEASURABLE_MM
             } else {
                 abs(peakMax - day.maxMm) <= MEASURABLE_MM
             }
+            val isWettestDay = peakDayMedian >= MEASURABLE_MM &&
+                day.dayMedianMm != null &&
+                abs(peakDayMedian - day.dayMedianMm) <= MEASURABLE_MM
+            val isWettestNight = peakNightMedian >= MEASURABLE_MM &&
+                day.nightMedianMm != null &&
+                abs(peakNightMedian - day.nightMedianMm) <= MEASURABLE_MM
+
             DaySummary(
                 date = day.date,
                 medianMm = day.medianMm,
                 minMm = day.minMm,
                 maxMm = day.maxMm,
+                dayMedianMm = day.dayMedianMm,
+                nightMedianMm = day.nightMedianMm,
                 coveringSources = day.coveringSources,
                 totalEnabledSources = totalEnabledSources,
                 wetSources = day.wetSources,
                 isWettest = isWettest,
-                barFraction = (day.medianMm / peakScaleMm).coerceIn(0f, 1f),
-                minBarFraction = (day.minMm / peakScaleMm).coerceIn(0f, 1f),
-                maxBarFraction = (day.maxMm / peakScaleMm).coerceIn(0f, 1f),
+                isWettestDay = isWettestDay,
+                isWettestNight = isWettestNight,
+                barFraction = if (day.hasAllCoverage) (day.medianMm / peakScaleMm).coerceIn(0f, 1f) else 0f,
+                minBarFraction = if (day.hasAllCoverage) (day.minMm / peakScaleMm).coerceIn(0f, 1f) else 0f,
+                maxBarFraction = if (day.hasAllCoverage) (day.maxMm / peakScaleMm).coerceIn(0f, 1f) else 0f,
+                hasAllCoverage = day.hasAllCoverage,
             )
         }
     }
 
-    private fun resolveDayTotalMm(
+    private fun median(sorted: List<Float>): Float {
+        val mid = sorted.size / 2
+        return if (sorted.size % 2 == 1) sorted[mid] else (sorted[mid - 1] + sorted[mid]) / 2f
+    }
+
+    private fun resolveWindowTotalMm(
         date: LocalDate,
         hourlyWithPrecip: List<HourlyForecast>,
         dailyRow: StoredDaily?,
         zone: ZoneId,
-        period: Period,
+        window: Window,
     ): Float? {
-        val (startMs, endMs) = when (period) {
-            Period.ALL -> DailyRainLabels.nightWindowMs(date, zone).first to DailyRainLabels.dayWindowMs(date, zone).second
-            Period.DAY -> DailyRainLabels.dayWindowMs(date, zone)
-            Period.NIGHT -> DailyRainLabels.nightWindowMs(date, zone)
+        val (startMs, endMs) = when (window) {
+            Window.ALL -> DailyRainLabels.nightWindowMs(date, zone).first to DailyRainLabels.dayWindowMs(date, zone).second
+            Window.DAY -> DailyRainLabels.dayWindowMs(date, zone)
+            Window.NIGHT -> DailyRainLabels.nightWindowMs(date, zone)
         }
         if (hourlyWithPrecip.isNotEmpty() && DailyHourlySummaries.windowCovered(hourlyWithPrecip, startMs, endMs)) {
             var sum = 0.0
@@ -358,7 +353,7 @@ object UpcomingRainfall {
         }
         // Only the full 24h ALL window may fall back to daily forecasts.precipAmountMm beyond
         // hourly reach; DAY (8am-8pm) and NIGHT (prev 8pm-8am) must never mix in 24h totals.
-        if (period != Period.ALL) return null
+        if (window != Window.ALL) return null
         return dailyRow?.precipAmountMm?.takeIf { it.isFinite() }?.coerceAtLeast(0f)
     }
 

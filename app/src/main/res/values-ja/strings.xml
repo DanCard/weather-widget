@@ -605,18 +605,14 @@
     <string name="watch_video_guide">動画ガイドを見る</string>
     <string name="config_watch_video_guide">2分の使い方動画を見る</string>
     <string name="upcoming_rainfall_title">今後の降水量</string>
-    <string name="upcoming_rainfall_col_day">日</string>
-    <string name="upcoming_rainfall_col_median">中央値</string>
+    <string name="upcoming_rainfall_group_median">中央値</string>
+    <string name="upcoming_rainfall_col_date">日付</string>
+    <string name="upcoming_rainfall_col_day">昼</string>
+    <string name="upcoming_rainfall_col_night">夜</string>
+    <string name="upcoming_rainfall_col_all">全体</string>
     <string name="upcoming_rainfall_col_range">範囲</string>
     <string name="upcoming_rainfall_col_sources">元</string>
-    <string name="upcoming_rainfall_legend">★ 中央値で最多の雨の日（前日20時〜20時） · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
-    <string name="upcoming_rainfall_period_day">昼</string>
-    <string name="upcoming_rainfall_period_night">夜</string>
-    <string name="upcoming_rainfall_period_all">全体</string>
-    <string name="upcoming_rainfall_legend_day">★ 中央値で最多の雨の日（8時〜20時） · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
-    <string name="upcoming_rainfall_legend_night">★ 中央値で最多の雨の夜（前日20時〜8時） · バーは中央値と最小〜最大 · 日をタップして詳細表示</string>
-    <string name="upcoming_rainfall_empty_all">観測可能な降水の予報はありません。</string>
-    <string name="upcoming_rainfall_empty_day">日中（8時〜20時）の降水予報はありません。</string>
-    <string name="upcoming_rainfall_empty_night">夜間（前日20時〜8時）の降水予報はありません。</string>
+    <string name="upcoming_rainfall_legend">★ 全体で最多（青＝各列の最多）· 昼8〜20時、夜前日20〜8時、全体24時間 · バー：濃＝全体、淡＝最大ソース · 日をタップ</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ 全体で最多（青＝各列の最多）· 昼8〜20時、夜前日20〜8時、全体24時間 · 日をタップ</string>
     <string name="dew_point_legend">露点</string>
 </resources>

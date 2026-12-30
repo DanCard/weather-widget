@@ -592,18 +592,14 @@
     <string name="watch_video_guide">Voir le guide vidéo</string>
     <string name="config_watch_video_guide">Voir la vidéo d\'aide (2 min)</string>
     <string name="upcoming_rainfall_title">Pluie prévue</string>
+    <string name="upcoming_rainfall_group_median">Médiane</string>
+    <string name="upcoming_rainfall_col_date">Date</string>
     <string name="upcoming_rainfall_col_day">Jour</string>
-    <string name="upcoming_rainfall_col_median">Médiane</string>
+    <string name="upcoming_rainfall_col_night">Nuit</string>
+    <string name="upcoming_rainfall_col_all">Tout</string>
     <string name="upcoming_rainfall_col_range">Plage</string>
     <string name="upcoming_rainfall_col_sources">Src</string>
-    <string name="upcoming_rainfall_legend">★ jour le plus pluvieux (médiane, veille 20h–20h) · la barre montre médiane et min–max · appuyez sur un jour</string>
-    <string name="upcoming_rainfall_period_day">Jour</string>
-    <string name="upcoming_rainfall_period_night">Nuit</string>
-    <string name="upcoming_rainfall_period_all">Tout</string>
-    <string name="upcoming_rainfall_legend_day">★ jour le plus pluvieux (médiane, 8h–20h) · la barre montre médiane et min–max · appuyez sur un jour</string>
-    <string name="upcoming_rainfall_legend_night">★ nuit la plus pluvieuse (médiane, veille 20h–8h) · la barre montre médiane et min–max · appuyez sur un jour</string>
-    <string name="upcoming_rainfall_empty_all">Aucune pluie mesurable prévue.</string>
-    <string name="upcoming_rainfall_empty_day">Aucune pluie diurne mesurable prévue (8h–20h).</string>
-    <string name="upcoming_rainfall_empty_night">Aucune pluie nocturne mesurable prévue (veille 20h–8h).</string>
+    <string name="upcoming_rainfall_legend">★ plus pluvieux (Tout ; bleu = pic de colonne) · Jour 8h–20h, Nuit 20h préc.–8h, Tout 24h · barre : plein = Tout, ombré = source la plus élevée · toucher un jour</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ plus pluvieux (Tout ; bleu = pic de colonne) · Jour 8h–20h, Nuit 20h préc.–8h, Tout 24h · toucher un jour</string>
     <string name="dew_point_legend">Point de rosée</string>
 </resources>

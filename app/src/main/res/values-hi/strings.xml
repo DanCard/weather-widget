@@ -605,18 +605,14 @@
     <string name="watch_video_guide">वीडियो गाइड देखें</string>
     <string name="config_watch_video_guide">2 मिनट का उपयोग वीडियो देखें</string>
     <string name="upcoming_rainfall_title">आगामी वर्षा</string>
+    <string name="upcoming_rainfall_group_median">माध्यिका</string>
+    <string name="upcoming_rainfall_col_date">तारीख</string>
     <string name="upcoming_rainfall_col_day">दिन</string>
-    <string name="upcoming_rainfall_col_median">माध्यिका</string>
+    <string name="upcoming_rainfall_col_night">रात</string>
+    <string name="upcoming_rainfall_col_all">सभी</string>
     <string name="upcoming_rainfall_col_range">सीमा</string>
     <string name="upcoming_rainfall_col_sources">स्रोत</string>
-    <string name="upcoming_rainfall_legend">★ माध्यिका से सबसे अधिक बारिश वाला दिन (पिछली रात 8–8 बजे) · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
-    <string name="upcoming_rainfall_period_day">दिन</string>
-    <string name="upcoming_rainfall_period_night">रात</string>
-    <string name="upcoming_rainfall_period_all">सभी</string>
-    <string name="upcoming_rainfall_legend_day">★ माध्यिका से सबसे अधिक बारिश वाला दिन (सुबह 8–रात 8 बजे) · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
-    <string name="upcoming_rainfall_legend_night">★ माध्यिका से सबसे अधिक बारिश वाली रात (पिछली रात 8–सुबह 8 बजे) · बार माध्यिका व न्यूनतम–अधिकतम दिखाता है · दिन टैप करें</string>
-    <string name="upcoming_rainfall_empty_all">मापने योग्य बारिश का पूर्वानुमान नहीं।</string>
-    <string name="upcoming_rainfall_empty_day">दिन में मापने योग्य बारिश का पूर्वानुमान नहीं (सुबह 8–रात 8 बजे)।</string>
-    <string name="upcoming_rainfall_empty_night">रात में मापने योग्य बारिश का पूर्वानुमान नहीं (पिछली रात 8–सुबह 8 बजे)।</string>
+    <string name="upcoming_rainfall_legend">★ कुल सर्वाधिक बारिश (नीला = कॉलम शिखर) · दिन 8–20, रात पिछली 20–8, सभी 24घं · बार: गहरा = सभी, हल्का = अधिकतम स्रोत · दिन टैप करें</string>
+    <string name="upcoming_rainfall_legend_no_bar">★ कुल सर्वाधिक बारिश (नीला = कॉलम शिखर) · दिन 8–20, रात पिछली 20–8, सभी 24घं · दिन टैप करें</string>
     <string name="dew_point_legend">ओसांक</string>
 </resources>
