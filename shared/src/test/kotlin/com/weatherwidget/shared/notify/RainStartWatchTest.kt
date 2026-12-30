@@ -108,14 +108,47 @@ class RainStartWatchTest {
         assertEquals(RainStartWatchDecision.Idle, RainStartWatch.evaluate(decision.state, v))
     }
 
+    /**
+     * Regression (Fold 7, 2026-12-30 12:55): KNUQ reported sunny/partly cloudy (`FEW025`, `wx=none`)
+     * with a lone `P0001` (0.01 in past-hour tipping-bucket tip) and clear radar. `RainNow` still
+     * shows the subtle 3-drop header icon, but "Rain starting" must NOT fire on a past-hour gauge
+     * tip without actively falling weather or radar.
+     */
     @Test
-    fun `station measured hourly precip fires light rain`() {
+    fun `station past-hour gauge amount without falling weather does not fire`() {
         val v = verdict(
-            readings = listOf(stationReading(stationId = "KNUQ", condition = "Cloudy", precipAmountMm = 0.51f)),
+            readings = listOf(
+                stationReading(
+                    stationId = "KNUQ",
+                    condition = "broken",
+                    rawMetar = "KNUQ 302055Z AUTO 23009G18KT 10SM FEW025 FEW033 BKN042 14/10 A2972 RMK AO2 LTG DSNT N P0001",
+                    precipAmountMm = 0.254f,
+                ),
+            ),
         )
-        val decision = RainStartWatch.evaluate(RainStartWatchState(armed = true), v) as RainStartWatchDecision.Fire
-        assertEquals("Light rain at KNUQ", decision.body)
-        assertEquals(RainNow.Level.LIGHT, decision.level)
+        assertEquals(RainNow.Level.LIGHT, v.level)
+        assertEquals(
+            RainStartWatchDecision.Hold("station_hourly_amount_only"),
+            RainStartWatch.evaluate(RainStartWatchState(armed = true), v),
+        )
+        val primed = RainStartWatch.primeOnArm(RainStartWatchState(armed = true), v)!!
+        assertFalse("past-hour gauge-only report must not mark watch as already_raining", primed.alreadyRaining)
+        assertFalse(primed.state.waitingForDry)
+
+        // When green radar arrives beside that same gauge-only station row, radar triggers & gets credit.
+        val withRadar = verdict(
+            readings = listOf(
+                stationReading(
+                    stationId = "KNUQ",
+                    condition = "broken",
+                    rawMetar = "KNUQ 302055Z AUTO 23009G18KT 10SM FEW025 FEW033 BKN042 14/10 A2972 RMK AO2 P0001",
+                    precipAmountMm = 0.254f,
+                ),
+            ),
+            radarSample = greenRadar,
+        )
+        val fired = RainStartWatch.evaluate(RainStartWatchState(armed = true), withRadar) as RainStartWatchDecision.Fire
+        assertEquals("Rain on radar", fired.body)
     }
 
     @Test

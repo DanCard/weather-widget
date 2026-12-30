@@ -65,10 +65,12 @@ sealed interface RainStartWatchDecision {
 /**
  * Pure decision engine for the one-shot rain-starting alert, built directly on [RainNow.Verdict].
  *
- * Qualifying rain is [RainNow.Level.LIGHT] or stronger: nearest official station rain / drizzle /
- * measurable last-hour precip, NOAA radar teal/green or stronger, or Tomorrow.io 5-minute rain when
- * Tomorrow.io is displayed. Weak blue [RainNow.Level.RADAR_TRACE] alone is ignored because it is
- * frequently virga or clutter without surface rain.
+ * Qualifying rain requires active precipitation: nearest official station actively reporting
+ * falling rain or drizzle (`-RA`/`DZ`/`RA`/`+RA`/etc. — past-hour `Pxxxx` tipping-bucket
+ * accumulations with `wx=none` are ignored to avoid windy/residual false alarms like Fold 7
+ * 2026-12-30 12:55 KNUQ `FEW025 RMK AO2 P0001`), NOAA radar teal/green or stronger, or Tomorrow.io
+ * 5-minute rain when Tomorrow.io is displayed. Weak blue [RainNow.Level.RADAR_TRACE] alone is also
+ * ignored because it is frequently virga or clutter without surface rain.
  */
 object RainStartWatch {
 
@@ -81,13 +83,30 @@ object RainStartWatch {
     fun isQualifyingRain(level: RainNow.Level?): Boolean =
         level != null && level != RainNow.Level.RADAR_TRACE
 
+    private fun stationFallingLevel(verdict: RainNow.Verdict): RainNow.Level? =
+        verdict.stationReading?.let(RainNow::stationFallingLevel)
+
+    private fun effectiveRadarLevel(verdict: RainNow.Verdict): RainNow.Level? =
+        verdict.radar?.takeIf { it != RainNow.Level.LIGHT }
+
+    /**
+     * Strongest qualifying active rain level in [verdict], or null when only dry, blue radar trace,
+     * or a past-hour gauge-only station accumulation (`wx=none` + `Pxxxx`) is present.
+     */
+    fun qualifyingLevel(verdict: RainNow.Verdict): RainNow.Level? =
+        listOfNotNull(
+            stationFallingLevel(verdict),
+            effectiveRadarLevel(verdict),
+            verdict.tomorrow,
+        ).maxOrNull()?.takeIf(::isQualifyingRain)
+
     /**
      * Computes the arm-time state from what is already on screen when the user turns the switch on.
      * Returns null when [state] is not armed.
      */
     fun primeOnArm(state: RainStartWatchState, verdict: RainNow.Verdict): PrimeResult? {
         if (!state.armed) return null
-        val alreadyRaining = isQualifyingRain(verdict.level)
+        val alreadyRaining = qualifyingLevel(verdict) != null
         return PrimeResult(
             state = state.copy(waitingForDry = alreadyRaining),
             alreadyRaining = alreadyRaining,
@@ -101,19 +120,22 @@ object RainStartWatch {
     ): RainStartWatchDecision {
         if (!state.armed) return RainStartWatchDecision.Idle
 
-        val level = verdict.level
-        val qualifying = isQualifyingRain(level)
+        val level = qualifyingLevel(verdict)
 
         if (state.waitingForDry) {
-            return if (qualifying) {
+            return if (level != null) {
                 RainStartWatchDecision.Hold("already_raining")
             } else {
                 RainStartWatchDecision.DrySeen(state.copy(waitingForDry = false))
             }
         }
 
-        if (!qualifying || level == null) {
-            val reason = if (level == RainNow.Level.RADAR_TRACE) "radar_trace" else "dry"
+        if (level == null) {
+            val reason = when {
+                verdict.station != null && stationFallingLevel(verdict) == null -> "station_hourly_amount_only"
+                verdict.level == RainNow.Level.RADAR_TRACE -> "radar_trace"
+                else -> "dry"
+            }
             return RainStartWatchDecision.Hold(reason)
         }
 
@@ -137,12 +159,13 @@ object RainStartWatch {
             RainNow.Level.RADAR_TRACE -> strings.levelLight
         }
         val stationId = verdict.stationReading?.stationId?.trim()?.takeIf { it.isNotEmpty() }
+        val stationFalling = stationFallingLevel(verdict)
         // Blue radar (verdict.radar == LIGHT) only contributes RADAR_TRACE to verdict.level, so it
         // must never be credited as the qualifying radar trigger.
-        val effectiveRadar = verdict.radar?.takeIf { it != RainNow.Level.LIGHT }
+        val effectiveRadar = effectiveRadarLevel(verdict)
 
         return when {
-            verdict.station != null && verdict.station >= level && stationId != null ->
+            stationFalling != null && stationFalling >= level && stationId != null ->
                 String.format(
                     Locale.getDefault(),
                     strings.bodyStationFormat,
@@ -153,7 +176,7 @@ object RainStartWatch {
                 String.format(Locale.getDefault(), strings.bodyRadarFormat, levelLabel)
             verdict.tomorrow != null && verdict.tomorrow >= level ->
                 String.format(Locale.getDefault(), strings.bodyTomorrowFormat, levelLabel)
-            stationId != null ->
+            stationFalling != null && stationId != null ->
                 String.format(
                     Locale.getDefault(),
                     strings.bodyStationFormat,

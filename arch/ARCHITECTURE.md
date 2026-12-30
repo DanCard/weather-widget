@@ -64,9 +64,10 @@ Examples include:
   whose forced fetch coalesced under `syncMutex` (`NET_FETCH_COALESCED` → `SYNC_PAINT_COALESCED`).
 - `RainStartWatch` & `RainStartWatchRunner`: the one-shot "Notify once when rain starts" alert
   under Settings → Notifications (`RAIN_START_WATCH`; `plans/261230-rain-starting-one-shot-alert.md`).
-  Built directly on `RainNow.resolve(...)`, qualifying at `RainNow.Level >= LIGHT` (station rain /
-  drizzle / measurable last-hour precip, NOAA radar teal/green or stronger, or Tomorrow.io 5-minute
-  rain when Tomorrow.io is displayed; weak blue `RADAR_TRACE` alone is ignored). Primes at arm time
+  Built on `RainNow.resolve(...)`, requiring actively falling precipitation: nearest official
+  station present weather (`RainNow.stationFallingLevel`, excluding past-hour `Pxxxx` gauge-only
+  accumulations with `wx=none`), NOAA radar teal/green or stronger, or Tomorrow.io 5-minute rain
+  when Tomorrow.io is displayed; weak blue `RADAR_TRACE` alone is ignored. Primes at arm time
   (`primeOnArm`), setting `waitingForDry = true` if rain is already falling so arming during a
   shower waits for a dry reading before firing on the next start; disarms before posting the
   notification (Android `RainStartNotifier` channel `rain_start_v1` + `rain_starting.ogg`; desktop

@@ -157,6 +157,20 @@ object RainNow {
      */
     fun stationLevel(reading: ObservationReading): Level? = stationDrops(reading)?.let(RainNowDrops::level)
 
+    /**
+     * Actively falling rain reported in the station's present weather (decoded METAR `presentWeather`
+     * or NWS `condition` words), excluding past-hour gauge-only accumulations (`Pxxxx` /
+     * `precipitationLastHour`).
+     */
+    fun stationFallingLevel(reading: ObservationReading): Level? =
+        stationFallingDrops(reading)?.let(RainNowDrops::level)
+
+    /** [stationFallingLevel]'s teardrops: drizzle 3, `-RA` 4, `RA` 10, heavy 14; null if not falling now. */
+    fun stationFallingDrops(reading: ObservationReading): Int? {
+        val report = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
+        return if (report != null) metarDrops(report.presentWeather) else conditionDrops(reading.condition)
+    }
+
     /** [stationLevel]'s teardrops: drizzle or an amount alone 3, `-RA` 4, `RA` 10, heavy 14 ([RainNowDrops]). */
     fun stationDrops(reading: ObservationReading): Int? {
         val report = reading.rawMetar?.takeIf { it.isNotBlank() }?.let(MetarDecoder::decode)
