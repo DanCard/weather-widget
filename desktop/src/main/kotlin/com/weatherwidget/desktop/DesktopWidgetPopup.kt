@@ -12,6 +12,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.WaterDrop
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowLeft
 import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material3.*
@@ -109,6 +110,8 @@ internal fun WidgetPopup(
     dataUpdateCount: Int = 0,
     onForecastDeltaPlaced: ((com.weatherwidget.shared.graph.ForecastDeltaLabel.Outcome) -> Unit)? = null,
     fetchSchedule: com.weatherwidget.shared.util.FetchScheduleSnapshot? = null,
+    rainStartBanner: RainStartBanner? = null,
+    onDismissRainStartBanner: () -> Unit = {},
 ) {
     BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
       // One shared scale for header + graph so everything grows together with the window.
@@ -213,6 +216,15 @@ internal fun WidgetPopup(
                             homeDateOffset = dailyHomeDateOffset,
                             onRegisterHomeKeyHandler = onRegisterHomeKeyHandler,
                             dataUpdateCount = dataUpdateCount,
+                        )
+                    }
+
+                    rainStartBanner?.let { banner ->
+                        Spacer(Modifier.height(4.dp))
+                        RainStartAlertBanner(
+                            banner = banner,
+                            uiScale = uiScale,
+                            onDismiss = onDismissRainStartBanner,
                         )
                     }
 
@@ -1082,6 +1094,75 @@ private fun DailyForecastTextMode(
 }
 
 
+
+@Composable
+internal fun RainStartAlertBanner(
+    banner: RainStartBanner,
+    uiScale: Float,
+    onDismiss: () -> Unit,
+    zoneId: java.time.ZoneId = java.time.ZoneId.systemDefault(),
+) {
+    val scale = uiScale.coerceIn(1f, 1.4f)
+    val timeText = remember(banner.detectedAtMs, zoneId) {
+        java.time.Instant.ofEpochMilli(banner.detectedAtMs)
+            .atZone(zoneId)
+            .format(java.time.format.DateTimeFormatter.ofPattern("h:mm a"))
+    }
+    Surface(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("rain_start_banner"),
+        shape = RoundedCornerShape(8.dp),
+        color = Color(0xFF14314D),
+        border = androidx.compose.foundation.BorderStroke(1.dp, Color(0xFF4FC3F7).copy(alpha = 0.7f)),
+    ) {
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(horizontal = 10.dp, vertical = 6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            Icon(
+                imageVector = Icons.Default.WaterDrop,
+                contentDescription = null,
+                tint = Color(0xFF4FC3F7),
+                modifier = Modifier.size((16 * scale).dp),
+            )
+            Column(modifier = Modifier.weight(1f)) {
+                Text(
+                    text = "${banner.title} · ${banner.body} ($timeText)",
+                    color = Color.White,
+                    fontSize = (11.5f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                )
+                if (banner.details.isNotBlank()) {
+                    Text(
+                        text = banner.details,
+                        color = Color(0xFFCFE8FF),
+                        fontSize = (10.5f * scale).sp,
+                        maxLines = 2,
+                    )
+                }
+            }
+            TextButton(
+                onClick = onDismiss,
+                contentPadding = PaddingValues(horizontal = 8.dp, vertical = 2.dp),
+                modifier = Modifier
+                    .heightIn(min = 24.dp)
+                    .testTag("rain_start_banner_dismiss"),
+            ) {
+                Text(
+                    text = "Dismiss",
+                    color = Color(0xFF81D4FA),
+                    fontSize = (11f * scale).sp,
+                    fontWeight = FontWeight.SemiBold,
+                )
+            }
+        }
+    }
+}
 
 @Composable
 private fun CenteredMessage(text: String, fontSize: androidx.compose.ui.unit.TextUnit = androidx.compose.ui.unit.TextUnit.Unspecified) {

@@ -24,6 +24,13 @@ class RainStartWatchRunner(
          */
         fun notifyUser(title: String, body: String): String
 
+        /**
+         * Full-decision overload so hosts that also display a rich banner (desktop) receive
+         * [RainStartWatchDecision.Fire.details] and [detectedAtMs]. Defaults to [notifyUser].
+         */
+        fun notifyUser(decision: RainStartWatchDecision.Fire, detectedAtMs: Long): String =
+            notifyUser(decision.title, decision.body)
+
         suspend fun log(tag: String, message: String, level: String)
     }
 
@@ -66,7 +73,7 @@ class RainStartWatchRunner(
                 // Disarm BEFORE notifying: a notification that throws or is blocked by OS
                 // permission must still be one-shot so it cannot re-fire on every subsequent poll.
                 host.saveState(decision.state)
-                val delivery = runCatching { host.notifyUser(decision.title, decision.body) }
+                val delivery = runCatching { host.notifyUser(decision, now) }
                     .getOrElse { "error=${it.message}" }
                 host.log(
                     LOG_TAG,

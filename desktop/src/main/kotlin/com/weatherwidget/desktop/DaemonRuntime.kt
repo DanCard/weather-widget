@@ -1207,6 +1207,7 @@ internal class DaemonRuntime(
                     store = rainStartWatchStore,
                     weatherDao = weatherDao,
                     displaySourceId = cfg.displaySource,
+                    onBannerSaved = { notifyDataUpdated() },
                 ),
             ).check(targetLat, targetLon, origin)
         } catch (e: CancellationException) {

@@ -59,6 +59,7 @@ sealed interface RainStartWatchDecision {
         val body: String,
         val level: RainNow.Level,
         val state: RainStartWatchState,
+        val details: String = "",
     ) : RainStartWatchDecision
 }
 
@@ -144,7 +145,72 @@ object RainStartWatch {
             body = formatBody(verdict, level, strings),
             level = level,
             state = RainStartWatchState.DISARMED,
+            details = formatDetails(verdict),
         )
+    }
+
+    /**
+     * Compact detection breakdown for the desktop dismissible banner, summarizing the station,
+     * radar, and Tomorrow.io inputs that produced [verdict] (e.g.
+     * `KNUQ (3.8 km): -RA · Radar: clear` or `Radar: raining (6 drops) · KNUQ (3.8 km): dry`).
+     */
+    fun formatDetails(verdict: RainNow.Verdict): String {
+        val parts = mutableListOf<String>()
+        val stationFalling = stationFallingLevel(verdict)
+        val effectiveRadar = effectiveRadarLevel(verdict)
+
+        val stationPart = verdict.stationReading?.let { reading ->
+            val id = reading.stationId.trim().uppercase(Locale.ROOT)
+            if (id.isEmpty()) return@let null
+            val dist = String.format(Locale.US, "%.1f km", reading.distanceKm)
+            val status = if (stationFalling != null) {
+                val metarWx = reading.rawMetar?.takeIf { it.isNotBlank() }
+                    ?.let(com.weatherwidget.shared.observations.MetarDecoder::decode)
+                    ?.presentWeather
+                    ?.filterNot { it.startsWith("VC") }
+                    ?.takeIf { it.isNotEmpty() }
+                    ?.joinToString(" ")
+                metarWx ?: reading.condition.trim().ifEmpty { stationFalling.name.lowercase(Locale.ROOT) }
+            } else {
+                "dry"
+            }
+            "$id ($dist): $status"
+        }
+
+        val radarPart = verdict.radarSample?.let {
+            val radarLabel = when (verdict.radar) {
+                RainNow.Level.HEAVY -> "heavy"
+                RainNow.Level.RAINING -> "raining"
+                RainNow.Level.LIGHT, RainNow.Level.RADAR_TRACE -> "trace"
+                null -> "clear"
+            }
+            val drops = verdict.radarDrops
+            if (drops != null && drops > 0) {
+                val unit = if (drops == 1) "drop" else "drops"
+                "Radar: $radarLabel ($drops $unit)"
+            } else {
+                "Radar: $radarLabel"
+            }
+        }
+
+        val tomorrowPart = if (verdict.tomorrow != null && verdict.tomorrowReading != null) {
+            "Tomorrow.io: ${verdict.tomorrowReading.condition.trim()}"
+        } else {
+            null
+        }
+
+        // Put the triggering source first so the most relevant evidence leads the line.
+        val radarTriggeredFirst = effectiveRadar != null && (stationFalling == null || effectiveRadar > stationFalling)
+        if (radarTriggeredFirst) {
+            radarPart?.let(parts::add)
+            stationPart?.let(parts::add)
+            tomorrowPart?.let(parts::add)
+        } else {
+            stationPart?.let(parts::add)
+            radarPart?.let(parts::add)
+            tomorrowPart?.let(parts::add)
+        }
+        return parts.joinToString(" · ")
     }
 
     fun formatBody(

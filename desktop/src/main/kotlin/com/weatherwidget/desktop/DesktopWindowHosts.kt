@@ -273,6 +273,8 @@ internal fun PopupWindowHost(
     currentTempFetchPill: DesktopFailurePill?,
     currentTempFetchIsWarmup: Boolean,
     currentTempFetchDetails: com.weatherwidget.data.remote.SourceErrorDetails.Content?,
+    rainStartBanner: RainStartBanner? = null,
+    onDismissRainStartBanner: () -> Unit = {},
 ) {
     val latestConfig = rememberUpdatedState(config)
     var arrowKeyHandler by remember { mutableStateOf<((left: Boolean) -> Boolean)?>(null) }
@@ -371,6 +373,8 @@ internal fun PopupWindowHost(
                 currentTempFetchPill = currentTempFetchPill,
                 currentTempFetchIsWarmup = currentTempFetchIsWarmup,
                 currentTempFetchDetails = currentTempFetchDetails,
+                rainStartBanner = rainStartBanner,
+                onDismissRainStartBanner = onDismissRainStartBanner,
             )
         }
     }

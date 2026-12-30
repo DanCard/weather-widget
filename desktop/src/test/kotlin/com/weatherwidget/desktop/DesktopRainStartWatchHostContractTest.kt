@@ -18,6 +18,7 @@ class DesktopRainStartWatchHostContractTest : RainStartWatchHostContract() {
         val db = DesktopWeatherDatabase(dir.resolve("weather.db")).apply { initialize() }
         val dao = DesktopWeatherDao(db)
         val store = RainStartWatchStore(dir.resolve(RainStartWatchStore.FILE_NAME))
+        val bannerStore = RainStartBannerStore(dir.resolve(RainStartBannerStore.FILE_NAME))
         val radarStore = FileRadarNowStore(dir.resolve("radar-now.txt").toFile())
         val notifications = mutableListOf<Pair<String, String>>()
 
@@ -26,6 +27,7 @@ class DesktopRainStartWatchHostContractTest : RainStartWatchHostContract() {
             weatherDao = dao,
             displaySourceId = WeatherSource.NWS.id,
             radarStore = radarStore,
+            bannerStore = bannerStore,
             notify = { title, body ->
                 notifications += title to body
                 "notify=test sound=none"

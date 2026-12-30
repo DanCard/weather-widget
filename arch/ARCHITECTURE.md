@@ -71,7 +71,10 @@ Examples include:
   (`primeOnArm`), setting `waitingForDry = true` if rain is already falling so arming during a
   shower waits for a dry reading before firing on the next start; disarms before posting the
   notification (Android `RainStartNotifier` channel `rain_start_v1` + `rain_starting.ogg`; desktop
-  `DesktopRainStartWatchHost` / `RainStartWatchStore` + `notifyDesktop` + `rain_starting.ogg`).
+  `DesktopRainStartWatchHost` / `RainStartWatchStore` + `notifyDesktop` + `rain_starting.ogg`, plus
+  a persistent dismissible banner stored in `rain-start-banner.json` and shown at the top of the
+  desktop widget popup with precipitation detection details until dismissed;
+  `plans/261230-desktop-rain-start-dismissible-banner.md`).
   Evaluated after observation pulls, post-publish radar enrichments, `RadarWatch` 5-minute ticks,
   and manual `UserRadarRefresh` checks.
 - `SourceSwitchRunner`: a user's switch of the displayed source (API button, daily home button, and

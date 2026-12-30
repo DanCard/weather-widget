@@ -103,9 +103,37 @@ class RainStartWatchTest {
         assertEquals("Rain starting", decision.title)
         assertEquals("Light rain at KNUQ", decision.body)
         assertEquals(RainNow.Level.LIGHT, decision.level)
+        assertEquals("KNUQ (3.8 km): -RA", decision.details)
         assertEquals(RainStartWatchState.DISARMED, decision.state)
         // Re-evaluating the disarmed state proves one-shot behavior.
         assertEquals(RainStartWatchDecision.Idle, RainStartWatch.evaluate(decision.state, v))
+    }
+
+    @Test
+    fun `formatDetails includes triggering source first plus context inputs`() {
+        val stationWithClearRadar = verdict(
+            readings = listOf(stationReading(stationId = "knuq", rawMetar = "KNUQ 121856Z 31008KT 6SM -RA BKN015 14/12 A3000")),
+            radarSample = radar(255, 255, 255, 0),
+        )
+        assertEquals("KNUQ (3.8 km): -RA · Radar: clear", RainStartWatch.formatDetails(stationWithClearRadar))
+
+        val radarWithDryStation = verdict(
+            readings = listOf(stationReading(stationId = "knuq", condition = "Overcast")),
+            radarSample = greenRadar,
+        )
+        assertEquals("Radar: raining (6 drops) · KNUQ (3.8 km): dry", RainStartWatch.formatDetails(radarWithDryStation))
+
+        val bothWet = verdict(
+            readings = listOf(stationReading(stationId = "ksjc", rawMetar = "KSJC 121856Z 31008KT 4SM RA OVC010 14/12 A2998")),
+            radarSample = greenRadar,
+        )
+        assertEquals("KSJC (3.8 km): RA · Radar: raining (6 drops)", RainStartWatch.formatDetails(bothWet))
+
+        val tomorrow = verdict(
+            readings = listOf(tomorrowReading("Rain")),
+            displaySourceId = WeatherSource.TOMORROW_IO.id,
+        )
+        assertEquals("Tomorrow.io: Rain", RainStartWatch.formatDetails(tomorrow))
     }
 
     /**

@@ -63,8 +63,10 @@ class RainStartWatchStoreTest {
         val db = DesktopWeatherDatabase(dir.resolve("weather.db")).apply { initialize() }
         val dao = DesktopWeatherDao(db)
         val store = RainStartWatchStore(dir.resolve(RainStartWatchStore.FILE_NAME))
+        val bannerStore = RainStartBannerStore(dir.resolve(RainStartBannerStore.FILE_NAME))
         val radarStore = FileRadarNowStore(dir.resolve("radar-now.txt").toFile())
         val notifications = mutableListOf<Pair<String, String>>()
+        var bannerSavedCalls = 0
 
         val lat = 37.4166
         val lon = -122.0889
@@ -76,6 +78,8 @@ class RainStartWatchStoreTest {
                 weatherDao = dao,
                 displaySourceId = WeatherSource.NWS.id,
                 radarStore = radarStore,
+                bannerStore = bannerStore,
+                onBannerSaved = { bannerSavedCalls++ },
                 notify = { title, body ->
                     notifications += title to body
                     "notify=test sound=none"
@@ -134,6 +138,14 @@ class RainStartWatchStoreTest {
         assertEquals("Light rain at KNUQ", fired.body)
         assertEquals(listOf("Rain starting" to "Light rain at KNUQ"), notifications)
         assertFalse("store must be disarmed after firing", store.isArmed())
+        assertEquals(1, bannerSavedCalls)
+        val banner = bannerStore.load()
+        assertEquals("Rain starting", banner?.title)
+        assertEquals("Light rain at KNUQ", banner?.body)
+        assertEquals("KNUQ (3.8 km): -RA · Radar: trace (1 drop)", banner?.details)
+        assertEquals(nowMs, banner?.detectedAtMs)
+        bannerStore.clear()
+        assertEquals(null, bannerStore.load())
 
         // Second check is Idle and posts nothing more.
         assertEquals(RainStartWatchDecision.Idle, runner.check(lat, lon, "obs_loop"))
@@ -150,8 +162,10 @@ class RainStartWatchStoreTest {
         val db = DesktopWeatherDatabase(dir.resolve("weather.db")).apply { initialize() }
         val dao = DesktopWeatherDao(db)
         val store = RainStartWatchStore(dir.resolve(RainStartWatchStore.FILE_NAME))
+        val bannerStore = RainStartBannerStore(dir.resolve(RainStartBannerStore.FILE_NAME))
         val radarStore = FileRadarNowStore(dir.resolve("radar-now.txt").toFile())
         val notifications = mutableListOf<Pair<String, String>>()
+        var bannerSavedCalls = 0
 
         val lat = 37.4166
         val lon = -122.0889
@@ -163,6 +177,8 @@ class RainStartWatchStoreTest {
                 weatherDao = dao,
                 displaySourceId = WeatherSource.NWS.id,
                 radarStore = radarStore,
+                bannerStore = bannerStore,
+                onBannerSaved = { bannerSavedCalls++ },
                 notify = { title, body ->
                     notifications += title to body
                     "notify=test sound=none"

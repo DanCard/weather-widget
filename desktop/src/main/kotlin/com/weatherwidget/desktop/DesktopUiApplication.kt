@@ -162,6 +162,11 @@ internal fun runDesktopUiApplication() = application {
         // true, so bump this on every show request to reliably raise an already-open window.
         var showRequestId by remember { mutableStateOf(0) }
         var dataUpdateCount by remember { mutableStateOf(0) }
+        val rainStartBannerStore = remember { RainStartBannerStore() }
+        var rainStartBanner by remember { mutableStateOf(rainStartBannerStore.load()) }
+        LaunchedEffect(dataUpdateCount, popupVisible, showRequestId) {
+            rainStartBanner = withContext(Dispatchers.IO) { rainStartBannerStore.load() }
+        }
         // Once a local day, what the shared estimator makes of source_view_days (checked on each
         // data update; the helper skips when today's line is already written).
         LaunchedEffect(dataUpdateCount, config) {
@@ -1744,6 +1749,14 @@ internal fun runDesktopUiApplication() = application {
                 currentTempFetchPill = currentTempFetchPill,
                 currentTempFetchIsWarmup = currentTempFetchIsWarmup,
                 currentTempFetchDetails = currentTempFetchDetails,
+                rainStartBanner = rainStartBanner,
+                onDismissRainStartBanner = {
+                    rainStartBanner = null
+                    uiScope.launch(Dispatchers.IO) {
+                        rainStartBannerStore.clear()
+                        weatherDao.log(com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG, "banner_dismissed", "INFO")
+                    }
+                },
             ) }
         }
 
