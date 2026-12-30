@@ -28,10 +28,11 @@ running_emulator() {
     "$adb_bin" devices 2>/dev/null | awk '$1 ~ /^emulator-[0-9]+$/ && $2 == "device" { print $1; exit }'
 }
 
-# The next AVD in the rotation that is installed; returns 1 when none is.
-next_boot_avd() {
-    local adb_bin="$1" installed last i n candidate
-    installed=$("$(dirname "$(dirname "$adb_bin")")/emulator/emulator" -list-avds 2>/dev/null)
+# Prints installed AVDs from BOOT_AVDS in rotation order starting after BOOT_AVD_STATE.
+installed_boot_avds() {
+    local adb_bin="$1" emu_bin installed last i n candidate found=0
+    emu_bin="${EMU_BIN:-$(dirname "$(dirname "$adb_bin")")/emulator/emulator}"
+    installed=$("$emu_bin" -list-avds 2>/dev/null)
     last=$(cat "$BOOT_AVD_STATE" 2>/dev/null)
     n=${#BOOT_AVDS[@]}
     local start=0
@@ -42,22 +43,82 @@ next_boot_avd() {
         candidate="${BOOT_AVDS[$(( (start + i) % n ))]}"
         if grep -qx "$candidate" <<<"$installed"; then
             echo "$candidate"
-            return 0
+            found=1
         fi
     done
+    [ "$found" -eq 1 ]
+}
+
+# The next AVD in the rotation that is installed; returns 1 when none is.
+next_boot_avd() {
+    local first
+    first=$(installed_boot_avds "$1" | head -1)
+    [ -n "$first" ] || return 1
+    echo "$first"
+}
+
+# The next installed rotating AVD without a valid cache for (test_class, project_dir); returns 1
+# when every installed rotating AVD is cached (or none is installed). Requires emulator-cache.sh.
+next_uncached_boot_avd() {
+    local adb_bin="$1" test_class="${2:-}" project_dir="${3:-$_EMULATOR_BOOT_PROJECT_DIR}" avd
+    while IFS= read -r avd; do
+        [ -n "$avd" ] || continue
+        if ! is_emulator_cache_valid "$test_class" "$avd" true "$project_dir"; then
+            echo "$avd"
+            return 0
+        fi
+    done < <(installed_boot_avds "$adb_bin")
     return 1
 }
 
+# Returns 0 only when EVERY installed rotating AVD has a valid cache for (test_class, project_dir).
+# Falls back to the generic cache only if none of BOOT_AVDS is installed.
+all_boot_avds_cached() {
+    local adb_bin="$1" test_class="${2:-}" project_dir="${3:-$_EMULATOR_BOOT_PROJECT_DIR}"
+    local avds=() avd
+    mapfile -t avds < <(installed_boot_avds "$adb_bin")
+    if [ "${#avds[@]}" -eq 0 ]; then
+        is_emulator_cache_valid "$test_class" "" false "$project_dir"
+        return $?
+    fi
+    for avd in "${avds[@]}"; do
+        if ! is_emulator_cache_valid "$test_class" "$avd" true "$project_dir"; then
+            return 1
+        fi
+    done
+    return 0
+}
+
+# Records an AVD in BOOT_AVD_STATE if it is in BOOT_AVDS, so the next cold boot rotates past an
+# AVD that was already open, started manually, or passed via -e (without letting ad-hoc API 28/30
+# compatibility runs reset the API 36 rotation).
+record_last_avd() {
+    local avd="${1:-}" entry
+    [ -n "$avd" ] || return 0
+    for entry in "${BOOT_AVDS[@]}"; do
+        if [ "$entry" = "$avd" ]; then
+            mkdir -p "$(dirname "$BOOT_AVD_STATE")" && echo "$avd" > "$BOOT_AVD_STATE"
+            return 0
+        fi
+    done
+    return 0
+}
+
 # Picks the next rotating AVD and fills BOOT_ARGS for `emulator-tests.sh` (--boot-only [-e avd]) and
-# BOOT_AVD (empty when none is installed: emulator-tests.sh then boots its default). Recorded at the
-# pick, not after the boot, so an AVD that fails to boot is not retried forever.
+# BOOT_AVD (empty when none is installed: emulator-tests.sh then boots its default). When
+# prefer_uncached=true (requires emulator-cache.sh), picks the next uncached AVD in rotation order
+# first before falling back to next_boot_avd. Recorded at the pick, not after the boot, so an AVD
+# that fails to boot is not retried forever.
 pick_boot_avd() {
-    local adb_bin="$1"
+    local adb_bin="$1" prefer_uncached="${2:-false}" test_class="${3:-}" project_dir="${4:-$_EMULATOR_BOOT_PROJECT_DIR}"
     BOOT_ARGS=(--boot-only)
     BOOT_AVD=""
-    if BOOT_AVD=$(next_boot_avd "$adb_bin"); then
+    if [ "$prefer_uncached" = true ] && BOOT_AVD=$(next_uncached_boot_avd "$adb_bin" "$test_class" "$project_dir"); then
         BOOT_ARGS+=(-e "$BOOT_AVD")
-        mkdir -p "$(dirname "$BOOT_AVD_STATE")" && echo "$BOOT_AVD" > "$BOOT_AVD_STATE"
+        record_last_avd "$BOOT_AVD"
+    elif BOOT_AVD=$(next_boot_avd "$adb_bin"); then
+        BOOT_ARGS+=(-e "$BOOT_AVD")
+        record_last_avd "$BOOT_AVD"
     else
         BOOT_AVD=""
     fi

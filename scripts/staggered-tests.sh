@@ -288,11 +288,20 @@ trap on_interrupt INT TERM
 
 # No emulator running: boot the next rotating AVD now (lib/emulator-boot.sh), beside the unit tests,
 # so it is up by the time the emulator phase starts. emulator-tests.sh would boot it anyway, but only
-# once that phase began.
+# once that phase began. Skip if an emulator is already connected or booting (offline).
 BOOT_PID=""
 boot_adb=$(resolve_adb)
-if [ "$EMULATOR_CACHED" = false ] && [ -n "$boot_adb" ] && ! "$boot_adb" devices 2>/dev/null | grep -qE '^emulator-[0-9]+'$'\t''device$'; then
-    pick_boot_avd "$boot_adb"
+if [ "$EMULATOR_CACHED" = false ] && [ -n "$boot_adb" ] && ! "$boot_adb" devices 2>/dev/null | grep -qE '^emulator-[0-9]+'$'\t'; then
+    _staggered_test_class=""
+    for ((_i=0; _i<${#EMULATOR_ARGS[@]}; _i++)); do
+        if [ "${EMULATOR_ARGS[$_i]}" = "-c" ] && [ $((_i + 1)) -lt ${#EMULATOR_ARGS[@]} ]; then
+            _staggered_test_class="${EMULATOR_ARGS[$((_i + 1))]}"
+            break
+        fi
+    done
+    _prefer_uncached=false
+    [ "$RUN_MODE" = "cached" ] && _prefer_uncached=true
+    pick_boot_avd "$boot_adb" "$_prefer_uncached" "$_staggered_test_class" "$PROJECT_DIR"
     phase "No emulator running — booting ${BOOT_AVD:-the default} (log: $EMULATOR_BOOT_LOG)"
     "$EMULATOR_SCRIPT" "${BOOT_ARGS[@]}" > "$EMULATOR_BOOT_LOG" 2>&1 &
     BOOT_PID=$!

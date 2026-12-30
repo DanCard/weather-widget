@@ -286,8 +286,8 @@ if [ -z "$SDK_ROOT" ]; then
     exit 1
 fi
 
-EMU_BIN="$SDK_ROOT/emulator/emulator"
-ADB_BIN="$SDK_ROOT/platform-tools/adb"
+EMU_BIN="${EMU_BIN:-$SDK_ROOT/emulator/emulator}"
+ADB_BIN="${ADB_BIN:-$SDK_ROOT/platform-tools/adb}"
 TIMEOUT_CMD=""
 if command -v timeout &>/dev/null; then
     TIMEOUT_CMD="timeout 5s"
@@ -303,9 +303,48 @@ if [ ! -f "$ADB_BIN" ]; then
     exit 1
 fi
 
-# Check connected emulators to detect cached vs uncached devices
+# Check connected emulators to detect cached vs uncached devices.
+# Also check for booting/offline emulators (either in `adb devices` or a launching qemu-system
+# process): a newly-started different AVD must NEVER fall through into the no-emulator generic
+# cache check and falsely report "cached" from a prior AVD.
+_has_pending_emulator() {
+    if "$ADB_BIN" devices 2>/dev/null | awk '$1 ~ /^emulator-[0-9]+$/ && $2 != "device" { found=1 } END { exit !found }'; then
+        return 0
+    fi
+    if [ "${EMULATOR_IGNORE_PGREP:-0}" != 1 ] && pgrep -f 'qemu-system.*-avd ' >/dev/null 2>&1; then
+        return 0
+    fi
+    return 1
+}
+
 mapfile -t CONNECTED_EMUS < <($ADB_BIN devices 2>/dev/null | awk '/^emulator-[0-9]+\tdevice$/{print $1}' | sort -V)
+
+if [ "${#CONNECTED_EMUS[@]}" -eq 0 ] && _has_pending_emulator; then
+    if [ "$CHECK_CACHE_ONLY" = true ]; then
+        # Cannot vouch for an emulator that is still booting/offline.
+        exit 1
+    fi
+    if [ "$BOOT_ONLY" = false ]; then
+        echo -e "${YELLOW}Waiting for booting emulator to come online...${NC}"
+        _pending_start=$(date +%s)
+        while [ $(($(date +%s) - _pending_start)) -lt "$EMU_TIMEOUT" ]; do
+            mapfile -t CONNECTED_EMUS < <($ADB_BIN devices 2>/dev/null | awk '/^emulator-[0-9]+\tdevice$/{print $1}' | sort -V)
+            if [ "${#CONNECTED_EMUS[@]}" -gt 0 ]; then
+                _boot_done=$($TIMEOUT_CMD "$ADB_BIN" -s "${CONNECTED_EMUS[0]}" shell getprop sys.boot_completed 2>/dev/null | tr -d '\r\n' || echo "")
+                if [ "$_boot_done" = "1" ]; then
+                    break
+                fi
+                CONNECTED_EMUS=()
+            elif ! _has_pending_emulator; then
+                break
+            fi
+            sleep 2
+        done
+    fi
+fi
+
 CACHED_EMUS=()
+CACHED_AVDS=()
 UNCACHED_EMUS=()
 
 if [ "${#CONNECTED_EMUS[@]}" -gt 0 ]; then
@@ -313,6 +352,7 @@ if [ "${#CONNECTED_EMUS[@]}" -gt 0 ]; then
         emu_avd=$(get_emulator_avd "$emu" "$ADB_BIN")
         if is_emulator_cache_valid "$TEST_CLASS" "$emu_avd" true "$PROJECT_DIR"; then
             CACHED_EMUS+=("$emu ($emu_avd)")
+            CACHED_AVDS+=("$emu_avd")
         else
             UNCACHED_EMUS+=("$emu")
         fi
@@ -323,16 +363,19 @@ fi
 if [ "$CHECK_CACHE_ONLY" = true ]; then
     if [ "${#CONNECTED_EMUS[@]}" -gt 0 ]; then
         [ "${#UNCACHED_EMUS[@]}" -eq 0 ] && exit 0 || exit 1
+    elif [ "$EMULATOR_NAME_EXPLICIT" = true ]; then
+        is_emulator_cache_valid "$TEST_CLASS" "$EMULATOR_NAME" true "$PROJECT_DIR" && exit 0 || exit 1
     else
-        is_emulator_cache_valid "$TEST_CLASS" "$EMULATOR_NAME" "$EMULATOR_NAME_EXPLICIT" "$PROJECT_DIR" && exit 0 || exit 1
+        all_boot_avds_cached "$ADB_BIN" "$TEST_CLASS" "$PROJECT_DIR" && exit 0 || exit 1
     fi
 fi
 
 if [ "$RUN_MODE" = "cached" ] && [ "$BOOT_ONLY" = false ]; then
     if [ "${#CONNECTED_EMUS[@]}" -gt 0 ]; then
         if [ "${#UNCACHED_EMUS[@]}" -eq 0 ]; then
-            cached_total=$(read_emulator_cache_field "total_tests")
-            cached_skipped=$(read_emulator_cache_field "skipped_tests")
+            _first_cache_file=$(get_emulator_cache_file "${CACHED_AVDS[0]}")
+            cached_total=$(read_emulator_cache_field "total_tests" "$_first_cache_file")
+            cached_skipped=$(read_emulator_cache_field "skipped_tests" "$_first_cache_file")
             label="${cached_total:-0} emulator tests"
             [ -n "$TEST_CLASS" ] && label="$TEST_CLASS"
             skipped_str=""
@@ -347,18 +390,18 @@ if [ "$RUN_MODE" = "cached" ] && [ "$BOOT_ONLY" = false ]; then
                 ANDROID_SERIAL="$EMULATOR_SERIAL"
             fi
         fi
-    else
-        if is_emulator_cache_valid "$TEST_CLASS" "$EMULATOR_NAME" "$EMULATOR_NAME_EXPLICIT" "$PROJECT_DIR"; then
-            cached_total=$(read_emulator_cache_field "total_tests")
-            cached_passed=$(read_emulator_cache_field "passed_tests")
-            cached_skipped=$(read_emulator_cache_field "skipped_tests")
-            cached_avd=$(read_emulator_cache_field "avd_name")
-            cached_time=$(read_emulator_cache_field "timestamp_human")
-            cached_log=$(read_emulator_cache_field "log_file")
+    elif [ "$EMULATOR_NAME_EXPLICIT" = true ]; then
+        if is_emulator_cache_valid "$TEST_CLASS" "$EMULATOR_NAME" true "$PROJECT_DIR"; then
+            _req_cache_file=$(get_emulator_cache_file "$EMULATOR_NAME")
+            cached_total=$(read_emulator_cache_field "total_tests" "$_req_cache_file")
+            cached_passed=$(read_emulator_cache_field "passed_tests" "$_req_cache_file")
+            cached_skipped=$(read_emulator_cache_field "skipped_tests" "$_req_cache_file")
+            cached_avd=$(read_emulator_cache_field "avd_name" "$_req_cache_file")
+            cached_time=$(read_emulator_cache_field "timestamp_human" "$_req_cache_file")
+            cached_log=$(read_emulator_cache_field "log_file" "$_req_cache_file")
 
             label="${cached_total:-0} emulator tests"
             [ -n "$TEST_CLASS" ] && label="$TEST_CLASS"
-
             skipped_str=""
             [ "${cached_skipped:-0}" -gt 0 ] && skipped_str=" (${cached_skipped} skipped)"
 
@@ -372,6 +415,39 @@ if [ "$RUN_MODE" = "cached" ] && [ "$BOOT_ONLY" = false ]; then
                 [ -f "$cached_log" ] && echo -e "  ${BLUE}Test log: ${cached_log}${NC}"
             else
                 echo -e "${GREEN}${label}: cached${skipped_str} (up to date; passed on ${cached_avd:-Unknown} at ${cached_time:-?}).${NC}"
+            fi
+            exit 0
+        fi
+    else
+        if all_boot_avds_cached "$ADB_BIN" "$TEST_CLASS" "$PROJECT_DIR"; then
+            mapfile -t _all_avds < <(installed_boot_avds "$ADB_BIN")
+            _summary_file="$EMULATOR_CACHE_FILE"
+            if [ "${#_all_avds[@]}" -gt 0 ]; then
+                _summary_file=$(get_emulator_cache_file "${_all_avds[0]}")
+            fi
+            cached_total=$(read_emulator_cache_field "total_tests" "$_summary_file")
+            cached_passed=$(read_emulator_cache_field "passed_tests" "$_summary_file")
+            cached_skipped=$(read_emulator_cache_field "skipped_tests" "$_summary_file")
+            cached_time=$(read_emulator_cache_field "timestamp_human" "$_summary_file")
+            cached_log=$(read_emulator_cache_field "log_file" "$_summary_file")
+            _verified_list=$(IFS=", "; echo "${_all_avds[*]}")
+            [ -z "$_verified_list" ] && _verified_list="$(read_emulator_cache_field "avd_name" "$_summary_file")"
+
+            label="${cached_total:-0} emulator tests"
+            [ -n "$TEST_CLASS" ] && label="$TEST_CLASS"
+            skipped_str=""
+            [ "${cached_skipped:-0}" -gt 0 ] && skipped_str=" (${cached_skipped} skipped)"
+
+            if [ "$VERBOSE_MODE" = true ]; then
+                echo -e "${BLUE}  Test Summary:${NC} \t  ${GREEN}✓ All tests passed (cached)${NC}"
+                echo -e "  ${BLUE}Total:   ${cached_total:-0}${NC}"
+                echo -e "  ${GREEN}Passed:  ${cached_passed:-0}${NC}"
+                [ "${cached_skipped:-0}" -gt 0 ] && echo -e "  ${YELLOW}Skipped: ${cached_skipped}${NC}"
+                echo -e "  ${BLUE}Devices: ${_verified_list:-Unknown}${NC}"
+                echo -e "  ${BLUE}Cached:  last ran at ${cached_time:-?}${NC}"
+                [ -f "$cached_log" ] && echo -e "  ${BLUE}Test log: ${cached_log}${NC}"
+            else
+                echo -e "${GREEN}${label}: cached${skipped_str} (up to date; verified on all ${#_all_avds[@]} AVDs: ${_verified_list:-Unknown}).${NC}"
             fi
             exit 0
         fi
@@ -467,13 +543,12 @@ if [ -n "$EXISTING_EMU" ]; then
     fi
     USE_EXISTING=true
     EMULATOR_SERIAL="$EXISTING_EMU"
-    if [ -z "$EMULATOR_NAME" ]; then
-        RUNNING_AVD=$(get_emulator_avd "$EXISTING_EMU" "$ADB_BIN")
-        if [ -n "$RUNNING_AVD" ] && [ "$RUNNING_AVD" != "Unknown" ]; then
-            EMULATOR_NAME="$RUNNING_AVD"
-        else
-            EMULATOR_NAME="$DEFAULT_EMULATOR"
-        fi
+    RUNNING_AVD=$(get_emulator_avd "$EXISTING_EMU" "$ADB_BIN")
+    if [ -n "$RUNNING_AVD" ] && [ "$RUNNING_AVD" != "Unknown" ]; then
+        record_last_avd "$RUNNING_AVD"
+        [ -z "$EMULATOR_NAME" ] && EMULATOR_NAME="$RUNNING_AVD"
+    elif [ -z "$EMULATOR_NAME" ]; then
+        EMULATOR_NAME="$DEFAULT_EMULATOR"
     fi
 else
     USE_EXISTING=false
@@ -486,8 +561,11 @@ else
         fi
 
         # Rotate across installed BOOT_AVDS (shared with staggered-tests.sh / verify-apk-dex.sh)
-        # only when actually booting an emulator with no explicit -e flag.
-        pick_boot_avd "$ADB_BIN"
+        # only when actually booting an emulator with no explicit -e flag. In cached mode, prefer
+        # the next uncached AVD in rotation order so each run covers a fresh form factor.
+        _prefer_uncached=false
+        [ "$RUN_MODE" = "cached" ] && [ "$BOOT_ONLY" = false ] && _prefer_uncached=true
+        pick_boot_avd "$ADB_BIN" "$_prefer_uncached" "$TEST_CLASS" "$PROJECT_DIR"
         EMULATOR_NAME="${BOOT_AVD:-$DEFAULT_EMULATOR}"
 
         if ! $EMU_BIN -list-avds | grep -q "^${EMULATOR_NAME}$"; then
@@ -495,6 +573,8 @@ else
             echo "Use -e flag to specify an emulator from the list above"
             exit 1
         fi
+    else
+        record_last_avd "$EMULATOR_NAME"
     fi
 fi
 
@@ -789,6 +869,7 @@ if [ -z "${EMULATOR_TESTS_TARGET_SERIAL:-}" ] && [ "$EMULATOR_NAME_EXPLICIT" = f
                 echo "PASSED — Total: $total  Passed: $passed  Duration: ${run_duration}s"
                 local avd
                 avd=$(get_emulator_avd "$serial" "$ADB_BIN")
+                record_last_avd "$avd"
                 local skipped=$((total - passed - failed - errors))
                 [ "$skipped" -lt 0 ] && skipped=0
                 write_emulator_cache "${TEST_CLASS:-ALL}" "$avd" "$total" "$passed" "$failed" "$errors" "$skipped" "$run_duration" "$emu_log" "$PROJECT_DIR" "$RUN_FINGERPRINT"
@@ -887,19 +968,8 @@ if [ -z "${EMULATOR_TESTS_TARGET_SERIAL:-}" ] && [ "$EMULATOR_NAME_EXPLICIT" = f
 
         if [ $OVERALL_STATUS -eq 0 ]; then
             echo -e "${GREEN}All emulators passed${NC}"
-            multi_duration=$(( $(date +%s) - ${MULTI_TEST_START:-0} ))
-            multi_total=0
-            if [ -n "${CONNECTED_EMULATORS[0]:-}" ]; then
-                newest_log=$(ls -t "$LOG_DIR/test_results_${CONNECTED_EMULATORS[0]}-"*.log 2>/dev/null | head -1)
-                if [ -n "$newest_log" ] && [ -f "$newest_log" ]; then
-                    multi_total=$(grep -oE "^OK \([0-9]+" "$newest_log" 2>/dev/null | tail -1 | sed 's/^OK (//')
-                    if [ -z "$multi_total" ]; then
-                        multi_total=$(grep -E "^Tests run:" "$newest_log" 2>/dev/null | tail -1 | sed -n 's/.*Tests run: \([0-9]*\).*/\1/p')
-                    fi
-                fi
-            fi
-            multi_total=${multi_total:-0}
-            write_emulator_cache "${TEST_CLASS:-ALL}" "${CONNECTED_EMULATORS[*]}" "$multi_total" "$multi_total" 0 0 0 "$multi_duration" "${newest_log:-$TEST_RESULTS_LOG}" "$PROJECT_DIR" "$RUN_FINGERPRINT"
+            # Each passing emulator already wrote its own per-AVD cache entry in _run_on_emulator.
+            # Do NOT overwrite the cache with "${CONNECTED_EMULATORS[*]}" (an ADB serial like emulator-5554).
         else
             echo -e "${RED}One or more emulators failed (${FAILED_SERIALS[*]}) — check logs in $LOG_DIR${NC}"
             clear_emulator_cache
@@ -1412,7 +1482,8 @@ fi
 # Return appropriate exit code
 if [ "$TEST_SUCCESS" = true ] && [ "$TOTAL" -gt 0 ] && [ "$FAILED" -eq 0 ] && [ "$ERRORS" -eq 0 ]; then
     target_avd=$(get_emulator_avd "$EMULATOR_SERIAL" "$ADB_BIN")
-    [ "$target_avd" = "Unknown" ] && target_avd="${EMULATOR_NAME:-${MODEL:-$ANDROID_SERIAL}}"
+    [ "$target_avd" = "Unknown" ] && target_avd="${EMULATOR_NAME:-Unknown}"
+    record_last_avd "$target_avd"
     write_emulator_cache "${TEST_CLASS:-ALL}" "$target_avd" "$TOTAL" "$PASSED" "${FAILED:-0}" "${ERRORS:-0}" "${SKIPPED:-0}" "${TEST_DURATION:-0}" "$TEST_RESULTS_LOG" "$PROJECT_DIR" "$RUN_FINGERPRINT"
     exit 0
 else

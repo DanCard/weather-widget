@@ -21,14 +21,17 @@ get_emulator_cache_file() {
 get_emulator_avd() {
     local serial="$1"
     local adb_bin="${2:-adb}"
-    local avd
-    avd=$("$adb_bin" -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d '\r')
-    if [ -z "$avd" ] || [ "$avd" = "KO" ]; then
-        avd=$("$adb_bin" -s "$serial" shell getprop ro.boot.qemu.avd_name 2>/dev/null | tr -d '\r')
-    fi
+    local avd=""
+    # Prefer the system property: fast, requires no emulator console auth, and never returns "KO: ...".
+    avd=$("$adb_bin" -s "$serial" shell getprop ro.boot.qemu.avd_name 2>/dev/null | head -1 | tr -d '\r\n')
     if [ -z "$avd" ]; then
-        avd=$("$adb_bin" -s "$serial" shell getprop ro.product.model 2>/dev/null | tr -d '\r')
+        local emu_out
+        emu_out=$("$adb_bin" -s "$serial" emu avd name 2>/dev/null | head -1 | tr -d '\r\n')
+        if [ -n "$emu_out" ] && [[ "$emu_out" != KO* ]] && [[ "$emu_out" != *error* ]] && [[ "$emu_out" != *Error* ]]; then
+            avd="$emu_out"
+        fi
     fi
+    # Never fall back to ro.product.model: all API 36 AVDs share "sdk_gphone64_x86_64".
     echo "${avd:-Unknown}"
 }
 
@@ -59,6 +62,13 @@ is_emulator_cache_valid() {
     local req_avd="${2:-}"
     local explicit_avd="${3:-false}"
     local root_dir="${4:-$PROJECT_DIR}"
+
+    # Never treat an unidentified emulator as a valid cache hit when checking a specific AVD.
+    if [ "$explicit_avd" = true ]; then
+        if [ -z "$req_avd" ] || [ "$req_avd" = "Unknown" ]; then
+            return 1
+        fi
+    fi
 
     local cache_file
     if [ -n "$req_avd" ]; then
@@ -152,7 +162,7 @@ timestamp_human=$now_human
 log_file=$log_file
 EOF
     mv "$tmp_file" "$EMULATOR_CACHE_FILE"
-    if [ -n "$avd_name" ]; then
+    if [ -n "$avd_name" ] && [ "$avd_name" != "Unknown" ] && [[ "$avd_name" != emulator-* ]]; then
         cp "$EMULATOR_CACHE_FILE" "$(get_emulator_cache_file "$avd_name")"
     fi
 }
