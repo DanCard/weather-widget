@@ -108,9 +108,22 @@ object RainNow {
         radar: RadarNowSample?,
         displaySourceId: String,
         nowMs: Long,
+        zone: java.time.ZoneId = java.time.ZoneId.systemDefault(),
     ): Verdict {
         val stationReading = stationReport(readings, nowMs)
-        val stationDrops = stationReading?.let(::stationDrops)
+        val stationDrops = stationReading?.let { reading ->
+            val falling = stationFallingDrops(reading)
+            if (falling != null) {
+                falling
+            } else if (
+                measuredHourMm(reading) != null &&
+                ObservedPrecip.gaugeFaultAt(readings, reading.stationId, reading.api, reading.timestamp, zone) == null
+            ) {
+                RainNowDrops.DRIZZLE
+            } else {
+                null
+            }
+        }
         val station = stationDrops?.let(RainNowDrops::level)
         val freshRadar = radar?.takeIf { nowMs - it.sampledAtMs in -FUTURE_SKEW_MS..RADAR_MAX_AGE_MS }
         val radarLevel = freshRadar?.level()

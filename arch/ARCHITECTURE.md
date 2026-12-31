@@ -483,7 +483,10 @@ coarse family for logs and Android's repaint key):
   light `-RA` (4) and drizzle (3) light (NWS words likewise: "Light Rain" 4); without rain falling, a
   measured last-hour amount above trace — METAR `Pxxxx` or NWS `precipitationLastHour` — reads light
   (3) until the station's next
-  report without one; `plans/261129-rain-now-station-hourly-amount.md`);
+  report without one, unless `ObservedPrecip.gaugeFaultAt` flags the station's gauge as clogged/suspect
+  over the rolling 24 h context, which suppresses phantom dry-hour `Pxxxx` drips while keeping active
+  present-weather detection intact; `plans/261129-rain-now-station-hourly-amount.md`,
+  `plans/261230-clogged-rain-gauge-and-active-rain-precip-qc.md`);
 - the NOAA radar mosaic pixel at the site (`RadarNowSampler`, NWS coverage only, ≤ 25 min old). NOAA
   serves a smooth colour ramp, so drops follow the pixel's hue: blue 1, cyan 2, teal 4, green 6,
   yellow-green 8, yellow 10, orange 12, red/magenta 14, linear between; greyish (saturation < 0.25)

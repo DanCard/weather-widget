@@ -198,4 +198,53 @@ class ActualsAggregatorObservedRainTest {
         assertEquals(1, stats.groups)
         assertNull(kept.firstOrNull { it.source == "NWS" })
     }
+
+    /**
+     * Integration: [ActualsAggregator.aggregate] over a multi-day KNUQ + KSJC fixture where KNUQ
+     * is healthy on day 1 and clogged during day 4's evening storm. Day 1 keeps KNUQ's own total;
+     * day 4 / day 5 night switches to KSJC's working gauge.
+     */
+    @Test
+    fun `aggregate switches from a clogged nearest gauge to the next working station while keeping healthy days`() {
+        val healthyDay = day.minusDays(3)
+        val stormDay = day
+        val nextDay = day.plusDays(1)
+        fun ts(d: LocalDate, h: Int, m: Int) =
+            LocalDateTime.of(d, LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
+        fun obs(id: String, km: Float, d: LocalDate, h: Int, m: Int, wx: String, p: String = "", mm: Float? = null) =
+            ObservationReading(
+                stationId = id, stationName = id, timestamp = ts(d, h, m), temperature = 56f,
+                condition = if (wx.isBlank()) "Cloudy" else "Rain", locationLat = 37.42, locationLon = -122.08,
+                distanceKm = km, api = WeatherSource.NWS.id, precipAmountMm = mm, isMetar = true,
+                rawMetar = "$id ${d.dayOfMonth}${"%02d".format(h)}${"%02d".format(m)}Z AUTO 10010KT 2SM $wx OVC020 12/12 A2960 RMK AO2$p",
+            )
+        val rows = listOf(
+            // Healthy day: KNUQ measures 2.032 mm at 14:00, KSJC measures 5.08 mm -> KNUQ wins.
+            obs("KNUQ", 3.8f, healthyDay, 14, 55, "-RA", " P0008", 2.032f),
+            obs("KSJC", 15.9f, healthyDay, 14, 53, "-RA", " P0020", 5.08f),
+            // Storm evening: KNUQ reports -RA with no P at 20:00-22:00 and P0001 at 19:55; KSJC measures heavy rain.
+            obs("KNUQ", 3.8f, stormDay, 19, 55, "-RA", " P0001", 0.254f),
+            obs("KNUQ", 3.8f, stormDay, 20, 55, "-RA"),
+            obs("KNUQ", 3.8f, stormDay, 21, 55, "-RA"),
+            obs("KNUQ", 3.8f, stormDay, 22, 55, "-RA"),
+            obs("KNUQ", 3.8f, nextDay, 1, 55, "", " P0001", 0.254f),
+            obs("KSJC", 15.9f, stormDay, 19, 53, "RA", " P0014", 3.556f),
+            obs("KSJC", 15.9f, stormDay, 20, 53, "+RA", " P0035", 8.89f),
+            obs("KSJC", 15.9f, stormDay, 21, 53, "RA", " P0025", 6.35f),
+            obs("KSJC", 15.9f, stormDay, 22, 53, "+RA", " P0037", 9.398f),
+            obs("KSJC", 15.9f, nextDay, 1, 53, ""),
+        )
+        val byDate = ActualsAggregator.aggregate(
+            observations = rows, hourlyForecasts = emptyList(), locationLat = 37.42, locationLon = -122.08, zoneId = zone,
+        ).filter { it.source == WeatherSource.NWS.id }.associateBy { it.date }
+
+        val healthy = byDate.getValue(healthyDay.toEpochDay() * 86_400_000L)
+        val storm = byDate.getValue(stormDay.toEpochDay() * 86_400_000L)
+        val next = byDate.getValue(nextDay.toEpochDay() * 86_400_000L)
+        println("clogged-gauge aggregate: healthyDay=${healthy.precipDayMm} stormDay=${storm.precipDayMm} nextNight=${next.precipNightMm}")
+
+        assertEquals(2.032f, healthy.precipDayMm!!, 0.01f)
+        assertEquals(3.556f, storm.precipDayMm!!, 0.01f)
+        assertEquals(8.89f + 6.35f + 9.398f, next.precipNightMm!!, 0.01f)
+    }
 }

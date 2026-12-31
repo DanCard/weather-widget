@@ -247,6 +247,49 @@ abstract class DailyBlendRecomputeHostContract {
         assertEquals(0L, same)
     }
 
+    /**
+     * 2026-12-29 Mountain View storm on real Room + Desktop SQLite: when the nearest station's
+     * gauge (KNUQ, 3.8 km) is clogged (active `-RA` without `P` and capped `P0001`),
+     * [DailyBlendRecomputeRun] quarantines KNUQ's gauge and persists the next working gauge
+     * (KSJC, 15.9 km) into `daily_history` (`plans/261230-clogged-rain-gauge-and-active-rain-precip-qc.md`).
+     */
+    @Test
+    fun `recompute - clogged nearest gauge falls back to next working station on both platforms`() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val stormDay = LocalDate.of(2026, 12, 29)
+        val nextDay = stormDay.plusDays(1)
+        fun at(d: LocalDate, h: Int, m: Int) = d.atTime(h, m).atZone(zone).toInstant().toEpochMilli()
+        fun metar(id: String, km: Float, d: LocalDate, h: Int, m: Int, wx: String, p: String = "", mm: Float? = null) =
+            obs(id, at(d, h, m), "NWS", temp = 55f).copy(
+                distanceKm = km, isMetar = true, precipAmountMm = mm,
+                rawMetar = "$id ${d.dayOfMonth}${"%02d".format(h)}${"%02d".format(m)}Z AUTO 13012KT 2SM $wx OVC015 12/12 A2956 RMK AO2$p",
+            )
+        // KNUQ clogged through stormDay evening; KSJC measuring 8.89 + 6.35 + 9.398 mm = 24.638 mm.
+        seed.observation(metar("KNUQ", 3.8f, stormDay, 19, 55, "-RA", " P0001", 0.254f))
+        seed.observation(metar("KNUQ", 3.8f, stormDay, 20, 55, "-RA"))
+        seed.observation(metar("KNUQ", 3.8f, stormDay, 21, 50, "-RA"))
+        seed.observation(metar("KNUQ", 3.8f, stormDay, 22, 55, "-RA"))
+        seed.observation(metar("KNUQ", 3.8f, nextDay, 1, 55, "", " P0001", 0.254f))
+        seed.observation(metar("KSJC", 15.9f, stormDay, 19, 53, "RA", " P0014", 3.556f))
+        seed.observation(metar("KSJC", 15.9f, stormDay, 20, 53, "+RA", " P0035", 8.89f))
+        seed.observation(metar("KSJC", 15.9f, stormDay, 21, 53, "RA", " P0025", 6.35f))
+        seed.observation(metar("KSJC", 15.9f, stormDay, 22, 53, "+RA", " P0037", 9.398f))
+        seed.observation(metar("KSJC", 15.9f, nextDay, 1, 53, ""))
+
+        ActualsProviderResolver.installLocationSource { LAT to LON }
+        try {
+            DailyBlendRecomputeRun.day(host, stormDay, at(nextDay, 12, 0), zone, force = true)
+            DailyBlendRecomputeRun.day(host, nextDay, at(nextDay, 12, 0), zone, force = true)
+        } finally {
+            ActualsProviderResolver.resetLocationSource()
+        }
+        val storedStorm = host.dailyHistoryAt(stormDay.toEpochDay() * DAY).single { it.source == "NWS" }
+        val storedNext = host.dailyHistoryAt(nextDay.toEpochDay() * DAY).single { it.source == "NWS" }
+        println("contract clogged gauge: stormDay=${storedStorm.precipDayMm} nextNight=${storedNext.precipNightMm}")
+        assertEquals(3.556f, storedStorm.precipDayMm!!, 0.01f)
+        assertEquals(8.89f + 6.35f + 9.398f, storedNext.precipNightMm!!, 0.01f)
+    }
+
     companion object {
         const val LAT = 37.417
         const val LON = -122.089

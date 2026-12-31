@@ -8,11 +8,13 @@ import com.weatherwidget.shared.observations.ActualsProviderResolver
 import com.weatherwidget.shared.observations.MetarDecoder
 import com.weatherwidget.shared.observations.NwsBlend
 import com.weatherwidget.shared.util.Log
+import com.weatherwidget.shared.util.PrecipTrace
 import java.time.Instant
 import java.time.LocalDate
 import java.time.LocalDateTime
 import java.time.ZoneId
 import java.time.temporal.ChronoUnit
+import java.util.concurrent.ConcurrentHashMap
 
 /**
  * Observed rain for one site: one amount per hour, then totals — the rule behind `daily_history`
@@ -27,14 +29,26 @@ import java.time.temporal.ChronoUnit
  * - **Report stations** (airport METARs, NWS station rows): an amount is a running total since the
  *   station's last routine report. A SPECI's `P` is repeated in the next routine report (KMIA
  *   `200845Z … P0002` then `200853Z … P0002`, verified 2026-10-21), so a reporting period takes its
- *   **largest** amount, never the sum. An AO2 report (rain gauge) with no `P` group and no `PNO` is
- *   **measured dry (0)** — without that, combining would average over wet stations only.
+ *   **largest** amount, never the sum. An AO2 report (rain gauge) with no `P` group, no `PNO`, and
+ *   no active precipitation in present weather or remarks is **measured dry (0)** — without that,
+ *   combining would average over wet stations only. Active precipitation without a `P` group is
+ *   unknown (never 0), and a station whose rolling ±24 h window shows a clogged/silent gauge
+ *   ([GaugeFault]) is quarantined for that period so the next nearest working gauge stands in
+ *   (plans/261230-clogged-rain-gauge-and-active-rain-precip-qc.md).
  * - **Interval series** (`<SOURCE>_MAIN`, Tomorrow.io's five-minute history): each row is its own
  *   interval's amount, so an hour adds them, as before.
  */
 object ObservedPrecip {
     /** Farther than this, a station says nothing about rain at the site. */
     const val MAX_STATION_KM = 25f
+
+    /** Rolling half-window (hours) evaluated around each period to detect a clogged/silent gauge. */
+    const val GAUGE_QC_WINDOW_HOURS = 24L
+
+    /** Context padding callers should include around an observation window for gauge health QC. */
+    const val GAUGE_QC_CONTEXT_MS = GAUGE_QC_WINDOW_HOURS * 3_600_000L
+
+    const val GAUGE_QC_LOG_TAG = "OBSERVED_PRECIP_GAUGE_QC"
 
     /** A station's routine minute needs this many raw reports to be trusted. */
     private const val MIN_REPORTS_FOR_ROUTINE_MINUTE = 3
@@ -45,7 +59,40 @@ object ObservedPrecip {
     /** Where US routine hourly METARs are filed (:45–:59). */
     private val ROUTINE_MINUTES = 45..59
 
+    /** Minimum active non-drizzle precip hours missing `P` to suspect a silent/clogged gauge. */
+    private const val SILENT_RAIN_MIN_HOURS = 2
+
+    /** Upper bound (mm) on rain-hour amounts when a gauge is capped/clogged (~0.02 in). */
+    private const val SILENT_RAIN_MAX_PRECIP_MM = 0.60f
+
+    /** Upper bound (mm) on dry-weather trickle amounts (~0.03 in); real rain with broken wx sensor exceeds this. */
+    private const val DRY_TRICKLE_MAX_MM = 0.85f
+
+    /** Consecutive dry-weather trickle hours indicating a slow-draining clogged funnel. */
+    private const val DRY_TRICKLE_MIN_CONSECUTIVE_HOURS = 3
+
+    /** Total dry-weather trickle hours in the rolling window indicating a clogged funnel. */
+    private const val DRY_TRICKLE_MIN_TOTAL_HOURS = 4
+
+    /** METAR remarks precip begin/end tokens (e.g. `RAB04`, `RAE49`, `SNB32`, `DZB10`). */
+    private val REMARKS_PRECIP_BEGIN_END = Regex("""\b(?:RA|DZ|SN|SG|IC|PL|GR|GS|UP)[BE]\d""")
+
+    /** Same as [REMARKS_PRECIP_BEGIN_END], excluding drizzle-only (`DZ`). */
+    private val REMARKS_NON_DRIZZLE_BEGIN_END = Regex("""\b(?:RA|SN|SG|IC|PL|GR|GS|UP)[BE]\d""")
+
+    private val PRECIP_PHENOMENA = Regex("""(?:RA|DZ|SN|SG|IC|PL|GR|GS|UP)""")
+    private val NON_DRIZZLE_PRECIP_PHENOMENA = Regex("""(?:RA|SN|SG|IC|PL|GR|GS|UP)""")
+
     private const val TAG = "ObservedPrecip"
+
+    enum class GaugeFault {
+        /** Repeated active rain/snow hours with no `P` group while max rain-hour amount stays <= ~0.02 in. */
+        SILENT_DURING_RAIN,
+        /** Repeated dry-weather tiny `P` trickles (<= ~0.03 in) with no precipitation reported. */
+        DRY_TRICKLE,
+    }
+
+    private val lastLoggedFault = ConcurrentHashMap<String, String>()
 
     data class Totals(val total: Float?, val day: Float?, val night: Float?)
 
@@ -110,18 +157,18 @@ object ObservedPrecip {
     fun byHour(
         rows: List<ObservationReading>,
         zone: ZoneId = ZoneId.systemDefault(),
-        /** Decoded remarks by raw METAR; a caller reducing overlapping windows passes one map to all. */
-        decoded: MutableMap<String, MetarDecoder.MetarRemarks?> = HashMap(),
+        /** Decoded reports by raw METAR; a caller reducing overlapping windows passes one map to all. */
+        decoded: MutableMap<String, MetarDecoder.MetarReport?> = HashMap(),
     ): Map<LocalDateTime, Float> {
         // hour -> (distance, amount) of the nearest station that knew it.
         val nearest = HashMap<LocalDateTime, Pair<Float, Float>>()
-        for ((_, stationRows) in rows.groupBy { it.stationId to it.api }) {
+        for ((key, stationRows) in rows.groupBy { it.stationId to it.api }) {
             val distance = stationRows.minOf { it.distanceKm }
             if (distance > MAX_STATION_KM) continue
             val amounts = if (isIntervalSeries(stationRows.first())) {
                 intervalHours(stationRows, zone)
             } else {
-                reportHours(stationRows, zone, decoded)
+                reportHours(key.first, key.second, stationRows, zone, decoded)
             }
             for ((hour, amount) in amounts) {
                 val best = nearest[hour]
@@ -129,6 +176,30 @@ object ObservedPrecip {
             }
         }
         return nearest.mapValues { it.value.second }
+    }
+
+    /**
+     * Whether [stationId]/[api]'s rain gauge shows a clogging/silence fault in the rolling ±24 h
+     * window around [timestampMs]. Used by [com.weatherwidget.shared.observations.RainNow] so a
+     * clogged funnel slowly dripping `P0001` under clear skies does not turn on header teardrops
+     * while the station's optical present-weather sensor (`-RA`/`RA`) keeps working.
+     */
+    fun gaugeFaultAt(
+        rows: List<ObservationReading>,
+        stationId: String,
+        api: String,
+        timestampMs: Long,
+        zone: ZoneId = ZoneId.systemDefault(),
+        decoded: MutableMap<String, MetarDecoder.MetarReport?> = HashMap(),
+    ): GaugeFault? {
+        val stationRows = rows.filter { it.stationId == stationId && it.api == api && !it.qcFailed }
+        if (stationRows.isEmpty() || isIntervalSeries(stationRows.first())) return null
+        val routineMinute = routineMinute(stationRows, zone, decoded)
+        val periods = buildReportPeriods(stationRows, routineMinute, zone, decoded)
+        if (periods.isEmpty() || periods.values.none { it.hasAo2Working || it.maxMeasuredMm != null }) return null
+        val sortedHours = periods.keys.sorted()
+        val targetPeriod = periodOf(timestampMs, routineMinute, zone)
+        return suspectGaugeFault(periods, sortedHours, targetPeriod)
     }
 
     /**
@@ -142,7 +213,7 @@ object ObservedPrecip {
         rows: List<ObservationReading>,
         date: LocalDate,
         zone: ZoneId = ZoneId.systemDefault(),
-        decoded: MutableMap<String, MetarDecoder.MetarRemarks?> = HashMap(),
+        decoded: MutableMap<String, MetarDecoder.MetarReport?> = HashMap(),
     ): Totals {
         val allHours = byHour(rows, zone, decoded)
         val hours = allHours.filterKeys { it.toLocalDate() == date }
@@ -174,27 +245,178 @@ object ObservedPrecip {
             .groupBy({ it.first }, { it.second })
             .mapValues { (_, amounts) -> amounts.sum() }
 
+    private class PeriodSummary {
+        var maxMeasuredMm: Float? = null
+        var hasAo2Working: Boolean = false
+        var hasPno: Boolean = false
+        var hasActivePrecipWx: Boolean = false
+        var hasActiveNonDrizzlePrecipWx: Boolean = false
+    }
+
     private fun reportHours(
+        stationId: String,
+        api: String,
         rows: List<ObservationReading>,
         zone: ZoneId,
-        decoded: MutableMap<String, MetarDecoder.MetarRemarks?>,
+        decoded: MutableMap<String, MetarDecoder.MetarReport?>,
     ): Map<LocalDateTime, Float> {
         val routineMinute = routineMinute(rows, zone, decoded)
-        val byPeriod = HashMap<LocalDateTime, Float>()
-        for (row in rows) {
-            if (row.qcFailed) continue
-            val amount = row.precipAmountMm ?: measuredDry(row, decoded) ?: continue
-            val period = periodOf(row.timestamp, routineMinute, zone)
-            byPeriod[period] = maxOf(byPeriod[period] ?: amount, amount)
+        val periods = buildReportPeriods(rows, routineMinute, zone, decoded)
+        if (periods.isEmpty() || periods.values.none { it.hasAo2Working || it.maxMeasuredMm != null }) return emptyMap()
+        val sortedHours = periods.keys.sorted()
+        val byPeriod = HashMap<LocalDateTime, Float>(periods.size)
+        var quarantined = 0
+        var latestFault: GaugeFault? = null
+        for (period in sortedHours) {
+            val summary = periods.getValue(period)
+            val fault = suspectGaugeFault(periods, sortedHours, period)
+            if (period == sortedHours.last()) latestFault = fault
+            if (fault != null) {
+                quarantined++
+                continue
+            }
+            val amount = when {
+                summary.maxMeasuredMm != null -> summary.maxMeasuredMm
+                // Active precipitation reported without any P group is NOT measured dry (0 mm).
+                summary.hasActivePrecipWx -> null
+                summary.hasAo2Working && !summary.hasPno -> 0f
+                else -> null
+            } ?: continue
+            byPeriod[period] = amount
         }
+        logGaugeFaultTransition(stationId, api, latestFault, quarantined, sortedHours.size)
         return byPeriod
     }
 
-    /** 0 for an AO2 report with no `P` group (and a working gauge); null when it says nothing. */
-    private fun measuredDry(row: ObservationReading, decoded: MutableMap<String, MetarDecoder.MetarRemarks?>): Float? {
-        val raw = row.rawMetar ?: return null
-        val remarks = decoded.getOrPut(raw) { MetarDecoder.decode(raw)?.remarks } ?: return null
-        return 0f.takeIf { remarks.hasPrecipDiscriminator && !remarks.precipSensorOff && remarks.hourlyPrecipMm == null }
+    private fun buildReportPeriods(
+        rows: List<ObservationReading>,
+        routineMinute: Int?,
+        zone: ZoneId,
+        decoded: MutableMap<String, MetarDecoder.MetarReport?>,
+    ): Map<LocalDateTime, PeriodSummary> {
+        val periods = HashMap<LocalDateTime, PeriodSummary>()
+        for (row in rows) {
+            if (row.qcFailed) continue
+            val report = row.rawMetar?.let { raw -> decoded.getOrPut(raw) { MetarDecoder.decode(raw) } }
+            val remarks = report?.remarks
+            val period = periodOf(row.timestamp, routineMinute, zone)
+            val summary = periods.getOrPut(period) { PeriodSummary() }
+            val measured = row.precipAmountMm ?: remarks?.hourlyPrecipMm
+            if (measured != null) {
+                summary.maxMeasuredMm = maxOf(summary.maxMeasuredMm ?: measured, measured)
+            }
+            if (remarks != null) {
+                if (remarks.precipSensorOff) {
+                    summary.hasPno = true
+                } else if (remarks.hasPrecipDiscriminator) {
+                    summary.hasAo2Working = true
+                }
+                val rmkUpper = remarks.rawRemarks.uppercase()
+                if (REMARKS_PRECIP_BEGIN_END.containsMatchIn(rmkUpper)) {
+                    summary.hasActivePrecipWx = true
+                    if (REMARKS_NON_DRIZZLE_BEGIN_END.containsMatchIn(rmkUpper)) {
+                        summary.hasActiveNonDrizzlePrecipWx = true
+                    }
+                }
+            }
+            if (report != null && report.presentWeather.isNotEmpty()) {
+                for (token in report.presentWeather) {
+                    if (token.startsWith("VC")) continue
+                    if (PRECIP_PHENOMENA.containsMatchIn(token)) {
+                        summary.hasActivePrecipWx = true
+                        if (NON_DRIZZLE_PRECIP_PHENOMENA.containsMatchIn(token)) {
+                            summary.hasActiveNonDrizzlePrecipWx = true
+                        }
+                    }
+                }
+            }
+        }
+        return periods
+    }
+
+    /**
+     * Checks whether this station's gauge is malfunctioning in the rolling ±[GAUGE_QC_WINDOW_HOURS]
+     * window around [targetPeriod]:
+     * 1. [GaugeFault.SILENT_DURING_RAIN]: repeated active rain/snow hours with no `P` group while
+     *    reported rain-hour amounts never exceed ~0.02 in ([SILENT_RAIN_MAX_PRECIP_MM]).
+     * 2. [GaugeFault.DRY_TRICKLE]: repeated dry-weather tiny `P` trickles (<= ~0.03 in,
+     *    [DRY_TRICKLE_MAX_MM]) with no precipitation reported — classic slow-draining clogged
+     *    funnel. Larger dry-weather amounts (> 0.85 mm) are never flagged so a healthy gauge with
+     *    a broken present-weather sensor (e.g. KSNS 2026-12-30 `P0032`) stays trusted.
+     */
+    private fun suspectGaugeFault(
+        periods: Map<LocalDateTime, PeriodSummary>,
+        sortedHours: List<LocalDateTime>,
+        targetPeriod: LocalDateTime,
+    ): GaugeFault? {
+        val windowStart = targetPeriod.minusHours(GAUGE_QC_WINDOW_HOURS)
+        val windowEnd = targetPeriod.plusHours(GAUGE_QC_WINDOW_HOURS)
+
+        var rainNoP = 0
+        var rainMaxMm = 0f
+
+        var dryPosCount = 0
+        var dryPosMaxMm = 0f
+        var dryConsec = 0
+        var maxDryConsec = 0
+        var prevDryHour: LocalDateTime? = null
+
+        for (h in sortedHours) {
+            if (h.isBefore(windowStart)) continue
+            if (h.isAfter(windowEnd)) break
+            val summary = periods.getValue(h)
+            val measured = summary.maxMeasuredMm
+
+            if (summary.hasActiveNonDrizzlePrecipWx) {
+                if (measured == null) {
+                    rainNoP++
+                } else if (measured > rainMaxMm) {
+                    rainMaxMm = measured
+                }
+            }
+
+            val isDryPositive = !summary.hasActivePrecipWx && measured != null && measured > PrecipTrace.MAX_MM
+            if (isDryPositive) {
+                dryPosCount++
+                if (measured > dryPosMaxMm) dryPosMaxMm = measured
+                dryConsec = if (prevDryHour != null && prevDryHour.plusHours(1) == h) dryConsec + 1 else 1
+                if (dryConsec > maxDryConsec) maxDryConsec = dryConsec
+                prevDryHour = h
+            } else {
+                dryConsec = 0
+                prevDryHour = null
+            }
+        }
+
+        if (rainNoP >= SILENT_RAIN_MIN_HOURS && rainMaxMm <= SILENT_RAIN_MAX_PRECIP_MM) {
+            return GaugeFault.SILENT_DURING_RAIN
+        }
+        if (
+            dryPosCount > 0 &&
+            dryPosMaxMm <= DRY_TRICKLE_MAX_MM &&
+            (maxDryConsec >= DRY_TRICKLE_MIN_CONSECUTIVE_HOURS || dryPosCount >= DRY_TRICKLE_MIN_TOTAL_HOURS)
+        ) {
+            return GaugeFault.DRY_TRICKLE
+        }
+        return null
+    }
+
+    private fun logGaugeFaultTransition(
+        stationId: String,
+        api: String,
+        latestFault: GaugeFault?,
+        quarantinedHours: Int,
+        totalHours: Int,
+    ) {
+        val stateKey = "$stationId:$api"
+        val stateVal = latestFault?.name ?: "HEALTHY"
+        val prev = lastLoggedFault.put(stateKey, stateVal)
+        if (prev == stateVal) return
+        if (prev == null && latestFault == null) return
+        Log.i(
+            GAUGE_QC_LOG_TAG,
+            "station=$stationId api=$api state=$stateVal quarantinedHours=$quarantinedHours/$totalHours",
+        )
     }
 
     /**
@@ -213,7 +435,7 @@ object ObservedPrecip {
     private fun routineMinute(
         rows: List<ObservationReading>,
         zone: ZoneId,
-        decoded: MutableMap<String, MetarDecoder.MetarRemarks?>,
+        decoded: MutableMap<String, MetarDecoder.MetarReport?>,
     ): Int? {
         val reports = rows.filter { it.rawMetar != null }
         if (reports.size < MIN_REPORTS_FOR_ROUTINE_MINUTE) return null
@@ -224,7 +446,7 @@ object ObservedPrecip {
                 ?.let { it.key to it.value }
         val withHourlyPrecip = reports.filter { row ->
             val raw = row.rawMetar ?: return@filter false
-            decoded.getOrPut(raw) { MetarDecoder.decode(raw)?.remarks }?.hourlyPrecipMm != null
+            decoded.getOrPut(raw) { MetarDecoder.decode(raw) }?.remarks?.hourlyPrecipMm != null
         }
         modal(withHourlyPrecip.map(::minuteOf))
             ?.takeIf { it.second >= MIN_HOURLY_PRECIP_REPORTS }

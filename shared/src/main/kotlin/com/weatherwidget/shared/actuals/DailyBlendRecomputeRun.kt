@@ -68,9 +68,12 @@ object DailyBlendRecomputeRun {
      * peer-consensus outlier downweighting in `ActualTemperatureSeriesBuilder`
      * (plans/261217-spatial-outlier-blend-downweight.md). `14` (2026-12-22): `precipNightMm`
      * shifted to the preceding evening (`(date - 1) 8pm → date 8am`,
-     * plans/261222-night-rain-preceding-evening-window.md).
+     * plans/261222-night-rain-preceding-evening-window.md). `15` (2026-12-30): `ObservedPrecip`
+     * no longer treats active precipitation without a `P` group as 0 mm and quarantines clogged
+     * gauges over a rolling ±24 h window
+     * (plans/261230-clogged-rain-gauge-and-active-rain-precip-qc.md).
      */
-    const val WRITE_RULES_VERSION = 14
+    const val WRITE_RULES_VERSION = 15
 
     private const val DAY_MS = 86_400_000L
 

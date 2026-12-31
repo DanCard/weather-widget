@@ -310,4 +310,38 @@ class RainNowTest {
         assertEquals(Level.LIGHT, at(21, 0))
         assertNull(at(21, 20))
     }
+
+    /**
+     * 2026-12-30 afternoon Mountain View replay: KNUQ's clogged funnel dripped `P0001` every hour
+     * under dry 10SM skies (12:55–16:55), falsely triggering 3-teardrop header icons. Gauge-only
+     * `Pxxxx` is suppressed when the station's gauge is suspect, while active `-RA` present weather
+     * from the same station's optical sensor still lights the teardrops.
+     */
+    @Test
+    fun `clogged-funnel dry P0001 drips do not trigger rain-now dots, while active -RA still does`() {
+        val dec30 = java.time.LocalDate.of(2026, 12, 30)
+        fun t(h: Int, m: Int) = LocalDateTime.of(dec30, java.time.LocalTime.of(h, m)).atZone(zone).toInstant().toEpochMilli()
+        val dryDrips = (12..16).map { h ->
+            metar(
+                "KNUQ", t(h, 55),
+                "KNUQ 30${"%02d".format(h)}55Z AUTO 25007KT 10SM SCT027 14/11 A2971 RMK AO2 P0001",
+                precipMm = 0.254f,
+            )
+        }
+        val dryRadar = radar(t(17, 0), 255, 255, 255, 0)
+        val dryVerdict = RainNow.resolve(dryDrips, dryRadar, "NWS", t(17, 5), zone)
+        println("clogged-funnel dry drip: ${dryVerdict.describe(t(17, 5))}")
+        assertNull(dryVerdict.station)
+        assertNull(dryVerdict.level)
+
+        // Active -RA from the same station's optical sensor still triggers LIGHT / 4 drops.
+        val activeRain = dryDrips + metar(
+            "KNUQ", t(17, 15),
+            "KNUQ 310115Z AUTO 25007KT 3SM -RA BR OVC020 13/12 A2970 RMK AO2",
+        )
+        val wetVerdict = RainNow.resolve(activeRain, dryRadar, "NWS", t(17, 20), zone)
+        println("clogged-funnel active -RA: ${wetVerdict.describe(t(17, 20))}")
+        assertEquals(Level.LIGHT, wetVerdict.station)
+        assertEquals(4, wetVerdict.drops)
+    }
 }

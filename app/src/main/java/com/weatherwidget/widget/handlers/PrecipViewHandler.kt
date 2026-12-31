@@ -870,10 +870,17 @@ object PrecipViewHandler {
 
         val lat = hourlyForecasts.first().locationLat
         val lon = hourlyForecasts.first().locationLon
+        val nowPlusOneHourMs = now.plusHours(1).atZone(zoneId).toInstant().toEpochMilli()
+        val obsQueryStartMs = queryStartMs - com.weatherwidget.shared.actuals.ObservedPrecip.GAUGE_QC_CONTEXT_MS
+        val obsQueryEndMs = minOf(
+            queryEndMs + com.weatherwidget.shared.actuals.ObservedPrecip.GAUGE_QC_CONTEXT_MS,
+            nowPlusOneHourMs,
+        )
         val observations = WeatherDatabase.getDatabase(context).observationDao()
             // Unscoped: precip actuals are the hybrid set (measured NWS rows alongside the
-            // provider's own reports), so this is not the temperature blend's scope.
-            .getObservationsInRange(queryStartMs, queryEndMs, lat, lon, apis = null)
+            // provider's own reports), so this is not the temperature blend's scope. Padded by
+            // GAUGE_QC_CONTEXT_MS so zoomed-in hourly windows still see the ±24 h clogged-gauge window.
+            .getObservationsInRange(obsQueryStartMs, obsQueryEndMs, lat, lon, apis = null)
         val archived = WeatherDatabase.getDatabase(context).hourlyActualDao()
             .getInRange(queryStartMs, queryEndMs, lat, lon, displaySource.id)
             .map { it.toHourlyActual() }

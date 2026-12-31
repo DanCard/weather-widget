@@ -362,7 +362,7 @@ object ActualsAggregator {
         // equal: reduce once per (list, date). Keyed by identity, so a hit is cheap and two lists
         // that merely look alike are never merged. The forecast fallback stays per source.
         val observedRainMemo = java.util.IdentityHashMap<List<ObservationReading>, HashMap<LocalDate, ObservedPrecip.Totals>>()
-        val decodedMetars = HashMap<String, com.weatherwidget.shared.observations.MetarDecoder.MetarRemarks?>()
+        val decodedMetars = HashMap<String, com.weatherwidget.shared.observations.MetarDecoder.MetarReport?>()
 
         stats?.groups = keptGroups.size
         val rows = keptGroups

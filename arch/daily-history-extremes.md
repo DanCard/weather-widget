@@ -77,7 +77,20 @@ skip signature includes the rain providers (`plans/261120-rain-actuals-from-gaug
 period: the station's routine minute is the one its hourly precip groups (`P`) were filed at, else its
 most common minute in :45–:59, else its most common minute (ties to the later). KNUQ files every 20
 minutes (:15/:35/:55), and a bare "most common minute" once split one shower differently on Android and
-desktop (`plans/261129-routine-minute-tie-splits-rain-hour.md`).
+desktop (`plans/261129-routine-minute-tie-splits-rain-hour.md`). An `AO2` period with no `P` group and
+no `PNO` counts as measured dry (`0 mm`) only when the station reported no active precipitation in that
+period (`RA`/`DZ`/`SN`/etc. or remarks `RAB`/`RAE`); active precipitation without a `P` group is treated
+as unknown so a nearby working gauge can supply the hour. In addition, `ObservedPrecip` evaluates each
+report station's rolling `±24 h` window (`GAUGE_QC_WINDOW_HOURS`) for clogged/silent tipping-bucket
+gauges (`GaugeFault`, logged on transitions as `OBSERVED_PRECIP_GAUGE_QC`): `SILENT_DURING_RAIN`
+(`>= 2` non-drizzle active-precip hours missing `P` while max rain-hour amount stays `<= 0.60 mm`) or
+`DRY_TRICKLE` (`>= 3` consecutive or `>= 4` total dry-weather hours emitting tiny `<= 0.85 mm` `P`
+trickles with no precip wx/remarks, leaving healthy gauges with broken present-weather sensors intact).
+A suspect station is quarantined for that period so the next nearest working gauge within 25 km takes
+over, and healthy days before a clog or after maintenance remain trusted
+(`plans/261230-clogged-rain-gauge-and-active-rain-precip-qc.md`). Android's `PrecipViewHandler` pads
+its hourly observation read by `GAUGE_QC_CONTEXT_MS` (24 h) to match desktop's multi-day snapshot and
+`ActualsAggregator`'s `±24 h` window.
 
 Radar is not a measurement and never enters these columns. What radar saw over the site is kept in
 `radar_frames` (same 18-month retention) and only labels a day or night no gauge measured rain on
