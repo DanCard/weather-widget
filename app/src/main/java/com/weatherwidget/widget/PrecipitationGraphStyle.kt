@@ -27,6 +27,7 @@ object PrecipitationGraphStyle {
         val labelScale: Float,
         val heightDp: Float,
         val curvePaint: Paint,
+        val pastCurvePaint: Paint,
         val gradientPaint: Paint,
         val currentTimePaint: Paint,
         val dayNightDividerPaint: Paint,
@@ -59,13 +60,16 @@ object PrecipitationGraphStyle {
                 return@synchronized recheck
             }
 
-            val curveStrokeDp = if (heightDp >= HourlyGraphDefaults.TALL_GRAPH_HEIGHT_DP) HourlyGraphDefaults.CURVE_STROKE_TALL_DP else HourlyGraphDefaults.CURVE_STROKE_SHORT_DP
             val curvePaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
-                color = Color.parseColor(COLOR_CURVE)
-                strokeWidth = dpToPx(context, curveStrokeDp * labelScale)
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FUTURE_CHANCE_CURVE_ARGB.toInt()
+                strokeWidth = dpToPx(context, com.weatherwidget.shared.graph.RainIntensityScale.FUTURE_CHANCE_STROKE_DP * labelScale)
                 style = Paint.Style.STROKE
                 strokeCap = Paint.Cap.ROUND
                 strokeJoin = Paint.Join.ROUND
+            }
+            val pastCurvePaint = Paint(curvePaint).apply {
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_PAST_CHANCE_CURVE_ARGB.toInt()
+                strokeWidth = dpToPx(context, com.weatherwidget.shared.graph.RainIntensityScale.PAST_CHANCE_STROKE_DP * labelScale)
             }
 
             val dayNightDividerPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -85,7 +89,10 @@ object PrecipitationGraphStyle {
             val gradientPaint = HourlyGraphPaints.gradientFill()
             val currentTimePaint = HourlyGraphPaints.currentTime(context, labelScale)
             val hourLabelTextPaint = HourlyGraphPaints.hourLabel(context, labelScale)
-            val percentLabelPaint = HourlyGraphPaints.percentLabel(context, labelScale)
+            val percentLabelPaint = Paint(HourlyGraphPaints.percentLabel(context, labelScale)).apply {
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FUTURE_CHANCE_LABEL_ARGB.toInt()
+                textSize *= 0.88f
+            }
             val nowLabelTextPaint = HourlyGraphPaints.nowLabel(context, labelScale)
             val dayLabelTextPaint = HourlyGraphPaints.dayLabel(context, labelScale)
             val todayDayLabelPaint = HourlyGraphPaints.todayDayLabel(dayLabelTextPaint)
@@ -123,6 +130,7 @@ object PrecipitationGraphStyle {
                 labelScale = labelScale,
                 heightDp = heightDp,
                 curvePaint = curvePaint,
+                pastCurvePaint = pastCurvePaint,
                 gradientPaint = gradientPaint,
                 currentTimePaint = currentTimePaint,
                 dayNightDividerPaint = dayNightDividerPaint,

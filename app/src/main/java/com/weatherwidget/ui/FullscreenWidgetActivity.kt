@@ -268,12 +268,33 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         val loadedHistoryBackHours: Int,
     ) {
         val bounds: ClosedRange<LocalDate>? = MonthsSeriesBuilder.bounds(monthsValues)
+        val sharedHourly: List<com.weatherwidget.data.model.HourlyForecast> by lazy {
+            hourlyRows.map { it.toHourlyForecast() }
+        }
+        val observationReadings: List<com.weatherwidget.data.model.ObservationReading> by lazy {
+            observations.map { it.toReading() }
+        }
+        val actualPrecipByHour: Map<LocalDateTime, Float> by lazy {
+            PrecipViewHandler.buildActualPrecipByHour(observations = observations, displaySource = source)
+        }
+        val radarByHour: Map<LocalDateTime, RadarRain.Summary> by lazy {
+            RadarRain.hourly(radarFrames, ZoneId.systemDefault())
+        }
+        @Volatile var headerSnapshotAtMs: Long = Long.MIN_VALUE
+        @Volatile var cachedCurrentTemp: CurrentTempRun.Result? = null
+        @Volatile var cachedRainNow: com.weatherwidget.shared.observations.RainNow.Now? = null
+        @Volatile var cachedHeaderFog: com.weatherwidget.shared.fog.ActiveFogLift.HeaderFogState? = null
     }
 
     private var loaded: LoadedData? = null
     private val dataSeen = StoredDataSeen()
     private var loadJob: Job? = null
     private var renderJob: Job? = null
+    private var renderPending: Boolean = false
+    private var isDragging: Boolean = false
+    private var renderedViewMode: ViewMode? = null
+    private var renderedZoomFactor: Float = Float.NaN
+    private var renderedHourlyOffset: Int = 0
     private var minuteTickJob: Job? = null
     private var secondTickJob: Job? = null
     private var panSettleJob: Job? = null
@@ -310,6 +331,11 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private var precipRadarPill: RectF? = null
     private var precipSimLoopPill: RectF? = null
     private var precipRadarMarks: List<RadarTicks.Tick> = emptyList()
+    private var precipPastShowers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan> = emptyList()
+    private var precipFutureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars =
+        com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), emptyList())
+    private var precipXAtTime: ((Long) -> Float)? = null
+    private var precipPlotTopPx: Float = 0f
     private var precipPlotBottomPx: Float = 0f
 
     private var errorPillRect: RectF? = null
@@ -881,7 +907,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             }
             loaded = data
             hideEmpty()
-            renderCurrentView()
+            renderCurrentView(cancelInFlight = true)
         }
     }
 
@@ -1020,46 +1046,98 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             ),
         )
 
-    private fun renderCurrentView() {
+    private fun renderCurrentView(cancelInFlight: Boolean = !isDragging) {
         val data = loaded ?: return
         val w = graphView.width
         val h = graphView.height
         if (w <= 0 || h <= 0) return
 
+        if (!cancelInFlight && renderJob?.isActive == true) {
+            renderPending = true
+            return
+        }
+        renderPending = false
         graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER
         val renderState = state
-        renderJob?.cancel()
+        if (cancelInFlight) renderJob?.cancel()
+        var completedNormally = false
         renderJob = lifecycleScope.launch {
-            val now = LocalDateTime.now()
-            val nowMs = System.currentTimeMillis()
-            val zone = ZoneId.systemDefault()
+            try {
+                val now = LocalDateTime.now()
+                val nowMs = System.currentTimeMillis()
+                val zone = ZoneId.systemDefault()
 
-            val current = withContext(Dispatchers.Default) {
-                CurrentTempRun.run(
-                    hourly = data.hourlyRows.map { it.toHourlyForecast() },
-                    observations = data.observations.map { it.toReading() },
-                    displaySource = data.source,
-                    latitude = data.lat,
-                    longitude = data.lon,
-                    nowMs = nowMs,
-                    personalStationWeight = widgetStateManager.getPersonalStationWeight(),
-                )
+                val refreshHeaderCache = data.cachedCurrentTemp == null ||
+                    kotlin.math.abs(nowMs - data.headerSnapshotAtMs) >= 30_000L
+                val current = if (!refreshHeaderCache) {
+                    data.cachedCurrentTemp!!
+                } else {
+                    withContext(Dispatchers.Default) {
+                        CurrentTempRun.run(
+                            hourly = data.sharedHourly,
+                            observations = data.observationReadings,
+                            displaySource = data.source,
+                            latitude = data.lat,
+                            longitude = data.lon,
+                            nowMs = nowMs,
+                            personalStationWeight = widgetStateManager.getPersonalStationWeight(),
+                        )
+                    }.also { data.cachedCurrentTemp = it }
+                }
+
+                bindHeader(data, renderState, now, nowMs, current, refreshHeaderCache)
+                moreHistoryView.visibility = View.GONE
+
+                when {
+                    renderState.isMonths -> renderMonthsView(data)
+                    renderState.viewMode == ViewMode.DAILY -> renderDailyView(data, renderState, w, h, now, current)
+                    renderState.viewMode == ViewMode.TEMPERATURE -> renderTemperatureView(data, renderState, w, h, now, nowMs, zone, current)
+                    renderState.viewMode == ViewMode.CLOUD_COVER -> renderCloudCoverView(data, renderState, w, h, now)
+                    renderState.viewMode == ViewMode.PRECIPITATION -> renderPrecipitationView(data, renderState, w, h, now, nowMs)
+                }
+
+                updateNavArrows(data, renderState)
+                if (!isDragging) refreshActiveOverlay(nowMs)
+                completedNormally = true
+            } finally {
+                val self = coroutineContext[Job]
+                if (renderJob === self) renderJob = null
+                if (completedNormally && renderPending && loaded != null) {
+                    renderPending = false
+                    renderCurrentView(cancelInFlight = false)
+                }
             }
-
-            bindHeader(data, renderState, now, nowMs, current)
-            moreHistoryView.visibility = View.GONE
-
-            when {
-                renderState.isMonths -> renderMonthsView(data)
-                renderState.viewMode == ViewMode.DAILY -> renderDailyView(data, renderState, w, h, now, current)
-                renderState.viewMode == ViewMode.TEMPERATURE -> renderTemperatureView(data, renderState, w, h, now, nowMs, zone, current)
-                renderState.viewMode == ViewMode.CLOUD_COVER -> renderCloudCoverView(data, renderState, w, h, now)
-                renderState.viewMode == ViewMode.PRECIPITATION -> renderPrecipitationView(data, renderState, w, h, now, nowMs)
-            }
-
-            updateNavArrows(data, renderState)
-            refreshActiveOverlay(nowMs)
         }
+    }
+
+    private fun matchesRenderedViewport(s: InteractiveWeatherState): Boolean =
+        state.viewMode == s.viewMode &&
+            state.monthsView == s.monthsView &&
+            state.zoomFactor == s.zoomFactor
+
+    private fun hourlyPxPerHour(): Float {
+        val w = graphView.width.toFloat().coerceAtLeast(1f)
+        val spanHours = HourlyZoomCurve.totalSpanHoursFor(state.zoomFactor).coerceAtLeast(1)
+        return w / spanHours
+    }
+
+    private fun computeHourlyPreviewOffsetPx(): Float {
+        if (!state.isHourly || renderedViewMode != state.viewMode || renderedZoomFactor != state.zoomFactor) {
+            return if (isDragging) dragAccumPx else 0f
+        }
+        return com.weatherwidget.shared.graph.HourlyDragPreview.previewOffsetPx(
+            dragAccumPx = dragAccumPx,
+            stateOffset = state.hourlyOffset,
+            renderedOffset = renderedHourlyOffset,
+            pxPerStep = hourlyPxPerHour(),
+        )
+    }
+
+    private fun showHourlyBitmap(bitmap: Bitmap, renderedFor: InteractiveWeatherState) {
+        renderedViewMode = renderedFor.viewMode
+        renderedZoomFactor = renderedFor.zoomFactor
+        renderedHourlyOffset = renderedFor.hourlyOffset
+        graphView.showBitmap(bitmap, computeHourlyPreviewOffsetPx())
     }
 
     private suspend fun bindHeader(
@@ -1068,6 +1146,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         now: LocalDateTime,
         nowMs: Long,
         current: CurrentTempRun.Result,
+        refreshHeaderCache: Boolean = true,
     ) {
         val centerTime = now.plusHours(s.hourlyOffset.toLong())
         val viewKind = when (s.viewMode) {
@@ -1077,12 +1156,24 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             ViewMode.PRECIPITATION -> HeaderContent.View.PRECIPITATION
         }
         val widthDp = (resources.displayMetrics.widthPixels / resources.displayMetrics.density).roundToInt()
-        val rainNow = withContext(Dispatchers.IO) {
-            AndroidRainNow.level(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, where = "fullscreen")
+        val sharedHourly = data.sharedHourly
+        val rainNow = if (!refreshHeaderCache && data.headerSnapshotAtMs != Long.MIN_VALUE) {
+            data.cachedRainNow
+        } else {
+            withContext(Dispatchers.IO) {
+                AndroidRainNow.level(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, where = "fullscreen")
+            }.also { data.cachedRainNow = it }
         }
-        val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
-        val headerFog = withContext(Dispatchers.IO) {
-            AndroidActiveFogLift.resolveHeaderState(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, sharedHourly)
+        val cachedFog = data.cachedHeaderFog
+        val headerFog = if (!refreshHeaderCache && cachedFog != null) {
+            cachedFog
+        } else {
+            withContext(Dispatchers.IO) {
+                AndroidActiveFogLift.resolveHeaderState(this@FullscreenWidgetActivity, data.lat, data.lon, data.source, sharedHourly)
+            }.also {
+                data.cachedHeaderFog = it
+                data.headerSnapshotAtMs = nowMs
+            }
         }
         val todayRow = data.weatherByDate[data.today]
         val content = HeaderContent.build(
@@ -1651,7 +1742,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             )
             TempRenderOut(bmp, dotDebug, deltaDebug, domDebug, actualsSourceDebug, built.breakdowns, built.dominantStation)
         }
-        if (state != s) return
+        if (!matchesRenderedViewport(s)) return
         tempCurrent = current
         tempBreakdowns = out.breakdowns
         tempDominant = out.dominant
@@ -1693,7 +1784,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         }
         forecastDeltaColorArgb = deltaDbg?.colorArgb
         errorPillRect = computeErrorPillRect(watermark, w, h)
-        graphView.showBitmap(out.bitmap)
+        showHourlyBitmap(out.bitmap, s)
         updateHourlyEmptyNotice(data, s, now)
     }
 
@@ -1780,11 +1871,11 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             )
             Triple(bmp, scrubGeom, cloudActualsPlacement)
         }
-        if (state != s) return
+        if (!matchesRenderedViewport(s)) return
         lastCloudActualsSourcePlacement = out.third
         graphView.setCloudScrubGeometry(out.second)
         errorPillRect = computeErrorPillRect(watermark, w, h)
-        graphView.showBitmap(out.first)
+        showHourlyBitmap(out.first, s)
         updateHourlyEmptyNotice(data, s, now)
     }
 
@@ -1805,24 +1896,23 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             val radarPill: RectF?,
             val simLoopPill: RectF?,
             val radarMarks: List<RadarTicks.Tick>,
+            val pastShowers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan>,
+            val futureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars,
+            val xAtTime: ((Long) -> Float)?,
+            val plotTopPx: Float,
             val plotBottomPx: Float,
         )
 
         val out = withContext(Dispatchers.Default) {
-            val actualPrecip = PrecipViewHandler.buildActualPrecipByHour(
-                observations = data.observations,
-                displaySource = data.source,
-            )
-            val radarByHour = RadarRain.hourly(data.radarFrames, ZoneId.systemDefault())
             val hours = PrecipViewHandler.buildPrecipHourDataList(
                 hourlyForecasts = data.hourlyRows,
                 centerTime = centerTime,
                 numColumns = dailyColumnsCount(),
                 displaySource = data.source,
                 zoom = zoom,
-                actualPrecipByHour = actualPrecip,
+                actualPrecipByHour = data.actualPrecipByHour,
                 now = now,
-                radarByHour = radarByHour,
+                radarByHour = data.radarByHour,
             )
             val pillAvail = SimLoopPill.availability(hasLocation = true)
             val rainMode = when {
@@ -1832,6 +1922,10 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             var radarRect: RectF? = null
             var simRect: RectF? = null
             var marks: List<RadarTicks.Tick> = emptyList()
+            var showers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan> = emptyList()
+            var futureBars = com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), emptyList())
+            var xAtTimeFn: ((Long) -> Float)? = null
+            var plotTop = 0f
             var plotBottom = h * 0.78f
             val bmp = PrecipitationGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
@@ -1859,24 +1953,37 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     marks = m
                     plotBottom = pb
                 },
+                onPastShowersPlaced = { sh, fn, pt, pb ->
+                    showers = sh
+                    xAtTimeFn = fn
+                    plotTop = pt
+                    plotBottom = pb
+                },
+                onFutureBarsPlaced = { fb -> futureBars = fb },
+                observations = data.observationReadings,
+                radarFrames = data.radarFrames,
                 nowcastSlots = NowcastDisplay.bandSlots(null, nowMs),
             )
-            PrecipOut(bmp, radarRect, simRect, marks, plotBottom)
+            PrecipOut(bmp, radarRect, simRect, marks, showers, futureBars, xAtTimeFn, plotTop, plotBottom)
         }
-        if (state != s) return
+        if (!matchesRenderedViewport(s)) return
         precipRadarPill = out.radarPill
         precipSimLoopPill = out.simLoopPill
         precipRadarMarks = out.radarMarks
+        precipPastShowers = out.pastShowers
+        precipFutureBars = out.futureBars
+        precipXAtTime = out.xAtTime
+        precipPlotTopPx = out.plotTopPx
         precipPlotBottomPx = out.plotBottomPx
         errorPillRect = computeErrorPillRect(watermark, w, h)
-        graphView.showBitmap(out.bitmap)
+        showHourlyBitmap(out.bitmap, s)
         updateHourlyEmptyNotice(data, s, now)
     }
 
     private fun updateHourlyEmptyNotice(data: LoadedData, s: InteractiveWeatherState, now: LocalDateTime) {
         val zoom = HourlyZoomCurve.windowFor(s.zoomFactor)
         val viewSpan = WeatherTimeUtils.hourWindow(now.plusHours(s.hourlyOffset.toLong()), zoom.backHours, zoom.forwardHours)
-        val sharedHourly = data.hourlyRows.map { it.toHourlyForecast() }
+        val sharedHourly = data.sharedHourly
         val emptyDay = NoHourlyChecker.emptyViewDay(sharedHourly, viewSpan, setOf(data.source.id), now)
         if (emptyDay != null) {
             val endLabel = NoHourlyChecker.lastHourlyEndLabel(sharedHourly, setOf(data.source.id))
@@ -1989,18 +2096,17 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         graphView.clearRadarDetail()
         val data = loaded ?: return
         val w = graphView.width.toFloat().coerceAtLeast(1f)
+        isDragging = true
         dragAccumPx += dxPx
         when {
             state.isHourly -> {
-                val spanHours = HourlyZoomCurve.totalSpanHoursFor(state.zoomFactor).coerceAtLeast(1)
-                val pxPerHour = w / spanHours
-                val stepHours = (-dragAccumPx / pxPerHour).toInt()
-                if (stepHours != 0) {
-                    dragAccumPx += stepHours * pxPerHour
-                    applyState(InteractiveWeatherController.panHourly(state, stepHours))
-                } else {
-                    graphView.setDragPreviewOffset(dragAccumPx)
+                val pxPerHour = hourlyPxPerHour()
+                val stepped = com.weatherwidget.shared.graph.HourlyDragPreview.stepDrag(dragAccumPx, pxPerHour)
+                if (stepped.stepCount != 0) {
+                    dragAccumPx = stepped.remainingAccumPx
+                    applyState(InteractiveWeatherController.panHourly(state, stepped.stepCount))
                 }
+                graphView.setDragPreviewOffset(computeHourlyPreviewOffsetPx())
             }
             state.isMonths -> {
                 val win = currentMonthsWindow(data)
@@ -2034,8 +2140,17 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     }
 
     override fun onDragEnd() {
+        isDragging = false
         dragAccumPx = 0f
-        graphView.setDragPreviewOffset(0f)
+        if (state.isHourly) {
+            graphView.setDragPreviewOffset(computeHourlyPreviewOffsetPx())
+            if ((renderedHourlyOffset != state.hourlyOffset || renderPending) && renderJob?.isActive != true) {
+                renderPending = false
+                renderCurrentView(cancelInFlight = false)
+            }
+        } else {
+            graphView.setDragPreviewOffset(0f)
+        }
     }
 
     override fun onTap(x: Float, y: Float) {
@@ -2147,9 +2262,29 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     return
                 }
             }
+            val xAtTimeFn = precipXAtTime
+            val rainDetail = if (xAtTimeFn != null) {
+                com.weatherwidget.shared.graph.RadarStripHitTest.detailAtRain(
+                    showers = precipPastShowers,
+                    future = precipFutureBars,
+                    xAtTime = xAtTimeFn,
+                    xPx = x,
+                    yPx = y,
+                    hitTop = precipPlotTopPx,
+                    graphBottom = precipPlotBottomPx,
+                    graphHeight = (precipPlotBottomPx - precipPlotTopPx).coerceAtLeast(1f),
+                    slopPx = 12f * resources.displayMetrics.density,
+                )
+            } else {
+                null
+            }
             val stripH = 26f * resources.displayMetrics.density
             val stripTop = (precipPlotBottomPx - stripH).coerceAtLeast(0f)
-            val detail = com.weatherwidget.shared.graph.RadarStripHitTest.detailAt(
+            if (rainDetail != null) {
+                graphView.showRadarDetail(rainDetail.combinedText, x, minOf(y, stripTop), isForecast = rainDetail.isForecast)
+                return
+            }
+            val legacyDetail = com.weatherwidget.shared.graph.RadarStripHitTest.detailAt(
                 marks = precipRadarMarks,
                 xPx = x,
                 yPx = y,
@@ -2157,8 +2292,8 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 stripBottom = precipPlotBottomPx + 8f * resources.displayMetrics.density,
                 slopPx = 12f * resources.displayMetrics.density,
             )
-            if (detail != null) {
-                graphView.showRadarDetail(detail, x, stripTop)
+            if (legacyDetail != null) {
+                graphView.showRadarDetail(legacyDetail, x, minOf(y, stripTop), isForecast = false)
                 return
             }
             graphView.clearRadarDetail()

@@ -54,7 +54,7 @@ class PrecipitationGraphRendererLogRoboTest {
             hours = hours,
             widthPx = 700,
             heightPx = 320,
-            currentTime = LocalDateTime.now(),
+            currentTime = start.plusHours(12),
             onDebugLog = { debugLogs.add(it) }
         )
 

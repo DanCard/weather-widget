@@ -1,16 +1,95 @@
 package com.weatherwidget.shared.graph
 
+import com.weatherwidget.shared.radar.ObservedRainTimeline
 import com.weatherwidget.shared.radar.RadarFrameRow
 import com.weatherwidget.shared.radar.RadarRain
 import java.time.ZoneId
 
 /**
- * Shared hit-testing for the precipitation graph's radar strip (desktop hover & Android full-screen tap/drag).
+ * Shared hit-testing for the precipitation graph's radar/shower actuals (desktop hover & Android full-screen tap/drag).
  */
 object RadarStripHitTest {
     /**
-     * Resolves the shower detail text (`RadarRain.detailText`) for a pointer at `([xPx], [yPx])`,
-     * or null when outside `[stripTop..stripBottom]` or when no radar mark sits within [slopPx].
+     * Resolves the 2-line [ObservedRainTimeline.ShowerDetail] for a pointer at `([xPx], [yPx])`
+     * anywhere over a past shower's bars (`[hitTop..hitBottom]`), or null when outside or not near
+     * any shower within [slopPx].
+     */
+    fun showerDetailAt(
+        showers: List<ObservedRainTimeline.ShowerSpan>,
+        xAtTime: (Long) -> Float,
+        xPx: Float,
+        yPx: Float,
+        hitTop: Float,
+        hitBottom: Float,
+        slopPx: Float,
+    ): ObservedRainTimeline.ShowerDetail? {
+        if (showers.isEmpty() || yPx < hitTop || yPx > hitBottom) return null
+        val hit = showers.filter { s ->
+            val left = xAtTime(s.startMs) - slopPx
+            val right = xAtTime(s.endMs) + slopPx
+            xPx in left..right
+        }.minByOrNull { s ->
+            val mid = (xAtTime(s.startMs) + xAtTime(s.endMs)) / 2f
+            kotlin.math.abs(xPx - mid)
+        }
+        return hit?.detail
+    }
+
+    /**
+     * Resolves a 2-line [ObservedRainTimeline.ShowerDetail] for a pointer hovering/tapping a future
+     * Nowcast or hourly forecast rainfall bar, or null when not over any future bar.
+     */
+    fun futureDetailAt(
+        future: ObservedRainTimeline.FutureBars,
+        xAtTime: (Long) -> Float,
+        xPx: Float,
+        yPx: Float,
+        graphBottom: Float,
+        graphHeight: Float,
+        slopPx: Float,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ObservedRainTimeline.ShowerDetail? {
+        if (yPx > graphBottom + slopPx) return null
+        fun pick(bars: List<ObservedRainTimeline.IntensityBar>): ObservedRainTimeline.IntensityBar? =
+            bars.filter { bar ->
+                val left = xAtTime(bar.startMs) - slopPx
+                val right = xAtTime(bar.endMs) + slopPx
+                if (xPx !in left..right) return@filter false
+                val barH = RainIntensityScale.barHeightPx(bar.heightFraction, graphHeight)
+                val barTop = graphBottom - barH - slopPx * 2f
+                yPx >= barTop
+            }.minByOrNull { bar ->
+                val mid = (xAtTime(bar.startMs) + xAtTime(bar.endMs)) / 2f
+                kotlin.math.abs(xPx - mid)
+            }
+
+        val hit = pick(future.nowcastBars) ?: pick(future.forecastBars) ?: return null
+        return ObservedRainTimeline.formatFutureDetail(hit, future, zone)
+    }
+
+    /**
+     * Unified hover/tap hit-test across both past observed showers and future forecast/Nowcast bars.
+     * Shared by desktop hover (`PrecipitationGraph`) and Android fullscreen (`FullscreenWidgetActivity`).
+     */
+    fun detailAtRain(
+        showers: List<ObservedRainTimeline.ShowerSpan>,
+        future: ObservedRainTimeline.FutureBars,
+        xAtTime: (Long) -> Float,
+        xPx: Float,
+        yPx: Float,
+        hitTop: Float,
+        graphBottom: Float,
+        graphHeight: Float,
+        slopPx: Float,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ObservedRainTimeline.ShowerDetail? =
+        showerDetailAt(showers, xAtTime, xPx, yPx, hitTop, graphBottom + slopPx, slopPx)
+            ?: futureDetailAt(future, xAtTime, xPx, yPx, graphBottom, graphHeight, slopPx, zone)
+
+    /**
+     * Resolves the legacy 1-line shower detail text (`RadarRain.detailText`) for a pointer at
+     * `([xPx], [yPx])`, or null when outside `[stripTop..stripBottom]` or when no radar mark sits
+     * within [slopPx].
      */
     fun detailAt(
         marks: List<RadarTicks.Tick>,
@@ -33,6 +112,69 @@ object RadarStripHitTest {
             stretch.any { it.frameTimeMs == target.frameTimeMs }
         }
 
+    /** Shared edge margin (dp) keeping detail cards comfortably inside the window bounds. */
+    const val DETAIL_EDGE_MARGIN_DP = 6f
+
+    /**
+     * Wraps [text] into lines that each fit within [maxWidthPx] (according to [measureWidth]).
+     * Prefers breaking on `" · "` segment boundaries so timestamps and tiers like `12:43–1:08p trace`
+     * stay intact, falling back to word wrapping when a single segment exceeds [maxWidthPx].
+     */
+    fun wrapText(
+        text: String,
+        maxWidthPx: Float,
+        measureWidth: (String) -> Float,
+    ): List<String> {
+        val trimmed = text.trim()
+        if (trimmed.isEmpty() || maxWidthPx <= 0f || measureWidth(trimmed) <= maxWidthPx) {
+            return listOf(trimmed).filter { it.isNotEmpty() }
+        }
+        val sep = " · "
+        val segments = trimmed.split(sep)
+        val out = mutableListOf<String>()
+        var current = ""
+
+        fun emitWordWrapped(segment: String) {
+            val words = segment.split(' ').filter { it.isNotEmpty() }
+            var line = ""
+            for (word in words) {
+                val candidate = if (line.isEmpty()) word else "$line $word"
+                if (line.isEmpty() || measureWidth(candidate) <= maxWidthPx) {
+                    line = candidate
+                } else {
+                    out += line
+                    line = word
+                }
+            }
+            if (line.isNotEmpty()) out += line
+        }
+
+        for (seg in segments) {
+            if (current.isEmpty()) {
+                if (measureWidth(seg) <= maxWidthPx) {
+                    current = seg
+                } else {
+                    emitWordWrapped(seg)
+                }
+            } else {
+                val candidate = "$current$sep$seg"
+                if (measureWidth(candidate) <= maxWidthPx) {
+                    current = candidate
+                } else {
+                    out += current
+                    if (measureWidth(seg) <= maxWidthPx) {
+                        current = seg
+                    } else {
+                        current = ""
+                        emitWordWrapped(seg)
+                    }
+                }
+            }
+        }
+        if (current.isNotEmpty()) out += current
+        return out
+    }
+
     /** Clamped top-left placement for the inline radar detail box directly above [stripTop]. */
     fun placeDetailBox(
         pointerX: Float,
@@ -41,9 +183,12 @@ object RadarStripHitTest {
         containerWidth: Float,
         stripTop: Float,
         gapAboveStripPx: Float,
+        edgeMarginPx: Float = 0f,
     ): Pair<Float, Float> {
-        val left = (pointerX - boxWidth / 2f).coerceIn(0f, (containerWidth - boxWidth).coerceAtLeast(0f))
-        val top = (stripTop - boxHeight - gapAboveStripPx).coerceAtLeast(0f)
+        val minLeft = edgeMarginPx
+        val maxLeft = (containerWidth - boxWidth - edgeMarginPx).coerceAtLeast(minLeft)
+        val left = (pointerX - boxWidth / 2f).coerceIn(minLeft, maxLeft)
+        val top = (stripTop - boxHeight - gapAboveStripPx).coerceAtLeast(edgeMarginPx)
         return left to top
     }
 }

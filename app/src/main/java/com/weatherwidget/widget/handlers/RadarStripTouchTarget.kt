@@ -45,8 +45,10 @@ internal object RadarStripTouchTarget {
         widgetWidthDp: Int,
         widgetHeightDp: Int,
         zone: ZoneId = ZoneId.systemDefault(),
+        showers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan> = emptyList(),
     ): String? {
-        val detail = RadarRain.detailText(marks.mapNotNull { it.frame }, zone)
+        val detail = showers.lastOrNull()?.detail?.combinedText
+            ?: RadarRain.detailText(marks.mapNotNull { it.frame }, zone)
         if (marks.isEmpty() || detail == null || !SimLoopTouchTarget.supported()) {
             views.setViewVisibility(R.id.radar_strip_touch_zone, View.GONE)
             return null

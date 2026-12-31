@@ -59,12 +59,12 @@ class DesktopRadarDropsRenderTest {
         return img
     }
 
-    /** Pixels of the radar green (0x2EB82E) — the 6:54 and 8:53 rain marks. */
+    /** Pixels of the radar green ramp (`LIGHT_MOD` 0x46D668 / `MODERATE` 0x14C81E) — the 6:54 and 8:53 rain bars. */
     private fun greenPixels(img: BufferedImage) = (0 until img.height).flatMap { y ->
         (0 until img.width).filter { x ->
             val p = img.getRGB(x, y)
             val r = (p shr 16) and 0xFF; val g = (p shr 8) and 0xFF; val b = p and 0xFF
-            g > 160 && r in 20..80 && b in 20..80
+            g > 160 && r in 10..100 && b in 10..130
         }.map { it to y }
     }
 
@@ -89,7 +89,7 @@ class DesktopRadarDropsRenderTest {
         composeTestRule.waitForIdle()
         val hovered = shot("radar_drops_hover")
         var changedAbove = 0
-        for (y in maxOf(0, hy - 60) until hy - 8) for (x in maxOf(0, hx - 150) until minOf(wide.width, hx + 150)) {
+        for (y in 0 until hy) for (x in maxOf(0, hx - 250) until minOf(wide.width, hx + 250)) {
             if (hovered.getRGB(x, y) != wide.getRGB(x, y)) changedAbove++
         }
         println("DesktopRadarDropsRenderTest hover changed pixels above=$changedAbove")

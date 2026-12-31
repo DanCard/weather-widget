@@ -574,16 +574,16 @@ object PrecipViewHandler {
         views.setViewVisibility(R.id.graph_day_zones, View.GONE)
         views.setViewVisibility(R.id.graph_interaction_container, View.VISIBLE)
 
-        // Build precipitation hour data list
+        // Build precipitation hour data list (zero extra DB queries: reuse observations & radar frames).
         val buildHoursStartMs = SystemClock.elapsedRealtime()
-        val actualPrecipByHour = loadActualPrecipByHourForGraph(
+        val (actualPrecipByHour, windowObservations) = loadActualPrecipAndObservationsForGraph(
             context = context,
             hourlyForecasts = hourlyForecasts,
             centerTime = centerTime,
             zoom = zoom,
             displaySource = displaySource,
         )
-        val radarByHour = loadRadarByHourForGraph(context, lat, lon, centerTime, zoom)
+        val (radarByHour, windowRadarFrames) = loadRadarByHourAndFramesForGraph(context, lat, lon, centerTime, zoom)
         val hours = buildPrecipHourDataList(
             hourlyForecasts = hourlyForecasts,
             centerTime = centerTime,
@@ -646,6 +646,7 @@ object PrecipViewHandler {
         var simLoopPlotBottom = 0f
         var radarMarks: List<com.weatherwidget.shared.graph.RadarTicks.Tick> = emptyList()
         var radarMarksBottom = 0f
+        var pastShowers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan> = emptyList()
         val bitmap = PrecipitationGraphRenderer.renderGraph(
             context = context,
             hours = hours,
@@ -676,6 +677,12 @@ object PrecipViewHandler {
                 radarMarks = marks
                 radarMarksBottom = plotBottom
             },
+            onPastShowersPlaced = { showers, _, _, plotBottom ->
+                pastShowers = showers
+                radarMarksBottom = plotBottom
+            },
+            observations = windowObservations,
+            radarFrames = windowRadarFrames,
             nowcastSlots = nowcastBandSlots(context, lat, lon, displaySource),
         )
         emptyNotice?.let {
@@ -689,6 +696,7 @@ object PrecipViewHandler {
         val radarDetail = RadarStripTouchTarget.apply(
             context, views, appWidgetId, radarMarks, radarMarksBottom,
             bitmapDims.widthPx, bitmapDims.heightPx, dimensions.widthDp, dimensions.heightDp,
+            showers = pastShowers,
         )
         if (radarDetail != null) Log.v(TAG, "radar strip zone: marks=${radarMarks.size} detail=\"$radarDetail\"")
 
@@ -850,23 +858,23 @@ object PrecipViewHandler {
         return com.weatherwidget.shared.nowcast.NowcastDisplay.bandSlots(series, nowMs)
     }
 
-    private suspend fun loadActualPrecipByHourForGraph(
+    private suspend fun loadActualPrecipAndObservationsForGraph(
         context: Context,
         hourlyForecasts: List<HourlyForecastEntity>,
         centerTime: LocalDateTime,
         zoom: com.weatherwidget.widget.ZoomWindow,
         displaySource: WeatherSource,
-    ): Map<LocalDateTime, Float> {
-        if (hourlyForecasts.isEmpty()) return emptyMap()
+    ): Pair<Map<LocalDateTime, Float>, List<com.weatherwidget.data.model.ObservationReading>> {
+        if (hourlyForecasts.isEmpty()) return emptyMap<LocalDateTime, Float>() to emptyList()
         val (startHour, endHour) = computePrecipGraphWindow(centerTime, zoom)
         val now = LocalDateTime.now()
-        if (!startHour.isBefore(now)) return emptyMap()
+        if (!startHour.isBefore(now)) return emptyMap<LocalDateTime, Float>() to emptyList()
 
         val zoneId = ZoneId.systemDefault()
         val queryStartMs = startHour.atZone(zoneId).toInstant().toEpochMilli()
         val queryEndHour = minOf(endHour.plusHours(1), now.plusHours(1))
         val queryEndMs = queryEndHour.atZone(zoneId).toInstant().toEpochMilli()
-        if (queryEndMs <= queryStartMs) return emptyMap()
+        if (queryEndMs <= queryStartMs) return emptyMap<LocalDateTime, Float>() to emptyList()
 
         val lat = hourlyForecasts.first().locationLat
         val lon = hourlyForecasts.first().locationLon
@@ -877,9 +885,6 @@ object PrecipViewHandler {
             nowPlusOneHourMs,
         )
         val observations = WeatherDatabase.getDatabase(context).observationDao()
-            // Unscoped: precip actuals are the hybrid set (measured NWS rows alongside the
-            // provider's own reports), so this is not the temperature blend's scope. Padded by
-            // GAUGE_QC_CONTEXT_MS so zoomed-in hourly windows still see the ±24 h clogged-gauge window.
             .getObservationsInRange(obsQueryStartMs, obsQueryEndMs, lat, lon, apis = null)
         val archived = WeatherDatabase.getDatabase(context).hourlyActualDao()
             .getInRange(queryStartMs, queryEndMs, lat, lon, displaySource.id)
@@ -891,22 +896,22 @@ object PrecipViewHandler {
         if (actualPrecipByHour.isNotEmpty()) {
             Log.d(
                 TAG,
-                "loadActualPrecipByHourForGraph: source=${displaySource.id} " +
+                "loadActualPrecipAndObservationsForGraph: source=${displaySource.id} " +
                     "window=$startHour..$endHour actualHours=${actualPrecipByHour.size}",
             )
         }
-        return actualPrecipByHour
+        return actualPrecipByHour to observations.map { it.toReading() }
     }
 
-    /** Wet radar frames over the graph window, per local hour (shared RadarRain.hourly). */
-    private suspend fun loadRadarByHourForGraph(
+    /** Wet radar frames over the graph window, both per-hour summaries and raw rows. */
+    private suspend fun loadRadarByHourAndFramesForGraph(
         context: Context,
         lat: Double,
         lon: Double,
         centerTime: LocalDateTime,
         zoom: com.weatherwidget.widget.ZoomWindow,
-    ): Map<LocalDateTime, com.weatherwidget.shared.radar.RadarRain.Summary> {
-        if (lat.isNaN() || lon.isNaN()) return emptyMap()
+    ): Pair<Map<LocalDateTime, com.weatherwidget.shared.radar.RadarRain.Summary>, List<com.weatherwidget.shared.radar.RadarFrameRow>> {
+        if (lat.isNaN() || lon.isNaN()) return emptyMap<LocalDateTime, com.weatherwidget.shared.radar.RadarRain.Summary>() to emptyList()
         val (startHour, endHour) = computePrecipGraphWindow(centerTime, zoom)
         val zoneId = ZoneId.systemDefault()
         val frames = WeatherDatabase.getDatabase(context).radarFrameDao().getWetInRange(
@@ -914,9 +919,9 @@ object PrecipViewHandler {
             startHour.atZone(zoneId).toInstant().toEpochMilli(),
             endHour.plusHours(1).atZone(zoneId).toInstant().toEpochMilli(),
         ).map { it.toRow() }
-        return com.weatherwidget.shared.radar.RadarRain.hourly(frames, zoneId).also {
-            if (it.isNotEmpty()) Log.v(TAG, "loadRadarByHourForGraph: window=$startHour..$endHour radarHours=${it.size}")
-        }
+        val byHour = com.weatherwidget.shared.radar.RadarRain.hourly(frames, zoneId)
+        if (byHour.isNotEmpty()) Log.v(TAG, "loadRadarByHourAndFramesForGraph: window=$startHour..$endHour radarHours=${byHour.size}")
+        return byHour to frames
     }
 
     @androidx.annotation.VisibleForTesting

@@ -54,7 +54,9 @@ class CrossPlatformDuplicateNamesTest {
             "drawGridAndAxes" to DRAWING,
             "drawNowLine" to DRAWING,
             "drawOutlinedText" to DRAWING,
+            "drawRainfallBars" to DRAWING,
             "drawSeriesCurve" to DRAWING,
+            "drawStationRailsAndGauges" to DRAWING,
             "cancel" to GENERIC,
             "schedule" to GENERIC, // PowerConnectedJobService's job vs DesktopPostSyncTail's timer
             "clearCache" to GENERIC,

@@ -76,8 +76,21 @@ class FullscreenWeatherView @JvmOverloads constructor(
     private var cloudScrubGeometry: CloudCoverGraphRenderer.CloudScrubGeometry? = null
     private var activeScrubPoint: Pair<Float, Float>? = null
 
-    /** Inline radar detail pill (Precipitation view) drawn above the radar strip. */
+    private val radarStationTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_STATION_RAIL_ARGB.toInt()
+        textSize = 11.5f * density
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+    }
+
+    private val forecastSubTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FUTURE_CHANCE_LABEL_ARGB.toInt()
+        textSize = 11.5f * density
+        typeface = android.graphics.Typeface.create(android.graphics.Typeface.DEFAULT, android.graphics.Typeface.BOLD)
+    }
+
+    /** Inline radar/forecast detail pill (Precipitation view) drawn above the bar/strip (1 or 2 lines). */
     private var radarDetailText: String? = null
+    private var radarDetailIsForecast: Boolean = false
     private var radarDetailX: Float = 0f
     private var radarDetailStripTop: Float = 0f
 
@@ -109,11 +122,11 @@ class FullscreenWeatherView @JvmOverloads constructor(
         textSize = 12f * density
     }
 
-    fun showBitmap(bitmap: Bitmap?) {
+    fun showBitmap(bitmap: Bitmap?, previewOffsetPx: Float = 0f) {
         monthsInput = null
         lastMonthsGeometry = null
         graphBitmap = bitmap
-        dragPreviewTranslationX = 0f
+        dragPreviewTranslationX = previewOffsetPx
         invalidate()
     }
 
@@ -147,8 +160,9 @@ class FullscreenWeatherView @JvmOverloads constructor(
         }
     }
 
-    fun showRadarDetail(text: String?, pointerX: Float, stripTopPx: Float) {
+    fun showRadarDetail(text: String?, pointerX: Float, stripTopPx: Float, isForecast: Boolean = false) {
         radarDetailText = text
+        radarDetailIsForecast = isForecast
         radarDetailX = pointerX
         radarDetailStripTop = stripTopPx
         invalidate()
@@ -233,13 +247,37 @@ class FullscreenWeatherView @JvmOverloads constructor(
 
     private fun drawRadarDetailOverlay(canvas: Canvas) {
         val text = radarDetailText ?: return
+        val rawLines = text.split('\n')
+        val rawLine1 = rawLines.firstOrNull().orEmpty()
+        val rawLine2 = rawLines.getOrNull(1)?.takeIf { it.isNotBlank() }
+        val edgeMargin = RadarStripHitTest.DETAIL_EDGE_MARGIN_DP * density
         val padX = 8f * density
         val padY = 5f * density
-        val textWidth = radarTextPaint.measureText(text)
-        val fm = radarTextPaint.fontMetrics
-        val textHeight = fm.descent - fm.ascent
-        val boxW = textWidth + padX * 2f
-        val boxH = textHeight + padY * 2f
+        val lineGap = 2f * density
+        val sectionGap = 3f * density
+        val maxTextW = (width.toFloat() - 2f * edgeMargin - 2f * padX).coerceAtLeast(40f * density)
+
+        val line2Paint = if (radarDetailIsForecast) forecastSubTextPaint else radarStationTextPaint
+        val lines1 = RadarStripHitTest.wrapText(rawLine1, maxTextW) { radarTextPaint.measureText(it) }
+        val lines2 = rawLine2?.let { RadarStripHitTest.wrapText(it, maxTextW) { s -> line2Paint.measureText(s) } }.orEmpty()
+
+        val fm1 = radarTextPaint.fontMetrics
+        val rowH1 = fm1.descent - fm1.ascent
+        val fm2 = line2Paint.fontMetrics
+        val rowH2 = fm2.descent - fm2.ascent
+
+        val h1 = lines1.size * rowH1 + (lines1.size - 1).coerceAtLeast(0) * lineGap
+        val h2 = if (lines2.isNotEmpty()) {
+            sectionGap + lines2.size * rowH2 + (lines2.size - 1).coerceAtLeast(0) * lineGap
+        } else {
+            0f
+        }
+        val textWidth = maxOf(
+            lines1.maxOfOrNull { radarTextPaint.measureText(it) } ?: 0f,
+            lines2.maxOfOrNull { line2Paint.measureText(it) } ?: 0f,
+        )
+        val boxW = (textWidth + padX * 2f).coerceAtMost((width.toFloat() - 2f * edgeMargin).coerceAtLeast(padX * 2f))
+        val boxH = h1 + h2 + padY * 2f
         val (left, top) = RadarStripHitTest.placeDetailBox(
             pointerX = radarDetailX,
             boxWidth = boxW,
@@ -247,6 +285,7 @@ class FullscreenWeatherView @JvmOverloads constructor(
             containerWidth = width.toFloat(),
             stripTop = radarDetailStripTop,
             gapAboveStripPx = 4f * density,
+            edgeMarginPx = edgeMargin,
         )
         val radius = 5f * density
         canvas.drawRoundRect(
@@ -255,7 +294,20 @@ class FullscreenWeatherView @JvmOverloads constructor(
             radius,
             radarBoxPaint,
         )
-        canvas.drawText(text, left + padX, top + padY - fm.ascent, radarTextPaint)
+        var y = top + padY
+        for ((idx, line) in lines1.withIndex()) {
+            if (idx > 0) y += lineGap
+            canvas.drawText(line, left + padX, y - fm1.ascent, radarTextPaint)
+            y += rowH1
+        }
+        if (lines2.isNotEmpty()) {
+            y += sectionGap
+            for ((idx, line) in lines2.withIndex()) {
+                if (idx > 0) y += lineGap
+                canvas.drawText(line, left + padX, y - fm2.ascent, line2Paint)
+                y += rowH2
+            }
+        }
     }
 
     private var scaling = false
@@ -335,8 +387,6 @@ class FullscreenWeatherView @JvmOverloads constructor(
         if (event.actionMasked == MotionEvent.ACTION_UP || event.actionMasked == MotionEvent.ACTION_CANCEL) {
             if (dragging) {
                 dragging = false
-                dragPreviewTranslationX = 0f
-                invalidate()
                 listener?.onDragEnd()
             }
         }

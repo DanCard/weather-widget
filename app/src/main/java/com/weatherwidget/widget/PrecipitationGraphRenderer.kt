@@ -172,6 +172,14 @@ object PrecipitationGraphRenderer {
         val windowBlocks: List<com.weatherwidget.shared.graph.RainWindowLabels.PlacedBlock> = emptyList(),
         /** The radar strip along the bottom edge (shared RadarTicks, as desktop). */
         val radarTicks: List<com.weatherwidget.shared.graph.RadarTicks.Tick> = emptyList(),
+        /** Unified past rainfall bars, station rails, gauge tips, and grouped showers (:shared ObservedRainTimeline). */
+        val pastTimeline: com.weatherwidget.shared.radar.ObservedRainTimeline.PastTimeline =
+            com.weatherwidget.shared.radar.ObservedRainTimeline.PastTimeline(emptyList(), emptyList(), emptyList(), emptyList()),
+        /** Future Nowcast + hourly forecast rainfall bars on the perceptual intensity axis. */
+        val futureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars =
+            com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), emptyList()),
+        /** Inline 2-line past shower callouts placed above each shower (:shared RainShowerLabels). */
+        val showerCallouts: List<com.weatherwidget.shared.graph.RainShowerLabels.PlacedCallout> = emptyList(),
         val graphTop: Float,
         val graphBottom: Float,
         val graphHeight: Float,
@@ -204,6 +212,9 @@ object PrecipitationGraphRenderer {
         hourLabelTextHeightPx: Float = footerIconSize,
         stackedFooter: Boolean? = null,
         textBlankAboveInkPx: Float = 0f,
+        observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
+        radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
+        nowcastSlots: List<com.weatherwidget.shared.nowcast.NowcastSlot> = emptyList(),
     ): PrecipGraphLayout {
         val labelScale = bitmapScale.coerceAtMost(1f)
         val effectiveStackedFooter = stackedFooter ?: (
@@ -299,7 +310,7 @@ object PrecipitationGraphRenderer {
             dpToPx = textMeasurer.dpToPx,
             drawnIconBounds = drawnIconBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
             firstLabeledPositive = firstLabeledPositive,
-        ).map { p ->
+        ).filter { p -> !hours[p.index].dateTime.isBefore(currentTime) }.map { p ->
             ProbabilityLabelPlacement(
                 index = p.index,
                 text = p.text,
@@ -473,6 +484,54 @@ object PrecipitationGraphRenderer {
             },
         )
 
+        val zoneId = java.time.ZoneId.systemDefault()
+        val firstHourMs = hours.first().dateTime.atZone(zoneId).toInstant().toEpochMilli()
+        val lastHourMs = hours.last().dateTime.atZone(zoneId).toInstant().toEpochMilli()
+        val nowMs = currentTime.atZone(zoneId).toInstant().toEpochMilli()
+        val effectiveRadarFrames = if (radarFrames.isNotEmpty()) radarFrames else hours.flatMap { it.radar?.frames.orEmpty() }
+        val pastTimeline = com.weatherwidget.shared.radar.ObservedRainTimeline.buildPast(
+            radarFrames = effectiveRadarFrames,
+            observations = observations,
+            windowStartMs = firstHourMs,
+            windowEndMs = lastHourMs + 3_600_000L,
+            nowMs = nowMs,
+            zone = zoneId,
+        )
+        val futureBars = com.weatherwidget.shared.radar.ObservedRainTimeline.buildFuture(
+            hourly = hours.map { h ->
+                com.weatherwidget.data.model.HourlyForecast(
+                    dateTime = h.dateTime.atZone(zoneId).toInstant().toEpochMilli(),
+                    temperature = 0f,
+                    condition = "",
+                    precipProbability = h.precipProbability,
+                    precipAmountMm = h.precipAmountMm,
+                )
+            },
+            nowcastSlots = nowcastSlots,
+            nowMs = nowMs,
+            windowEndMs = lastHourMs + 3_600_000L,
+        )
+        val pxPerDp = textMeasurer.dpToPx(1f) * bitmapScale.coerceAtMost(1f)
+        val xAtTime: (Long) -> Float = { ms -> ((ms - firstHourMs).toFloat() / 3_600_000f) * hourWidth }
+        val showerCallouts = com.weatherwidget.shared.graph.RainShowerLabels.place(
+            showers = pastTimeline.showers,
+            xAtTime = xAtTime,
+            widthPx = widthPx.toFloat(),
+            graphTop = graphTop,
+            graphBottom = graphBottom,
+            graphHeight = graphHeight,
+            pxPerDp = pxPerDp,
+            measure = object : com.weatherwidget.shared.graph.RainShowerLabels.Measure {
+                override fun width(text: String, scale: Float) = textMeasurer.measureRunText(text, scale * 0.60f)
+                override fun ascent(scale: Float) = textMeasurer.getRunBounds(scale * 0.60f).first
+                override fun descent(scale: Float) = textMeasurer.getRunBounds(scale * 0.60f).second
+            },
+            initialCollisions = overlayBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
+            zone = zoneId,
+            bars = pastTimeline.bars + futureBars.nowcastBars + futureBars.forecastBars,
+        )
+        overlayBounds.addAll(showerCallouts.map { PrecipRect(it.bounds.left, it.bounds.top, it.bounds.right, it.bounds.bottom) })
+
         var watermarkPlacement: WatermarkPlacementDebug? = null
         if (hours.size >= HourlyGraphDefaults.WATERMARK_MIN_HOURS) {
             val iconSizePx = textMeasurer.dpToPx(HourlyGraphDefaults.WATERMARK_ICON_SIZE_DP).toInt()
@@ -507,6 +566,9 @@ object PrecipitationGraphRenderer {
             radarRainAmountPlacements = radarRainPlacements,
             windowBlocks = windowBlocks,
             radarTicks = radarTicks,
+            pastTimeline = pastTimeline,
+            futureBars = futureBars,
+            showerCallouts = showerCallouts,
             graphTop = graphTop,
             graphBottom = graphBottom,
             graphHeight = graphHeight,
@@ -614,6 +676,14 @@ object PrecipitationGraphRenderer {
         onPillsPlaced: ((radar: RectF?, simLoop: RectF?, plotBottomPx: Float) -> Unit)? = null,
         /** The radar marks as drawn (bitmap px) and the plot's bottom, for the strip's tap zone. */
         onRadarMarksPlaced: ((marks: List<com.weatherwidget.shared.graph.RadarTicks.Tick>, plotBottomPx: Float) -> Unit)? = null,
+        /** Past shower spans & time mapping as drawn (bitmap px), for rich 2-line tap/hover details. */
+        onPastShowersPlaced: ((showers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan>, xAtTime: (Long) -> Float, plotTopPx: Float, plotBottomPx: Float) -> Unit)? = null,
+        /** Future Nowcast & hourly forecast rainfall bars as drawn, for tap/hover details. */
+        onFutureBarsPlaced: ((futureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars) -> Unit)? = null,
+        /** Window observations (official stations + Tomorrow.io 5m) for station rails & shower detail. */
+        observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
+        /** Window radar frames (wet frames at the site) for 10-min perceptual intensity bars. */
+        radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
         /** Open-Meteo's next 2 h at 15 min (`:shared` NowcastDisplay.bandSlots); empty draws no band. */
         nowcastSlots: List<com.weatherwidget.shared.nowcast.NowcastSlot> = emptyList(),
     ): Bitmap {
@@ -724,11 +794,9 @@ object PrecipitationGraphRenderer {
             hourLabelTextHeightPx = footerTextHeight,
             stackedFooter = footerPlan.stacked,
             textBlankAboveInkPx = if (footerPlan.stacked) HourlyFooterRenderer.paintBlankAboveInk(paints.hourLabelTextPaint) else 0f,
-        )
-
-        paints.gradientPaint.shader = LinearGradient(
-            0f, layout.graphTop, 0f, layout.graphBottom,
-            Color.parseColor(COLOR_CURVE_FILL_TOP), Color.parseColor(COLOR_CURVE_FILL_BOTTOM), Shader.TileMode.CLAMP,
+            observations = observations,
+            radarFrames = radarFrames,
+            nowcastSlots = nowcastSlots,
         )
 
         // --- Draw current-time line early so it's behind labels and curves (lowest z-order) ---
@@ -740,14 +808,19 @@ object PrecipitationGraphRenderer {
             currentTimePaint = paints.currentTimePaint
         )
 
-        val (curvePath, fillPath) = AndroidCurvePathBuilder.buildSmoothCurveAndFillPaths(layout.points, layout.graphBottom)
-        canvas.drawPath(fillPath, paints.gradientPaint)
-        StaleSpanDrawing.drawDimmingStale(
-            canvas, curvePath, paints.curvePaint,
-            xs = layout.points.map { it.first }, stale = hours.map { it.isStaleForecast },
-            widthPx = widthPx.toFloat(), heightPx = heightPx.toFloat(),
-        )
-        drawNowcastBand(canvas, hours, layout, nowcastSlots, onDebugLog)
+        val zoneId = java.time.ZoneId.systemDefault()
+        val firstHourMs = hours.first().dateTime.atZone(zoneId).toInstant().toEpochMilli()
+        val xAtTime: (Long) -> Float = { ms -> ((ms - firstHourMs).toFloat() / 3_600_000f) * layout.hourWidth }
+        val pxPerDp = dpToPx(context, 1f) * labelScale
+
+        // Primary rainfall-first layers: future forecast/nowcast bars + past radar/station bars & rails.
+        drawRainfallBars(canvas, layout.futureBars.forecastBars, xAtTime, widthPx.toFloat(), layout.graphBottom, layout.graphHeight, pxPerDp, drawTopCap = true)
+        drawRainfallBars(canvas, layout.futureBars.nowcastBars, xAtTime, widthPx.toFloat(), layout.graphBottom, layout.graphHeight, pxPerDp, drawTopCap = false)
+        drawRainfallBars(canvas, layout.pastTimeline.bars, xAtTime, widthPx.toFloat(), layout.graphBottom, layout.graphHeight, pxPerDp, drawTopCap = false)
+        drawStationRailsAndGauges(canvas, layout.pastTimeline, xAtTime, widthPx.toFloat(), layout.graphBottom, pxPerDp)
+
+        // Deprioritized rain-chance (%) curve: ghosted past (< NOW), quiet muted future (>= NOW).
+        drawQuietChanceCurve(canvas, hours, layout, paints, widthPx.toFloat(), heightPx.toFloat())
 
         // --- Draw labels and current-time indicator ---
         HourlyFooterRenderer.drawPlan(
@@ -818,25 +891,7 @@ object PrecipitationGraphRenderer {
             Log.d(TAG, logMsg)
             onDebugLog?.invoke(logMsg)
         }
-        // Radar marks along the bottom edge: one per wet frame at its time, a drop where the 10-min
-        // slot is wide enough (shared RadarTicks/RadarDrop, as desktop).
-        val tickPaint = android.graphics.Paint(android.graphics.Paint.ANTI_ALIAS_FLAG).apply { style = android.graphics.Paint.Style.FILL }
-        for (tick in layout.radarTicks) {
-            tickPaint.color = tick.argb.toInt()
-            val tickHeight = dpToPx(context, tick.heightDp) * labelScale
-            if (tick.shape == com.weatherwidget.shared.graph.RadarTicks.Shape.DROP) {
-                val width = com.weatherwidget.shared.graph.RadarTicks.dropWidthPx(tick, tickHeight)
-                val pts = com.weatherwidget.shared.graph.RadarDrop.outline(tick.centerX, layout.graphBottom, width, tickHeight)
-                val path = android.graphics.Path().apply {
-                    moveTo(pts.first().first, pts.first().second)
-                    pts.drop(1).forEach { (x, y) -> lineTo(x, y) }
-                    close()
-                }
-                canvas.drawPath(path, tickPaint)
-            } else {
-                canvas.drawRect(tick.left, layout.graphBottom - tickHeight, maxOf(tick.right, tick.left + 1f), layout.graphBottom, tickPaint)
-            }
-        }
+        drawShowerCallouts(canvas, layout.showerCallouts, paints.rainAmountPaint)
 
         val drawnLabelBounds = (
             layout.probabilityPlacements.map { it.bounds.toRectF() } +
@@ -896,8 +951,135 @@ object PrecipitationGraphRenderer {
             onPillsPlaced?.invoke(radar, simLoop, layout.graphBottom)
         }
         onRadarMarksPlaced?.invoke(layout.radarTicks, layout.graphBottom)
+        onPastShowersPlaced?.invoke(layout.pastTimeline.showers, xAtTime, layout.graphTop, layout.graphBottom)
+        onFutureBarsPlaced?.invoke(layout.futureBars)
 
         return bitmap
+    }
+
+    private fun drawRainfallBars(
+        canvas: Canvas,
+        bars: List<com.weatherwidget.shared.radar.ObservedRainTimeline.IntensityBar>,
+        xAtTime: (Long) -> Float,
+        widthPx: Float,
+        graphBottom: Float,
+        graphHeight: Float,
+        pxPerDp: Float,
+        drawTopCap: Boolean,
+    ) {
+        if (bars.isEmpty()) return
+        val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { style = Paint.Style.FILL }
+        val capPaint = if (drawTopCap) {
+            Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FORECAST_BAR_CAP_ARGB.toInt()
+                strokeWidth = 1.5f * pxPerDp
+                style = Paint.Style.STROKE
+            }
+        } else {
+            null
+        }
+        val radius = 1.5f * pxPerDp
+        for (bar in bars) {
+            val left = xAtTime(bar.startMs)
+            val right = xAtTime(bar.endMs)
+            if (right < 0f || left > widthPx) continue
+            val clampedLeft = left.coerceAtLeast(0f)
+            val clampedRight = maxOf(right.coerceAtMost(widthPx), clampedLeft + 1.5f * pxPerDp)
+            val height = com.weatherwidget.shared.graph.RainIntensityScale.barHeightPx(bar.heightFraction, graphHeight)
+                .coerceAtLeast(2f * pxPerDp)
+            val top = graphBottom - height
+            fillPaint.color = bar.argb.toInt()
+            canvas.drawRoundRect(clampedLeft, top, clampedRight, graphBottom, radius, radius, fillPaint)
+            if (capPaint != null) {
+                canvas.drawLine(clampedLeft, top, clampedRight, top, capPaint)
+            }
+        }
+    }
+
+    private fun drawStationRailsAndGauges(
+        canvas: Canvas,
+        timeline: com.weatherwidget.shared.radar.ObservedRainTimeline.PastTimeline,
+        xAtTime: (Long) -> Float,
+        widthPx: Float,
+        graphBottom: Float,
+        pxPerDp: Float,
+    ) {
+        if (timeline.stationRails.isNotEmpty()) {
+            val railPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_STATION_RAIL_ARGB.toInt()
+                style = Paint.Style.FILL
+            }
+            for (rail in timeline.stationRails) {
+                val left = xAtTime(rail.startMs).coerceIn(0f, widthPx)
+                val right = xAtTime(rail.endMs).coerceIn(0f, widthPx)
+                if (right <= left) continue
+                val h = (if (rail.isHeavyOrModerate) {
+                    com.weatherwidget.shared.graph.RainIntensityScale.STATION_RAIL_HEAVY_DP
+                } else {
+                    com.weatherwidget.shared.graph.RainIntensityScale.STATION_RAIL_LIGHT_DP
+                }) * pxPerDp
+                canvas.drawRect(left, graphBottom - h, maxOf(right, left + 2f * pxPerDp), graphBottom, railPaint)
+            }
+        }
+        if (timeline.gaugeMarkers.isNotEmpty()) {
+            val dotPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_GAUGE_MARKER_ARGB.toInt()
+                style = Paint.Style.FILL
+            }
+            val r = 2.5f * pxPerDp
+            for (marker in timeline.gaugeMarkers) {
+                val cx = xAtTime(marker.timestampMs)
+                if (cx < 0f || cx > widthPx) continue
+                canvas.drawCircle(cx, graphBottom - r, r, dotPaint)
+            }
+        }
+    }
+
+    private fun drawQuietChanceCurve(
+        canvas: Canvas,
+        hours: List<PrecipHourData>,
+        layout: PrecipGraphLayout,
+        paints: PrecipitationGraphStyle.PaintSet,
+        widthPx: Float,
+        heightPx: Float,
+    ) {
+        val (curvePath, _) = AndroidCurvePathBuilder.buildSmoothCurveAndFillPaths(layout.points, layout.graphBottom)
+        val splitX = layout.nowX ?: if (hours.last().isCurrentHour) widthPx else 0f
+        if (splitX > 0f) {
+            canvas.save()
+            canvas.clipRect(0f, 0f, splitX, heightPx)
+            canvas.drawPath(curvePath, paints.pastCurvePaint)
+            canvas.restore()
+        }
+        if (splitX < widthPx) {
+            canvas.save()
+            canvas.clipRect(splitX, 0f, widthPx, heightPx)
+            StaleSpanDrawing.drawDimmingStale(
+                canvas, curvePath, paints.curvePaint,
+                xs = layout.points.map { it.first }, stale = hours.map { it.isStaleForecast },
+                widthPx = widthPx, heightPx = heightPx,
+            )
+            canvas.restore()
+        }
+    }
+
+    private fun drawShowerCallouts(
+        canvas: Canvas,
+        callouts: List<com.weatherwidget.shared.graph.RainShowerLabels.PlacedCallout>,
+        baseAmountPaint: Paint,
+    ) {
+        if (callouts.isEmpty()) return
+        for (callout in callouts) {
+            for (placed in callout.runs) {
+                val paint = windowRunPaint(baseAmountPaint, placed.run.scale * 0.60f).apply {
+                    color = placed.run.argb.toInt()
+                    if (placed.run.role == com.weatherwidget.shared.graph.RainShowerLabels.Role.TIME) {
+                        typeface = Typeface.create(Typeface.DEFAULT, Typeface.NORMAL)
+                    }
+                }
+                canvas.drawText(placed.run.text, placed.x, placed.baseline, paint)
+            }
+        }
     }
 
     /**

@@ -560,21 +560,32 @@ way: its % stays and `DailyColumn.nightRainRadarLabelText` (`RadarRain.Kind.nigh
 green echo) goes tiny under it at `amountFontScale(radarMm) * NIGHT_SCALE * NIGHT_RADAR_STACK_SCALE`, shrunk further so it is
 never wider than the %. The % is placed as if the word were absent; the word shows only where its ink is
 clear of every obstacle and earlier label and inside the canvas, else it is dropped
-(`DailyRainLabelLayout.Placed.below`, `nightRadarWord skipped` at VERBOSE). `DailyColumn.dailyRainLabelIsRadar`
-and `nightRainLabelIsRadar` carry the flag so both platforms draw it in `RadarRain.LABEL_ARGB`. The hourly
-rain graph draws one mark per wet radar frame along its bottom edge, in the frame's own 10-minute slot
-(`RadarTicks`; `plans/261130-hourly-radar-drops-and-detail.md`): a teardrop (`RadarDrop.outline`, taller
-for stronger echoes) when the slot is at least `RadarTicks.DROP_MIN_SLOT_DP` wide, else a tick filling the
-slot; coloured by `RadarRain.markArgb` (pale blue light echo, blue sprinkles, green rain, yellow heavy). One
-label per day/night run that no gauge measured (`RainPeriodSelection.radarPeriods`: "Act 0 · radar
-sprinkles 9:00–9:40a" when every gauge hour read 0) gives the run's first to last wet frame. Detail per
-shower (`RadarRain.detailText`, "Radar 6:34a echo · 6:54a rain · 7:04–7:23a echo"): desktop on hover over
-the strip, Android on a tap of `radar_strip_touch_zone` (API 31+, a toast). Radar
-yields to gauge rain within an hour of it, across the 8am split between a day's preceding night and
-daytime too: a gauge's hourly period (:55 to :55)
-and radar's frames need not fall on the same side of the split for one shower
-(`RadarRain.DayNight.yieldingToGauges`, the neighbour hours in `radarPeriods`). The months view draws no
-rain.
+(`DailyRainLabelLayout.Placed.below`, `nightRadarWord skipped` at VERBOSE). `DailyColumn.dailyRainLabelIsRadar` and `nightRainLabelIsRadar` carry the flag so both platforms draw
+it in `RadarRain.LABEL_ARGB`. Radar yields to gauge rain within an hour of it, across the 8am split
+between a day's preceding night and daytime too: a gauge's hourly period (:55 to :55) and radar's
+frames need not fall on the same side of the split for one shower (`RadarRain.DayNight.yieldingToGauges`,
+the neighbour hours in `radarPeriods`). The months view draws no rain.
+
+Rainfall-first hourly precipitation graph (`RainIntensityScale`, `ObservedRainTimeline`,
+`RainShowerLabels`, `RadarStripHitTest`; both platforms; `plans/261231-rainfall-first-hourly-precip-graph.md`):
+observed rainfall, NOAA radar intensity, station ground truth, and forecast/Nowcast amounts share one
+perceptual intensity Y-axis (`RainIntensityScale`, occupying the lower `76%` of plot height:
+`Trace → Light → Lt-Mod → Mod → Heavy` via `RainNowDrops.ofRadar` `1..14` and `mm/hr`), while the
+rain-chance (`%`) curve is deprioritized to a quiet secondary overlay (`1 dp` faint past ghost `< NOW`,
+`1.5 dp` muted future curve `>= NOW`, no heavy fill, and future-only muted `%` labels):
+- **Past (`< NOW`)**: 10-min full-height intensity bars per wet `radar_frames` row colored by the 5-tier
+  NOAA ramp (with translucent actuals-orange gap-fill from Tomorrow.io 5-min history / official stations
+  only when no radar frame exists within `±15 min`); a bottom-edge orange `#FF9F0A` station ground-truth
+  rail spanning contiguous active METAR falling-rain reports (`-RA`/`RA`/`+RA`/`+TSRA`), ending cleanly
+  before the first post-shower dry report; bright-orange gauge tip dots at hours with measured `> 0 mm`;
+  and compact 2-line inline callouts above each grouped shower (`RainShowerLabels`, e.g. `12:12–1:08p` /
+  `mod · .01in`).
+- **Future (`>= NOW`)**: 15-min Nowcast bars and hourly forecast `precipAmountMm` bars (clipped past the
+  Nowcast window so they never double-stack) rendered on the exact same `RainIntensityScale`.
+- **2-line shower & forecast detail (`ObservedRainTimeline.ShowerDetail`, `RadarStripHitTest.detailAtRain`)**:
+  - Past showers: Line 1 gives the radar span, peak, and merged intensity ramp (`Radar 12:12–1:08p (peak 12:21p mod) · 12:12p trace · 12:21p mod · 12:31p lt-mod · 12:43–1:08p trace`); Line 2 gives nearest-station ground truth, dry time, hourly gauge tip, and any stronger nearby station within 10 km (`KNUQ -RA 12:35–12:55p (dry 1:15p) · .01in (hr → 1:55p)` or `KNUQ dry` for virga).
+  - Future forecast & Nowcast bars (`ObservedRainTimeline.formatFutureDetail`): Line 1 gives the predicted rate + multi-hour total (`Forecast 3–4p · trace (.002in/hr)` or `Nowcast 3:15–3:30p · light (.03in/hr)`); Line 2 gives `Rain chance 35%` / `15-min slot ...`.
+  - Shown on desktop hover over any past shower or future rainfall bar, on Android fullscreen tap (`FullscreenWeatherView`), and for past showers on Android widget tap of `radar_strip_touch_zone` (API 31+, falling back to legacy `RadarRain.detailText` when no grouped shower is present).
 
 Rain graph amount labels: in day/night mode (desktop always; Android at the zooms that use
 `RainPeriodSelection.Mode.DAY_NIGHT`) each window is one block (`RainWindowLabels`, both platforms;
