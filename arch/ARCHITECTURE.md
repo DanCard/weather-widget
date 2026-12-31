@@ -447,9 +447,14 @@ code 1000 "Clear" beside a 94 % day whose rain fell 5–9am). Trace: `TODAY_ICON
 Daily night rain labels (the chance or amount between two columns) are placed by one scored search,
 `:shared` `NightRainLabelPlacer`, run from `DailyRainLabelLayout.layoutNights`
 (`plans/261116-night-rain-label-scored-placement-redesign.md`). The hosts measure ink, not line
-boxes: low labels, icons, day names and the label itself become 1 px row bands
+boxes: low labels, icons, day names, Today's large overlay (`+1.3 fcst` / `59°`), and the label
+itself become 1 px row bands
 (`InkScan.rowBands`; Android rasterizes in `TextInk`, desktop in `DailyForecastGraph`), so open glyph
-space (under a °, a 4's crossbar, between a sun's rays) is free. Every candidate on a 0.5 dp grid is
+space (under a °, a 4's crossbar, between a sun's rays) is free. Both platforms lay out and draw
+Today's large overlay before night rain labels and append its ink bands to Today's night obstacles,
+so both adjacent night labels (Yesterday→Today and Today→Tomorrow) route cleanly around it rather
+than being covered by it or splitting Today's BELOW stack
+(`plans/261230-night-rain-label-avoids-today-overlay.md`). Every candidate on a 0.5 dp grid is
 scored: centring between the columns (per dp²), distance below the preferred row (~6 dp under the
 higher low's ink; linear plus squared, so big drops cost more), crowding inside 2 dp, and intrusion
 inside 1 dp of other ink (0.5 dp corner to corner), which is large enough that any clear spot wins.

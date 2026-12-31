@@ -441,24 +441,17 @@ object DailyForecastGraphRenderer {
                 )
             },
         )
-        // Second pass: night rain labels sit between two columns, so they are placed once both
-        // neighbours' low labels and icons are drawn.
-        DailyForecastRainLabelRenderer.drawNightRainLabels(
-            normalized.days.map { it.resolvedColumn to it.day },
-            columnBoundsByColumn,
-            layout,
-            paints,
-            collectAndEmitRainLabel,
-            canvas,
-        )
-
+        // Second pass: Today's large overlay runs before night rain labels so its drawn ink feeds
+        // into Today's night-label obstacles. Both adjacent night labels (Yesterday→Today and
+        // Today→Tomorrow) then route cleanly around `+1.3 fcst` / `59°` instead of getting covered
+        // by it or splitting Today's BELOW stack (plans/261230-night-rain-label-avoids-today-overlay.md).
         val todayOverlayPlacements =
             if (useLargeTodayOverlay && todayOverlayData != null) {
                 val todayDay = normalizedDays.firstOrNull { it.isToday }
                 val todayIndex = layout.todayColumnIndex
                 val columnBounds = todayColumnBounds
                 if (todayDay != null && todayIndex != null && columnBounds != null) {
-                    TodayColumnOverlayRenderer.draw(
+                    val overlayResult = TodayColumnOverlayRenderer.draw(
                         canvas = canvas,
                         data = todayOverlayData,
                         layout = layout,
@@ -480,12 +473,28 @@ object DailyForecastGraphRenderer {
                             )
                         },
                     )
+                    if (overlayResult.inkObstacles.isNotEmpty()) {
+                        columnBoundsByColumn[todayIndex] =
+                            columnBounds.copy(nightObstacles = columnBounds.nightObstacles + overlayResult.inkObstacles)
+                    }
+                    overlayResult.placements
                 } else {
                     emptyList()
                 }
             } else {
                 emptyList()
             }
+
+        // Third pass: night rain labels sit between two columns, so they are placed once both
+        // neighbours' low labels, icons, and Today's overlay are drawn.
+        DailyForecastRainLabelRenderer.drawNightRainLabels(
+            normalized.days.map { it.resolvedColumn to it.day },
+            columnBoundsByColumn,
+            layout,
+            paints,
+            collectAndEmitRainLabel,
+            canvas,
+        )
 
         val finalHeaderData = headerData?.let {
             suppressHeaderDateForRainOverlap(

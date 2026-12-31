@@ -126,6 +126,110 @@ class NightRainLabelSeparationInstrumentedTest {
         assertTrue("Sat 100% stays inside the bitmap", sat.rightX <= 559f)
     }
 
+    /**
+     * Reproduces Fold 7 widget 392 (2026-12-30, OWM, 530×425 at scale 0.3411): overnight ".49in"
+     * between Today (30) and Thu (31) was previously drawn before Today's large overlay ("+1.3 fcst"
+     * / "59°") and buried under "fcst", while ".081in" split Today's BELOW stack. With Today's
+     * overlay drawn first and its ink bands fed into Today's night obstacles, both night labels
+     * clear "+1.3 fcst" and "59°" and Today's overlay stays contiguous (plans/261230-night-rain-label-avoids-today-overlay.md).
+     */
+    @Test
+    fun nightRainLabelsAvoidTodayColumnOverlay() {
+        val foldToday = LocalDate.of(2026, 12, 30)
+        val foldCols = listOf(
+            Col(57.1f, 45.0f, rain, day = ".012in", night = ".13in"),
+            Col(60.4f, 44.9f, rain, day = ".093in", peak = "1pm"),
+            Col(56.8f, 46.6f, rain, day = ".034in", peak = "10am", night = ".059in"),
+            Col(60.6f, 52.4f, rain, day = ".32in", peak = "4pm", night = ".081in"),
+            Col(56f, 47f, rain, day = "65%", peak = "8am", night = ".49in"),
+            Col(50f, 46f, rain, day = ".47in", peak = "10am", night = "30%"),
+            Col(57f, 49f, sunny, night = "14%"),
+            Col(57f, 49f, rain, day = ".74in", peak = "8am", night = ".11in"),
+            Col(58.3f, 46f, sunny, night = "30%"),
+            Col(58.3f, 43.9f, sunny),
+        )
+        val foldDays = foldCols.mapIndexed { i, c ->
+            val date = foldToday.minusDays(3).plusDays(i.toLong())
+            DailyForecastGraphRenderer.DayData(
+                date = date,
+                label = if (date == foldToday) "Today" else date.dayOfWeek.name.take(3).lowercase().replaceFirstChar { it.uppercase() },
+                solidLineHigh = c.high,
+                solidLineLow = c.low,
+                iconRes = c.icon,
+                isRainy = c.icon == rain,
+                isToday = date == foldToday,
+                isPast = date.isBefore(foldToday),
+                todayHasActualLow = date == foldToday,
+                daysFromToday = (date.toEpochDay() - foldToday.toEpochDay()).toInt(),
+                columnIndex = i,
+                rainData = DailyForecastGraphRenderer.RainLabelData(
+                    dailyPrecipProbability = if (c.day != null) 100 else 0,
+                    nighttimePrecipProbability = if (c.night != null) 100 else 0,
+                    dailyRainLabelText = c.day,
+                    dailyRainPeakLabelText = c.peak,
+                    nightRainLabelText = c.night,
+                    nightRainMeasuredMm = if (c.night == ".081in") 2.06f else null,
+                ),
+            )
+        }
+
+        val labels = mutableListOf<DailyRainLabelPlacement>()
+        val result = DailyForecastGraphRenderer.renderGraph(
+            context = context,
+            days = foldDays,
+            widthPx = 530,
+            heightPx = 425,
+            bitmapScale = 0.34105533f,
+            numColumns = foldCols.size,
+            onRainLabelDrawn = labels::add,
+            useLargeTodayOverlay = true,
+            todayOverlayData = DailyForecastGraphRenderer.TodayOverlayRenderData(
+                deltaValueText = "+1.3",
+                deltaCaptionText = "fcst",
+                dominantTempText = "59°",
+            ),
+            useCelsius = false,
+        )
+
+        val delta = result.todayOverlayPlacements.first { it.key == "delta" }
+        val dominant = result.todayOverlayPlacements.first { it.key == "dominant_temp_age" }
+        Log.i(TAG, "overlay delta=(${delta.left},${delta.top},${delta.right},${delta.bottom}) zone=${delta.zone}")
+        Log.i(TAG, "overlay dominant=(${dominant.left},${dominant.top},${dominant.right},${dominant.bottom}) zone=${dominant.zone}")
+        assertEquals("BELOW", delta.zone)
+        assertEquals("BELOW", dominant.zone)
+        // Today's BELOW stack stays contiguous (not split by last night's ".081in").
+        val stackGap = dominant.top - delta.bottom
+        assertTrue("Expected contiguous BELOW stack, got gap=$stackGap px", stackGap <= 5f)
+
+        val night = labels.filter { it.kind == RainLabelKind.NIGHT }
+        val tonight = night.first { it.date == foldToday.plusDays(1) }
+        val lastNight = night.first { it.date == foldToday }
+        Log.i(TAG, "tonight \"${tonight.text}\" box=(${tonight.leftX},${tonight.topY},${tonight.rightX},${tonight.bottomY})")
+        Log.i(TAG, "lastNight \"${lastNight.text}\" box=(${lastNight.leftX},${lastNight.topY},${lastNight.rightX},${lastNight.bottomY})")
+
+        fun rainPixelsInsideOverlay(label: DailyRainLabelPlacement, overlay: DailyForecastGraphRenderer.TodayOverlayPlacementDebug): Int {
+            val left = kotlin.math.ceil(maxOf(label.leftX, overlay.left)).toInt().coerceAtLeast(0)
+            val right = kotlin.math.floor(minOf(label.rightX, overlay.right)).toInt().coerceAtMost(result.bitmap.width)
+            val top = kotlin.math.ceil(maxOf(label.topY, overlay.top)).toInt().coerceAtLeast(0)
+            val bottom = kotlin.math.floor(minOf(label.bottomY, overlay.bottom)).toInt().coerceAtMost(result.bitmap.height)
+            var count = 0
+            for (y in top until bottom) for (x in left until right) {
+                val c = result.bitmap.getPixel(x, y)
+                val r = (c shr 16) and 0xFF
+                val g = (c shr 8) and 0xFF
+                val bl = c and 0xFF
+                if (bl > 60 && r < 0.55f * bl && kotlin.math.abs(g - 0.8f * bl) < 0.15f * bl) count++
+            }
+            Log.i(TAG, "overlay overlap ${label.text}/${overlay.key}: x=$left..$right y=$top..$bottom rainPixels=$count")
+            return count
+        }
+
+        assertEquals("Tonight .49in must not draw over +1.3 fcst", 0, rainPixelsInsideOverlay(tonight, delta))
+        assertEquals("Tonight .49in must not draw over 59°", 0, rainPixelsInsideOverlay(tonight, dominant))
+        assertEquals("Last night .081in must not draw over +1.3 fcst", 0, rainPixelsInsideOverlay(lastNight, delta))
+        assertEquals("Last night .081in must not draw over 59°", 0, rainPixelsInsideOverlay(lastNight, dominant))
+    }
+
     private companion object {
         const val TAG = "NightLabelSeparationIT"
     }

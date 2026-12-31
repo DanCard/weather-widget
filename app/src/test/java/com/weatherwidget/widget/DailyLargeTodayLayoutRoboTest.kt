@@ -291,6 +291,84 @@ class DailyLargeTodayLayoutRoboTest {
         assertEquals("a header that draws nothing must not reserve anything", 0f, empty, 0.01f)
     }
 
+    @Test
+    fun `night rain labels adjacent to Today avoid Today overlay`() {
+        val context = ApplicationProvider.getApplicationContext<android.content.Context>()
+        val today = LocalDate.of(2026, 12, 30)
+        val highs = listOf(57.1f, 60.4f, 56.8f, 60.6f, 56f, 50f, 57f, 57f, 58.3f, 58.3f)
+        val lows = listOf(45.0f, 44.9f, 46.6f, 52.4f, 47f, 46f, 49f, 49f, 46f, 43.9f)
+        val days =
+            highs.indices.map { index ->
+                val date = today.plusDays(index.toLong() - 3)
+                DailyForecastGraphRenderer.DayData(
+                    date = date,
+                    label = if (index == 3) "Today" else "D$index",
+                    solidLineHigh = highs[index],
+                    solidLineLow = lows[index],
+                    isToday = index == 3,
+                    isPast = index < 3,
+                    daysFromToday = index - 3,
+                    columnIndex = index,
+                    rainData =
+                        DailyForecastGraphRenderer.RainLabelData(
+                            nighttimePrecipProbability = if (index == 3 || index == 4) 100 else null,
+                            nightRainLabelText =
+                                when (index) {
+                                    3 -> ".081in"
+                                    4 -> ".49in"
+                                    else -> null
+                                },
+                        ),
+                )
+            }
+
+        val result =
+            DailyForecastGraphRenderer.renderGraph(
+                context = context,
+                days = days,
+                widthPx = 530,
+                heightPx = 425,
+                bitmapScale = 0.34105533f,
+                numColumns = 10,
+                useLargeTodayOverlay = true,
+                todayOverlayData =
+                    DailyForecastGraphRenderer.TodayOverlayRenderData(
+                        deltaValueText = "+1.3",
+                        deltaCaptionText = "fcst",
+                        dominantTempText = "59°",
+                    ),
+                useCelsius = false,
+            )
+
+        val delta = result.todayOverlayPlacements.first { it.key == "delta" }
+        val dominant = result.todayOverlayPlacements.first { it.key == "dominant_temp_age" }
+        assertEquals("BELOW", delta.zone)
+        assertEquals("BELOW", dominant.zone)
+
+        val nights = result.rainLabelPlacements.filter { it.kind == DailyForecastGraphRenderer.RainLabelKind.NIGHT }
+        val tonight = nights.first { it.date == today.plusDays(1) }
+        val lastNight = nights.first { it.date == today }
+
+        fun assertClear(
+            label: DailyForecastGraphRenderer.DailyRainLabelPlacement,
+            overlay: DailyForecastGraphRenderer.TodayOverlayPlacementDebug,
+        ) {
+            val overlaps =
+                label.leftX < overlay.right && overlay.left < label.rightX &&
+                    label.topY < overlay.bottom && overlay.top < label.bottomY
+            assertTrue(
+                "Night rain label ${label.text} (${label.leftX},${label.topY},${label.rightX},${label.bottomY}) " +
+                    "must not overlap ${overlay.key} (${overlay.left},${overlay.top},${overlay.right},${overlay.bottom})",
+                !overlaps,
+            )
+        }
+
+        assertClear(tonight, delta)
+        assertClear(tonight, dominant)
+        assertClear(lastNight, delta)
+        assertClear(lastNight, dominant)
+    }
+
     private fun headerProbeLayout(): DailyGraphLayoutInfo {
         val today = LocalDate.of(2026, 8, 4)
         val days =

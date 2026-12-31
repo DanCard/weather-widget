@@ -6,6 +6,8 @@ import android.graphics.Rect
 import android.graphics.RectF
 import android.util.Log
 import androidx.annotation.VisibleForTesting
+import com.weatherwidget.shared.graph.DailyRainLabelPlanner
+import com.weatherwidget.shared.graph.InkScan
 import com.weatherwidget.shared.graph.TodayColumnOverlayBlocks
 import com.weatherwidget.shared.graph.TodayColumnOverlayPlanner
 import com.weatherwidget.shared.graph.TodayColumnOverlayStyle
@@ -46,6 +48,12 @@ internal object TodayColumnOverlayRenderer {
     @VisibleForTesting
     internal const val HEADER_BAND_RECLAIM_FRACTION = 0.25f
 
+    internal data class DrawResult(
+        val placements: List<TodayOverlayPlacementDebug>,
+        /** Drawn ink row bands in canvas coordinates, fed into Today's night-rain-label obstacles. */
+        val inkObstacles: List<DailyRainLabelPlanner.Box>,
+    )
+
     fun draw(
         canvas: Canvas,
         data: TodayOverlayRenderData,
@@ -57,7 +65,7 @@ internal object TodayColumnOverlayRenderer {
         rainPlacements: List<DailyRainLabelPlacement>,
         /** Lowest y the header's ink reaches, or null when no header is drawn/measurable. */
         headerInkBottom: Float? = null,
-    ): List<TodayOverlayPlacementDebug> {
+    ): DrawResult {
         val columnLeft = layout.columnLefts[todayColumnIndex]
         val columnRight = columnLeft + layout.columnWidth(todayColumnIndex)
         val horizontalPadding = HORIZONTAL_PADDING_DP.dp(layout.density)
@@ -79,7 +87,7 @@ internal object TodayColumnOverlayRenderer {
                     )
                 }
             }
-        if (variants.isEmpty()) return emptyList()
+        if (variants.isEmpty()) return DrawResult(emptyList(), emptyList())
 
         val rowSpacing = ROW_SPACING_DP.dp(layout.density) * labelScale
         // One shared paint keeps every row at the same main font size.
@@ -188,6 +196,7 @@ internal object TodayColumnOverlayRenderer {
                 "placements=${placements.map { "${it.key}:${it.zone}" }}",
         )
 
+        val inkObstacles = mutableListOf<DailyRainLabelPlanner.Box>()
         placements.forEach { placement ->
             val paint = paints.getValue(placement.key)
             val spec = activeSpecs.first { it.key == placement.key }
@@ -197,7 +206,7 @@ internal object TodayColumnOverlayRenderer {
                 val rowPaint = Paint(paint).apply { color = row.color }
                 val rowTop = placement.bounds.top + index * (lineHeight + rowSpacing)
                 val baseline = rowTop - TemperatureGraphStyle.fontAscent(rowPaint)
-                drawRow(canvas, row, rowPaint, centerX, baseline)
+                inkObstacles += drawRow(canvas, row, rowPaint, centerX, baseline)
             }
             Log.v(
                 TAG,
@@ -207,7 +216,7 @@ internal object TodayColumnOverlayRenderer {
             )
         }
 
-        return placements.map { placement ->
+        val debugPlacements = placements.map { placement ->
             TodayOverlayPlacementDebug(
                 key = placement.key,
                 text = placement.text,
@@ -220,6 +229,7 @@ internal object TodayColumnOverlayRenderer {
                 fromLastResort = result.fromLastResort,
             )
         }
+        return DrawResult(debugPlacements, inkObstacles)
     }
 
     private data class TextBlockSpec(
@@ -259,11 +269,12 @@ internal object TodayColumnOverlayRenderer {
         paint: Paint,
         centerX: Float,
         baseline: Float,
-    ) {
+    ): List<DailyRainLabelPlanner.Box> {
         val caption = row.inlineCaption
         if (caption == null) {
             drawOutlinedText(canvas, row.text, centerX, baseline, paint)
-            return
+            val textWidth = measureText(paint, row.text)
+            return rowInkBoxes(paint, row.text, centerX - textWidth / 2f, baseline, textWidth)
         }
 
         val captionPaint =
@@ -278,8 +289,38 @@ internal object TodayColumnOverlayRenderer {
         val valuePaint = Paint(paint).apply { textAlign = Paint.Align.LEFT }
         captionPaint.textAlign = Paint.Align.LEFT
         drawOutlinedText(canvas, row.text, x, baseline, valuePaint)
+        val valueInk = rowInkBoxes(valuePaint, row.text, x, baseline, valueWidth)
         x += valueWidth + gap
         drawOutlinedText(canvas, caption, x, baseline, captionPaint)
+        val captionInk = rowInkBoxes(captionPaint, caption, x, baseline, captionWidth)
+        return valueInk + captionInk
+    }
+
+    private fun rowInkBoxes(
+        paint: Paint,
+        text: String,
+        left: Float,
+        baseline: Float,
+        measuredWidth: Float,
+    ): List<DailyRainLabelPlanner.Box> {
+        val outlineWidth = paint.textSize * OUTLINE_FRACTION
+        return TextInk.textBands(paint, text, outlineWidth, InkScan.NIGHT_OBSTACLE_BAND_PX)
+            ?.map {
+                DailyRainLabelPlanner.Box(
+                    left + it.left,
+                    baseline + it.top,
+                    left + it.right,
+                    baseline + it.bottom,
+                )
+            }
+            ?: listOf(
+                DailyRainLabelPlanner.Box(
+                    left,
+                    baseline + TemperatureGraphStyle.fontAscent(paint),
+                    left + measuredWidth,
+                    baseline + TemperatureGraphStyle.fontDescent(paint),
+                ),
+            )
     }
 
     private fun drawOutlinedText(

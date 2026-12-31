@@ -808,19 +808,15 @@ fun DailyForecastGraph(
         // the bottom under the lows and do not affect DailyTopStack.solve.
         if (measureOnly) return DailyDrawPass(topHeadroom, bottom)
 
-        // Every night label is laid out, in column order, before any is drawn, so each avoids those placed before it.
-        DailyRainLabelLayout.layoutNights(rainHost, deferredNightLabels.mapNotNull { it() }, PLATFORM)
-            .forEach { label ->
-                drawRainLabel(label)
-                label.below?.let(::drawRainLabel)
-            }
-
+        // Today's large overlay runs before night rain labels so its drawn ink feeds into Today's
+        // night-label obstacles; both adjacent night labels then route cleanly around it instead
+        // of colliding or splitting Today's BELOW stack (plans/261230-night-rain-label-avoids-today-overlay.md).
         val overlayContent = state.todayOverlay
         if (
             state.largeTodayOverlayEnabled && overlayContent != null &&
-            todayLeft != null && todayRight != null
+            todayColumnIndex != null && todayLeft != null && todayRight != null
         ) {
-            drawDesktopTodayOverlay(
+            val overlayObstacles = drawDesktopTodayOverlay(
                 textMeasurer = textMeasurer,
                 content = overlayContent,
                 columnLeft = todayLeft,
@@ -837,7 +833,18 @@ fun DailyForecastGraph(
                     overlayZoneMemo.putAll(resolved)
                 },
             )
+            if (overlayObstacles.isNotEmpty()) {
+                nightLabelObstacles.getOrPut(todayColumnIndex, ::mutableListOf) += overlayObstacles
+            }
         }
+
+        // Every night label is laid out, in column order, before any is drawn, so each avoids
+        // both columns' icons/lows/overlay and those placed before it.
+        DailyRainLabelLayout.layoutNights(rainHost, deferredNightLabels.mapNotNull { it() }, PLATFORM)
+            .forEach { label ->
+                drawRainLabel(label)
+                label.below?.let(::drawRainLabel)
+            }
         return DailyDrawPass(topHeadroom, bottom)
     }
 
@@ -933,7 +940,7 @@ private fun DrawScope.drawDesktopTodayOverlay(
     scale: Float,
     previousZones: Map<String, TodayColumnOverlayPlanner.Zone>,
     onZonesResolved: (Map<String, TodayColumnOverlayPlanner.Zone>) -> Unit,
-) {
+): List<DailyRainLabelPlanner.Box> {
     // Block selection and the ordered content variants for the planner's degradation ladder are
     // pure and shared with the Android renderer via TodayColumnOverlayBlocks.
     val variants =
@@ -949,7 +956,7 @@ private fun DrawScope.drawDesktopTodayOverlay(
                 )
             }
         }
-    if (variants.isEmpty()) return
+    if (variants.isEmpty()) return emptyList()
 
     val horizontalPadding = TodayColumnOverlayStyle.HORIZONTAL_PADDING_DP.dp.toPx()
 
@@ -1046,16 +1053,39 @@ private fun DrawScope.drawDesktopTodayOverlay(
             "placements=${placements.map { "${it.key}:${it.zone}" }}",
     )
 
+    val inkObstacles = mutableListOf<DailyRainLabelPlanner.Box>()
     val byKey = measuredFor(result.variantIndex).associateBy { it.spec.key }
     placements.forEach { placement ->
         val layout = byKey.getValue(placement.key).layout
         drawOutlinedText(textMeasurer, layout, Offset(placement.bounds.left, placement.bounds.top))
+        val grow = layout.layoutInput.style.fontSize.toPx() * OUTLINE_STROKE_FRACTION / 2f
+        val pieces = layout.inkBands(com.weatherwidget.shared.graph.InkScan.NIGHT_OBSTACLE_BAND_PX)
+            .map {
+                DailyRainLabelPlanner.Box(
+                    placement.bounds.left + it.left - grow,
+                    placement.bounds.top + it.top - grow,
+                    placement.bounds.left + it.right + grow,
+                    placement.bounds.top + it.bottom + grow,
+                )
+            }
+            .ifEmpty {
+                listOf(
+                    DailyRainLabelPlanner.Box(
+                        placement.bounds.left,
+                        placement.bounds.top,
+                        placement.bounds.right,
+                        placement.bounds.bottom,
+                    ),
+                )
+            }
+        inkObstacles += pieces
         Log.v(
             TAG,
             "todayOverlay placement key=${placement.key} zone=${placement.zone} text=${placement.text} " +
                 "bounds=${placement.bounds.left},${placement.bounds.top},${placement.bounds.right},${placement.bounds.bottom}",
         )
     }
+    return inkObstacles
 }
 
 private fun DrawScope.drawRangeLine(
