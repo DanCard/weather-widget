@@ -297,14 +297,14 @@ class ForecastComparisonUpcomingRainfallRoboTest {
         }
 
         // Tier 1 (4 rainy days): directly under All sources, Rain evolution directly below Upcoming.
-        seedDailyRain(0L to 0.10f, 1L to 0.10f, 2L to 0.10f, 3L to 0.10f)
+        seedDailyRain(1L to 0.10f, 2L to 0.10f, 3L to 0.10f, 4L to 0.10f)
         val tier1 = indices(launch(today))
         assertTrue(tier1.getValue(R.id.source_comparison_card) < tier1.getValue(R.id.upcoming_rainfall_card))
         assertEquals(tier1.getValue(R.id.upcoming_rainfall_card) + 1, tier1.getValue(R.id.rain_graph_card))
         assertTrue(tier1.getValue(R.id.rain_graph_card) < tier1.getValue(R.id.high_graph_card))
 
         // Tier 2 (3 rainy days): directly under Low evolution (above actuals_legend_card), Rain evolution below Upcoming.
-        seedDailyRain(0L to 0.10f, 1L to 0.10f, 2L to 0.10f)
+        seedDailyRain(1L to 0.10f, 2L to 0.10f, 3L to 0.10f)
         val tier2 = indices(launch(today))
         assertTrue(tier2.getValue(R.id.low_graph_card) < tier2.getValue(R.id.upcoming_rainfall_card))
         assertEquals(tier2.getValue(R.id.upcoming_rainfall_card) + 1, tier2.getValue(R.id.rain_graph_card))

@@ -18,7 +18,10 @@ import kotlin.math.abs
  *
  * Answers "which upcoming day/night gets the most rain across all enabled sources?" in one view
  * with side-by-side **Day**, **Night**, and **All** median columns:
- * - Scans `today .. today + HORIZON_DAYS` across enabled non-gap sources.
+ * - Scans `firstDate .. today + HORIZON_DAYS` across enabled non-gap sources, where `firstDate` is
+ *   `today` before `today 8pm` local and `today + 1` once `now >= today 8pm` (when `today`'s
+ *   `prev 8pm–8pm` window is wholly in the past; at midnight `today` advances and reintroduces the
+ *   new Today row).
  * - For each `(source, date)`:
  *   - **`All`** (`prev 8pm–8pm`): prefers the sum of stitched hourly `precipAmountMm` over
  *     `[(date − 1) 8pm, date 8pm)` (`DailyRainLabels.nightWindowMs` + `DailyRainLabels.dayWindowMs`)
@@ -115,6 +118,14 @@ object UpcomingRainfall {
         ): List<HourlyForecast>
     }
 
+    /**
+     * First calendar day included in "Upcoming rainfall": `today` while its `prev 8pm–8pm` window
+     * is still open (`now < today 20:00` local), else `today + 1` from `20:00` until midnight (when
+     * `today` advances and reintroduces the new Today row).
+     */
+    internal fun firstDate(today: LocalDate, nowMs: Long, zone: ZoneId): LocalDate =
+        if (nowMs >= DailyRainLabels.dayWindowMs(today, zone).second) today.plusDays(1) else today
+
     suspend fun load(
         host: Host,
         lat: Double,
@@ -125,10 +136,11 @@ object UpcomingRainfall {
     ): List<DaySummary> {
         val sources = host.visibleSources().filter { it != WeatherSource.GENERIC_GAP }.distinct()
         if (sources.isEmpty()) return emptyList()
+        val startDate = firstDate(today, nowMs, zone)
         val endDate = today.plusDays(HORIZON_DAYS.toLong())
-        val fromEpoch = today.toEpochDay() * MS_IN_A_DAY
+        val fromEpoch = startDate.toEpochDay() * MS_IN_A_DAY
         val toEpoch = endDate.toEpochDay() * MS_IN_A_DAY
-        val startMs = DailyRainLabels.nightWindowMs(today, zone).first
+        val startMs = DailyRainLabels.nightWindowMs(startDate, zone).first
         val endMs = DailyRainLabels.dayWindowMs(endDate, zone).second
         val sourceIds = sources.map { it.id }
 
@@ -158,7 +170,11 @@ object UpcomingRainfall {
     ): List<DaySummary> {
         val enabled = sources.filter { it != WeatherSource.GENERIC_GAP }.distinct()
         if (enabled.isEmpty()) return emptyList()
-        val dates = (0..HORIZON_DAYS).map { today.plusDays(it.toLong()) }
+        val startDate = firstDate(today, nowMs, zone)
+        val endDate = today.plusDays(HORIZON_DAYS.toLong())
+        val dates = generateSequence(startDate) { it.plusDays(1) }
+            .takeWhile { !it.isAfter(endDate) }
+            .toList()
         val dateSet = dates.toSet()
 
         val dailyBySource = daily.groupBy { it.sourceId }

@@ -465,4 +465,31 @@ class UpcomingRainfallTest {
         assertEquals(0f, narrow.barWidth, 0.01f)
         assertTrue(narrow.gap >= 8f)
     }
+
+    @Test
+    fun `today row is kept before 8pm, dropped at 8pm, and reintroduced at midnight for the new day`() {
+        val sources = listOf(WeatherSource.NWS)
+        val tomorrow = today.plusDays(1)
+        val sun = today.plusDays(4)
+
+        val hourly = fullWindowHourly(WeatherSource.NWS, today, 1.00f) +
+            fullWindowHourly(WeatherSource.NWS, tomorrow, 0.40f) +
+            fullWindowHourly(WeatherSource.NWS, sun, 0.80f)
+
+        val before8pm = today.atTime(19, 59).atZone(zone).toInstant().toEpochMilli()
+        val at8pm = today.atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val midnightNextDay = tomorrow.atTime(0, 0).atZone(zone).toInstant().toEpochMilli()
+
+        val rowsBefore = UpcomingRainfall.summarize(sources, emptyList(), hourly, lat, lon, today, before8pm, zone)
+        assertEquals(listOf(today, tomorrow, sun), rowsBefore.map { it.date })
+        assertTrue("Before 8pm Today (1.00in) holds wettest star", rowsBefore.first().isWettest)
+
+        val rowsAt8pm = UpcomingRainfall.summarize(sources, emptyList(), hourly, lat, lon, today, at8pm, zone)
+        assertEquals(listOf(tomorrow, sun), rowsAt8pm.map { it.date })
+        assertTrue("At 8pm Today drops out and Sun (.80in) becomes wettest", rowsAt8pm.single { it.date == sun }.isWettest)
+        assertEquals(1f, rowsAt8pm.single { it.date == sun }.barFraction, 0.001f)
+
+        val rowsAtMidnight = UpcomingRainfall.summarize(sources, emptyList(), hourly, lat, lon, tomorrow, midnightNextDay, zone)
+        assertEquals(listOf(tomorrow, sun), rowsAtMidnight.map { it.date })
+    }
 }

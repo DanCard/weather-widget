@@ -125,7 +125,7 @@ class DesktopForecastComparisonPlacementTest {
     @Test
     fun `tier 1 heavy rain places Upcoming rainfall under All sources with Rain evolution below it`() {
         val target = LocalDate.now().plusDays(1)
-        seedDaily(0L to 0.10f, 1L to 0.10f, 2L to 0.10f, 3L to 0.10f)
+        seedDaily(1L to 0.10f, 2L to 0.10f, 3L to 0.10f, 4L to 0.10f)
         mount(target)
 
         val allSources = renderAndTopOf("source_compare_header")
@@ -141,7 +141,7 @@ class DesktopForecastComparisonPlacementTest {
     @Test
     fun `tier 2 moderate rain places Upcoming rainfall under High and Low with Rain evolution below it`() {
         val target = LocalDate.now().plusDays(1)
-        seedDaily(0L to 0.10f, 1L to 0.10f, 2L to 0.10f)
+        seedDaily(1L to 0.10f, 2L to 0.10f, 3L to 0.10f)
         mount(target)
 
         val lowEvo = renderAndTopOf("low_evolution_card")

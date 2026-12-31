@@ -137,7 +137,9 @@ Examples include:
 - `UpcomingRainfall`, `UpcomingRainfallTable`, & `UpcomingRainfallPlacement`: the multi-day
   "Upcoming rainfall" card in Forecast Comparison (hidden when every upcoming day is dry below
   `MEASURABLE_MM` = 0.01 in). Loads a single unified `List<DaySummary>` in one DB pass over
-  `today .. today + HORIZON_DAYS` (10 days ahead) across enabled non-gap sources (excluding climate
+  `firstDate .. today + HORIZON_DAYS` (10 days ahead; `firstDate` is `today` before `today 8pm`
+  local and `today + 1` from `8pm` until midnight once `today`'s `prev 8pm–8pm` window has closed,
+  reintroducing the new Today row at midnight) across enabled non-gap sources (excluding climate
   normals), displaying **`Date | Day | Night | All | [Range] | [Bar] | Src`** side-by-side without
   a period toggle:
   - **`Day`** (`8am–8pm`) and **`Night`** (`prev 8pm–8am`): stitched hourly only (`dayWindowMs` /

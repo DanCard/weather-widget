@@ -292,4 +292,28 @@ abstract class UpcomingRainfallHostContract {
         assertEquals(inches(0.90f), satRow.medianMm, 0.05f)
         assertFalse(satRow.isWettest)
     }
+
+    @Test
+    fun `drops today row at 8pm and reintroduces the new today at midnight`() = runBlocking {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val today = LocalDate.of(2026, 12, 30)
+        val tomorrow = today.plusDays(1)
+        val todayEpoch = today.toEpochDay() * MS_IN_A_DAY
+        val fetchedAt = today.atTime(18, 0).atZone(zone).toInstant().toEpochMilli()
+        fun inches(v: Float) = v * 25.4f
+
+        val (host, seed) = open(listOf(WeatherSource.NWS))
+        seed.daily(DailySeed(WeatherSource.NWS.id, today, inches(1.00f), fetchedAt = fetchedAt), todayEpoch)
+        seed.daily(DailySeed(WeatherSource.NWS.id, tomorrow, inches(0.45f), fetchedAt = fetchedAt), todayEpoch)
+
+        val at1959 = today.atTime(19, 59).atZone(zone).toInstant().toEpochMilli()
+        val at2000 = today.atTime(20, 0).atZone(zone).toInstant().toEpochMilli()
+        val at0000 = tomorrow.atTime(0, 0).atZone(zone).toInstant().toEpochMilli()
+
+        assertEquals(listOf(today, tomorrow), UpcomingRainfall.load(host, LAT, LON, today, at1959, zone).map { it.date })
+        val after8pm = UpcomingRainfall.load(host, LAT, LON, today, at2000, zone)
+        assertEquals(listOf(tomorrow), after8pm.map { it.date })
+        assertTrue(after8pm.single().isWettest)
+        assertEquals(listOf(tomorrow), UpcomingRainfall.load(host, LAT, LON, tomorrow, at0000, zone).map { it.date })
+    }
 }
