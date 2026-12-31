@@ -188,6 +188,36 @@ class DesktopPrecipRainfallRenderTest {
         }
         println("DesktopPrecipRainfallRenderTest future hover diffPixels=$futureDiffPixels")
         assertTrue("hovering future forecast bar must draw 2-line forecast detail card", futureDiffPixels > 300)
+
+        // Hover over the standalone KNUQ gauge dot (now - 105m, outside the shower ending at now - 120m).
+        var gaugeDotX = 0
+        var gaugeDotY = 0
+        val scanMinY = (img.height * 0.70f).toInt()
+        val scanMaxY = (img.height * 0.96f).toInt()
+        for (y in scanMinY until scanMaxY) {
+            for (x in hoverX + 20 until (img.width * 0.55f).toInt()) {
+                val p = img.getRGB(x, y)
+                val r = (p shr 16) and 0xFF
+                val g = (p shr 8) and 0xFF
+                val b = p and 0xFF
+                if (r > 235 && g in 160..200 && b in 45..85) {
+                    gaugeDotX = x
+                    gaugeDotY = y
+                }
+            }
+        }
+        assertTrue("found standalone KNUQ gauge dot to hover", gaugeDotX > 0)
+        composeTestRule.onRoot().performMouseInput {
+            moveTo(Offset(gaugeDotX.toFloat(), gaugeDotY.toFloat()))
+        }
+        composeTestRule.waitForIdle()
+        val gaugeHovered = composeTestRule.onRoot().captureToImage().toAwtImage()
+        var gaugeDiffPixels = 0
+        for (y in 0 until img.height) for (x in 0 until img.width) {
+            if (gaugeHovered.getRGB(x, y) != img.getRGB(x, y)) gaugeDiffPixels++
+        }
+        println("DesktopPrecipRainfallRenderTest gauge hover=($gaugeDotX,$gaugeDotY) diffPixels=$gaugeDiffPixels")
+        assertTrue("hovering standalone gauge dot must draw 2-line gauge detail card", gaugeDiffPixels > 300)
     }
 
     @OptIn(ExperimentalTestApi::class)

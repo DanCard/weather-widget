@@ -104,6 +104,24 @@ class ObservedRainTimelineIntegrationTest {
         val xAt: (Long) -> Float = { ms -> ((ms - ts(11, 0)) / 3_600_000f) * 200f }
         val hit = RadarStripHitTest.showerDetailAt(timeline.showers, xAt, xAt(ts(12, 25)), 150f, 40f, 300f, 8f)
         assertEquals(shower.detail, hit)
+
+        // Hit-testing over the standalone 1:55p KNUQ gauge dot returns the gauge tip explanation.
+        val gaugeHit = RadarStripHitTest.detailAtRain(
+            showers = timeline.showers,
+            future = ObservedRainTimeline.FutureBars(emptyList(), emptyList()),
+            xAtTime = xAt,
+            xPx = xAt(ts(13, 55)),
+            yPx = 296f,
+            hitTop = 40f,
+            graphBottom = 300f,
+            graphHeight = 260f,
+            slopPx = 8f,
+            zone = zone,
+            gaugeMarkers = timeline.gaugeMarkers,
+        )
+        assertNotNull(gaugeHit)
+        assertEquals("KNUQ rain gauge · 1:55p", gaugeHit!!.radarLine)
+        assertEquals(".01in measured (12:55–1:55p)", gaugeHit.stationLine)
     }
 
     @Test

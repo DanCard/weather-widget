@@ -332,6 +332,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
     private var precipSimLoopPill: RectF? = null
     private var precipRadarMarks: List<RadarTicks.Tick> = emptyList()
     private var precipPastShowers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan> = emptyList()
+    private var precipGaugeMarkers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.GaugeMarker> = emptyList()
     private var precipFutureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars =
         com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), emptyList())
     private var precipXAtTime: ((Long) -> Float)? = null
@@ -1897,6 +1898,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             val simLoopPill: RectF?,
             val radarMarks: List<RadarTicks.Tick>,
             val pastShowers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan>,
+            val gaugeMarkers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.GaugeMarker>,
             val futureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars,
             val xAtTime: ((Long) -> Float)?,
             val plotTopPx: Float,
@@ -1923,6 +1925,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             var simRect: RectF? = null
             var marks: List<RadarTicks.Tick> = emptyList()
             var showers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan> = emptyList()
+            var gaugeMarkers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.GaugeMarker> = emptyList()
             var futureBars = com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), emptyList())
             var xAtTimeFn: ((Long) -> Float)? = null
             var plotTop = 0f
@@ -1960,17 +1963,19 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     plotBottom = pb
                 },
                 onFutureBarsPlaced = { fb -> futureBars = fb },
+                onGaugeMarkersPlaced = { gm -> gaugeMarkers = gm },
                 observations = data.observationReadings,
                 radarFrames = data.radarFrames,
                 nowcastSlots = NowcastDisplay.bandSlots(null, nowMs),
             )
-            PrecipOut(bmp, radarRect, simRect, marks, showers, futureBars, xAtTimeFn, plotTop, plotBottom)
+            PrecipOut(bmp, radarRect, simRect, marks, showers, gaugeMarkers, futureBars, xAtTimeFn, plotTop, plotBottom)
         }
         if (!matchesRenderedViewport(s)) return
         precipRadarPill = out.radarPill
         precipSimLoopPill = out.simLoopPill
         precipRadarMarks = out.radarMarks
         precipPastShowers = out.pastShowers
+        precipGaugeMarkers = out.gaugeMarkers
         precipFutureBars = out.futureBars
         precipXAtTime = out.xAtTime
         precipPlotTopPx = out.plotTopPx
@@ -2274,6 +2279,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     graphBottom = precipPlotBottomPx,
                     graphHeight = (precipPlotBottomPx - precipPlotTopPx).coerceAtLeast(1f),
                     slopPx = 12f * resources.displayMetrics.density,
+                    gaugeMarkers = precipGaugeMarkers,
                 )
             } else {
                 null

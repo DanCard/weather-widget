@@ -585,7 +585,8 @@ rain-chance (`%`) curve is deprioritized to a quiet secondary overlay (`1 dp` fa
 - **2-line shower & forecast detail (`ObservedRainTimeline.ShowerDetail`, `RadarStripHitTest.detailAtRain`)**:
   - Past showers: Line 1 gives the radar span, peak, and merged intensity ramp (`Radar 12:12–1:08p (peak 12:21p mod) · 12:12p trace · 12:21p mod · 12:31p lt-mod · 12:43–1:08p trace`); Line 2 gives nearest-station ground truth, dry time, hourly gauge tip, and any stronger nearby station within 10 km (`KNUQ -RA 12:35–12:55p (dry 1:15p) · .01in (hr → 1:55p)` or `KNUQ dry` for virga).
   - Future forecast & Nowcast bars (`ObservedRainTimeline.formatFutureDetail`): Line 1 gives the predicted rate + multi-hour total (`Forecast 3–4p · trace (.002in/hr)` or `Nowcast 3:15–3:30p · light (.03in/hr)`); Line 2 gives `Rain chance 35%` / `15-min slot ...`.
-  - Shown on desktop hover over any past shower or future rainfall bar, on Android fullscreen tap (`FullscreenWeatherView`), and for past showers on Android widget tap of `radar_strip_touch_zone` (API 31+, falling back to legacy `RadarRain.detailText` when no grouped shower is present).
+  - Official rain-gauge tip dots (`ObservedRainTimeline.formatGaugeDetail`): Line 1 gives `KNUQ rain gauge · 1:55p`; Line 2 gives `.01in measured (12:55–1:55p)`.
+  - Shown on desktop hover over any past shower, gauge dot, or future rainfall bar, on Android fullscreen tap (`FullscreenWeatherView`), and for past showers on Android widget tap of `radar_strip_touch_zone` (API 31+, falling back to legacy `RadarRain.detailText` when no grouped shower is present). Both desktop hover and Android fullscreen wrap long lines cleanly on `" · "` boundaries (`RadarStripHitTest.wrapText`).
 
 Rain graph amount labels: in day/night mode (desktop always; Android at the zooms that use
 `RainPeriodSelection.Mode.DAY_NIGHT`) each window is one block (`RainWindowLabels`, both platforms;

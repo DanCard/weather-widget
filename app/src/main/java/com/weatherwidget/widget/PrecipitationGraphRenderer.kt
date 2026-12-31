@@ -680,6 +680,8 @@ object PrecipitationGraphRenderer {
         onPastShowersPlaced: ((showers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan>, xAtTime: (Long) -> Float, plotTopPx: Float, plotBottomPx: Float) -> Unit)? = null,
         /** Future Nowcast & hourly forecast rainfall bars as drawn, for tap/hover details. */
         onFutureBarsPlaced: ((futureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars) -> Unit)? = null,
+        /** Official rain-gauge tip markers as drawn along the bottom axis, for tap/hover details. */
+        onGaugeMarkersPlaced: ((gaugeMarkers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.GaugeMarker>) -> Unit)? = null,
         /** Window observations (official stations + Tomorrow.io 5m) for station rails & shower detail. */
         observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
         /** Window radar frames (wet frames at the site) for 10-min perceptual intensity bars. */
@@ -953,6 +955,7 @@ object PrecipitationGraphRenderer {
         onRadarMarksPlaced?.invoke(layout.radarTicks, layout.graphBottom)
         onPastShowersPlaced?.invoke(layout.pastTimeline.showers, xAtTime, layout.graphTop, layout.graphBottom)
         onFutureBarsPlaced?.invoke(layout.futureBars)
+        onGaugeMarkersPlaced?.invoke(layout.pastTimeline.gaugeMarkers)
 
         return bitmap
     }

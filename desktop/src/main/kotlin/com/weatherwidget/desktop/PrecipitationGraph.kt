@@ -99,8 +99,9 @@ fun PrecipitationGraph(
     // Where the canvas drew the "Sim loop" and "Radar" pills (px), so the clickable overlays can sit on them.
     var simLoopPill by remember { mutableStateOf<Rect?>(null) }
     var radarPill by remember { mutableStateOf<Rect?>(null) }
-    // The past showers & future rainfall bars as last drawn, for the 2-line hover detail card.
+    // The past showers, gauge dots, & future rainfall bars as last drawn, for the 2-line hover detail card.
     var pastShowers by remember { mutableStateOf<List<com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan>>(emptyList()) }
+    var pastGaugeMarkers by remember { mutableStateOf<List<com.weatherwidget.shared.radar.ObservedRainTimeline.GaugeMarker>>(emptyList()) }
     var futureRainBars by remember { mutableStateOf(com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), emptyList())) }
     var hoverAt by remember { mutableStateOf<Offset?>(null) }
 
@@ -177,11 +178,15 @@ fun PrecipitationGraph(
         }
 
         // --- Primary Rainfall-First Layers (shared RainIntensityScale + ObservedRainTimeline) ---
+        // Cover the full plotted hour axis (points.first()..points.last()+1h) so bars near the
+        // left/right hour boundary are never clipped when `now` is mid-hour.
+        val timelineStartMs = minOf(windowStart, points.first().dateTime)
+        val timelineEndMs = maxOf(windowEnd, points.last().dateTime + 3_600_000L)
         val pastTimeline = com.weatherwidget.shared.radar.ObservedRainTimeline.buildPast(
             radarFrames = radarFrames,
             observations = observations,
-            windowStartMs = windowStart,
-            windowEndMs = windowEnd,
+            windowStartMs = timelineStartMs,
+            windowEndMs = timelineEndMs,
             nowMs = now,
             zone = zoneId,
         )
@@ -189,9 +194,10 @@ fun PrecipitationGraph(
             hourly = points,
             nowcastSlots = nowcastSlots,
             nowMs = now,
-            windowEndMs = windowEnd,
+            windowEndMs = timelineEndMs,
         )
         if (pastTimeline.showers != pastShowers) pastShowers = pastTimeline.showers
+        if (pastTimeline.gaugeMarkers != pastGaugeMarkers) pastGaugeMarkers = pastTimeline.gaugeMarkers
         if (futureBars != futureRainBars) futureRainBars = futureBars
 
         // 1. Future hourly forecast rainfall bars & 15-min Nowcast bars on the perceptual intensity axis.
@@ -450,6 +456,7 @@ fun PrecipitationGraph(
                 graphHeight = graphHeight,
                 slopPx = 6f * pxPerDp,
                 zone = zoneId,
+                gaugeMarkers = pastGaugeMarkers,
             )
             if (detail != null) drawShowerDetailCard(textMeasurer, detail, pointer, graphTop, graphBottom, scale)
         }

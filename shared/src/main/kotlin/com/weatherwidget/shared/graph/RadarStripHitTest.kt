@@ -68,8 +68,32 @@ object RadarStripHitTest {
     }
 
     /**
-     * Unified hover/tap hit-test across both past observed showers and future forecast/Nowcast bars.
-     * Shared by desktop hover (`PrecipitationGraph`) and Android fullscreen (`FullscreenWidgetActivity`).
+     * Resolves a 2-line [ObservedRainTimeline.ShowerDetail] for a pointer hovering/tapping an
+     * official rain-gauge tip dot along [graphBottom], or null when not near any marker.
+     */
+    fun gaugeDetailAt(
+        gaugeMarkers: List<ObservedRainTimeline.GaugeMarker>,
+        xAtTime: (Long) -> Float,
+        xPx: Float,
+        yPx: Float,
+        graphBottom: Float,
+        slopPx: Float,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ObservedRainTimeline.ShowerDetail? {
+        if (gaugeMarkers.isEmpty()) return null
+        val hitR = maxOf(slopPx * 1.8f, 12f)
+        if (yPx < graphBottom - hitR * 2f || yPx > graphBottom + hitR) return null
+        val hit = gaugeMarkers
+            .map { m -> m to kotlin.math.abs(xPx - xAtTime(m.timestampMs)) }
+            .filter { (_, dx) -> dx <= hitR }
+            .minByOrNull { (_, dx) -> dx }
+            ?.first ?: return null
+        return ObservedRainTimeline.formatGaugeDetail(hit, zone)
+    }
+
+    /**
+     * Unified hover/tap hit-test across past observed showers, standalone rain-gauge dots, and
+     * future forecast/Nowcast bars. Shared by desktop hover and Android fullscreen tap.
      */
     fun detailAtRain(
         showers: List<ObservedRainTimeline.ShowerSpan>,
@@ -82,8 +106,10 @@ object RadarStripHitTest {
         graphHeight: Float,
         slopPx: Float,
         zone: ZoneId = ZoneId.systemDefault(),
+        gaugeMarkers: List<ObservedRainTimeline.GaugeMarker> = emptyList(),
     ): ObservedRainTimeline.ShowerDetail? =
         showerDetailAt(showers, xAtTime, xPx, yPx, hitTop, graphBottom + slopPx, slopPx)
+            ?: gaugeDetailAt(gaugeMarkers, xAtTime, xPx, yPx, graphBottom, slopPx, zone)
             ?: futureDetailAt(future, xAtTime, xPx, yPx, graphBottom, graphHeight, slopPx, zone)
 
     /**

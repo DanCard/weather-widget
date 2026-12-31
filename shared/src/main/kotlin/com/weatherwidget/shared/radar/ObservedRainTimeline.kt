@@ -319,6 +319,25 @@ object ObservedRainTimeline {
     }
 
     /**
+     * Formats a 2-line hover/tap card for an official hourly rain-gauge tip marker along the bottom
+     * axis (e.g. a `:55` METAR `Pxxxx` report landing after a shower ends).
+     */
+    fun formatGaugeDetail(
+        marker: GaugeMarker,
+        zone: ZoneId = ZoneId.systemDefault(),
+    ): ShowerDetail {
+        val timeStr = RadarRain.clockText(marker.timestampMs, zone)
+        val who = marker.stationId?.takeIf { it.isNotBlank() } ?: "Station"
+        val amt = DailyRainLabels.formatObservedPrecipAmount(marker.amountMm)
+        val hourSpan = RadarRain.spanText(marker.timestampMs - HOUR_MS, marker.timestampMs, zone)
+        return ShowerDetail(
+            radarLine = "$who rain gauge · $timeStr",
+            stationLine = "$amt measured ($hourSpan)",
+            isForecast = false,
+        )
+    }
+
+    /**
      * Formats a self-explanatory 2-line hover/tap card for a future Nowcast or hourly forecast
      * rainfall bar, matching [ShowerDetail] so both desktop hover and Android fullscreen render
      * past and future rainfall details consistently.
