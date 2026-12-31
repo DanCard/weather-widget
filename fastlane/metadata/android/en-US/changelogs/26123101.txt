@@ -1,0 +1,4 @@
+• Rainfall-first hourly precipitation graph: 5-tier NOAA radar intensity bars, official station rain rails, gauge tip dots, inline shower spans, and quieter rain-chance curve.
+• Tap any past shower, gauge dot, or future forecast bar in fullscreen for a wrapped 2-line breakdown of radar ramp, station dry time, and rainfall rate.
+• Smooth multi-hour horizontal scrolling in fullscreen hourly views.
+• One-shot rain-starting alert, clogged rain-gauge fallback, and midnight rollover fixes.
