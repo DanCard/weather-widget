@@ -118,6 +118,7 @@ class DesktopWeatherRepository(
         val snapshot: ForecastSnapshot,
         val suppliedObservations: Boolean,
         val deferredFollowUps: Set<SourceFetchTable.FollowUp> = emptySet(),
+        val horizonShortfall: com.weatherwidget.data.remote.ForecastHorizonCoverage.Shortfall? = null,
     )
     /** The [WeatherSource] resolved once from [weatherSource]; every method previously re-derived this. */
     private val displaySource: WeatherSource = WeatherSource.fromDisplaySource(weatherSource)
@@ -695,10 +696,17 @@ class DesktopWeatherRepository(
                 System.currentTimeMillis() - fetchStartMs,
             )
 
+            val horizonShortfall = com.weatherwidget.data.remote.ForecastHorizonCoverage.shortfall(
+                daily = result.daily,
+                parts = fetchParts,
+                nowMs = now,
+            )
+
             RefreshOutcome(
                 snapshot = loadCached(now) ?: rawFetchToSnapshot(result),
                 suppliedObservations = result.rawObservations.isNotEmpty(),
                 deferredFollowUps = followUpOutcome.deferred,
+                horizonShortfall = horizonShortfall,
             )
         } catch (e: Exception) {
             if (e is kotlinx.coroutines.CancellationException) {

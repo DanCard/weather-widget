@@ -71,4 +71,24 @@ abstract class SourceRetryHostContract {
         SourceRetry.onFailure(host, "OPEN_METEO", "TIMEOUT", "contract", now + 2_000L)
         assertEquals(1, host.pending("OPEN_METEO")?.attempt)
     }
+
+    @Test
+    fun `an incomplete horizon armed right after a success stays pending and advances on repeat`() = runBlocking {
+        val host = open("WEATHER_API")
+        // First fetch records HTTP-200 success, then detects incomplete horizon and arms attempt 1.
+        val prior1 = host.pending("WEATHER_API")
+        recordSuccess("WEATHER_API")
+        val at1 = SourceRetry.onIncompleteHorizon(host, "WEATHER_API", prior1, "source_change", now)
+        assertEquals(SourceRetry.Pending(at1!!, SourceRetry.DELAYS_MS[0], attempt = 1), host.pending("WEATHER_API"))
+
+        // Retry fires: capture prior before recording success, still incomplete -> advances to attempt 2.
+        val prior2 = host.pending("WEATHER_API")
+        recordSuccess("WEATHER_API")
+        val at2 = SourceRetry.onIncompleteHorizon(host, "WEATHER_API", prior2, SourceRetry.REASON, at1)
+        assertEquals(SourceRetry.Pending(at2!!, SourceRetry.DELAYS_MS[1], attempt = 2), host.pending("WEATHER_API"))
+
+        // Next retry returns full horizon -> normal success clears pending retry.
+        recordSuccess("WEATHER_API")
+        assertNull(host.pending("WEATHER_API"))
+    }
 }

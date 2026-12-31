@@ -8,6 +8,7 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -275,6 +276,7 @@ internal fun PopupWindowHost(
     currentTempFetchDetails: com.weatherwidget.data.remote.SourceErrorDetails.Content?,
     rainStartBanner: RainStartBanner? = null,
     onDismissRainStartBanner: () -> Unit = {},
+    onWindowGainedFocus: () -> Unit = {},
 ) {
     val latestConfig = rememberUpdatedState(config)
     var arrowKeyHandler by remember { mutableStateOf<((left: Boolean) -> Boolean)?>(null) }
@@ -345,6 +347,23 @@ internal fun PopupWindowHost(
             windowState = windowState,
             showRequestId = showRequestId,
         )
+        val latestOnWindowGainedFocus = rememberUpdatedState(onWindowGainedFocus)
+        DisposableEffect(window) {
+            var hadFocusLoss = false
+            val listener = object : java.awt.event.WindowFocusListener {
+                override fun windowGainedFocus(e: java.awt.event.WindowEvent?) {
+                    if (hadFocusLoss) {
+                        latestOnWindowGainedFocus.value()
+                    }
+                }
+
+                override fun windowLostFocus(e: java.awt.event.WindowEvent?) {
+                    hadFocusLoss = true
+                }
+            }
+            window.addWindowFocusListener(listener)
+            onDispose { window.removeWindowFocusListener(listener) }
+        }
         Box(Modifier.fillMaxSize().observeTimedRepaintInteractions()) {
             WidgetPopup(
                 config = config,

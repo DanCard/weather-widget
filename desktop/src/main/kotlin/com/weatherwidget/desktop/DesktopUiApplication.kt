@@ -291,6 +291,27 @@ internal fun runDesktopUiApplication() = application {
             }
         }
 
+        val wakeViewingGate = remember { WakeViewingGate() }
+        val viewingCheckInFlight = remember { java.util.concurrent.atomic.AtomicBoolean(false) }
+        val viewingTriggerCallback = remember { java.util.concurrent.atomic.AtomicReference<((String, RefreshNoticeSurface) -> Unit)?>(null) }
+        fun triggerViewedSourceCheck(origin: String, surface: RefreshNoticeSurface = RefreshNoticeSurface.POPUP) {
+            viewingTriggerCallback.get()?.invoke(origin, surface)
+        }
+        fun armPostWakeViewingCheck() {
+            val wakeId = wakeViewingGate.onWake(popupVisible) ?: return
+            uiScope.launch {
+                delay(DesktopViewingTriggers.POST_WAKE_FALLBACK_MS)
+                if (wakeViewingGate.consumeOnFallback(wakeId, popupVisible)) {
+                    triggerViewedSourceCheck("popup_wake", RefreshNoticeSurface.POPUP)
+                }
+            }
+        }
+        fun consumePostWakeViewingCheckIfPending() {
+            if (wakeViewingGate.consumeOnDataUpdate(popupVisible)) {
+                triggerViewedSourceCheck("popup_wake", RefreshNoticeSurface.POPUP)
+            }
+        }
+
         // Single reload path shared by every "data changed" trigger — socket push, file watch, resume
         // heartbeat, popup show. Re-reads the DB cache into Compose state; loadCached() reflects the
         // live DB, so this is always current. rememberUpdatedState keeps the repository reference fresh
@@ -377,6 +398,9 @@ internal fun runDesktopUiApplication() = application {
                         }
                         syncUiClock(reason = "reload:$reason")
                         dataUpdateCount++
+                        if (reason != "show" && !reason.startsWith("stale_publish:")) {
+                            consumePostWakeViewingCheckIfPending()
+                        }
                     } catch (e: kotlinx.coroutines.CancellationException) {
                         throw e
                     } catch (e: Exception) {
@@ -434,6 +458,7 @@ internal fun runDesktopUiApplication() = application {
                     uiScope.launch {
                         syncUiClock(reason = "socket:wake")
                         dataUpdateCount++
+                        armPostWakeViewingCheck()
                     }
                 },
                 onStatusUpdated = {
@@ -555,6 +580,9 @@ internal fun runDesktopUiApplication() = application {
                     logExecutor = { it.run() },
                     log = { message, level -> DesktopAppLogQueue.log("CONFIG_SAVE", message, level) },
                 )
+                if (DesktopViewingTriggers.isViewingInteractionConfigChange(prev, effective, source)) {
+                    triggerViewedSourceCheck("popup_interaction", RefreshNoticeSurface.POPUP)
+                }
                 // A source cycle shows no notice, whatever the daemon fetches for it (user, 2026-10-15).
                 Unit
             }
@@ -720,6 +748,9 @@ internal fun runDesktopUiApplication() = application {
                 expectedMs = now
                 if (resumed || statusClock.hasMissedBoundary(now)) {
                     syncUiClock(now, reason = if (resumed) "fallback:resume" else "fallback:missed_boundary")
+                }
+                if (resumed) {
+                    armPostWakeViewingCheck()
                 }
                 if (!resumed && now - lastReloadMs < UI_FALLBACK_RELOAD_MS) continue
                 if (!fallbackReloadAdmitted(resumed)) continue
@@ -1043,16 +1074,20 @@ internal fun runDesktopUiApplication() = application {
             refreshNotice.showAllSourcesOutcome(outcome, surface, origin, customText = text)
         }
 
-        // Opening the popup, Forecast Comparison or Observations are the desktop moments the user is known
-        // to be looking: the source refreshes past the limit and says so (ViewingForecastRefresh; user, 2026-11-01),
-        // and actual temperature follows the unified battery-aware viewing rule (ViewingActualsRefresh).
+        // Opening the popup, interacting inside it, focusing it, resuming while visible, or opening
+        // Forecast Comparison / Observations are the desktop moments the user is known to be
+        // looking: the source refreshes past the limit and says so (ViewingForecastRefresh;
+        // user, 2026-11-01), and actual temperature follows the unified battery-aware viewing rule
+        // (ViewingActualsRefresh).
         val viewingForecastRequests = remember { java.util.concurrent.ConcurrentHashMap<String, Long>() }
         val viewingActualsRequests = remember { java.util.concurrent.ConcurrentHashMap<String, Long>() }
         suspend fun checkViewedSource(origin: String, surface: RefreshNoticeSurface) {
             val repo = repository
             val cfg = currentConfig
-            if (repo != null && cfg != null && !refreshInFlight) {
-                val power = PowerDetector.getPowerState()
+            if (repo == null || cfg == null || refreshInFlight) return
+            if (!viewingCheckInFlight.compareAndSet(false, true)) return
+            try {
+                val power = withContext(Dispatchers.IO) { PowerDetector.getPowerState() }
                 val nowMs = System.currentTimeMillis()
                 val forecastHost = DesktopViewingForecastHost(weatherDao, cfg.displaySource, cfg.lat, cfg.lon, power, viewingForecastRequests) {
                     val source = WeatherSource.fromDisplaySource(cfg.displaySource)
@@ -1075,7 +1110,7 @@ internal fun runDesktopUiApplication() = application {
                         announceRefreshDone(origin, source.id, ok = false, startedAtMs, surface)
                     }
                 }
-                ViewingForecastRefresh.run(forecastHost, origin, nowMs)
+                withContext(Dispatchers.IO) { ViewingForecastRefresh.run(forecastHost, origin, nowMs) }
 
                 val actualsHost = DesktopViewingActualsHost(weatherDao, cfg.displaySource, cfg.lat, cfg.lon, power, viewingActualsRequests, nowMs) {
                     try {
@@ -1092,11 +1127,24 @@ internal fun runDesktopUiApplication() = application {
                         weatherDao.log(ViewingActualsRefresh.LOG_TAG, "failed ${e::class.simpleName}: ${e.message}", "WARN")
                     }
                 }
-                ViewingActualsRefresh.run(actualsHost, origin, nowMs)
+                withContext(Dispatchers.IO) { ViewingActualsRefresh.run(actualsHost, origin, nowMs) }
+            } finally {
+                viewingCheckInFlight.set(false)
+            }
+        }
+        SideEffect {
+            viewingTriggerCallback.set { origin, surface ->
+                uiScope.launch { checkViewedSource(origin, surface) }
             }
         }
         // Keyed on visibility too: a new UI process opens its popup with showRequestId still 0.
-        LaunchedEffect(showRequestId, popupVisible) { if (popupVisible) checkViewedSource("popup_open", RefreshNoticeSurface.POPUP) }
+        LaunchedEffect(showRequestId, popupVisible) {
+            if (popupVisible) {
+                checkViewedSource("popup_open", RefreshNoticeSurface.POPUP)
+            } else {
+                wakeViewingGate.onPopupHidden()
+            }
+        }
         LaunchedEffect(comparisonShowRequestId) { if (comparisonShowRequestId > 0) checkViewedSource("history_open", RefreshNoticeSurface.COMPARISON) }
         LaunchedEffect(currentObservationsShowRequestId) { if (currentObservationsShowRequestId > 0) checkViewedSource("observations_open", RefreshNoticeSurface.CURRENT_OBSERVATIONS) }
 
@@ -1742,6 +1790,7 @@ internal fun runDesktopUiApplication() = application {
                 onDayClickAudit = { message ->
                     Log.d(DayTap.TAG, message)
                     weatherDao.log(DayTap.TAG, message, "DEBUG")
+                    triggerViewedSourceCheck("popup_interaction", RefreshNoticeSurface.POPUP)
                 },
                 onHourlyAudit = { tag, message -> weatherDao.log(tag, message, "INFO") },
                 transientMessage = locationBanner?.text ?: historyFetchToast,
@@ -1756,6 +1805,10 @@ internal fun runDesktopUiApplication() = application {
                         rainStartBannerStore.clear()
                         weatherDao.log(com.weatherwidget.shared.notify.RainStartWatchRunner.LOG_TAG, "banner_dismissed", "INFO")
                     }
+                    triggerViewedSourceCheck("popup_interaction", RefreshNoticeSurface.POPUP)
+                },
+                onWindowGainedFocus = {
+                    triggerViewedSourceCheck("popup_focus", RefreshNoticeSurface.POPUP)
                 },
             ) }
         }

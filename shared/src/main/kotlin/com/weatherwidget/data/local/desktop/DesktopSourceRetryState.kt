@@ -9,9 +9,8 @@ import com.weatherwidget.shared.util.SourceRetry
  */
 class DesktopSourceRetryState(private val weatherDao: DesktopWeatherDao) {
     fun pending(sourceId: String): SourceRetry.Pending? {
-        val (loggedAt, message) = weatherDao.getLatestSourceRetry(sourceId) ?: return null
-        val lastSuccess = weatherDao.getLastSuccessfulFetch(sourceId)
-        if (lastSuccess != null && lastSuccess >= loggedAt) return null
+        val (rowId, loggedAt, message) = weatherDao.getLatestSourceRetryWithId(sourceId) ?: return null
+        if (weatherDao.hasSuccessfulFetchAfter(sourceId, loggedAt, rowId)) return null
         val atMs = SourceRetryLog.parseAtMs(message) ?: return null
         val delayMs = SourceRetryLog.parseDelayMs(message) ?: return null
         return SourceRetry.Pending(atMs, delayMs, SourceRetryLog.parseAttempt(message))

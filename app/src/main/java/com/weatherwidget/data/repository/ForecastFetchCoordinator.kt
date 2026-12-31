@@ -351,10 +351,11 @@ internal class ForecastFetchCoordinator(
 
         val fetchedBySource = servable.mapNotNull { source ->
             val entry = registry[source] ?: return@mapNotNull null
+            val parts = plan.getValue(source)
             async {
-                source to safeFetch(entry.tag, source, latitude, longitude) {
+                source to safeFetch(entry.tag, source, latitude, longitude, parts) {
                     entry.fetch(latitude, longitude)?.also {
-                        persistFetch(source, it, latitude, longitude, fetchContext, horizons[source], plan.getValue(source))
+                        persistFetch(source, it, latitude, longitude, fetchContext, horizons[source], parts)
                     }
                 }
             }
@@ -422,7 +423,7 @@ internal class ForecastFetchCoordinator(
         if (!SourceCoverage.supports(source.id, latitude, longitude)) return false
         val horizon = fetchHorizon(fetchContext)
         val entry = buildFetchRegistry(fetchContext, mapOf(source to horizon))[source] ?: return false
-        safeFetch(entry.tag, source, latitude, longitude) {
+        safeFetch(entry.tag, source, latitude, longitude, ForecastParts.BOTH) {
             entry.fetch(latitude, longitude)?.also {
                 persistFetch(source, it, latitude, longitude, fetchContext, horizon, ForecastParts.BOTH)
             }
@@ -522,9 +523,11 @@ internal class ForecastFetchCoordinator(
         source: WeatherSource,
         latitude: Double,
         longitude: Double,
+        parts: ForecastParts = ForecastParts.BOTH,
         block: suspend () -> T,
     ): T? {
         val startMs = System.currentTimeMillis()
+        val priorRetry = widgetStateManager.getSourceRetry(source)
         return try {
             val result = block()
             val elapsedMs = System.currentTimeMillis() - startMs
@@ -541,6 +544,28 @@ internal class ForecastFetchCoordinator(
                         longitude = longitude,
                         time = System.currentTimeMillis(),
                     )
+                }
+                if (result is RawFetch) {
+                    val nowMs = clock()
+                    val shortfall = com.weatherwidget.data.remote.ForecastHorizonCoverage.shortfall(
+                        daily = result.daily,
+                        parts = parts,
+                        nowMs = nowMs,
+                    )
+                    if (shortfall != null) {
+                        appLogDao.log(
+                            com.weatherwidget.data.remote.ForecastHorizonCoverage.LOG_TAG,
+                            com.weatherwidget.data.remote.ForecastHorizonCoverage.logMessage(source.id, shortfall),
+                            "WARN",
+                        )
+                        com.weatherwidget.shared.util.SourceRetry.onIncompleteHorizon(
+                            host = com.weatherwidget.widget.AndroidSourceRetryHost(context, widgetStateManager, appLogDao),
+                            sourceId = source.id,
+                            previousPending = priorRetry,
+                            trigger = tag,
+                            nowMs = nowMs,
+                        )
+                    }
                 }
             }
             result

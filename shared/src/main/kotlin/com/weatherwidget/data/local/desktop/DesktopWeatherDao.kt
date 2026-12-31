@@ -1662,6 +1662,26 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
             observationFetchMarkerPrefix(feedId, latitude, longitude),
         )?.timestamp
 
+    /**
+     * True when a `REFRESH` success row for [source] was logged after `(afterTimestamp, afterRowId)`.
+     * Compares `(timestamp, id)` so a `SOURCE_RETRY_ARMED` row written in the same millisecond after
+     * a `REFRESH` (incomplete-horizon retry) is not mistakenly treated as already cleared.
+     */
+    fun hasSuccessfulFetchAfter(source: String, afterTimestamp: Long, afterRowId: Long): Boolean {
+        db.getConnection().use { conn ->
+            conn.prepareStatement(
+                "SELECT 1 FROM app_logs WHERE tag = 'REFRESH' AND level = 'INFO' AND message LIKE ? " +
+                    "AND (timestamp > ? OR (timestamp = ? AND id > ?)) LIMIT 1"
+            ).use { stmt ->
+                stmt.setString(1, "source=$source %")
+                stmt.setLong(2, afterTimestamp)
+                stmt.setLong(3, afterTimestamp)
+                stmt.setLong(4, afterRowId)
+                return stmt.executeQuery().next()
+            }
+        }
+    }
+
     /** Site-blind: the newest `REFRESH` row for [source] anywhere. Not for freshness; see the per-site overload. */
     fun getLastSuccessfulFetch(source: String? = null): Long? {
         db.getConnection().use { conn ->
@@ -1841,6 +1861,21 @@ class DesktopWeatherDao(private val db: DesktopWeatherDatabase) {
 
     /** The newest [SourceRetryLog] row for [source]: (timestamp, message), or null. */
     fun getLatestSourceRetry(source: String): Pair<Long, String>? = latestContractRow(SourceRetryLog.TAG, "source=$source %")
+
+    /** The newest [SourceRetryLog] row for [source]: (rowId, timestamp, message), or null. */
+    fun getLatestSourceRetryWithId(source: String): Triple<Long, Long, String>? {
+        db.getConnection().use { conn ->
+            conn.prepareStatement(
+                "SELECT id, timestamp, message FROM app_logs WHERE tag = ? AND message LIKE ? ORDER BY timestamp DESC, id DESC LIMIT 1"
+            ).use { stmt ->
+                stmt.setString(1, SourceRetryLog.TAG)
+                stmt.setString(2, "source=$source %")
+                val rs = stmt.executeQuery()
+                if (rs.next()) return Triple(rs.getLong("id"), rs.getLong("timestamp"), rs.getString("message"))
+            }
+        }
+        return null
+    }
 
     /** The newest [SwitchRefreshLog] row: (timestamp, message), or null. */
     fun getLatestSwitchRefreshResult(): Pair<Long, String>? = latestContractRow(SwitchRefreshLog.TAG, "source=%")

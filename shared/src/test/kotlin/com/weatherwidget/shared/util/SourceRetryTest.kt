@@ -183,4 +183,32 @@ class SourceRetryTest {
         assertEquals("no retry", cadence, SourceRetry.loopSleepMs(null, cadence))
         assertEquals("floor against a spin", SourceRetry.MIN_SLEEP_MS, SourceRetry.loopSleepMs(10L, cadence))
     }
+
+    @Test
+    fun `onIncompleteHorizon uses previousPending to advance the streak and caps cleanly`() = runBlocking {
+        assertTrue(SourceRetry.isTransient(SourceRetry.INCOMPLETE_HORIZON_CODE))
+        val host = FakeHost()
+        var t = now
+        var prior: SourceRetry.Pending? = null
+        val delays = mutableListOf<Long>()
+        repeat(SourceRetry.MAX_RETRIES) {
+            // Simulate a fetch whose HTTP-200 success cleared host.armed before checking horizon shortfall.
+            host.armed.clear()
+            val nextAt = SourceRetry.onIncompleteHorizon(host, "WEATHER_API", prior, "source_change", t)!!
+            delays += nextAt - t
+            prior = host.armed.getValue("WEATHER_API")
+            t = nextAt
+        }
+        assertEquals(SourceRetry.DELAYS_MS, delays)
+        host.armed.clear()
+        assertNull(SourceRetry.onIncompleteHorizon(host, "WEATHER_API", prior, SourceRetry.REASON, t))
+        assertTrue(host.logs.last().contains("reason=cap"))
+    }
+
+    @Test
+    fun `onIncompleteHorizon respects battery_screen_off`() = runBlocking {
+        val host = FakeHost(isCharging = false, isScreenOn = false)
+        assertNull(SourceRetry.onIncompleteHorizon(host, "WEATHER_API", null, "forecast_loop", now))
+        assertTrue(host.logs.single().contains("reason=battery_screen_off"))
+    }
 }

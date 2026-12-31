@@ -52,7 +52,9 @@ for the source's full supported horizon; there is no shorter three-day forecast 
   provider that has refused requests (`ViewingRefreshPolicy.forecastStaleWhileViewingMs`,
   2026-11-28, 2026-12-11). Neither
   platform can tell what is on screen, so a screen coming on never fetches. Tapping a widget (Android),
-  opening the popup (desktop), or opening Forecast Comparison or Observations (both) checks that one source,
+  opening/focusing/interacting inside the popup or resuming with the popup visible after the daemon's
+  post-wake catch-up settles (`DesktopViewingTriggers` / `WakeViewingGate`, desktop; source switches
+  and window drags excluded), or opening Forecast Comparison or Observations (both) checks that one source,
   and past the limit forces a fetch of it alone (`ViewingForecastRefresh`; log `VIEWING_FORECAST`). "Last
   fetched" is the newest of the fetch marker and the source's last successful check. A refresh repaint or
   resize is not a tap, so it checks nothing. Any refresh a tap or click starts, a source switch or arrow
@@ -663,14 +665,22 @@ refresh counts only its own user refreshes (observations scope); the forecast fe
 ### Failed-fetch retry (`SourceRetry`, shared)
 
 A forecast fetch of any enabled source, shown on screen or not, that fails with a transient code
-(`TIMEOUT`, `DNS_ERROR`, `CONN_REFUSED`, `SOCKET_ERROR`, `SSL_ERROR`, `HTTP_5xx`) arms a retry of that
+(`TIMEOUT`, `DNS_ERROR`, `CONN_REFUSED`, `SOCKET_ERROR`, `SSL_ERROR`, `HTTP_5xx`) — or succeeds HTTP-200
+on a daily fetch whose newest returned date stops before `today + 2` (`ForecastHorizonCoverage`,
+`INCOMPLETE_HORIZON`, e.g. WeatherAPI's midnight rollover lag returning `[yesterday, today, tomorrow]`
+and leaving `today + 2` blank because climate normals start after `today + 2`, logged
+`FORECAST_INCOMPLETE_HORIZON` at WARN with today/tomorrow persisted cleanly and no error banner;
+[plans/261231-midnight-rollover-short-forecast-and-desktop-viewing-refresh.md](../plans/261231-midnight-rollover-short-forecast-and-desktop-viewing-refresh.md))
+— arms a retry of that
 source after 20 s, 1, 2, 5, 10, 30 and 60 minutes (`SourceRetry.DELAYS_MS`, 7 per failure streak, 1 h 48 min
 in all; the 30/60 min tail covers provider outages such as Open-Meteo's HTTPS stall on 2026-11-24). A retry counts as
 due only within `SourceRetry.DUE_GRACE_MS` (2 s) of its time, never the forecast cadence's 2 min grace, which
 made the short retries due on arming
-([plans/261117-source-retry-due-grace.md](../plans/261117-source-retry-due-grace.md)); a success ends the streak
+([plans/261117-source-retry-due-grace.md](../plans/261117-source-retry-due-grace.md)); a complete success ends the streak
 and logs `SOURCE_RETRY recovered source=… attempt=…/7 elapsedMs=…`, and a failure
-more than an hour after the last retry starts a fresh one. Quotas, rate limits, 4xx and `NO_COVERAGE`
+more than an hour after the last retry starts a fresh one. On desktop, `DesktopSourceRetryState`
+compares `(timestamp, id)` against `REFRESH` rows so an `INCOMPLETE_HORIZON` retry armed in the same
+millisecond after `REFRESH` stays pending until a later `REFRESH` succeeds. Quotas, rate limits, 4xx and `NO_COVERAGE`
 are not retried here. On battery with the screen off a retry is neither armed nor run
 (`reason=battery_screen_off`, `fire_skip`); a skipped retry ends its chain, so the long tail only
 runs while the device is charging or in use. Without it, a tap-stale

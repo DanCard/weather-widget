@@ -327,17 +327,19 @@ internal class DaemonRuntime(
             val startMs = System.currentTimeMillis()
             try {
                 if (isActive) {
-                    val result = launchRefreshJobs.fetchOnce(key) {
+                    val outcome = launchRefreshJobs.fetchOnce(key) {
                         Log.i(TAG, "Loop forecast retry starting for active source: $retrySource...")
-                        runForecastSync(activeRepo, DesktopSyncRequest.forSourceRetry(retrySource, SourceRetry.REASON)).snapshot
+                        runForecastSync(activeRepo, DesktopSyncRequest.forSourceRetry(retrySource, SourceRetry.REASON))
                     } ?: continue
                     if (launchRefreshPublishes(config, currentConfig)) {
-                        panelPublisher.publishForecastState(result)
+                        panelPublisher.publishForecastState(outcome.snapshot)
                         dataStatusState.value = DataStatus.Live(System.currentTimeMillis())
                         notifyDataUpdated()
                     }
-                    SourceRetry.logRecovered(retrySource, attempt, System.currentTimeMillis() - startMs) { tag, msg, lvl ->
-                        weatherDao.log(tag, msg, lvl)
+                    if (outcome.horizonShortfall == null) {
+                        SourceRetry.logRecovered(retrySource, attempt, System.currentTimeMillis() - startMs) { tag, msg, lvl ->
+                            weatherDao.log(tag, msg, lvl)
+                        }
                     }
                     Log.i(TAG, "Active source forecast retry successful.")
                 } else {
@@ -363,8 +365,10 @@ internal class DaemonRuntime(
                         }
                     }
                     if (ran != null) {
-                        SourceRetry.logRecovered(retrySource, attempt, System.currentTimeMillis() - startMs) { tag, msg, lvl ->
-                            weatherDao.log(tag, msg, lvl)
+                        if (ran.horizonShortfall == null) {
+                            SourceRetry.logRecovered(retrySource, attempt, System.currentTimeMillis() - startMs) { tag, msg, lvl ->
+                                weatherDao.log(tag, msg, lvl)
+                            }
                         }
                         notifyDataUpdated()
                     }
@@ -619,12 +623,14 @@ internal class DaemonRuntime(
     ): DesktopWeatherRepository.RefreshOutcome {
         val trigger = request.trigger(someoneLooking())
         weatherDao.log(ForecastSyncOrder.TAG, ForecastSyncOrder.line(trigger, request.reason), "INFO")
+        val sourceId = activeRepo.sourceId
+        val priorRetry = sourceRetryState.pending(sourceId)
         if (request.userInitiated) activeUserSyncs.incrementAndGet()
         try {
-            return when (ForecastSyncOrder.of(trigger)) {
+            val outcome = when (ForecastSyncOrder.of(trigger)) {
                 ForecastSyncOrder.Order.PAINT_FIRST -> refreshPaintFirst(activeRepo, request)
                 ForecastSyncOrder.Order.INLINE -> {
-                    val outcome = activeRepo.refreshWithOutcome(
+                    val inlineOutcome = activeRepo.refreshWithOutcome(
                         userLocationChange = request.userLocationChange,
                         reason = request.reason,
                         parts = request.parts,
@@ -637,15 +643,33 @@ internal class DaemonRuntime(
                         val rows = activeRepo.refreshObservationWindow(served, reason = request.reason)
                         if (rows > 0) {
                             hourlyBackfill.markSiteAttempted(activeRepo.latitude, activeRepo.longitude)
-                            outcome.copy(snapshot = activeRepo.loadCached() ?: outcome.snapshot)
+                            inlineOutcome.copy(snapshot = activeRepo.loadCached() ?: inlineOutcome.snapshot)
                         } else {
-                            outcome
+                            inlineOutcome
                         }
                     } else {
-                        outcome
+                        inlineOutcome
                     }
                 }
             }
+            val shortfall = outcome.horizonShortfall
+            if (shortfall != null) {
+                val nowMs = System.currentTimeMillis()
+                weatherDao.log(
+                    com.weatherwidget.data.remote.ForecastHorizonCoverage.LOG_TAG,
+                    com.weatherwidget.data.remote.ForecastHorizonCoverage.logMessage(sourceId, shortfall),
+                    "WARN",
+                )
+                val wakeLoop = request.reason != "forecast_loop" && request.reason != "forecast_loop_other" && request.reason != SourceRetry.REASON
+                SourceRetry.onIncompleteHorizon(
+                    host = sourceRetryHost(wakeLoop),
+                    sourceId = sourceId,
+                    previousPending = priorRetry,
+                    trigger = request.reason,
+                    nowMs = nowMs,
+                )
+            }
+            return outcome
         } finally {
             if (request.userInitiated) activeUserSyncs.decrementAndGet()
         }

@@ -21,6 +21,12 @@ object SourceRetry {
     const val REASON = "source_retry"
 
     /**
+     * Transient error code used when a daily forecast fetch succeeded HTTP-200 but fell short of
+     * `today + 2` (e.g. a provider's midnight rollover lag returning yesterday's 3-day window).
+     */
+    const val INCOMPLETE_HORIZON_CODE = "INCOMPLETE_HORIZON"
+
+    /**
      * The wait before each retry of a failure streak: 20 s, 1, 2, 5, 10, 30, 60 min — 1 h 48 min 20 s in all.
      * The 30/60 min tail (user 2026-11-24) covers provider outages longer than the first 18 min: Fold 4
      * 2026-11-24 21:01–21:45, api.open-meteo.com accepted TCP but never finished TLS, so the five short
@@ -98,8 +104,46 @@ object SourceRetry {
         errorCode: String?,
         trigger: String,
         nowMs: Long,
+    ): Long? = scheduleRetry(
+        host = host,
+        sourceId = sourceId,
+        errorCode = errorCode,
+        previousPending = host.pending(sourceId),
+        trigger = trigger,
+        nowMs = nowMs,
+    )
+
+    /**
+     * After a daily fetch succeeded HTTP-200 (persisting today/tomorrow with no error banner) but
+     * fell short of the required horizon ([com.weatherwidget.data.remote.ForecastHorizonCoverage]):
+     * arms the next retry on the same backoff ladder using [previousPending] captured *before*
+     * recording this fetch's success, so repeated stale replies advance `1/7 → 2/7 → … → cap`
+     * instead of resetting to attempt 1 forever.
+     */
+    suspend fun onIncompleteHorizon(
+        host: Host,
+        sourceId: String,
+        previousPending: Pending?,
+        trigger: String,
+        nowMs: Long,
+    ): Long? = scheduleRetry(
+        host = host,
+        sourceId = sourceId,
+        errorCode = INCOMPLETE_HORIZON_CODE,
+        previousPending = previousPending,
+        trigger = trigger,
+        nowMs = nowMs,
+    )
+
+    private suspend fun scheduleRetry(
+        host: Host,
+        sourceId: String,
+        errorCode: String?,
+        previousPending: Pending?,
+        trigger: String,
+        nowMs: Long,
     ): Long? {
-        val previous = host.pending(sourceId)?.takeIf { nowMs - it.atMs < STREAK_GAP_MS }
+        val previous = previousPending?.takeIf { nowMs - it.atMs < STREAK_GAP_MS }
         val skip = when {
             !isTransient(errorCode) -> "not_transient"
             !mayRun(host.isCharging, host.isScreenOn) -> "battery_screen_off"
@@ -141,5 +185,5 @@ object SourceRetry {
         log(LOG_TAG, "recovered source=$sourceId attempt=$attempt/$MAX_RETRIES elapsedMs=$elapsedMs", "INFO")
     }
 
-    private val TRANSIENT_CODES = setOf("TIMEOUT", "DNS_ERROR", "CONN_REFUSED", "SOCKET_ERROR", "SSL_ERROR")
+    private val TRANSIENT_CODES = setOf("TIMEOUT", "DNS_ERROR", "CONN_REFUSED", "SOCKET_ERROR", "SSL_ERROR", INCOMPLETE_HORIZON_CODE)
 }
