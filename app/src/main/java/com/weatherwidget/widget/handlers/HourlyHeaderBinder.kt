@@ -152,4 +152,31 @@ internal object HourlyHeaderBinder {
             headerScale = headerScale,
         )
     }
+
+    /**
+     * Where the RemoteViews hourly header row stops covering the graph bitmap, in bitmap px from
+     * its top. Mirrors [TemperatureHeaderFit.headerBandBottomPx] via shared
+     * [com.weatherwidget.shared.graph.GraphLabelArea.headerBandBottomPx].
+     */
+    fun headerBandBottomPx(
+        context: Context,
+        result: HeaderResult,
+        precipTextSizeDp: Float?,
+        bitmapScale: Float,
+    ): Float {
+        val density = context.resources.displayMetrics.density
+        val textScale = result.headerScale
+        val tallestDp = maxOf(
+            HeaderConstants.CURRENT_TEMP_TEXT_SIZE_DP * textScale,
+            HeaderConstants.WEATHER_ICON_SIZE_DP * textScale,
+            if (result.fit.showRain && precipTextSizeDp != null) precipTextSizeDp * textScale else 0f,
+            if (result.fit.showDate) HeaderConstants.DATE_TEXT_SIZE_DP * textScale else 0f,
+            HeaderConstants.CENTER_ICON_SIZE_DP,
+        )
+        return com.weatherwidget.shared.graph.GraphLabelArea.headerBandBottomPx(
+            rowCenterDp = TemperatureHeaderFit.HEADER_ROW_CENTER_DP,
+            tallestItemDp = tallestDp,
+            unitScalePx = density * bitmapScale,
+        )
+    }
 }

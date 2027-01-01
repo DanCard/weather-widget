@@ -10,9 +10,37 @@ import java.time.ZoneId
  */
 object RadarStripHitTest {
     /**
+     * Maximum fraction of `graphHeight` (measured upward from `graphBottom`) that triggers the
+     * detailed 2-line rainfall/radar/forecast popup. Keeping rainfall detail hits in the lower
+     * band leaves the upper ~72% of the plot free for unobstructed rain-probability inspection
+     * and curve scrubbing.
+     */
+    const val DETAIL_ZONE_MAX_HEIGHT_FRACTION = 0.28f
+
+    /** Minimum vertical height (dp) of the lower rainfall-detail hit band on compact graphs. */
+    const val DETAIL_ZONE_MIN_HEIGHT_DP = 36f
+
+    /**
+     * Returns the Y ceiling (`top`) of the lower rainfall-detail hit band, clamped inside
+     * `[graphTop, graphBottom]`.
+     */
+    fun detailZoneTop(
+        graphTop: Float,
+        graphBottom: Float,
+        graphHeight: Float,
+        pxPerDp: Float,
+    ): Float {
+        val bandH = maxOf(
+            graphHeight * DETAIL_ZONE_MAX_HEIGHT_FRACTION,
+            DETAIL_ZONE_MIN_HEIGHT_DP * pxPerDp,
+        )
+        return (graphBottom - bandH).coerceIn(graphTop, graphBottom)
+    }
+
+    /**
      * Resolves the 2-line [ObservedRainTimeline.ShowerDetail] for a pointer at `([xPx], [yPx])`
-     * anywhere over a past shower's bars (`[hitTop..hitBottom]`), or null when outside or not near
-     * any shower within [slopPx].
+     * over a past shower's lower detail zone (`[hitTop..hitBottom]`), or null when outside or not
+     * near any shower within [slopPx].
      */
     fun showerDetailAt(
         showers: List<ObservedRainTimeline.ShowerSpan>,
@@ -37,7 +65,8 @@ object RadarStripHitTest {
 
     /**
      * Resolves a 2-line [ObservedRainTimeline.ShowerDetail] for a pointer hovering/tapping a future
-     * Nowcast or hourly forecast rainfall bar, or null when not over any future bar.
+     * Nowcast or hourly forecast rainfall bar inside `[hitTop..graphBottom + slopPx]`, or null when
+     * outside or not over any future bar.
      */
     fun futureDetailAt(
         future: ObservedRainTimeline.FutureBars,
@@ -48,15 +77,16 @@ object RadarStripHitTest {
         graphHeight: Float,
         slopPx: Float,
         zone: ZoneId = ZoneId.systemDefault(),
+        hitTop: Float = Float.NEGATIVE_INFINITY,
     ): ObservedRainTimeline.ShowerDetail? {
-        if (yPx > graphBottom + slopPx) return null
+        if (yPx < hitTop || yPx > graphBottom + slopPx) return null
         fun pick(bars: List<ObservedRainTimeline.IntensityBar>): ObservedRainTimeline.IntensityBar? =
             bars.filter { bar ->
                 val left = xAtTime(bar.startMs) - slopPx
                 val right = xAtTime(bar.endMs) + slopPx
                 if (xPx !in left..right) return@filter false
                 val barH = RainIntensityScale.barHeightPx(bar.heightFraction, graphHeight)
-                val barTop = graphBottom - barH - slopPx * 2f
+                val barTop = maxOf(hitTop, graphBottom - barH - slopPx * 2f)
                 yPx >= barTop
             }.minByOrNull { bar ->
                 val mid = (xAtTime(bar.startMs) + xAtTime(bar.endMs)) / 2f
@@ -93,7 +123,8 @@ object RadarStripHitTest {
 
     /**
      * Unified hover/tap hit-test across past observed showers, standalone rain-gauge dots, and
-     * future forecast/Nowcast bars. Shared by desktop hover and Android fullscreen tap.
+     * future forecast/Nowcast bars within the lower detail band `[hitTop..graphBottom + slopPx]`.
+     * Shared by desktop hover and Android fullscreen tap.
      */
     fun detailAtRain(
         showers: List<ObservedRainTimeline.ShowerSpan>,
@@ -110,7 +141,7 @@ object RadarStripHitTest {
     ): ObservedRainTimeline.ShowerDetail? =
         showerDetailAt(showers, xAtTime, xPx, yPx, hitTop, graphBottom + slopPx, slopPx)
             ?: gaugeDetailAt(gaugeMarkers, xAtTime, xPx, yPx, graphBottom, slopPx, zone)
-            ?: futureDetailAt(future, xAtTime, xPx, yPx, graphBottom, graphHeight, slopPx, zone)
+            ?: futureDetailAt(future, xAtTime, xPx, yPx, graphBottom, graphHeight, slopPx, zone, hitTop = hitTop)
 
     /**
      * Resolves the legacy 1-line shower detail text (`RadarRain.detailText`) for a pointer at

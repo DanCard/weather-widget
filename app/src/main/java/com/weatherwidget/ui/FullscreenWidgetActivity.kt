@@ -868,7 +868,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         presentationSyncDirty = true
         graphView.clearScrub()
         graphView.clearRadarDetail()
-        graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER
+        graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER || state.viewMode == ViewMode.PRECIPITATION
         if (state.isHourly) {
             val needBack = InteractiveWeatherController.earliestVisibleHoursBack(state)
             val data = loaded
@@ -1058,7 +1058,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             return
         }
         renderPending = false
-        graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER
+        graphView.scrubEnabled = state.viewMode == ViewMode.CLOUD_COVER || state.viewMode == ViewMode.PRECIPITATION
         val renderState = state
         if (cancelInFlight) renderJob?.cancel()
         var completedNormally = false
@@ -1903,6 +1903,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             val xAtTime: ((Long) -> Float)?,
             val plotTopPx: Float,
             val plotBottomPx: Float,
+            val scrubGeom: PrecipitationGraphRenderer.PrecipScrubGeometry?,
         )
 
         val out = withContext(Dispatchers.Default) {
@@ -1930,6 +1931,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
             var xAtTimeFn: ((Long) -> Float)? = null
             var plotTop = 0f
             var plotBottom = h * 0.78f
+            var scrubGeom: PrecipitationGraphRenderer.PrecipScrubGeometry? = null
             val bmp = PrecipitationGraphRenderer.renderGraph(
                 context = this@FullscreenWidgetActivity,
                 hours = hours,
@@ -1964,11 +1966,12 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 },
                 onFutureBarsPlaced = { fb -> futureBars = fb },
                 onGaugeMarkersPlaced = { gm -> gaugeMarkers = gm },
+                onScrubGeometryResolved = { sg -> scrubGeom = sg },
                 observations = data.observationReadings,
                 radarFrames = data.radarFrames,
                 nowcastSlots = NowcastDisplay.bandSlots(null, nowMs),
             )
-            PrecipOut(bmp, radarRect, simRect, marks, showers, gaugeMarkers, futureBars, xAtTimeFn, plotTop, plotBottom)
+            PrecipOut(bmp, radarRect, simRect, marks, showers, gaugeMarkers, futureBars, xAtTimeFn, plotTop, plotBottom, scrubGeom)
         }
         if (!matchesRenderedViewport(s)) return
         precipRadarPill = out.radarPill
@@ -1980,6 +1983,7 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
         precipXAtTime = out.xAtTime
         precipPlotTopPx = out.plotTopPx
         precipPlotBottomPx = out.plotBottomPx
+        graphView.setPrecipScrubGeometry(out.scrubGeom)
         errorPillRect = computeErrorPillRect(watermark, w, h)
         showHourlyBitmap(out.bitmap, s)
         updateHourlyEmptyNotice(data, s, now)
@@ -2268,6 +2272,13 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                 }
             }
             val xAtTimeFn = precipXAtTime
+            val plotH = (precipPlotBottomPx - precipPlotTopPx).coerceAtLeast(1f)
+            val detailTop = com.weatherwidget.shared.graph.RadarStripHitTest.detailZoneTop(
+                graphTop = precipPlotTopPx,
+                graphBottom = precipPlotBottomPx,
+                graphHeight = plotH,
+                pxPerDp = resources.displayMetrics.density,
+            )
             val rainDetail = if (xAtTimeFn != null) {
                 com.weatherwidget.shared.graph.RadarStripHitTest.detailAtRain(
                     showers = precipPastShowers,
@@ -2275,9 +2286,9 @@ class FullscreenWidgetActivity : AppCompatActivity(), FullscreenWeatherView.List
                     xAtTime = xAtTimeFn,
                     xPx = x,
                     yPx = y,
-                    hitTop = precipPlotTopPx,
+                    hitTop = detailTop,
                     graphBottom = precipPlotBottomPx,
-                    graphHeight = (precipPlotBottomPx - precipPlotTopPx).coerceAtLeast(1f),
+                    graphHeight = plotH,
                     slopPx = 12f * resources.displayMetrics.density,
                     gaugeMarkers = precipGaugeMarkers,
                 )

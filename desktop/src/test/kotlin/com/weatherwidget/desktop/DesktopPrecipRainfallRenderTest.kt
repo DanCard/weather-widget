@@ -162,9 +162,25 @@ class DesktopPrecipRainfallRenderTest {
         assertTrue("radar moderate-green bars must be drawn: $greenCount", greenCount > 100)
         assertTrue("orange KNUQ station rail / gauge / callout must be drawn: $orangeCount", orangeCount > 30)
 
-        // Hover over the green peak bar -> 2-line detail card renders.
+        // Hover in the UPPER zone above the green peak bar -> lightweight rain-probability scrub pill,
+        // NOT the large 2-line radar detail card.
+        val upperY = img.height * 0.28f
         composeTestRule.onRoot().performMouseInput {
-            enter(Offset(hoverX.toFloat(), hoverY.toFloat()))
+            enter(Offset(hoverX.toFloat(), upperY))
+            moveTo(Offset(hoverX.toFloat(), upperY))
+        }
+        composeTestRule.waitForIdle()
+        val upperHovered = composeTestRule.onRoot().captureToImage().toAwtImage()
+        var upperDiffPixels = 0
+        for (y in 0 until img.height) for (x in 0 until img.width) {
+            if (upperHovered.getRGB(x, y) != img.getRGB(x, y)) upperDiffPixels++
+        }
+        println("DesktopPrecipRainfallRenderTest upper hover=($hoverX,$upperY) diffPixels=$upperDiffPixels")
+        assertTrue("hovering upper zone must draw compact rain-probability scrub readout", upperDiffPixels > 80)
+
+        // Hover over the LOWER ~28% zone of the green peak bar -> 2-line radar detail card renders
+        // (larger footprint than the compact upper scrub pill).
+        composeTestRule.onRoot().performMouseInput {
             moveTo(Offset(hoverX.toFloat(), hoverY.toFloat()))
         }
         composeTestRule.waitForIdle()
@@ -173,8 +189,9 @@ class DesktopPrecipRainfallRenderTest {
         for (y in 0 until img.height) for (x in 0 until img.width) {
             if (hovered.getRGB(x, y) != img.getRGB(x, y)) diffPixels++
         }
-        println("DesktopPrecipRainfallRenderTest hover diffPixels=$diffPixels")
-        assertTrue("hovering shower bar must draw 2-line detail card", diffPixels > 400)
+        println("DesktopPrecipRainfallRenderTest lower shower hover=($hoverX,$hoverY) diffPixels=$diffPixels")
+        assertTrue("hovering lower zone of shower bar must draw 2-line detail card", diffPixels > 400)
+        assertTrue("lower 2-line shower card should be richer than upper scrub pill ($diffPixels vs $upperDiffPixels)", diffPixels > upperDiffPixels)
 
         // Hover over a future hourly forecast bar (right half, near bottom) -> forecast hover card renders.
         composeTestRule.onRoot().performMouseInput {

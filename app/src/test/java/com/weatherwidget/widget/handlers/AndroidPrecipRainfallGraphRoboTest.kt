@@ -155,4 +155,67 @@ class AndroidPrecipRainfallGraphRoboTest {
         assertNotNull(toastDetail)
         assertTrue("widget tap detail carries both lines: $toastDetail", toastDetail!!.contains("\nKNUQ -RA"))
     }
+
+    @Test
+    fun `calculateLayout places both past peak and falling future rain-chance labels`() {
+        val now = LocalDateTime.of(2027, 1, 1, 12, 15)
+        val start = LocalDateTime.of(2027, 1, 1, 4, 0)
+        val signal = listOf(32, 55, 77, 100, 100, 100, 100, 91, 82, 73, 49, 24, 0, 0, 0, 0, 0)
+        val hours = signal.mapIndexed { i, pct ->
+            val t = start.plusHours(i.toLong())
+            PrecipitationGraphRenderer.PrecipHourData(
+                dateTime = t,
+                precipProbability = pct,
+                label = "${t.hour}h",
+                isCurrentHour = t.hour == now.hour,
+            )
+        }
+        val measurer = PrecipitationGraphRenderer.TextMeasurer(
+            measureProbabilityText = { it.length * 6f },
+            getProbabilityTextBounds = { -10f to 2f },
+            measureRainAmountText = { it.length * 8f },
+            getRainAmountTextBounds = { -12f to 2f },
+            measureActualRainAmountText = { it.length * 8f },
+            getActualRainAmountTextBounds = { -12f to 2f },
+            dpToPx = { it },
+            measureNowText = { it.length * 6f },
+            getNowTextBounds = { -10f to 2f },
+            measureDayText = { s, _ -> s.length * 7f },
+            getDayTextBounds = { -10f to 2f },
+        )
+        val layout = PrecipitationGraphRenderer.calculateLayout(
+            hours = hours,
+            widthPx = 1000,
+            heightPx = 360,
+            currentTime = now,
+            showHourlyIcons = false,
+            textMeasurer = measurer,
+        )
+        val labels = layout.probabilityPlacements.map { "${it.index}:${it.text}" }
+        assertTrue("past 100% peak must be labeled: $labels", layout.probabilityPlacements.any { it.index < 9 && it.text == "100%" })
+        assertTrue("future 73% start must be labeled: $labels", layout.probabilityPlacements.any { it.index == 9 && it.text == "73%" })
+        assertTrue("future 49% mid-taper must be labeled: $labels", layout.probabilityPlacements.any { it.index == 10 && it.text == "49%" })
+        assertTrue("future 0% right edge must be labeled: $labels", layout.probabilityPlacements.any { it.index == 16 && it.text == "0%" })
+
+        // Fold 7–sized widget (530x425, density=2.625, bitmapScale=0.34) with overlaying header band:
+        // the 100% past peak must stay ABOVE the curve AND clear headerBandBottomPx completely.
+        val fold7Measurer = measurer.copy(dpToPx = { it * 2.625f })
+        val widgetLayout = PrecipitationGraphRenderer.calculateLayout(
+            hours = hours,
+            widthPx = 530,
+            heightPx = 425,
+            currentTime = now,
+            bitmapScale = 0.34f,
+            showHourlyIcons = false,
+            textMeasurer = fold7Measurer,
+            headerBandBottomPx = 30f,
+        )
+        val peak100 = widgetLayout.probabilityPlacements.firstOrNull { it.text == "100%" }
+        assertNotNull("100% past peak must be placed on widget", peak100)
+        assertTrue("100% peak should sit ABOVE the graph line", peak100!!.debug.placedAbove)
+        assertTrue(
+            "100% peak top (${peak100.bounds.top}) must clear headerBandBottomPx (30f)",
+            peak100.bounds.top >= 30f,
+        )
+    }
 }

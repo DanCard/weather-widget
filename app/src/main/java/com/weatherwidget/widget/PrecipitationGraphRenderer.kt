@@ -161,6 +161,13 @@ object PrecipitationGraphRenderer {
         },
     )
 
+    data class PrecipScrubGeometry(
+        val points: List<com.weatherwidget.shared.graph.PrecipScrubLogic.Point>,
+        val graphTop: Float,
+        val graphBottom: Float,
+        val nowMs: Long,
+    )
+
     data class PrecipGraphLayout(
         val points: List<Pair<Float, Float>>,
         val probabilityPlacements: List<ProbabilityLabelPlacement>,
@@ -215,6 +222,8 @@ object PrecipitationGraphRenderer {
         observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
         radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
         nowcastSlots: List<com.weatherwidget.shared.nowcast.NowcastSlot> = emptyList(),
+        /** Bitmap px from top covered by an overlaying RemoteViews header (`0f` on Fullscreen). */
+        headerBandBottomPx: Float = 0f,
     ): PrecipGraphLayout {
         val labelScale = bitmapScale.coerceAtMost(1f)
         val effectiveStackedFooter = stackedFooter ?: (
@@ -226,6 +235,19 @@ object PrecipitationGraphRenderer {
                 ),
             )
         )
+        val (probAscent, probDescent) = textMeasurer.getProbabilityTextBounds("0%")
+        val minGraphTopForHeader = if (headerBandBottomPx > 0f) {
+            val probHeight = (probDescent - probAscent).coerceAtLeast(0f)
+            // ValueLabelEngine calls textMeasurer.dpToPx(PREFERRED_ABOVE_GAP_DP) unscaled by labelScale;
+            // match that exact gap so a 100% peak sits ABOVE the curve and still clears headerBandBottomPx.
+            val gapAbove = textMeasurer.dpToPx(
+                com.weatherwidget.shared.graph.GraphLabelPlacementUtils.PREFERRED_ABOVE_GAP_DP,
+            )
+            val breathing = textMeasurer.dpToPx(2f * labelScale)
+            (headerBandBottomPx + probHeight + gapAbove + breathing).coerceAtMost(heightPx * 0.25f)
+        } else {
+            0f
+        }
         val geometry = PrecipGraphGeometry.compute(
             widthPx = widthPx,
             heightPx = heightPx,
@@ -237,6 +259,7 @@ object PrecipitationGraphRenderer {
             hourLabelTextHeightPx = hourLabelTextHeightPx,
             stackedFooter = effectiveStackedFooter,
             textBlankAboveInkPx = textBlankAboveInkPx,
+            minGraphTopPx = minGraphTopForHeader,
         )
         val footerBottomInset = geometry.footerBottomInset
         val graphTop = geometry.graphTop
@@ -298,11 +321,19 @@ object PrecipitationGraphRenderer {
             }
         }
 
-        val (probAscent, probDescent) = textMeasurer.getProbabilityTextBounds("0%")
-        val probabilityPlacements = ValueLabelEngine.computePlacements(
+        val firstFutureIndex = hours.indexOfFirst { !it.dateTime.isBefore(currentTime) }
+        val probabilityPlacements = ValueLabelEngine.computePrecipPlacements(
             labelSignal = labelSignal,
             points = points.map { ValueLabelEngine.GraphPoint(it.first, it.second) },
-            geometry = ValueLabelEngine.Geometry(graphTop, graphBottom, graphHeight, widthPx.toFloat(), heightPx.toFloat()),
+            firstFutureIndex = firstFutureIndex,
+            geometry = ValueLabelEngine.Geometry(
+                graphTop = graphTop,
+                graphBottom = graphBottom,
+                graphHeight = graphHeight,
+                widthPx = widthPx.toFloat(),
+                heightPx = heightPx.toFloat(),
+                minTopPx = headerBandBottomPx,
+            ),
             config = ValueLabelEngine.Config.precip(),
             measureText = textMeasurer.measureProbabilityText,
             textAscent = probAscent,
@@ -310,7 +341,7 @@ object PrecipitationGraphRenderer {
             dpToPx = textMeasurer.dpToPx,
             drawnIconBounds = drawnIconBounds.map { GraphRect(it.left, it.top, it.right, it.bottom) },
             firstLabeledPositive = firstLabeledPositive,
-        ).filter { p -> !hours[p.index].dateTime.isBefore(currentTime) }.map { p ->
+        ).map { p ->
             ProbabilityLabelPlacement(
                 index = p.index,
                 text = p.text,
@@ -682,12 +713,16 @@ object PrecipitationGraphRenderer {
         onFutureBarsPlaced: ((futureBars: com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars) -> Unit)? = null,
         /** Official rain-gauge tip markers as drawn along the bottom axis, for tap/hover details. */
         onGaugeMarkersPlaced: ((gaugeMarkers: List<com.weatherwidget.shared.radar.ObservedRainTimeline.GaugeMarker>) -> Unit)? = null,
+        /** Rain-chance curve scrub geometry for Android fullscreen long-press scrubbing. */
+        onScrubGeometryResolved: ((PrecipScrubGeometry) -> Unit)? = null,
         /** Window observations (official stations + Tomorrow.io 5m) for station rails & shower detail. */
         observations: List<com.weatherwidget.data.model.ObservationReading> = emptyList(),
         /** Window radar frames (wet frames at the site) for 10-min perceptual intensity bars. */
         radarFrames: List<com.weatherwidget.shared.radar.RadarFrameRow> = emptyList(),
         /** Open-Meteo's next 2 h at 15 min (`:shared` NowcastDisplay.bandSlots); empty draws no band. */
         nowcastSlots: List<com.weatherwidget.shared.nowcast.NowcastSlot> = emptyList(),
+        /** Bitmap px from top covered by an overlaying RemoteViews header (`0f` on Fullscreen). */
+        headerBandBottomPx: Float = 0f,
     ): Bitmap {
         job?.ensureActive()
         val bitmap = Bitmap.createBitmap(widthPx, heightPx, Bitmap.Config.ARGB_8888)
@@ -799,6 +834,7 @@ object PrecipitationGraphRenderer {
             observations = observations,
             radarFrames = radarFrames,
             nowcastSlots = nowcastSlots,
+            headerBandBottomPx = headerBandBottomPx,
         )
 
         // --- Draw current-time line early so it's behind labels and curves (lowest z-order) ---
@@ -841,7 +877,9 @@ object PrecipitationGraphRenderer {
         }
 
         for (placement in layout.probabilityPlacements) {
-            canvas.drawText(placement.text, placement.x, placement.baselineY, paints.percentLabelPaint)
+            val isFuture = !hours[placement.index].dateTime.isBefore(currentTime)
+            val paint = if (isFuture) paints.percentLabelPaint else paints.pastPercentLabelPaint
+            canvas.drawText(placement.text, placement.x, placement.baselineY, paint)
             if (placement.index == hours.lastIndex) {
                 val logMsg = "PLACED end label: ${placement.text} at right edge"
                 Log.d(TAG, logMsg)
@@ -956,6 +994,22 @@ object PrecipitationGraphRenderer {
         onPastShowersPlaced?.invoke(layout.pastTimeline.showers, xAtTime, layout.graphTop, layout.graphBottom)
         onFutureBarsPlaced?.invoke(layout.futureBars)
         onGaugeMarkersPlaced?.invoke(layout.pastTimeline.gaugeMarkers)
+        onScrubGeometryResolved?.invoke(
+            PrecipScrubGeometry(
+                points = hours.mapIndexed { i, h ->
+                    com.weatherwidget.shared.graph.PrecipScrubLogic.Point(
+                        x = layout.points[i].first,
+                        y = layout.points[i].second,
+                        timestampMs = h.dateTime.atZone(zoneId).toInstant().toEpochMilli(),
+                        precipProbability = layout.labelSignal[i],
+                        precipAmountMm = h.precipAmountMm,
+                    )
+                },
+                graphTop = layout.graphTop,
+                graphBottom = layout.graphBottom,
+                nowMs = currentTime.atZone(zoneId).toInstant().toEpochMilli(),
+            ),
+        )
 
         return bitmap
     }

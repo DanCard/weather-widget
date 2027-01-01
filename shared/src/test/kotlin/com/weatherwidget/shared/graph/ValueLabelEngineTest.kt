@@ -438,4 +438,99 @@ class ValueLabelEngineTest {
         assertEquals(listOf("0:50%:B:peak", "6:30%:B:valley"), run(listOf(50, 50, 50, 50, 50, 50, 30)).summary())
         assertEquals(listOf("0:70%:B:peak", "6:50%:A:end"), run(listOf(70, 60, 50, 50, 50, 50, 50)).summary())
     }
+
+    @Test
+    fun `computePrecipPlacements labels both past peak and falling future taper`() {
+        // Mirrors live 2027-01-01 OWM 4a..8p curve (now ~12:14p, firstFutureIndex = 9 = 1p).
+        val signal = listOf(32, 55, 77, 100, 100, 100, 100, 91, 82, 73, 49, 24, 0, 0, 0, 0, 0)
+        val placements = ValueLabelEngine.computePrecipPlacements(
+            labelSignal = signal,
+            points = points(signal),
+            firstFutureIndex = 9,
+            geometry = geometry(),
+            config = ValueLabelEngine.Config.precip(),
+            measureText = measure,
+            textAscent = ascent,
+            textDescent = descent,
+            dpToPx = noScale,
+        )
+        val byIndex = placements.associateBy { it.index }
+        assertTrue("past peak 100% must be labeled: ${placements.summary()}", placements.any { it.index < 9 && it.text == "100%" })
+        assertEquals("future start 73% must be labeled", "73%", byIndex[9]?.text)
+        assertTrue("falling future start 73% prefers above the curve", byIndex[9]!!.placedAbove)
+        assertEquals("mid-taper 49% must be labeled", "49%", byIndex[10]?.text)
+        assertEquals("right-edge 0% must be labeled", "0%", byIndex[16]?.text)
+        for (a in placements.indices) {
+            for (b in a + 1 until placements.size) {
+                assertFalse(
+                    "labels ${placements[a].text}@${placements[a].index} and ${placements[b].text}@${placements[b].index} overlap",
+                    placements[a].box.intersects(placements[b].box),
+                )
+            }
+        }
+    }
+
+    @Test
+    fun `computePrecipPlacements suppresses redundant 0 percent at NOW on a dry future while keeping past peak`() {
+        val signal = listOf(10, 60, 90, 40, 0, 0, 0, 0)
+        val placements = ValueLabelEngine.computePrecipPlacements(
+            labelSignal = signal,
+            points = points(signal),
+            firstFutureIndex = 4,
+            geometry = geometry(),
+            config = ValueLabelEngine.Config.precip(),
+            measureText = measure,
+            textAscent = ascent,
+            textDescent = descent,
+            dpToPx = noScale,
+        )
+        assertTrue("past 90% peak retained", placements.any { it.index == 2 && it.text == "90%" })
+        assertNull("no redundant 0% pinned at firstFutureIndex=4", placements.at(4))
+        assertEquals("0%", placements.at(7)?.text)
+    }
+
+    @Test
+    fun `computePrecipPlacements labels an all-past window normally`() {
+        val signal = listOf(10, 40, 85, 30, 5)
+        val placements = ValueLabelEngine.computePrecipPlacements(
+            labelSignal = signal,
+            points = points(signal),
+            firstFutureIndex = -1,
+            geometry = geometry(),
+            config = ValueLabelEngine.Config.precip(),
+            measureText = measure,
+            textAscent = ascent,
+            textDescent = descent,
+            dpToPx = noScale,
+        )
+        assertTrue("past peak 85% labeled in all-past window", placements.any { it.text == "85%" })
+        assertTrue("right edge 5% labeled in all-past window", placements.any { it.text == "5%" })
+    }
+
+    @Test
+    fun `minTopPx prevents a 100 percent peak label from climbing into an overlaying header band`() {
+        val signal = listOf(20, 60, 100, 60, 20)
+        val pts = listOf(pt(0f, 300f), pt(250f, 180f), pt(500f, 38f), pt(750f, 180f), pt(1000f, 300f))
+        val placements = ValueLabelEngine.computePlacements(
+            labelSignal = signal,
+            points = pts,
+            geometry = ValueLabelEngine.Geometry(
+                graphTop = 38f,
+                graphBottom = 661f,
+                graphHeight = 623f,
+                widthPx = 1000f,
+                heightPx = 700f,
+                minTopPx = 32f,
+            ),
+            config = ValueLabelEngine.Config.precip(),
+            measureText = measure,
+            textAscent = ascent,
+            textDescent = descent,
+            dpToPx = noScale,
+        )
+        val peak = placements.firstOrNull { it.index == 2 }
+        assertNotNull("peak 100% must still be placed", peak)
+        assertTrue("peak box.top (${peak!!.box.top}) must stay >= minTopPx (32)", peak.box.top >= 32f)
+        assertFalse("peak falls back below curve when above would enter header band", peak.placedAbove)
+    }
 }

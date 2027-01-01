@@ -28,6 +28,12 @@ object ValueLabelEngine {
         val graphHeight: Float,
         val widthPx: Float,
         val heightPx: Float,
+        /**
+         * Minimum allowed Y for any placed label's top edge (e.g. `headerBandBottomPx` on Android
+         * home-screen widgets where RemoteViews header elements overlay the bitmap's top strip).
+         * Defaults to [GraphLabelArea.TOP] (`0f`) for Desktop and Android Fullscreen.
+         */
+        val minTopPx: Float = GraphLabelArea.TOP,
     )
 
     /**
@@ -149,6 +155,181 @@ object ValueLabelEngine {
             drawnIconBounds = drawnIconBounds,
             labelText = labelText,
         )
+    }
+
+    /**
+     * Computes past + future rain-chance (`%`) value-label placements for the hourly precipitation
+     * graph.
+     *
+     * Runs [computePlacements] over the full curve so past peaks/valleys/edges are labeled, and
+     * when the window straddles `NOW` (`firstFutureIndex in 1..lastIndex`), supplements with any
+     * non-colliding future start/peak/mid-taper labels from [computeFuturePrecipPlacements] so a
+     * curve that peaked in the past and tapers across `NOW` (e.g. `100%` past → `73% → 49% → 24% → 0%`)
+     * labels BOTH its past peak and its future drop.
+     */
+    fun computePrecipPlacements(
+        labelSignal: List<Int>,
+        points: List<GraphPoint>,
+        firstFutureIndex: Int,
+        geometry: Geometry,
+        config: Config = Config.precip(),
+        measureText: (String) -> Float,
+        textAscent: Float,
+        textDescent: Float,
+        dpToPx: (Float) -> Float,
+        drawnIconBounds: List<GraphRect> = emptyList(),
+        firstLabeledPositive: Int = -1,
+        numColumns: Int = Int.MAX_VALUE,
+        labelText: (Int) -> String = { "$it%" },
+    ): List<ValueLabelPlacement> {
+        if (labelSignal.isEmpty() || points.size != labelSignal.size) return emptyList()
+        val base = computePlacements(
+            labelSignal = labelSignal,
+            points = points,
+            geometry = geometry,
+            config = config,
+            measureText = measureText,
+            textAscent = textAscent,
+            textDescent = textDescent,
+            dpToPx = dpToPx,
+            drawnIconBounds = drawnIconBounds,
+            firstLabeledPositive = firstLabeledPositive,
+            numColumns = numColumns,
+            labelText = labelText,
+        )
+        if (firstFutureIndex !in 1..labelSignal.lastIndex) return base
+
+        val baseIndices = base.map { it.index }.toSet()
+        val futureExtras = computeFuturePrecipPlacements(
+            labelSignal = labelSignal,
+            points = points,
+            firstFutureIndex = firstFutureIndex,
+            geometry = geometry,
+            config = config,
+            measureText = measureText,
+            textAscent = textAscent,
+            textDescent = textDescent,
+            dpToPx = dpToPx,
+            drawnIconBounds = drawnIconBounds + base.map { it.box },
+            firstLabeledPositive = firstLabeledPositive,
+            numColumns = numColumns,
+            labelText = labelText,
+        ).filter { extra ->
+            extra.index !in baseIndices && base.none { existing ->
+                kotlin.math.abs(existing.index - extra.index) <= 2 &&
+                    kotlin.math.abs(labelSignal[existing.index] - labelSignal[extra.index]) < 10
+            }
+        }
+        return (base + futureExtras).sortedBy { it.index }
+    }
+
+    /**
+     * Computes future-only (`firstFutureIndex..lastIndex`) value-label placements for the
+     * rainfall-first hourly precipitation graph.
+     *
+     * Running candidate selection on the future slice alone (instead of running on `past + future`
+     * and post-filtering) ensures a curve that peaked in the past and tapers down across `NOW`
+     * (e.g. `100%` past → `73% → 49% → 24% → 0%` future) still labels its future start/peak and
+     * mid-taper value rather than leaving only the right-edge `0%`, while keeping the past side
+     * clear for observed shower callouts. Returned [ValueLabelPlacement.index] values are in full
+     * [labelSignal] coordinates.
+     */
+    fun computeFuturePrecipPlacements(
+        labelSignal: List<Int>,
+        points: List<GraphPoint>,
+        firstFutureIndex: Int,
+        geometry: Geometry,
+        config: Config = Config.precip(),
+        measureText: (String) -> Float,
+        textAscent: Float,
+        textDescent: Float,
+        dpToPx: (Float) -> Float,
+        drawnIconBounds: List<GraphRect> = emptyList(),
+        firstLabeledPositive: Int = -1,
+        numColumns: Int = Int.MAX_VALUE,
+        labelText: (Int) -> String = { "$it%" },
+    ): List<ValueLabelPlacement> {
+        if (labelSignal.isEmpty() || points.size != labelSignal.size) return emptyList()
+        if (firstFutureIndex !in labelSignal.indices) return emptyList()
+        if (firstFutureIndex == 0) {
+            return computePlacements(
+                labelSignal = labelSignal,
+                points = points,
+                geometry = geometry,
+                config = config,
+                measureText = measureText,
+                textAscent = textAscent,
+                textDescent = textDescent,
+                dpToPx = dpToPx,
+                drawnIconBounds = drawnIconBounds,
+                firstLabeledPositive = firstLabeledPositive,
+                numColumns = numColumns,
+                labelText = labelText,
+            )
+        }
+
+        val futureSignal = labelSignal.subList(firstFutureIndex, labelSignal.size)
+        val futurePoints = points.subList(firstFutureIndex, points.size)
+        val shiftedFirstLabeled = if (firstLabeledPositive >= firstFutureIndex) {
+            firstLabeledPositive - firstFutureIndex
+        } else {
+            -1
+        }
+        val futureLast = futureSignal.lastIndex
+
+        var candidates = selectCandidates(futureSignal, config, shiftedFirstLabeled, numColumns)
+
+        // When a falling future curve tapers to a trailing zero plateau (e.g. 73 → 49 → 24 → 0 …)
+        // and only the two endpoints survived, inject a mid-taper positive point so the drop reads
+        // clearly without waiting for hover.
+        if (candidates == listOf(0, futureLast) && futureSignal[0] > 0 && futureSignal[futureLast] == 0) {
+            val lastPos = futureSignal.indexOfLast { it > 0 }
+            if (lastPos in 1 until futureLast) {
+                val midPos = (lastPos / 2).takeIf { it > 0 } ?: lastPos
+                val midVal = futureSignal[midPos]
+                if (midVal in 15 until futureSignal[0] && (futureSignal[0] - midVal) >= 15) {
+                    candidates = (candidates + midPos).sorted()
+                }
+            }
+        }
+
+        val suppressFutureStartZero = futureSignal.size > 1 && futureSignal[0] == 0
+        val suppressLeftEdgeLabel = suppressFutureStartZero || (
+            config.suppressLeftEdge && GraphLabelPlacementUtils.shouldSuppressLeftEdgeLabel(
+                items = futureSignal,
+                candidates = candidates,
+                globalMaxIdx = globalMaxIdx(futureSignal),
+                globalMinIdx = globalMinIdx(futureSignal),
+                valueFunction = { it },
+            )
+        )
+
+        // If the future slice already starts elevated and is flat/falling (e.g. 73% → 49%), it is a
+        // future start/peak rather than a rising-from-zero onset, so let it prefer placement above
+        // the curve (clear of forecast rainfall bars underneath).
+        val firstPositive = futureSignal.indexOfFirst { it > 0 }
+        val startIsFallingPeak = firstPositive == 0 &&
+            (futureSignal.size == 1 || futureSignal[0] >= futureSignal[1])
+        val effectiveFirstPositive = if (startIsFallingPeak) -1 else firstPositive
+        val effectiveFirstLabeled = if (startIsFallingPeak && shiftedFirstLabeled == 0) -1 else shiftedFirstLabeled
+
+        return place(
+            labelSignal = futureSignal,
+            points = futurePoints,
+            geometry = geometry,
+            config = config,
+            candidates = candidates,
+            softDipIndices = softDipCandidates(futureSignal, config),
+            firstPositive = effectiveFirstPositive,
+            firstLabeledPositive = effectiveFirstLabeled,
+            suppressLeftEdgeLabel = suppressLeftEdgeLabel,
+            measureText = measureText,
+            textAscent = textAscent,
+            textDescent = textDescent,
+            dpToPx = dpToPx,
+            drawnIconBounds = drawnIconBounds,
+            labelText = labelText,
+        ).map { p -> p.copy(index = p.index + firstFutureIndex) }
     }
 
     // --- Candidate selection -----------------------------------------------------------------------
@@ -331,7 +512,7 @@ object ValueLabelEngine {
                 )
                 val bounds = GraphRect(x - textWidth / 2f, vp.top, x + textWidth / 2f, vp.bottom)
 
-                val exceedsTop = bounds.top < GraphLabelArea.TOP
+                val exceedsTop = bounds.top < maxOf(GraphLabelArea.TOP, geometry.minTopPx)
                 // A low value placed below may extend past the safeBottom buffer (down to the full
                 // canvas) — this is what keeps a low edge label (curve near the bottom) from vanishing.
                 val isLowPreferredBelow = !placeAbove && value <= config.lowPreferBelowMaxValue

@@ -285,4 +285,41 @@ class ObservedRainTimelineIntegrationTest {
         )
         assertEquals(6f, leftAtLeftEdge, 0.01f)
     }
+
+    @Test
+    fun `long oscillating storm condenses radar ramp to start peak end instead of listing every flip`() {
+        val frames = buildList {
+            // 14 contiguous 10-min frames alternating trace/light/lt-mod/mod (10+ tier flips > MAX_RAMP_SEGMENTS).
+            val sequence = listOf(
+                Triple(96, 116, 167), // 6:00a trace
+                Triple(88, 194, 185), // 6:10a light
+                Triple(62, 214, 119), // 6:20a lt-mod
+                Triple(88, 194, 185), // 6:30a light
+                Triple(14, 214, 20),  // 6:40a mod (peak)
+                Triple(62, 214, 119), // 6:50a lt-mod
+                Triple(88, 194, 185), // 7:00a light
+                Triple(62, 214, 119), // 7:10a lt-mod
+                Triple(88, 194, 185), // 7:20a light
+                Triple(62, 214, 119), // 7:30a lt-mod
+                Triple(88, 194, 185), // 7:40a light
+                Triple(96, 116, 167), // 7:50a trace
+            )
+            sequence.forEachIndexed { i, (r, g, b) ->
+                add(radar(6 + (i * 10) / 60, (i * 10) % 60, r, g, b))
+            }
+        }
+        val past = ObservedRainTimeline.buildPast(
+            radarFrames = frames,
+            observations = emptyList(),
+            windowStartMs = ts(5, 0),
+            windowEndMs = ts(9, 0),
+            nowMs = ts(9, 0),
+            zone = zone,
+        )
+        assertEquals(1, past.showers.size)
+        val line = past.showers.single().detail.radarLine
+        assertTrue("condensed radar line uses arrow summary: $line", line.contains(" → "))
+        assertTrue("condensed radar line stays concise (< 100 chars): len=${line.length} '$line'", line.length < 100)
+        assertTrue("includes start, peak, and end tiers: $line", line.contains("6:00a trace") && line.contains("6:40a mod") && line.contains("7:50a trace"))
+    }
 }

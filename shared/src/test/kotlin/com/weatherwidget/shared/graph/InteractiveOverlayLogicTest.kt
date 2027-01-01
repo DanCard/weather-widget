@@ -268,4 +268,133 @@ class InteractiveOverlayLogicTest {
             ),
         )
     }
+
+    @Test
+    fun `RadarStripHitTest detailZoneTop restricts rainfall detail cards to the lower 28 percent band`() {
+        // Large desktop plot: 28% of 500px = 140px (above 36dp floor).
+        val detailTop = RadarStripHitTest.detailZoneTop(
+            graphTop = 50f,
+            graphBottom = 550f,
+            graphHeight = 500f,
+            pxPerDp = 1f,
+        )
+        assertEquals(410f, detailTop, 0.01f)
+
+        // Compact plot: 36dp floor wins over 28% of 80px (22.4px).
+        val compactTop = RadarStripHitTest.detailZoneTop(
+            graphTop = 20f,
+            graphBottom = 100f,
+            graphHeight = 80f,
+            pxPerDp = 1f,
+        )
+        assertEquals(64f, compactTop, 0.01f)
+
+        val baseMs = 1_700_000_000_000L
+        val shower = com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerSpan(
+            startMs = baseMs,
+            endMs = baseMs + 3_600_000L,
+            peakTimeMs = baseMs + 1_800_000L,
+            peakTier = RainIntensityScale.Tier.MODERATE,
+            maxHeightFraction = 0.66f,
+            radarFrames = emptyList(),
+            stationSummary = null,
+            detail = com.weatherwidget.shared.radar.ObservedRainTimeline.ShowerDetail("Radar 12:00–1:00p (mod)", null),
+        )
+        val futureBar = com.weatherwidget.shared.radar.ObservedRainTimeline.IntensityBar(
+            startMs = baseMs + 3_600_000L,
+            endMs = baseMs + 7_200_000L,
+            heightFraction = 0.80f,
+            argb = RainIntensityScale.COLOR_FORECAST_BAR_FILL_ARGB,
+            source = com.weatherwidget.shared.radar.ObservedRainTimeline.BarSource.FORECAST,
+            tier = RainIntensityScale.Tier.MODERATE,
+            mmPerHour = 4.0f,
+            precipProbability = 80,
+        )
+        val future = com.weatherwidget.shared.radar.ObservedRainTimeline.FutureBars(emptyList(), listOf(futureBar))
+        val xAt: (Long) -> Float = { ms -> ((ms - baseMs) / 3_600_000f) * 200f }
+
+        // Upper zone above past shower (y = 200 < detailTop 410) -> null (leaves upper zone for % scrub).
+        assertNull(
+            RadarStripHitTest.detailAtRain(
+                showers = listOf(shower),
+                future = future,
+                xAtTime = xAt,
+                xPx = 100f,
+                yPx = 200f,
+                hitTop = detailTop,
+                graphBottom = 550f,
+                graphHeight = 500f,
+                slopPx = 6f,
+            ),
+        )
+        // Upper zone over a tall future bar (y = 300 < detailTop 410) -> null.
+        assertNull(
+            RadarStripHitTest.detailAtRain(
+                showers = listOf(shower),
+                future = future,
+                xAtTime = xAt,
+                xPx = 300f,
+                yPx = 300f,
+                hitTop = detailTop,
+                graphBottom = 550f,
+                graphHeight = 500f,
+                slopPx = 6f,
+            ),
+        )
+        // Inside lower ~28% zone (y = 480 >= 410) -> both past shower & future bar resolve.
+        assertNotNull(
+            RadarStripHitTest.detailAtRain(
+                showers = listOf(shower),
+                future = future,
+                xAtTime = xAt,
+                xPx = 100f,
+                yPx = 480f,
+                hitTop = detailTop,
+                graphBottom = 550f,
+                graphHeight = 500f,
+                slopPx = 6f,
+            ),
+        )
+        assertNotNull(
+            RadarStripHitTest.detailAtRain(
+                showers = listOf(shower),
+                future = future,
+                xAtTime = xAt,
+                xPx = 300f,
+                yPx = 480f,
+                hitTop = detailTop,
+                graphBottom = 550f,
+                graphHeight = 500f,
+                slopPx = 6f,
+            ),
+        )
+    }
+
+    @Test
+    fun `PrecipScrubLogic formats past and future rain probability and skips excluded pills`() {
+        val zone = ZoneId.of("America/Los_Angeles")
+        val nowMs = java.time.ZonedDateTime.of(2027, 1, 1, 12, 15, 0, 0, zone).toInstant().toEpochMilli()
+        val pastMs = java.time.ZonedDateTime.of(2027, 1, 1, 10, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val futureWetMs = java.time.ZonedDateTime.of(2027, 1, 1, 13, 0, 0, 0, zone).toInstant().toEpochMilli()
+        val futureDryMs = java.time.ZonedDateTime.of(2027, 1, 1, 18, 0, 0, 0, zone).toInstant().toEpochMilli()
+
+        val pts = listOf(
+            PrecipScrubLogic.Point(x = 100f, y = 60f, timestampMs = pastMs, precipProbability = 100, precipAmountMm = 1.5f),
+            PrecipScrubLogic.Point(x = 300f, y = 140f, timestampMs = futureWetMs, precipProbability = 73, precipAmountMm = 1.27f),
+            PrecipScrubLogic.Point(x = 500f, y = 300f, timestampMs = futureDryMs, precipProbability = 0, precipAmountMm = 0f),
+        )
+        val radarPill = GraphRect(460f, 120f, 540f, 160f)
+
+        val pastReadout = PrecipScrubLogic.resolve(pts, 105f, 120f, 20f, 320f, nowMs, listOf(radarPill), zone)
+        assertEquals("10a · 100%", pastReadout?.label)
+
+        val wetReadout = PrecipScrubLogic.resolve(pts, 295f, 120f, 20f, 320f, nowMs, listOf(radarPill), zone)
+        assertEquals("1p · 73% · .05in/hr", wetReadout?.label)
+
+        val dryReadout = PrecipScrubLogic.resolve(pts, 495f, 220f, 20f, 320f, nowMs, listOf(radarPill), zone)
+        assertEquals("6p · 0%", dryReadout?.label)
+
+        // Hovering inside the Radar pill suppresses the scrub readout.
+        assertNull(PrecipScrubLogic.resolve(pts, 500f, 140f, 20f, 320f, nowMs, listOf(radarPill), zone))
+    }
 }

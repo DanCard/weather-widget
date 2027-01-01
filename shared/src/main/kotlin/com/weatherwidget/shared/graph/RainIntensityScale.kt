@@ -43,13 +43,14 @@ object RainIntensityScale {
     const val COLOR_NOWCAST_BAR_ARGB: Long = 0xC44FC3F7
     const val COLOR_FORECAST_BAR_FILL_ARGB: Long = 0x525AC8FA
     const val COLOR_FORECAST_BAR_CAP_ARGB: Long = 0xB85AC8FA
-    const val COLOR_FUTURE_CHANCE_CURVE_ARGB: Long = 0x7A5AC8FA
-    const val COLOR_PAST_CHANCE_CURVE_ARGB: Long = 0x385AC8FA
-    const val COLOR_FUTURE_CHANCE_LABEL_ARGB: Long = 0xA8D8EEFA
+    const val COLOR_FUTURE_CHANCE_CURVE_ARGB: Long = 0xB85AC8FA
+    const val COLOR_PAST_CHANCE_CURVE_ARGB: Long = 0x785AC8FA
+    const val COLOR_FUTURE_CHANCE_LABEL_ARGB: Long = 0xCCD8EEFA
+    const val COLOR_PAST_CHANCE_LABEL_ARGB: Long = 0xAAD8EEFA
 
     /** Quiet secondary rain-chance stroke widths (dp). */
-    const val PAST_CHANCE_STROKE_DP = 1.0f
-    const val FUTURE_CHANCE_STROKE_DP = 1.5f
+    const val PAST_CHANCE_STROKE_DP = 1.4f
+    const val FUTURE_CHANCE_STROKE_DP = 1.8f
 
     /** Station ground-truth rail heights (dp) along `graphBottom`. */
     const val STATION_RAIL_LIGHT_DP = 2.5f

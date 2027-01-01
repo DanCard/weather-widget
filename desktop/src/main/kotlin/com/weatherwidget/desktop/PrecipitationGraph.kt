@@ -50,6 +50,7 @@ private typealias RainPeriod = RainPeriodSelection.RainPeriod
 private val COLOR_PRECP_CURVE_FUTURE = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FUTURE_CHANCE_CURVE_ARGB)
 private val COLOR_PRECP_CURVE_PAST = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_PAST_CHANCE_CURVE_ARGB)
 private val COLOR_FUTURE_CHANCE_LABEL = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FUTURE_CHANCE_LABEL_ARGB)
+private val COLOR_PAST_CHANCE_LABEL = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_PAST_CHANCE_LABEL_ARGB)
 private val COLOR_FORECAST_BAR_CAP = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FORECAST_BAR_CAP_ARGB)
 private val COLOR_STATION_RAIL = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_STATION_RAIL_ARGB)
 private val COLOR_GAUGE_MARKER = Color(com.weatherwidget.shared.graph.RainIntensityScale.COLOR_GAUGE_MARKER_ARGB)
@@ -240,24 +241,28 @@ fun PrecipitationGraph(
             drawContext.canvas.restore()
         }
 
-        // Sparse, muted future-only (%) peak labels: past side stays clear for shower span callouts.
+        // Past + future rain-chance (%) labels (dimmer in past, clearer in future; shared ValueLabelEngine).
         val labelSignal = probs.map { it.roundToInt().coerceIn(0, 100) }
-        val labelStyle = TextStyle(fontSize = (9.5f * scale).sp, color = COLOR_FUTURE_CHANCE_LABEL)
-        val labelHeight = textMeasurer.measure("0%", labelStyle).size.height.toFloat()
-        val placements = ValueLabelEngine.computePlacements(
+        val futureLabelStyle = TextStyle(fontSize = (9.5f * scale).sp, color = COLOR_FUTURE_CHANCE_LABEL)
+        val pastLabelStyle = TextStyle(fontSize = (9.5f * scale).sp, color = COLOR_PAST_CHANCE_LABEL)
+        val labelHeight = textMeasurer.measure("0%", futureLabelStyle).size.height.toFloat()
+        val firstFutureIndex = points.indexOfFirst { it.dateTime >= now }
+        val placements = ValueLabelEngine.computePrecipPlacements(
             labelSignal = labelSignal,
             points = coords.map { ValueLabelEngine.GraphPoint(it.x, it.y) },
+            firstFutureIndex = firstFutureIndex,
             geometry = ValueLabelEngine.Geometry(graphTop, graphBottom, graphHeight, w, h),
             config = ValueLabelEngine.Config.precip(),
-            measureText = { textMeasurer.measure(it, labelStyle).size.width.toFloat() },
+            measureText = { textMeasurer.measure(it, futureLabelStyle).size.width.toFloat() },
             textAscent = -labelHeight,
             textDescent = 0f,
             dpToPx = { it.dp.toPx() * scale },
-        ).filter { points[it.index].dateTime >= now }
+        )
         val drawnLabels = mutableListOf<Rect>()
         for (p in placements) {
             val r = Rect(p.box.left, p.box.top, p.box.right, p.box.bottom)
-            drawText(textMeasurer.measure(p.text, labelStyle), topLeft = r.topLeft)
+            val style = if (points[p.index].dateTime >= now) futureLabelStyle else pastLabelStyle
+            drawText(textMeasurer.measure(p.text, style), topLeft = r.topLeft)
             drawnLabels.add(r)
         }
 
@@ -441,24 +446,65 @@ fun PrecipitationGraph(
         if (pillRect != simLoopPill) simLoopPill = pillRect
         if (radarRect != radarPill) radarPill = radarRect
 
-        // Hovering any past shower or future forecast/Nowcast rainfall bar: 2-line detail card
-        // (shared RadarStripHitTest.detailAtRain / ObservedRainTimeline.ShowerDetail).
+        // Two-zone hover:
+        //  - Lower ~28% zone over any past shower, gauge dot, or future rainfall bar: 2-line detail card.
+        //  - Upper ~72% zone (and dry gaps in the lower zone): compact rain-probability curve scrub pill.
         val pointer = hoverAt
         if (pointer != null) {
-            val detail = com.weatherwidget.shared.graph.RadarStripHitTest.detailAtRain(
-                showers = pastShowers,
-                future = futureRainBars,
-                xAtTime = xAtTime,
-                xPx = pointer.x,
-                yPx = pointer.y,
-                hitTop = graphTop,
-                graphBottom = graphBottom,
-                graphHeight = graphHeight,
-                slopPx = 6f * pxPerDp,
-                zone = zoneId,
-                gaugeMarkers = pastGaugeMarkers,
-            )
-            if (detail != null) drawShowerDetailCard(textMeasurer, detail, pointer, graphTop, graphBottom, scale)
+            val pillPadPx = (SimLoopPill.CLEARANCE_DP / 2f) * pxPerDp
+            val excludedPills = listOfNotNull(radarRect, pillRect).map { r ->
+                GraphRect(r.left - pillPadPx, r.top - pillPadPx, r.right + pillPadPx, r.bottom + pillPadPx)
+            }
+            val overControlPill = excludedPills.any {
+                pointer.x in it.left..it.right && pointer.y in it.top..it.bottom
+            }
+            if (!overControlPill) {
+                val detailTop = com.weatherwidget.shared.graph.RadarStripHitTest.detailZoneTop(
+                    graphTop = graphTop,
+                    graphBottom = graphBottom,
+                    graphHeight = graphHeight,
+                    pxPerDp = pxPerDp,
+                )
+                val detail = com.weatherwidget.shared.graph.RadarStripHitTest.detailAtRain(
+                    showers = pastShowers,
+                    future = futureRainBars,
+                    xAtTime = xAtTime,
+                    xPx = pointer.x,
+                    yPx = pointer.y,
+                    hitTop = detailTop,
+                    graphBottom = graphBottom,
+                    graphHeight = graphHeight,
+                    slopPx = 6f * pxPerDp,
+                    zone = zoneId,
+                    gaugeMarkers = pastGaugeMarkers,
+                )
+                if (detail != null) {
+                    drawShowerDetailCard(textMeasurer, detail, pointer, graphTop, graphBottom, scale)
+                } else {
+                    val scrubPoints = points.mapIndexed { i, pt ->
+                        PrecipScrubLogic.Point(
+                            x = coords[i].x,
+                            y = coords[i].y,
+                            timestampMs = pt.dateTime,
+                            precipProbability = labelSignal[i],
+                            precipAmountMm = pt.precipAmountMm,
+                        )
+                    }
+                    val readout = PrecipScrubLogic.resolve(
+                        points = scrubPoints,
+                        pointerX = pointer.x,
+                        pointerY = pointer.y,
+                        graphTop = graphTop,
+                        graphBottom = graphBottom,
+                        nowMs = now,
+                        excludedRects = excludedPills,
+                        zone = zoneId,
+                    )
+                    if (readout != null) {
+                        drawPrecipScrubPill(textMeasurer, readout, w, graphTop, graphBottom, scale)
+                    }
+                }
+            }
         }
     }
 
@@ -613,6 +659,54 @@ private fun DrawScope.drawShowerDetailCard(
             y += layout.size.height
         }
     }
+}
+
+/** Compact single-line rain-probability scrub readout anchored near the curve dot. */
+private fun DrawScope.drawPrecipScrubPill(
+    textMeasurer: androidx.compose.ui.text.TextMeasurer,
+    readout: PrecipScrubLogic.Readout,
+    containerWidth: Float,
+    graphTop: Float,
+    graphBottom: Float,
+    scale: Float,
+) {
+    val ptX = readout.point.x
+    val ptY = readout.point.y
+    drawLine(
+        color = COLOR_PRECP_CURVE_FUTURE.copy(alpha = 0.35f),
+        start = Offset(ptX, graphTop),
+        end = Offset(ptX, graphBottom),
+        strokeWidth = 1.dp.toPx(),
+    )
+    drawCircle(
+        color = COLOR_FUTURE_CHANCE_LABEL,
+        radius = 4.dp.toPx() * scale,
+        center = Offset(ptX, ptY),
+    )
+    val style = TextStyle(fontSize = (11 * scale).sp, color = Color.White)
+    val measured = textMeasurer.measure(readout.label, style)
+    val padX = 6.dp.toPx() * scale
+    val padY = 3.dp.toPx() * scale
+    val boxW = measured.size.width + padX * 2f
+    val boxH = measured.size.height + padY * 2f
+    val pillPos = PrecipScrubLogic.placePill(
+        pointX = ptX,
+        pointY = ptY,
+        pillWidth = boxW,
+        pillHeight = boxH,
+        containerWidth = containerWidth,
+        graphTop = graphTop,
+        graphBottom = graphBottom,
+        verticalGapPx = 8.dp.toPx() * scale,
+        edgeMarginPx = 2.dp.toPx(),
+    )
+    drawRoundRect(
+        color = Color(0xCC0F172A),
+        topLeft = Offset(pillPos.left, pillPos.top),
+        size = Size(boxW, boxH),
+        cornerRadius = CornerRadius(4.dp.toPx() * scale, 4.dp.toPx() * scale),
+    )
+    drawText(measured, topLeft = Offset(pillPos.left + padX, pillPos.top + padY))
 }
 
 /** Reports the pointer's position over the graph (null when it leaves), for the radar hover detail. */

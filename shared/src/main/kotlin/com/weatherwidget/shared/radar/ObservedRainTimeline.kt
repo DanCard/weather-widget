@@ -594,6 +594,15 @@ object ObservedRainTimeline {
         )
     }
 
+    /** Above this many tier flips, condense the radar ramp into start → peak → end so long storms stay compact. */
+    const val MAX_RAMP_SEGMENTS = 6
+
+    private data class RadarRampSegment(
+        val startMs: Long,
+        val endMs: Long,
+        val text: String,
+    )
+
     internal fun formatDetail(
         bars: List<IntensityBar>,
         radarFrames: List<RadarFrameRow>,
@@ -605,10 +614,16 @@ object ObservedRainTimeline {
             val span = RadarRain.spanText(radarFrames.first().frameTimeMs, radarFrames.last().frameTimeMs, zone)
             val peakStr = "${RadarRain.clockText(peakBar.startMs, zone)} ${peakBar.tier.shortLabel}"
             val segments = buildRadarRampSegments(radarFrames, zone)
-            if (segments.size <= 1) {
-                "Radar $span (${peakBar.tier.shortLabel})"
-            } else {
-                "Radar $span (peak $peakStr) · ${segments.joinToString(" · ")}"
+            when {
+                segments.size <= 1 -> "Radar $span (${peakBar.tier.shortLabel})"
+                segments.size <= MAX_RAMP_SEGMENTS ->
+                    "Radar $span (peak $peakStr) · ${segments.joinToString(" · ") { it.text }}"
+                else -> {
+                    val peakSeg = segments.firstOrNull { peakBar.startMs in it.startMs..it.endMs }
+                    val condensed = listOfNotNull(segments.first(), peakSeg, segments.last())
+                        .distinctBy { it.startMs to it.endMs }
+                    "Radar $span (peak $peakStr) · ${condensed.joinToString(" → ") { it.text }}"
+                }
             }
         } else {
             val span = RadarRain.spanText(bars.first().startMs, bars.last().endMs, zone)
@@ -620,14 +635,18 @@ object ObservedRainTimeline {
         return ShowerDetail(radarLine = radarLine, stationLine = stationLine)
     }
 
-    private fun buildRadarRampSegments(frames: List<RadarFrameRow>, zone: ZoneId): List<String> {
-        val parts = mutableListOf<String>()
+    private fun buildRadarRampSegments(frames: List<RadarFrameRow>, zone: ZoneId): List<RadarRampSegment> {
+        val parts = mutableListOf<RadarRampSegment>()
         var runStart = frames.first()
         var runPrev = runStart
         var runTier = RainIntensityScale.tierOfRadar(runStart) ?: RainIntensityScale.Tier.TRACE
 
         fun close() {
-            parts += "${RadarRain.spanText(runStart.frameTimeMs, runPrev.frameTimeMs, zone)} ${runTier.shortLabel}"
+            parts += RadarRampSegment(
+                startMs = runStart.frameTimeMs,
+                endMs = runPrev.frameTimeMs,
+                text = "${RadarRain.spanText(runStart.frameTimeMs, runPrev.frameTimeMs, zone)} ${runTier.shortLabel}",
+            )
         }
         for (f in frames.drop(1)) {
             val tier = RainIntensityScale.tierOfRadar(f) ?: RainIntensityScale.Tier.TRACE

@@ -33,6 +33,7 @@ object PrecipitationGraphStyle {
         val dayNightDividerPaint: Paint,
         val hourLabelTextPaint: Paint,
         val percentLabelPaint: Paint,
+        val pastPercentLabelPaint: Paint,
         val nowLabelTextPaint: Paint,
         val dayLabelTextPaint: Paint,
         val todayDayLabelPaint: Paint,
@@ -93,6 +94,9 @@ object PrecipitationGraphStyle {
                 color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_FUTURE_CHANCE_LABEL_ARGB.toInt()
                 textSize *= 0.88f
             }
+            val pastPercentLabelPaint = Paint(percentLabelPaint).apply {
+                color = com.weatherwidget.shared.graph.RainIntensityScale.COLOR_PAST_CHANCE_LABEL_ARGB.toInt()
+            }
             val nowLabelTextPaint = HourlyGraphPaints.nowLabel(context, labelScale)
             val dayLabelTextPaint = HourlyGraphPaints.dayLabel(context, labelScale)
             val todayDayLabelPaint = HourlyGraphPaints.todayDayLabel(dayLabelTextPaint)
@@ -136,6 +140,7 @@ object PrecipitationGraphStyle {
                 dayNightDividerPaint = dayNightDividerPaint,
                 hourLabelTextPaint = hourLabelTextPaint,
                 percentLabelPaint = percentLabelPaint,
+                pastPercentLabelPaint = pastPercentLabelPaint,
                 nowLabelTextPaint = nowLabelTextPaint,
                 dayLabelTextPaint = dayLabelTextPaint,
                 todayDayLabelPaint = todayDayLabelPaint,

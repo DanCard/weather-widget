@@ -27,13 +27,14 @@ data class PrecipGraphGeometry(
             hourLabelTextHeightPx: Float = footerIconSize,
             stackedFooter: Boolean = false,
             textBlankAboveInkPx: Float = 0f,
+            minGraphTopPx: Float = 0f,
         ): PrecipGraphGeometry {
             val topPadding = dpToPx(topPaddingDp * labelScale)
             val labelHeight = dpToPx(HourlyGraphDefaults.BOTTOM_LABEL_HEIGHT_DP * labelScale)
             val footerBottomInset = dpToPx(HourlyGraphDefaults.FOOTER_BOTTOM_INSET_DP)
             val stackedIconGapPx = dpToPx(HourlyGraphDefaults.FOOTER_STACKED_ICON_GAP_DP * labelScale)
 
-            val graphTop = topPadding
+            val graphTop = maxOf(topPadding, minGraphTopPx)
             val graphBottom =
                 if (showHourlyIcons) {
                     val footerBandHeight = HourlyFooterLayoutPlanner.bandHeightPx(

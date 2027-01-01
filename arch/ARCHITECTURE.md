@@ -567,12 +567,19 @@ frames need not fall on the same side of the split for one shower (`RadarRain.Da
 the neighbour hours in `radarPeriods`). The months view draws no rain.
 
 Rainfall-first hourly precipitation graph (`RainIntensityScale`, `ObservedRainTimeline`,
-`RainShowerLabels`, `RadarStripHitTest`; both platforms; `plans/261231-rainfall-first-hourly-precip-graph.md`):
+`RainShowerLabels`, `RadarStripHitTest`, `PrecipScrubLogic`; both platforms;
+`plans/261231-rainfall-first-hourly-precip-graph.md`,
+`plans/270101-precip-hover-zones-and-future-chance-labels.md`):
 observed rainfall, NOAA radar intensity, station ground truth, and forecast/Nowcast amounts share one
 perceptual intensity Y-axis (`RainIntensityScale`, occupying the lower `76%` of plot height:
 `Trace → Light → Lt-Mod → Mod → Heavy` via `RainNowDrops.ofRadar` `1..14` and `mm/hr`), while the
-rain-chance (`%`) curve is deprioritized to a quiet secondary overlay (`1 dp` faint past ghost `< NOW`,
-`1.5 dp` muted future curve `>= NOW`, no heavy fill, and future-only muted `%` labels):
+rain-chance (`%`) curve is deprioritized to a quiet secondary overlay (`1.4 dp` muted past curve `< NOW`,
+`1.8 dp` clearer future curve `>= NOW`, no heavy fill, and past + future `%` labels via
+`ValueLabelEngine.computePrecipPlacements` — dimmer `COLOR_PAST_CHANCE_LABEL_ARGB` in the past and
+clearer `COLOR_FUTURE_CHANCE_LABEL_ARGB` in the future, bounded below `headerBandBottomPx` on Android
+home-screen widgets via `ValueLabelEngine.Geometry.minTopPx` and `HourlyHeaderBinder.headerBandBottomPx`
+so `100%` peaks never enter the overlaying header row, and supplementing past-peak curves with future
+start and mid-taper labels so dropping future rain chance never vanishes):
 - **Past (`< NOW`)**: 10-min full-height intensity bars per wet `radar_frames` row colored by the 5-tier
   NOAA ramp (with translucent actuals-orange gap-fill from Tomorrow.io 5-min history / official stations
   only when no radar frame exists within `±15 min`); a bottom-edge orange `#FF9F0A` station ground-truth
@@ -582,11 +589,16 @@ rain-chance (`%`) curve is deprioritized to a quiet secondary overlay (`1 dp` fa
   `mod · .01in`).
 - **Future (`>= NOW`)**: 15-min Nowcast bars and hourly forecast `precipAmountMm` bars (clipped past the
   Nowcast window so they never double-stack) rendered on the exact same `RainIntensityScale`.
-- **2-line shower & forecast detail (`ObservedRainTimeline.ShowerDetail`, `RadarStripHitTest.detailAtRain`)**:
-  - Past showers: Line 1 gives the radar span, peak, and merged intensity ramp (`Radar 12:12–1:08p (peak 12:21p mod) · 12:12p trace · 12:21p mod · 12:31p lt-mod · 12:43–1:08p trace`); Line 2 gives nearest-station ground truth, dry time, hourly gauge tip, and any stronger nearby station within 10 km (`KNUQ -RA 12:35–12:55p (dry 1:15p) · .01in (hr → 1:55p)` or `KNUQ dry` for virga).
-  - Future forecast & Nowcast bars (`ObservedRainTimeline.formatFutureDetail`): Line 1 gives the predicted rate + multi-hour total (`Forecast 3–4p · trace (.002in/hr)` or `Nowcast 3:15–3:30p · light (.03in/hr)`); Line 2 gives `Rain chance 35%` / `15-min slot ...`.
-  - Official rain-gauge tip dots (`ObservedRainTimeline.formatGaugeDetail`): Line 1 gives `KNUQ rain gauge · 1:55p`; Line 2 gives `.01in measured (12:55–1:55p)`.
-  - Shown on desktop hover over any past shower, gauge dot, or future rainfall bar, on Android fullscreen tap (`FullscreenWeatherView`), and for past showers on Android widget tap of `radar_strip_touch_zone` (API 31+, falling back to legacy `RadarRain.detailText` when no grouped shower is present). Both desktop hover and Android fullscreen wrap long lines cleanly on `" · "` boundaries (`RadarStripHitTest.wrapText`).
+- **Two-zone hover/tap & 2-line shower/forecast detail (`ObservedRainTimeline.ShowerDetail`,
+  `RadarStripHitTest.detailAtRain`, `PrecipScrubLogic`)**:
+  - **Lower detail zone (`RadarStripHitTest.detailZoneTop`: bottom `28%` of plot height, min `36 dp`)**:
+    hovering (desktop) or tapping (Android fullscreen) over any past shower bar, gauge dot, or future
+    rainfall bar shows the 2-line detail card:
+    - Past showers: Line 1 gives the radar span, peak, and merged intensity ramp (`Radar 12:12–1:08p (peak 12:21p mod) · …`, condensed to `start → peak → end` whenever a long storm exceeds `ObservedRainTimeline.MAX_RAMP_SEGMENTS = 6` tier flips); Line 2 gives nearest-station ground truth, dry time, hourly gauge tip, and any stronger nearby station within 10 km (`KNUQ -RA 12:35–12:55p (dry 1:15p) · .01in (hr → 1:55p)` or `KNUQ dry` for virga).
+    - Future forecast & Nowcast bars (`ObservedRainTimeline.formatFutureDetail`): Line 1 gives the predicted rate + multi-hour total (`Forecast 3–4p · trace (.002in/hr)` or `Nowcast 3:15–3:30p · light (.03in/hr)`); Line 2 gives `Rain chance 35%` / `15-min slot ...`.
+    - Official rain-gauge tip dots (`ObservedRainTimeline.formatGaugeDetail`): Line 1 gives `KNUQ rain gauge · 1:55p`; Line 2 gives `.01in measured (12:55–1:55p)`.
+    - Also shown for past showers on Android widget tap of `radar_strip_touch_zone` (API 31+, falling back to legacy `RadarRain.detailText` when no grouped shower is present). Both desktop hover and Android fullscreen wrap long lines cleanly on `" · "` boundaries (`RadarStripHitTest.wrapText`).
+  - **Upper ~72% zone (and dry gaps in the lower zone)**: desktop hover (and Android fullscreen long-press + drag scrub) shows a compact single-line rain-probability readout pill anchored near the curve dot (`PrecipScrubLogic.resolve`, e.g. `2p · 49%` or `1p · 73% · .05in/hr`, suppressed over `Radar`/`Sim loop` pills), while upper-zone taps on Android fullscreen cycle hourly zoom cleanly.
 
 Rain graph amount labels: in day/night mode (desktop always; Android at the zooms that use
 `RainPeriodSelection.Mode.DAY_NIGHT`) each window is one block (`RainWindowLabels`, both platforms;
@@ -806,7 +818,7 @@ modules:
   changed `viewMode`, offsets, and nearest `ZoomStage` back to the owning home-screen widget and repaints
   it; `plans/261210-sync-fullscreen-display-mode-to-widget.md`,
   `plans/261214-fullscreen-daily-primary-home-exits.md`).
-- `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, and `RadarStripHitTest`: shared
+- `GraphPopupPositioner`, `TemperatureOverlayLogic`, `CloudScrubLogic`, `PrecipScrubLogic`, and `RadarStripHitTest`: shared
   hit-testing, station selection, scrub-readout clamping, and floating overlay placement (Now-dot nearest
   official station card, live 1-second `20m` observation age card, forecast-delta explanation card,
   clickable NWS dominant-station link via `StationHistoryUrl.forContribution`, live 1-second header

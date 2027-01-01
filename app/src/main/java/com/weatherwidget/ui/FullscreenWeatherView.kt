@@ -12,6 +12,7 @@ import android.view.MotionEvent
 import android.view.ScaleGestureDetector
 import android.view.View
 import com.weatherwidget.shared.graph.CloudScrubLogic
+import com.weatherwidget.shared.graph.PrecipScrubLogic
 import com.weatherwidget.shared.graph.RadarStripHitTest
 import com.weatherwidget.shared.months.MonthsGeometry
 import com.weatherwidget.shared.months.MonthsGraphInput
@@ -74,6 +75,8 @@ class FullscreenWeatherView @JvmOverloads constructor(
 
     /** Cloud scrub geometry reported by [CloudCoverGraphRenderer] for 60fps overlay drawing. */
     private var cloudScrubGeometry: CloudCoverGraphRenderer.CloudScrubGeometry? = null
+    /** Precip scrub geometry reported by [PrecipitationGraphRenderer] for 60fps overlay drawing. */
+    private var precipScrubGeometry: com.weatherwidget.widget.PrecipitationGraphRenderer.PrecipScrubGeometry? = null
     private var activeScrubPoint: Pair<Float, Float>? = null
 
     private val radarStationTextPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
@@ -136,6 +139,7 @@ class FullscreenWeatherView @JvmOverloads constructor(
         monthsEmptyMessage = emptyMessage
         graphBitmap = null
         cloudScrubGeometry = null
+        precipScrubGeometry = null
         activeScrubPoint = null
         radarDetailText = null
         dragPreviewTranslationX = 0f
@@ -144,7 +148,15 @@ class FullscreenWeatherView @JvmOverloads constructor(
 
     fun setCloudScrubGeometry(geometry: CloudCoverGraphRenderer.CloudScrubGeometry?) {
         cloudScrubGeometry = geometry
-        if (geometry == null) activeScrubPoint = null
+        if (geometry != null) precipScrubGeometry = null
+        if (geometry == null && precipScrubGeometry == null) activeScrubPoint = null
+        invalidate()
+    }
+
+    fun setPrecipScrubGeometry(geometry: com.weatherwidget.widget.PrecipitationGraphRenderer.PrecipScrubGeometry?) {
+        precipScrubGeometry = geometry
+        if (geometry != null) cloudScrubGeometry = null
+        if (geometry == null && cloudScrubGeometry == null) activeScrubPoint = null
         invalidate()
     }
 
@@ -197,6 +209,7 @@ class FullscreenWeatherView @JvmOverloads constructor(
         canvas.restore()
 
         drawCloudScrubOverlay(canvas)
+        drawPrecipScrubOverlay(canvas)
         drawRadarDetailOverlay(canvas)
     }
 
@@ -243,6 +256,50 @@ class FullscreenWeatherView @JvmOverloads constructor(
             scrubBoxPaint,
         )
         canvas.drawText(text, pos.left + padX, pos.top + padY - fm.ascent, scrubTextPaint)
+    }
+
+    private fun drawPrecipScrubOverlay(canvas: Canvas) {
+        val pointer = activeScrubPoint ?: return
+        val geom = precipScrubGeometry ?: return
+        val readout = PrecipScrubLogic.resolve(
+            points = geom.points,
+            pointerX = pointer.first,
+            pointerY = pointer.second,
+            graphTop = geom.graphTop,
+            graphBottom = geom.graphBottom,
+            nowMs = geom.nowMs,
+        ) ?: return
+        val pt = readout.point
+
+        canvas.drawLine(pt.x, geom.graphTop, pt.x, geom.graphBottom, scrubLinePaint)
+        canvas.drawCircle(pt.x, pt.y, 4.5f * density, scrubDotPaint)
+
+        val padX = 7f * density
+        val padY = 4f * density
+        val textWidth = scrubTextPaint.measureText(readout.label)
+        val fm = scrubTextPaint.fontMetrics
+        val textHeight = fm.descent - fm.ascent
+        val boxW = textWidth + padX * 2f
+        val boxH = textHeight + padY * 2f
+        val pos = PrecipScrubLogic.placePill(
+            pointX = pt.x,
+            pointY = pt.y,
+            pillWidth = boxW,
+            pillHeight = boxH,
+            containerWidth = width.toFloat(),
+            graphTop = geom.graphTop,
+            graphBottom = geom.graphBottom,
+            verticalGapPx = 10f * density,
+            edgeMarginPx = 4f * density,
+        )
+        val radius = 5f * density
+        canvas.drawRoundRect(
+            RectF(pos.left, pos.top, pos.left + boxW, pos.top + boxH),
+            radius,
+            radius,
+            scrubBoxPaint,
+        )
+        canvas.drawText(readout.label, pos.left + padX, pos.top + padY - fm.ascent, scrubTextPaint)
     }
 
     private fun drawRadarDetailOverlay(canvas: Canvas) {

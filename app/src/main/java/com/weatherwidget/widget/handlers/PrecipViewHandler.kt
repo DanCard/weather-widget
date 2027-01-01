@@ -163,6 +163,8 @@ object PrecipViewHandler {
                 context, appWidgetManager, appWidgetId, views, stateManager, appLogDao, hourlyForecasts,
                 displaySource, now, centerTime, numColumns, zoom, hourlyOffset, dimensions, lat, lon, iconRes,
                 origin, partialPush, sourceMissingFromLoad,
+                headerResult = header.headerResult,
+                precipTextSizeDp = header.precipTextSizeDp,
             ) ?: return
         } else {
             views.setViewVisibility(R.id.sim_loop_touch_zone, View.GONE)
@@ -231,6 +233,8 @@ object PrecipViewHandler {
         val lon: Double,
         val iconRes: Int,
         val resolveMs: Long,
+        val headerResult: HourlyHeaderBinder.HeaderResult,
+        val precipTextSizeDp: Float?,
     )
 
     /**
@@ -390,7 +394,7 @@ object PrecipViewHandler {
         }
 
         positionCenterIcons(views, dimensions.widthDp, context.resources.displayMetrics.density, headerResult.measured, fit, headerResult.shown)
-        return PrecipHeader(now, lat, lon, iconRes, resolveMs)
+        return PrecipHeader(now, lat, lon, iconRes, resolveMs, headerResult, precipTextSizeDp)
     }
 
     /** The push, the repaint gate's render record, and WIDGET_RENDER_PERF of [updateWidget]. */
@@ -568,6 +572,8 @@ object PrecipViewHandler {
         origin: com.weatherwidget.widget.WidgetPushDispatcher.Origin,
         partialPush: Boolean,
         sourceMissingFromLoad: Boolean,
+        headerResult: HourlyHeaderBinder.HeaderResult,
+        precipTextSizeDp: Float?,
     ): PrecipGraphTimings? {
         views.setViewVisibility(R.id.text_container, View.GONE)
         views.setViewVisibility(R.id.graph_view, View.VISIBLE)
@@ -622,6 +628,12 @@ object PrecipViewHandler {
         }
 
         val bitmapDims = WidgetSizeCalculator.computeBitmapDimensions(context, dimensions.widthDp, dimensions.heightDp)
+        val headerBandBottomPx = HourlyHeaderBinder.headerBandBottomPx(
+            context = context,
+            result = headerResult,
+            precipTextSizeDp = precipTextSizeDp,
+            bitmapScale = bitmapDims.bitmapScale,
+        )
 
         // Render precipitation graph
         val isNarrow = zoom.stage == com.weatherwidget.widget.ZoomStage.NARROW
@@ -684,6 +696,7 @@ object PrecipViewHandler {
             observations = windowObservations,
             radarFrames = windowRadarFrames,
             nowcastSlots = nowcastBandSlots(context, lat, lon, displaySource),
+            headerBandBottomPx = headerBandBottomPx,
         )
         emptyNotice?.let {
             com.weatherwidget.widget.HourlyEmptyNoticeRenderer.draw(
